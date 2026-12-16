@@ -108,7 +108,7 @@ public static class SiteNavigation
             ("controls", "オンとオフを切り替える"),
             ("numeric", "数値の範囲と刻みを決める"),
             ("media", "画像や進捗を表示する"),
-            ("charts/line-chart", "複数の値を折れ線で比較する"),
+            ("charts/line-chart", "チャートを組み合わせ、欠測と範囲共有を扱う"),
             ("text-editing", "Windowsで文字を入力する"),
         ]),
         ("一覧と大量データ", [

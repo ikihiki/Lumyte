@@ -1,4 +1,4 @@
-# X/Y折れ線チャート
+# UI：チャートを組み合わせる
 
 [注文数を表示する短い例と主な引数](../components/line-chart.md) ／ [部品一覧](../components.md)
 
@@ -7,102 +7,14 @@
 点を作る`ChartPoint`、系列をまとめる`ChartSeries`、表示範囲を決める`ChartViewport`を組み合わせます。
 
 このページの例は同じC#をブラウザーと自動テストで実行します。
+各見出しの操作を試すと、コードに書かれた範囲・配置の変化を確認できます。
 プレビューにはWebGPU対応ブラウザーが必要です。各例は独立し、「リセット」で初期状態に戻ります。
 
-## 通常のChartと高度な合成
+## どちらの入口を使うか
 
-通常は`LineChart`または`ScatterChart`を使います。データと表示範囲を渡すと、
-mountedコンポーネントが範囲を保持し、内部で`ChartScale`と対応するPlotを組み立てます。
-プロット引数はありません。`viewport`と`series`のSignal更新もこの入口で受け付けます。
-
-線と点を重ねる場合だけ、既存Composeの子指定記法`[]`を使って組み立てます。
-`children:`や`plots:`引数ではありません。
-
-```csharp
-var mixed = ChartScale(viewport: range, width: 320, height: 180)[
-    LinePlot(series: new[] { series }, strokeWidth: 2),
-    ScatterPlot(series: new[] { series }, markerSize: 6)
-];
-```
-
-全ての子は同じX/Y範囲・同じ内側領域へ配置され、後に指定した子が手前になります。
-Plot単独では使用できません。直接の親として`ChartScale`が必要です。
-高度な合成では利用側が共通の`range`を管理します。
-通常のChart同士では内部状態を共有しません。明示的に同じSignalを渡すと同期できます。
-
-`ScatterPlot`は孤立した有限点も描き、欠測点は描きません。点同士を結びません。
-`markerSize`は直径で、UIの論理単位です。範囲を変更しても直径は変わりません。
-中心が範囲外でもマーカーが内側へ重なる場合は描画し、親の領域でクリップします。
-
-### 外側の軸・目盛り
-
-`axes: new ChartAxes(labelProvider)`をChartまたはScaleへ指定すると、左と下の余白へ
-軸線・線形目盛り・数値ラベルを表示します。`labelProvider`は既存の
-`Lumyte.UI.Media.ITextLayoutProvider`で、フォントの所有権は利用側に残ります。
-`formatX`・`formatY`で単位や日時へ変換でき、既定はInvariantCultureの数値書式です。
-`intervals`は両軸共通の目標間隔数で1〜20、既定4です。
-既定では1・2・5×10の累乗の読みやすい間隔を選び、表示範囲内の目盛りだけを配置します。
-表示範囲自体は拡張しません。極端な範囲で刻みを表現できない場合は両端を使います。
-従来の等分目盛りは`automaticTicks: false`で指定できます。
-
-軸を付けた場合も、全Plotへは余白を除いた同一の描画領域を渡します。
-左右・上下の余白は、実際のラベルの幅と高さから求めます。
-同じ軸上で隣り合うラベルの間隔が4論理単位未満になる場合は、一部のラベルを非表示にします。
-目盛り線は残します。ラベルの改行・回転や最適配置の探索は行いません。
-パネルがラベル領域より小さい場合は描画領域がゼロになることがあります。
-既存のplot-only表示を維持するため`axes`の既定値はnullです。
-
-### 系列を説明する凡例
-
-通常のChartでは`legend: new ChartLegendOptions(labelProvider)`で凡例を有効にします。
-線グラフは線、散布図は点の記号と系列名を表示します。横幅に収まらない項目は次の行へ折り返します。
-Chartは凡例の高さを先に確保し、残りへScaleを配置します。
-
-```csharp
-var chart = LineChart(
-    viewport: range,
-    series: new[] { series },
-    axes: new ChartAxes(labelProvider),
-    legend: new ChartLegendOptions(labelProvider));
-```
-
-高度な合成では、`ChartLegend`をScaleの外側へ既存のStackやFlexで配置できます。
-`labels`へinterface型の変数を渡すときは、既存Composeの引数規則に従い
-`UiArgument<ITextLayoutProvider?>.Constant(labelProvider)`で包みます。
-`showLines`・`showMarkers`で記号を選べます。既定は両方を表示します。
-凡例は系列の表示・非表示を切り替える操作は持ちません。
-
-### 観測点の値を確認する
-
-通常の`LineChart`と`ScatterChart`は、`inspection`を指定するとhover・クロスヘア・値表示を有効にできます。
-指定しない場合は従来の読み取り専用表示のままで、フォーカスも受け取りません。
-
-```csharp
-var chart = LineChart(
-    viewport: range,
-    series: new[] { series },
-    inspection: new ChartInspection(labelProvider,
-        hitRadius: 12,
-        format: point => $"{point.SeriesName}: X={point.X:G6}, Y={point.Y:G6}"));
-```
-
-- ポインターから12論理単位以内の、表示範囲内の観測点を選びます。距離は設定できます。
-- 折れ線上の補間値ではなく、入力した点そのものを表示します。欠測点は選びません。
-- 同じ距離で重なる場合は後の系列・後の点を優先します。
-- 軸・凡例上、描画領域からの離脱、フォーカス喪失では選択表示を解除します。
-- クリック／タップでフォーカスを与えられます。Tabでもチャートへ移れます。
-- フォーカス中の右／下矢印は次の点、左／上矢印は前の点、Home／Endは先頭／末尾、Escapeは解除です。
-- キーボードでは系列の指定順・点の入力順に移動し、欠測と範囲外の点を飛ばします。
-
-選択状態は具体的なChartのmounted Elementが管理し、`Selection`から不変の
-`ChartSelection`を取得できます。データのX/Y値・系列キー・入力時の点番号を含みます。
-値表示はプロット領域内へ配置し、領域を超える部分をクリップします。
-
-hoverはポインターをcaptureせず、通常のMoveを消費しません。
-値表示は別の描画レイヤーを更新し、既存の線分チャンクは再生成しません。
-探索自体は全点走査です。空間インデックス・大量点での応答時間保証・カーソル同期は未対応です。
-この操作機能は通常のChart向けで、`ChartScale`単独の合成にはまだ公開していません。
-zoom・pan・範囲選択の操作は含みません。
+通常は[LineChartの部品見本](../components/line-chart.md)から始めます。
+点だけなら `ScatterChart`、線と点を重ねたい場合は `ChartScale(...)[...]` を使います。
+このガイドでは、欠測・点の順序・複数Chartの範囲共有を順に試します。
 
 ## 最初の折れ線
 
@@ -148,7 +60,7 @@ if (example.Record().Count != 3)
 ブラウザー用の`DrawingExample2D`は表示・入力・破棄の接続部分です。
 アプリでは`LineChart(...)`を既存のUIツリーへ置きます。例の`UiSurface`も、通常はアプリのホストが管理します。
 チャートはXの最小値を左、Yの最小値を下へ対応させ、X/Yを独立して線形に拡大縮小します。
-この例は`axes`を省略しているため軸線・目盛りを表示しません。系列名の凡例は外側に合成してください。
+この例は`axes`を省略しているため軸線・目盛りを表示しません。凡例が必要なら`legend`を指定します。
 
 ## 欠測と点の順序
 
@@ -296,6 +208,101 @@ if (example.Snapshot.Position.Y != 0 || example.Snapshot.Revision != 3)
 同様に、日時を使う場合は利用側で共通原点からの経過秒などへ変換し、日時書式とタイムゾーンも利用側で扱います。
 取得・ライブ更新・更新停止の仕組みはチャートには含みません。
 
+## 通常のChartと高度な合成
+
+通常は`LineChart`または`ScatterChart`を使います。データと表示範囲を渡すと、
+mountedコンポーネントが範囲を保持し、内部で`ChartScale`と対応するPlotを組み立てます。
+プロット引数はありません。`viewport`と`series`のSignal更新もこの入口で受け付けます。
+
+線と点を重ねる場合だけ、既存Composeの子指定記法`[]`を使って組み立てます。
+`children:`や`plots:`引数ではありません。
+
+```csharp
+var mixed = ChartScale(viewport: range, width: 320, height: 180)[
+    LinePlot(series: new[] { series }, strokeWidth: 2),
+    ScatterPlot(series: new[] { series }, markerSize: 6)
+];
+```
+
+全ての子は同じX/Y範囲・同じ内側領域へ配置され、後に指定した子が手前になります。
+Plot単独では使用できません。直接の親として`ChartScale`が必要です。
+高度な合成では利用側が共通の`range`を管理します。
+通常のChart同士では内部状態を共有しません。明示的に同じSignalを渡すと同期できます。
+
+`ScatterPlot`は孤立した有限点も描き、欠測点は描きません。点同士を結びません。
+`markerSize`は直径で、UIの論理単位です。範囲を変更しても直径は変わりません。
+中心が範囲外でもマーカーが内側へ重なる場合は描画し、親の領域でクリップします。
+
+### 外側の軸・目盛り
+
+`axes: new ChartAxes(labelProvider)`をChartまたはScaleへ指定すると、左と下の余白へ
+軸線・線形目盛り・数値ラベルを表示します。`labelProvider`は既存の
+`Lumyte.UI.Media.ITextLayoutProvider`で、フォントの所有権は利用側に残ります。
+`formatX`・`formatY`で単位や日時へ変換でき、既定はInvariantCultureの数値書式です。
+`intervals`は両軸共通の目標間隔数で1〜20、既定4です。
+既定では1・2・5×10の累乗の読みやすい間隔を選び、表示範囲内の目盛りだけを配置します。
+表示範囲自体は拡張しません。極端な範囲で刻みを表現できない場合は両端を使います。
+従来の等分目盛りは`automaticTicks: false`で指定できます。
+
+軸を付けた場合も、全Plotへは余白を除いた同一の描画領域を渡します。
+左右・上下の余白は、実際のラベルの幅と高さから求めます。
+同じ軸上で隣り合うラベルの間隔が4論理単位未満になる場合は、一部のラベルを非表示にします。
+目盛り線は残します。ラベルの改行・回転や最適配置の探索は行いません。
+パネルがラベル領域より小さい場合は描画領域がゼロになることがあります。
+既存のplot-only表示を維持するため`axes`の既定値はnullです。
+
+### 系列を説明する凡例
+
+通常のChartでは`legend: new ChartLegendOptions(labelProvider)`で凡例を有効にします。
+線グラフは線、散布図は点の記号と系列名を表示します。横幅に収まらない項目は次の行へ折り返します。
+Chartは凡例の高さを先に確保し、残りへScaleを配置します。
+
+```csharp
+var chart = LineChart(
+    viewport: range,
+    series: new[] { series },
+    axes: new ChartAxes(labelProvider),
+    legend: new ChartLegendOptions(labelProvider));
+```
+
+高度な合成では、`ChartLegend`をScaleの外側へ既存のStackやFlexで配置できます。
+`labels`へinterface型の変数を渡すときは、既存Composeの引数規則に従い
+`UiArgument<ITextLayoutProvider?>.Constant(labelProvider)`で包みます。
+`showLines`・`showMarkers`で記号を選べます。既定は両方を表示します。
+凡例は系列の表示・非表示を切り替える操作は持ちません。
+
+### 観測点の値を確認する
+
+通常の`LineChart`と`ScatterChart`は、`inspection`を指定するとhover・クロスヘア・値表示を有効にできます。
+指定しない場合は従来の読み取り専用表示のままで、フォーカスも受け取りません。
+
+```csharp
+var chart = LineChart(
+    viewport: range,
+    series: new[] { series },
+    inspection: new ChartInspection(labelProvider,
+        hitRadius: 12,
+        format: point => $"{point.SeriesName}: X={point.X:G6}, Y={point.Y:G6}"));
+```
+
+- ポインターから12論理単位以内の、表示範囲内の観測点を選びます。距離は設定できます。
+- 折れ線上の補間値ではなく、入力した点そのものを表示します。欠測点は選びません。
+- 同じ距離で重なる場合は後の系列・後の点を優先します。
+- 軸・凡例上、描画領域からの離脱、フォーカス喪失では選択表示を解除します。
+- クリック／タップでフォーカスを与えられます。Tabでもチャートへ移れます。
+- フォーカス中の右／下矢印は次の点、左／上矢印は前の点、Home／Endは先頭／末尾、Escapeは解除です。
+- キーボードでは系列の指定順・点の入力順に移動し、欠測と範囲外の点を飛ばします。
+
+選択状態は具体的なChartのmounted Elementが管理し、`Selection`から不変の
+`ChartSelection`を取得できます。データのX/Y値・系列キー・入力時の点番号を含みます。
+値表示はプロット領域内へ配置し、領域を超える部分をクリップします。
+
+hoverはポインターをcaptureせず、通常のMoveを消費しません。
+値表示は別の描画レイヤーを更新し、既存の線分チャンクは再生成しません。
+探索自体は全点走査です。空間インデックス・大量点での応答時間保証・カーソル同期は未対応です。
+この操作機能は通常のChart向けで、`ChartScale`単独の合成にはまだ公開していません。
+zoom・pan・範囲選択の操作は含みません。
+
 ## 仮想化と現在の制限
 
 retained scene経路では、入力順に最大256線分ずつのチャンクをScene所有Viewportへ登録します。
@@ -311,7 +318,8 @@ retained sceneの画面外除外やGPU転送量のデモではありません。
 全点走査、末尾だけの差分更新、間引きは最適化していません。全期間を表示すれば全チャンクが可視になります。
 大量の点を渡せば常に軽くなる、という保証ではありません。
 
-自動目盛り、凡例、Tooltip、点マーカー、範囲選択、対数軸、チャート内のキーボードによる値参照は未実装です。
+自動目盛り・凡例・点マーカーと、通常ChartでのTooltip・キーによる値参照は利用できます。
+範囲選択・対数軸・組み込みのzoom／panは未対応です。
 `automationName`はチャートの説明用で、系列値の読み上げや操作を提供するものではありません。
 数値の一覧が必要なら、外側にTextやDataGridを併置してください。
 

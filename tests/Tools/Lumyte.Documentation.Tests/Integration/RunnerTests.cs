@@ -16,7 +16,7 @@ public sealed partial class RunnerTests
         Assert.Empty(error);
         string[] ids = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(SampleProgramCatalog.Keys, ids);
-        Assert.Equal(170, ids.Length);
+        Assert.Equal(172, ids.Length);
         foreach (string control in new[] { "button", "switch", "slider", "check-box" })
         {
             Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind($"features/ui/components/{control}.md#look-basic"));
@@ -32,6 +32,13 @@ public sealed partial class RunnerTests
         foreach (string chart in new[] { "first-line", "gaps-and-order", "shared-dashboard" })
         {
             Assert.Contains("features/ui/charts/line-chart.md#" + chart, ids);
+        }
+
+        foreach (string chart in new[] { "try-line-chart", "axes-and-legend", "inspect-point" })
+        {
+            string id = "features/ui/components/line-chart.md#" + chart;
+            Assert.Contains(id, ids);
+            Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind(id));
         }
 
         Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
