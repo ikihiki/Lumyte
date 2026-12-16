@@ -8,7 +8,9 @@ try {
     if (globalThis.__lumyteCaptureDiagnosticsRequested === true) globalThis.lumyteApplicationProbe.EnableCaptureDiagnostics(payload => globalThis.__lumyteCaptureDiagnosticEvent(payload));
     await runtime.runMain();
     globalThis.lumyteApplicationFinished = true;
+    document.querySelector('p').textContent = '終了しました。再読み込みすると最初から試せます。';
 } catch (error) {
     globalThis.lumyteApplicationError = String(error);
+    document.querySelector('p').textContent = String(error);
     console.error(error);
 }

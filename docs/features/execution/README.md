@@ -1,5 +1,37 @@
 # Execution
 
+## 実行の準備を確認する
+
+「準備する」を押すと、状態が `Unprepared` から `Created` に変わります。
+
+<!-- lumyte:example id=prepare kind=signals -->
+```csharp
+using Lumyte.Execution;
+
+var runtime = new ExecutionRuntime([]);
+preview.Text("状態", () => runtime.Status);
+preview.Button("準備する", () =>
+{
+    if (runtime.Status == ExecutionStatus.Unprepared)
+        runtime.PrepareOnCurrentHost(OwnerPlacement.Host, CpuExecutionMode.Cooperative,
+            1, new ExecutionOptions());
+});
+```
+
+<!-- lumyte:verify -->
+```csharp
+preview.Invoke("準備する");
+if (runtime.Status != ExecutionStatus.Created)
+{
+    throw new InvalidOperationException("Unexpected preview state.");
+}
+```
+
+ここではホスト自身が処理を進める協調実行を選びます。準備だけでは仕事は実行されません。
+実際に開始・停止まで行う例は[ブラウザーの音声処理](../audio/execution-browser.md)で試せます。
+
+## 手元での実行と検証
+
 所有スレッド上にbackendを作成し、生成されたコマンドを配送します。GPUやAudioデバイスは使用しません。
 
 ## 実行環境と操作

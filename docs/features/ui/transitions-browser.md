@@ -1,6 +1,16 @@
-# UI：Transitions：Browser
+# UI：ブラウザーで遷移を比較する
 
-Browser用の実行例です。通常のアプリケーションコードと初期化に必要な型を、この文書からコンパイルします。
+2画面を同時に重ねるか、一方を消してから次を表示するかで、切り替えの見え方が変わります。
+
+**[ブラウザーで実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html)**（WebGPU対応）
+
+比較：[順番に切り替える](../../../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html?sequential) ／ [共通部分を移動する](../../../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html?same-content)
+
+「0.5秒進める」を2回押して、最初の表示を完了させます。「詳細へ」が有効になったら押し、再び0.5秒ずつ進めます。色の付いた矩形の位置と透明度を見比べてください。順番に切り替える場合は、退出と登場にそれぞれ1秒かかります。
+
+[遷移の指定](transitions.md)では、古い画面をいつまで保持するかも説明します。
+
+## 手元での実行と検証
 
 ## 実行環境と操作
 
@@ -16,7 +26,7 @@ Wasmは全例で共有します。手動publishした場合は `wwwroot` 全体�
 
 Chromiumを用意し、`node tools/docs/browser-tests/cases/ui-transitions.mjs artifacts/browser/ui-transitions/wwwroot`で検証します。重なった子のgroup alpha、Hosted Popupの退出とonClosed、共有要素の位置と半透明crossfade、背景混入と二重描画の防止、演出中の入力gate、旧DI scopeの保持、Back/ForwardとSkip、URL/historyの維持、終了を通常のPNGと入力経路で確認します。
 
-Browser probeは検証専用です。clockだけを動かし、Surfaceの更新や描画を直接呼び出しません。PNGは通常のAutomation screenshotを使います。実装と登録は[共通scene](transitions.md)を参照してください。
+画面の操作ボタンはBrowser probeを通してアプリの時計を進めるか、Automationで次のページへ進むボタンを押します。Surfaceの更新や描画は直接呼び出しません。PNGは通常のAutomation screenshotを使います。実装と登録は[共通scene](transitions.md)を参照してください。
 
 `--sequential`を検証scriptの末尾に付けると、同じsceneをExitThenEnterで実行し、旧ページのfade後に新ページがfadeする画素も検査します。ヘッドレスChromiumにはフォーカスを明示し、注入したHosted managerのWindow準備時計だけを固定します。これはSwiftShaderの初回描画が既存の2秒期限へ影響しないための検証設定で、アニメーションの準備・最大寿命は通常の実時間で測ります。
 
@@ -197,6 +207,11 @@ public static partial class BrowserProbe
         Lumyte.UI.Windowing.UiWindowSnapshot state = Scene!.Context!.Windows.CaptureWindows().Single(window => window.Role == Lumyte.UI.Windowing.UiWindowRole.Popup);
         return FormattableString.Invariant($"[{state.BoundsInPresentation.X + 20},{state.BoundsInPresentation.Y + 20}]");
     }
+
+    /// <summary>Requests the same route as the canvas button without changing the manual clock.</summary>
+    /// <returns>Queued owner work.</returns>
+    [JSExport]
+    public static async Task NavigateAsync() => await new UiAutomationPage(Scene!.Context!.Automation).GetByTestId("next").ClickAsync();
 
     /// <summary>Moves only the borrowed test clock.</summary>
     /// <param name="seconds">The nonnegative elapsed interval.</param>

@@ -1,8 +1,14 @@
-# Graphics：Text：Parley：Browser
+# Graphics：ブラウザーで文字を描く
 
-Browser用の実行例です。通常のアプリケーションコードと初期化に必要な型を、この文書からコンパイルします。
+Parleyで文字をレイアウトし、ブラウザーに結果を表示します。
 
-描画にはWebGPU対応ブラウザーとHTTPSまたはlocalhostが必要です。利用できなければエラーとして表示します。
+**[ブラウザーで実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/graphics/text-browser/index.html)**（WebGPU対応）
+
+起動後に文字の並びと描画レポートを確認します。フォントはサンプルに含まれています。
+
+幅や文字の種類が変わったときの配置を見比べてください。
+
+## 手元での実行と検証
 
 ## 実行環境と操作
 

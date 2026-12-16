@@ -1,6 +1,47 @@
 # UI：画像と進捗
 
-説明に続くコードそのものを、単一サンプルプロジェクトのID指定で実行します。
+処理がどこまで終わったかを表示するには `ProgressBar`、利用者が値を変える場合は [Slider](numeric.md) を使います。
+
+部品別の使い方：[Text](components/text.md) ／ [Icon](components/icon.md) ／ [Image](components/image.md) ／ [ProgressBar](components/progress-bar.md) ／ [BusyIndicator](components/busy-indicator.md)
+
+## 完了数を割合に変える
+
+オレンジのボタンを押すたびに4件中1件が完了し、バーが4分の1ずつ伸びます。満杯の次は空に戻ります。
+
+<!-- lumyte:example id=progress kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.Signals;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Media.Compose;
+
+var done = Signal.Create(0);
+
+return UiPreview.Show(() =>
+    Stack(spacing: 12, with: [Padding.All(16)])[
+        Button(width: 88, height: 40, onClick: () => done.Value = (done.Value + 1) % 5)[
+            Rectangle(width: 88, height: 40, fill: SRgba<float>.Orange)],
+        ProgressBar(width: 240, height: 20, value: done.Value / 4f)
+    ]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+example.MovePointer(new(32, 32));
+example.Click();
+if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
+{
+    throw new InvalidOperationException("The widget must receive the click and draw its result.");
+}
+```
+
+整数どうしで割ると完了するまで0のままです。ここでは `4f` で割り、0から1の間の値にします。
+下のローカル例では画像の読み込みと表示もまとめて確認できます。
+
+<!-- docs:from-component progress-bar -->
+
+## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。
 

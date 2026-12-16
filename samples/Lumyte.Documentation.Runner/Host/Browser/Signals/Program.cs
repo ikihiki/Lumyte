@@ -8,12 +8,15 @@ namespace Lumyte.Documentation.Signals.Browser;
 [SupportedOSPlatform("browser")]
 internal static partial class Program
 {
-    private static SignalPreview? _example;
+    private static readonly Dictionary<int, SignalPreview> _sessions = [];
 
     [JSExport]
-    internal static string Snapshot()
+    internal static void Open(int id, string key) => _sessions.Add(id, SignalPreviewCatalog.Create(key));
+
+    [JSExport]
+    internal static string Snapshot(int id)
     {
-        SignalPreview example = _example ?? throw new ObjectDisposedException(nameof(Program));
+        SignalPreview example = _sessions[id];
         var state = new SignalBrowserState(
             new Dictionary<string, string>(example.Values),
             example.Actions.Select(action => new SignalActionInfo(action.Id, action.Label)).ToArray(),
@@ -22,22 +25,18 @@ internal static partial class Program
     }
 
     [JSExport]
-    internal static string Invoke(string id)
+    internal static string Invoke(int id, string action)
     {
-        (_example ?? throw new ObjectDisposedException(nameof(Program))).Invoke(id);
-        return Snapshot();
+        _sessions[id].Invoke(action);
+        return Snapshot(id);
     }
 
     [JSExport]
-    internal static void Stop()
+    internal static void Stop(int id)
     {
-        _example?.Dispose();
-        _example = null;
-    }
-
-    internal static void Start()
-    {
-        string key = JSHost.GlobalThis.GetPropertyAsString("lumyteDocumentationKey") ?? throw new InvalidOperationException("No example key supplied.");
-        _example = SignalPreviewCatalog.Create(key);
+        if (_sessions.Remove(id, out SignalPreview? example))
+        {
+            example.Dispose();
+        }
     }
 }

@@ -8,3 +8,7 @@ body { display: grid; justify-items: center; align-content: start; gap: 12px; ma
 canvas { display: block; max-width: 100%; width: 320px; aspect-ratio: 16/9; height: auto; touch-action: none; outline: 1px solid var(--host-border); border-radius: 4px; }
 output { display: block; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; text-align: center; opacity: .8; }
 canvas:focus-visible { outline: 3px solid #087ea4; outline-offset: 2px; }
+
+.swatch body { display: block; padding: 0; background: white; }
+.swatch canvas { border-radius: 0; outline: none; }
+.swatch output { display: none; }

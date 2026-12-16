@@ -1,8 +1,14 @@
-# Audio：Browser
+# Audio：ブラウザーで再生する
 
-Browser用の実行例です。通常のアプリケーションコードと初期化に必要な型を、この文書からコンパイルします。
+Web Audioで再生、一時停止、ループ、終了を確認します。
 
-WebAudioの再生開始にはページ上のユーザー操作が必要です。
+**[ブラウザーで実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/audio/browser/index.html)**（Web Audio対応）
+
+音量を下げてから「Play and verify audio」を押します。結果がボタンの下に表示されます。
+
+音声の開始には利用者の操作が必要です。ブラウザーが再生を許可するまで自動では鳴らしません。
+
+## 手元での実行と検証
 
 ## 実行環境と操作
 

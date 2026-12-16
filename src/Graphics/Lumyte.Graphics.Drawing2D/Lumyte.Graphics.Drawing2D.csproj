@@ -6,6 +6,17 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Description>Pure 2D drawing commands and direct GPU rendering without a render graph dependency.</Description>
   </PropertyGroup>
+  <!-- The documentation WebAssembly host can only consume WGSL. Keep the
+       reduced artifacts out of native builds, including incremental builds. -->
+  <PropertyGroup Condition="'$(LumyteSamplePlatform)' == 'Browser'">
+    <IntermediateOutputPath>obj/Browser/$(Configuration)/</IntermediateOutputPath>
+    <OutputPath>bin/Browser/$(Configuration)/</OutputPath>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(LumyteSamplePlatform)' == 'Browser'">
+    <SlangShader>
+      <Targets>wgsl</Targets>
+    </SlangShader>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <!-- The former developer probes now share one sample assembly. -->
     <InternalsVisibleTo Include="Lumyte.Documentation.Runner" />
@@ -61,6 +72,8 @@
     <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-vertex" Stage="vertex" />
     <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-fragment" Stage="fragment" />
     <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-basic-vertex" Stage="vertex" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=0" />
+    <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-solid-path-vertex" Stage="vertex" Targets="wgsl" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=0" />
+    <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-solid-path-fragment" Stage="fragment" Targets="wgsl" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=0 -DLUMYTE_SOLID_PATH_RECORDS=1" />
     <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-leaf-vertex" Stage="vertex" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=0 -DLUMYTE_LEAF_RECORDS=1" />
     <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-leaf-fragment" Stage="fragment" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=0 -DLUMYTE_LEAF_RECORDS=1" />
     <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-stroke-vertex" Stage="vertex" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=0 -DLUMYTE_STROKE_RECORDS=1" />

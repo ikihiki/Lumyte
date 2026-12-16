@@ -11,19 +11,8 @@ internal static class BrowserSampleHost
     {
         string key = JSHost.GlobalThis.GetPropertyAsString("lumyteDocumentationKey")
             ?? throw new ArgumentException("No documented sample ID supplied.");
-        if (key.StartsWith("features/signals/", StringComparison.Ordinal))
-        {
-            Lumyte.Documentation.Signals.Browser.Program.Start();
-            return;
-        }
 
-        if (key.StartsWith("features/graphics/drawing2d/", StringComparison.Ordinal)
-            || key.StartsWith("features/ui/charts/", StringComparison.Ordinal))
-        {
-            await Lumyte.Documentation.Drawing2D.Browser.Program.StartAsync();
-            return;
-        }
-
+        // Inline previews use per-session JS exports, not the process-wide Main.
         int exitCode = await global::Lumyte.Documentation.Examples.SampleProgramCatalog.RunAsync(key, arguments);
         if (exitCode != 0)
         {

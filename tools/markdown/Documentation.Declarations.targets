@@ -18,7 +18,7 @@
       <_DocumentationDeclarationsList>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)DocumentationDeclarations.inputs</_DocumentationDeclarationsList>
     </PropertyGroup>
     <ItemGroup>
-      <_DocumentationDeclarationInput Include="@(AdditionalFiles)" Condition="'%(Extension)' == '.md'" />
+      <_DocumentationDeclarationInput Include="@(AdditionalFiles)" Condition="'%(Extension)' == '.md' and '%(AdditionalFiles.LumyteDocumentationPreviewsOnly)' != 'true'" />
     </ItemGroup>
     <WriteLinesToFile Condition="'$(DesignTimeBuild)' != 'true'" File="$(_DocumentationDeclarationsList)" Lines="@(_DocumentationDeclarationInput->'%(FullPath)|%(LumyteDocumentationCatalogOnly)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <Exec Condition="'$(DesignTimeBuild)' != 'true'" Command="dotnet &quot;$(LumyteDocumentationCompilerAssembly)&quot; &quot;$(_DocumentationDeclarationsList)&quot; &quot;$(_DocumentationDeclarationsDirectory)&quot;" />

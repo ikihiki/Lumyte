@@ -25,7 +25,9 @@ dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id feat
 ```
 
 表示されたURLを開いてください。WebAudioはページ上の開始ボタンから動かします。
-SignalsはWebGPU不要、2D／Graphicsの例はWebGPU対応ブラウザーが必要です。
+値とボタンの例は、ヘッドレス入力やWebViewの内部契約を含め、WebGPU不要です。UIの描画、2D、Graphics、地図の例にはWebGPU対応ブラウザーが必要です。
+例：`--id features/ui/getting-started.md#light` でボタンを表示します。
+カードの検証だけを手元で行う場合は、IDの後に `--verify` を付けます。
 Ctrl+Cで配信を停止します。
 
 CIや静的配信向けに、Wasmを一度だけ生成することもできます。
@@ -40,7 +42,8 @@ prebuilt consumerでは `LUMYTE_DOCUMENTATION_BROWSER_ROOT` に公開済みの `
 ## テストとAOT
 
 ```sh
-dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj -c Release
 dotnet publish samples/Lumyte.Documentation.Runner -c Release -p:LumyteSamplePlatform=Aot -p:PublishAot=true -o artifacts/documentation-aot
 artifacts/documentation-aot/Lumyte.Documentation.Runner --id features/ui/layout.md#workflow
 ```

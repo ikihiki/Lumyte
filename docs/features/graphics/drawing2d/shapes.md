@@ -56,7 +56,7 @@ if (example.Snapshot.Position != new Vector2(120, 80) || example.Snapshot.Revisi
 
 実行例IDは`circle`です。描画領域をクリック／タップするか、領域にフォーカスしてEnterを押すと、
 円が橙色と赤色に交互に切り替わります。位置は(80, 80)、半径は40です。
-カード上部の「再起動」はこの例だけの状態を作り直します。
+カード上部の「リセット」はこの例だけの状態を作り直します。
 
 <!-- lumyte:example id=circle kind=drawing2d -->
 ```csharp
@@ -111,7 +111,7 @@ dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
 - `kind=drawing2d`のブロックは、その例のfactoryを定義します。using以外はメソッド本体となり、DrawingExample2Dを返します。
 - `lumyte:verify`は同じ例の検証本体です。生成した`RunAsync`が新規のfactoryを呼び、`example`変数を用意して実行・破棄します。
 - Browser hostはfactoryだけを使います。ユーザーが自由に操作しても、期待結果のassertは走りません。
-- 例ごとの状態、Wasm runtime、canvasはiframeで独立します。明示的な停止は描画完了を待って破棄し、再起動時は新規状態にします。ページ離脱時のcleanupはbest-effortです。
+- 各例は独立した状態とcanvasを持ち、同じページのWasmランタイムとGPUデバイスを共有します。「停止」はその例の描画完了を待って資源を解放します。
 - CPUテストは入力・状態・記録の契約を検証します。Browserの入力配送や実際の画素は、別のBrowser検証で確認します。
 - 製品ビルドには[開発環境](../../../development-environment.md)のSlangとその依存が必要です。
 

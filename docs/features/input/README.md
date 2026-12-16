@@ -1,5 +1,41 @@
 # Input
 
+## ジャンプのキーを変える
+
+「キーを変更」を押すと、ジャンプに割り当てるキーがSpaceとJの間で変わります。操作名は同じままです。
+
+<!-- lumyte:example id=binding kind=signals -->
+```csharp
+using Lumyte.Input.Abstractions;
+using Lumyte.Input.Actions;
+
+ActionProfile Bind(Key key)
+{
+    var jump = Compose.Action("jump", ActionValueKind.Button);
+    var binding = Compose.Binding(id: "jump-key", actionId: jump, control: InputControl.ForKey(key));
+    return Compose.Profile()[Compose.Context(id: "game")[
+        Compose.Context.Actions()[jump], Compose.Context.Bindings()[binding]]].Build();
+}
+
+var profile = Bind(Key.Space);
+Key Current() => (Key)profile.Bindings[0].Control.Index;
+preview.Text("操作", () => profile.Bindings[0].ActionId);
+preview.Text("キー", Current);
+preview.Button("キーを変更", () => profile = Bind(Current() == Key.Space ? Key.J : Key.Space));
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (Current() != Key.Space || Bind(Key.J).Bindings[0].Control != InputControl.ForKey(Key.J))
+{
+    throw new InvalidOperationException("Unexpected preview state.");
+}
+```
+
+`Action` はしたいこと、`Binding` は入力との対応、`Context` はその対応が使える場面です。この例は割り当てを作り直します。実際のキー入力は[ブラウザーUI](../ui/browser.md)で試せます。
+
+## 手元での実行と検証
+
 アクション・認識・永続設定を接続します。例は一時ディレクトリの設定ファイルを使用します。
 
 ## 実行環境と操作

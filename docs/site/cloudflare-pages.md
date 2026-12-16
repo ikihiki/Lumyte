@@ -1,6 +1,7 @@
 # Cloudflare Pagesへのドキュメント公開
 
-公開対象は、入口・Signals・2D基本図形のHTMLと、対話例の.NET Wasm hostです。
+公開対象は、ホーム・利用ガイド・サンプル一覧・開発／設計の入口と、対話例の.NET Wasm hostです。
+利用ガイドは`docs/features/`以下を機能別の目次とともに生成し、旧URLには移転案内を残します。
 サイト生成はdotnetからMarkdigとRoslynを使って実行します。Nodeによるサイト生成は行いません。
 
 ## Cloudflareで用意するもの

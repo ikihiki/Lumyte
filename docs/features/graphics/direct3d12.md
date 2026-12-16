@@ -1,5 +1,9 @@
 # Direct3D 12とWARP
 
+[ブラウザー版を実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/graphics/browser/index.html) ／ [Graphics：WebGPUの対応機能](browser.md)
+
+ブラウザー版は描画を始める前に、今のブラウザーでどのGPU機能を使えるかを調べます。下のローカル版とは実行環境が異なります。
+
 このコードはIDを指定して実行します。必要なOS・native library・接続先がなければ失敗し、別の実装へ切り替えません。
 
 ## 実行環境と操作

@@ -1,10 +1,10 @@
-import { dotnet } from '../_framework/dotnet.js';
+import { loadRuntime } from '../preview-runtime.js';
 
 const parameters = new URLSearchParams(location.search);
 const theme = parameters.get('theme');
 if (['light', 'dark'].includes(theme)) document.documentElement.dataset.theme = theme;
 const status = document.querySelector('#status');
-let exports, stopped = false, queue = Promise.resolve();
+let session, stopped = false, queue = Promise.resolve();
 function fail(error) {
     status.dataset.result = 'failed';
     status.textContent = String(error);
@@ -30,26 +30,30 @@ function render(json) {
     for (const line of state.Log) { const item = document.createElement('li'); item.textContent = line; log.append(item); }
     document.querySelector('#history').hidden = !state.Log.length;
     globalThis.signalDocumentationState = state;
-    status.dataset.result = 'ready'; status.textContent = 'C# Signals · WebGPU不要';
+    status.dataset.result = 'ready'; status.textContent = 'C# · WebGPU不要';
 }
 const ready = (async () => {
     globalThis.lumyteDocumentationKey = parameters.get('example');
-    const runtime = await dotnet.create();
-    exports = (await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName)).Lumyte.Documentation.Signals.Browser.Program;
-    const exitCode = await runtime.runMain();
-    if (exitCode !== 0) throw new Error(`Signals initialization failed: ${exitCode}`);
-    render(exports.Snapshot());
+    session = (await loadRuntime()).signals(globalThis.lumyteDocumentationKey);
+    render(session.snapshot());
 })();
 function invoke(id) {
     queue = queue.then(async () => {
         await ready;
-        if (!stopped) render(exports.Invoke(id));
+        if (!stopped) render(session.invoke(id));
     }).catch(fail);
     globalThis.documentationPending = queue;
 }
+globalThis.resetDocumentationExample = () => {
+    queue = queue.then(async () => {
+        await ready;
+        if (!stopped) render(session.reset());
+    }).catch(fail);
+    return queue;
+};
 async function stop() {
     await ready.catch(() => {}); await queue;
-    if (!stopped) { exports?.Stop(); stopped = true; status.dataset.result = 'stopped'; }
+    if (!stopped) { stopped = true; session?.stop(); status.dataset.result = 'stopped'; }
 }
 window.addEventListener('message', event => {
     if (event.source !== parent || event.origin !== location.origin) return;
@@ -59,6 +63,6 @@ window.addEventListener('message', event => {
         stop().then(() => parent.postMessage({type:'lumyte-docs-stopped', request:event.data.request}, location.origin)).catch(fail);
     }
 });
-window.addEventListener('pagehide', () => { stop().catch(() => {}); });
+window.addEventListener('pagehide', event => { if (!event.persisted) stop().catch(() => {}); });
 globalThis.documentationReady = ready;
 ready.catch(fail);
