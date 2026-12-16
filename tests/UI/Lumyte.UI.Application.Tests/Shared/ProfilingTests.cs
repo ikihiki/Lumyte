@@ -29,19 +29,31 @@ public sealed partial class ProfilingTests
 
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        internal TestWindow? Window { get; private set; }
+
+        internal Action? OnDraw { get; set; }
+
         internal override bool SupportsScreenshots => true;
 
         public override ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
         internal override ValueTask InitializeAsync(UiApplication application, IServiceProvider services, bool textInput, CancellationToken cancellationToken) => ValueTask.CompletedTask;
 
-        internal override ValueTask<UiDriverWindow> CreateWindowAsync(string key, string title, Vector2 size, UiDriverWindow? owner, bool primary, CancellationToken cancellationToken) => ValueTask.FromResult<UiDriverWindow>(new TestWindow(key));
+        internal override ValueTask<UiDriverWindow> CreateWindowAsync(string key, string title, Vector2 size, UiDriverWindow? owner, bool primary, CancellationToken cancellationToken)
+        {
+            Window = new TestWindow(key);
+            return ValueTask.FromResult<UiDriverWindow>(Window);
+        }
 
         internal override void Pump()
         {
         }
 
-        internal override Task<bool> DrawAsync(UiDriverWindow window, DrawingSnapshot2D scene) => Task.FromResult(true);
+        internal override Task<bool> DrawAsync(UiDriverWindow window, DrawingSnapshot2D scene)
+        {
+            OnDraw?.Invoke();
+            return Task.FromResult(true);
+        }
 
         internal override ValueTask CloseWindowAsync(UiDriverWindow window) => window.DisposeAsync();
 
@@ -176,11 +188,15 @@ public sealed partial class ProfilingTests
         private bool _visible;
         private bool _closed;
 
+        internal Action? OnAutomationFrame { get; set; }
+
         public override ValueTask DisposeAsync()
         {
             _closed = true;
             return ValueTask.CompletedTask;
         }
+
+        internal override void BeginAutomationFrame() => OnAutomationFrame?.Invoke();
 
         internal override UiWindowSourceSnapshot CaptureState() => new(1, null, new(20, 10), Vector2.One, _visible, _visible, _closed, _source);
 

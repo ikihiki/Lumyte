@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace Lumyte.Diagnostics.UI.Automation.Client;
 
 /// <summary>Samples one remote page sequentially and encodes only on the operator machine.</summary>
@@ -8,15 +6,18 @@ public sealed class UiVideoRecording : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly CancellationTokenSource _abort;
     private readonly Task<UiVideoRecordingResult> _completion;
-    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly TimeProvider _clock;
+    private readonly long _origin;
     private readonly object _gate = new();
     private readonly VideoAnnotationSession? _annotations;
     private long _stopTicks = long.MaxValue;
     private Task? _disposal;
     private int _stepActive;
 
-    private UiVideoRecording(Func<CancellationToken, Task<byte[]>> capture, IUiVideoEncoder encoder, UiVideoRecordingOptions options, string path, byte[] first, CancellationToken cancellationToken, VideoAnnotationSession? annotations)
+    private UiVideoRecording(Func<CancellationToken, Task<byte[]>> capture, IUiVideoEncoder encoder, UiVideoRecordingOptions options, string path, byte[] first, CancellationToken cancellationToken, VideoAnnotationSession? annotations, TimeProvider clock)
     {
+        _clock = clock;
+        _origin = clock.GetTimestamp();
         _annotations = annotations;
         _abort = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _completion = Task.Run(() => RunAsync(capture, encoder, options, path, first));
@@ -61,7 +62,7 @@ public sealed class UiVideoRecording : IAsyncDisposable
         {
             if (_disposal is null)
             {
-                Interlocked.CompareExchange(ref _stopTicks, _clock.Elapsed.Ticks, long.MaxValue);
+                Interlocked.CompareExchange(ref _stopTicks, _clock.GetElapsedTime(_origin).Ticks, long.MaxValue);
                 _stop.Cancel();
             }
         }
@@ -79,13 +80,13 @@ public sealed class UiVideoRecording : IAsyncDisposable
         }
     }
 
-    internal static async Task<UiVideoRecording> StartAsync(Func<CancellationToken, Task<byte[]>> capture, IUiVideoEncoder encoder, UiVideoRecordingOptions options, string path, CancellationToken cancellationToken, VideoAnnotationSession? annotations = null)
+    internal static async Task<UiVideoRecording> StartAsync(Func<CancellationToken, Task<byte[]>> capture, IUiVideoEncoder encoder, UiVideoRecordingOptions options, string path, CancellationToken cancellationToken, VideoAnnotationSession? annotations = null, TimeProvider? clock = null)
     {
         try
         {
             byte[] first = await capture(cancellationToken);
             await encoder.WriteAsync(first, cancellationToken);
-            return new(capture, encoder, options, path, first, cancellationToken, annotations);
+            return new(capture, encoder, options, path, first, cancellationToken, annotations, clock ?? TimeProvider.System);
         }
         catch
         {
@@ -138,21 +139,19 @@ public sealed class UiVideoRecording : IAsyncDisposable
                     break;
                 }
 
-                TimeSpan elapsed = _clock.Elapsed;
+                TimeSpan elapsed = _clock.GetElapsedTime(_origin);
                 await FillAsync(elapsed, _abort.Token);
+
+                // Keep the newest sample for the next elapsed timeline slot. Sampling
+                // faster than the output frame rate must not advance encoded time.
                 previous = next;
                 captured++;
-                if (encoded < FrameCount(options.MaximumDuration, options.FramesPerSecond))
-                {
-                    await encoder.WriteAsync(previous, _abort.Token);
-                    encoded++;
-                }
             }
 
             _abort.Token.ThrowIfCancellationRequested();
             using var finalization = CancellationTokenSource.CreateLinkedTokenSource(_abort.Token);
             finalization.CancelAfter(options.EncoderTimeout);
-            long ticks = Math.Min(_clock.Elapsed.Ticks, Interlocked.Read(ref _stopTicks));
+            long ticks = Math.Min(_clock.GetElapsedTime(_origin).Ticks, Interlocked.Read(ref _stopTicks));
             await FillAsync(TimeSpan.FromTicks(ticks), finalization.Token);
             if (_stop.IsCancellationRequested && !duration.IsCancellationRequested)
             {

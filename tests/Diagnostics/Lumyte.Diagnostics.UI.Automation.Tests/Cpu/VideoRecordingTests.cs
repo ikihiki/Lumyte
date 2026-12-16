@@ -1,4 +1,5 @@
 using Lumyte.Diagnostics.UI.Automation.Client;
+using Lumyte.UI.Automation.Tests;
 using Xunit;
 
 namespace Lumyte.Diagnostics.UI.Automation.Tests;
@@ -16,6 +17,54 @@ public sealed class VideoRecordingTests
     [InlineData(250, 30, 8)]
     [InlineData(1100, 30, 33)]
     public void FrameTimingRoundsUp(int milliseconds, int fps, long expected) => Assert.Equal(expected, UiVideoRecording.FrameCount(TimeSpan.FromMilliseconds(milliseconds), fps));
+
+    /// <summary>Checks fast samples replace pending images without advancing the encoded timeline.</summary>
+    /// <returns>The asynchronous check.</returns>
+    [Fact]
+    public async Task FastSamplesRetainLatestImageUntilNextTimelineSlotAsync()
+    {
+        var clock = new ManualClock();
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var encoder = new Encoder();
+        int captures = 0;
+        async Task<byte[]> CaptureAsync(CancellationToken token)
+        {
+            int number = ++captures;
+            if (number == 8)
+            {
+                pending.SetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
+            else if (number is > 1 and < 8)
+            {
+                clock.Advance(TimeSpan.FromMilliseconds(number == 7 ? 750 : number == 5 ? 500 : 250));
+            }
+
+            return [(byte)number];
+        }
+
+        var options = new UiVideoRecordingOptions { FramesPerSecond = 1, SampleInterval = TimeSpan.FromMilliseconds(100) };
+        await using UiVideoRecording recording = await UiVideoRecording.StartAsync(CaptureAsync, encoder, options, "demo.webm", default, clock: clock);
+        await pending.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        UiVideoRecordingResult result = await recording.StopAsync();
+        Assert.Equal(new byte[] { 1, 4, 6, 9 }, encoder.Images);
+        Assert.Equal(4, result.EncodedFrames);
+        Assert.Equal(8, result.CapturedFrames);
+        Assert.Equal(TimeSpan.FromSeconds(4), result.Duration);
+    }
+
+    /// <summary>Checks automatic expiry cannot exhaust a low-FPS budget once per capture.</summary>
+    /// <returns>The asynchronous check.</returns>
+    [Fact]
+    public async Task FastSamplesStayWithinAutomaticDurationBudgetAsync()
+    {
+        var encoder = new Encoder();
+        var options = new UiVideoRecordingOptions { FramesPerSecond = 1, SampleInterval = TimeSpan.FromMilliseconds(100), MaximumDuration = TimeSpan.FromMilliseconds(450) };
+        await using UiVideoRecording recording = await UiVideoRecording.StartAsync(_ => Task.FromResult<byte[]>([1]), encoder, options, "demo.webm", default);
+        UiVideoRecordingResult result = await recording.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(result.CapturedFrames > 1);
+        Assert.Equal(1, result.EncodedFrames);
+    }
 
     /// <summary>Checks bounded options reject invalid rates, sizes, deadlines and budgets.</summary>
     [Fact]
@@ -240,6 +289,8 @@ public sealed class VideoRecordingTests
     {
         internal Func<int, CancellationToken, ValueTask>? OnWrite { get; init; }
 
+        internal List<byte> Images { get; } = [];
+
         internal int Frames { get; private set; }
 
         internal int Completions { get; private set; }
@@ -249,6 +300,7 @@ public sealed class VideoRecordingTests
         public ValueTask WriteAsync(ReadOnlyMemory<byte> png, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            Images.Add(png.Span[0]);
             Frames++;
             return OnWrite?.Invoke(Frames, cancellationToken) ?? ValueTask.CompletedTask;
         }
