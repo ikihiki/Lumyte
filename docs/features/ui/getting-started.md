@@ -3,6 +3,8 @@
 青いボタンを一つ作ります。押すとオレンジになり、もう一度押すと青に戻ります。
 WebGPU対応のブラウザーで「実行」を選び、色の付いた部分を押してください。
 
+部品別の使い方：[Button](components/button.md) ／ [Rectangle](components/rectangle.md)
+
 ## ひとつの値で見た目を決める
 
 必要な状態は「点灯中かどうか」だけです。`Signal.Create(false)` で消灯から始めます。

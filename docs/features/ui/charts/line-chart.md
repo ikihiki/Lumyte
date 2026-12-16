@@ -1,5 +1,7 @@
 # X/Y折れ線チャート
 
+[注文数を表示する短い例と主な引数](../components/line-chart.md) ／ [部品一覧](../components.md)
+
 `Lumyte.UI.Charts`は、数値のX/Y座標を入力順に直線で結ぶ、任意導入のUIパッケージです。
 測定値の比較にも、平面上の経路にも使えます。日時やメトリクスに限定されません。
 点を作る`ChartPoint`、系列をまとめる`ChartSeries`、表示範囲を決める`ChartViewport`を組み合わせます。

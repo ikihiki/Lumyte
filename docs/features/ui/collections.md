@@ -2,6 +2,8 @@
 
 候補を並べて比較するなら `ListBox`、普段は選択結果だけを見せるなら `ComboBox` が向いています。
 
+部品別の使い方：[ListBox](components/list-box.md) ／ [ComboBox](components/combo-box.md)
+
 ## 色を一つ選ぶ
 
 青とオレンジのどちらかを押すと、下の細い帯が選んだ色に変わります。

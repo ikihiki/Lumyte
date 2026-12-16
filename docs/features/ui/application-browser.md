@@ -8,6 +8,8 @@
 
 起動には `UseBrowser()`、最初に出す画面には `UseRoot`、終了には `context.RequestStop` を使います。複数画面を扱うなら[ページ遷移](navigation.md)へ進みます。
 
+[設定画面を実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/ui/application-browser/index.html?settings)すると、同じホストで[チュートリアルの完成例](tutorial/launch.md)に切り替わります。
+
 ## 手元での実行と検証
 
 ## 実行環境と操作
@@ -32,6 +34,7 @@ The width is animated through a model Signal and an injected ManualClock. The GP
 ```csharp
 using Lumyte.Animation;
 using Lumyte.Core.Time;
+using Lumyte.Graphics.Text.Parley;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using Lumyte.UI.Application;
@@ -40,10 +43,17 @@ using Lumyte.UI.Application.Browser.Sample;
 using static Lumyte.UI.Compose;
 
 
+using var labels = args.Contains("--settings", StringComparer.Ordinal) ? new ParleyTextEngine2D() : null;
 UiApplicationBuilder builder = UiApplication.CreateBuilder(args).Configure(new() { AnimationClock = BrowserProbe.Clock }).UseBrowser();
+var settings = labels is null ? null : SettingsScreen.CreateRoot(labels);
 builder.UseRoot(context =>
 {
     BrowserProbe.Context = context;
+    if (settings is not null)
+    {
+        return settings(context);
+    }
+
     BrowserProbe.Width = Animate(BrowserProbe.Target, Duration.FromSeconds(1), UiAnimationInterpolators.Nullable(AnimationInterpolators.Float), AnimationEasing.Linear, () => BrowserProbe.Completed++);
     return Button(width: BrowserProbe.Width, height: 48, testId: "quit", onClick: context.RequestStop)[Rectangle(width: BrowserProbe.Width, height: 48, fill: new SRgba<float>(0.5f, 0.5f, 0.5f, 1))];
 });

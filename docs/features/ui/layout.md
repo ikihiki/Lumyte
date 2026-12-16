@@ -2,6 +2,8 @@
 
 ボタンを縦に並べるには `Stack` を使います。外側の余白は `Padding`、隣り合う子の間隔は `spacing` です。
 
+部品別の使い方：[Stack](components/stack.md) ／ [Flex](components/flex.md) ／ [Grid](components/grid.md) ／ [Wrap](components/wrap.md) ／ [Panel](components/panel.md) ／ [SizedBox](components/sized-box.md) ／ [Separator](components/separator.md)
+
 ## 余白と間隔を見分ける
 
 青いボタンを押すと、下のオレンジの帯だけが動きます。枠の左上からの距離は16のまま、部品の間隔が8と36で切り替わります。

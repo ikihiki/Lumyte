@@ -1,0 +1,39 @@
+# UI：ツールチップ（Tooltip）
+
+入力を奪わず、操作の補足を一時表示します。
+
+## 基本の使い方
+
+`Tooltip(popupHost: host, isOpen: show.Value, createPopup: CreateHelp)[anchor]` にメニュー用ホストと表示元を渡します。通常のポップアップとの違いは[ブラウザー例](../popup.md)でも比較できます。
+
+[実装と検証手順](../menus.md)。
+
+## バリエーションを試す
+
+操作が必要な説明には [Popup](popup.md) を使います。補足だけの場合は Tooltip にし、ホストで起点にポインターを合わせてから外し、表示を閉じてもフォーカスが移らないことを確認します。
+
+## 状態とイベント
+
+表示条件は `isOpen` で渡し、`createPopup` で毎回新しいヒントを作ります。
+
+## 主なプロパティ
+
+| 引数 | 既定値 | 役割 |
+| --- | --- | --- |
+| `isOpen` | false | 表示要求 |
+| `popupSize` | 240 × 80 | 表示寸法 |
+| `popupHost` | null | 表示に必要なホスト |
+
+## キーボードとアクセシビリティ
+
+ホバーだけに頼らず、キーボードでフォーカスを当てた場合にも説明を提供します。
+
+## 注意点
+
+受動的なヒント内にはボタンや必須の入力を置かないでください。
+
+## 関連項目
+
+[Popup](popup.md) ／ [Menu](menu.md) ／ [使い方を組み合わせる](../menus.md) ／ [部品一覧](../components.md)
+
+[APIリファレンス](../api.md) · [`Lumyte.UI.Controls` の Tooltip 定義](../../../../src/UI/Lumyte.UI.Controls/Compose.Tooltip.cs)

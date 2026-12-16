@@ -2,6 +2,8 @@
 
 処理がどこまで終わったかを表示するには `ProgressBar`、利用者が値を変える場合は [Slider](numeric.md) を使います。
 
+部品別の使い方：[Text](components/text.md) ／ [Icon](components/icon.md) ／ [Image](components/image.md) ／ [ProgressBar](components/progress-bar.md) ／ [BusyIndicator](components/busy-indicator.md)
+
 ## 完了数を割合に変える
 
 オレンジのボタンを押すたびに4件中1件が完了し、バーが4分の1ずつ伸びます。満杯の次は空に戻ります。

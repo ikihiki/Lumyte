@@ -107,7 +107,7 @@ public static class SiteBuilder
         string template = Path.Combine(staging, "template", "public");
         Directory.CreateDirectory(template);
         File.WriteAllText(Path.Combine(template, "main.css"), Assets.Css);
-        File.WriteAllText(Path.Combine(template, "main.js"), "import '/examples.js';\nexport default {};\n");
+        File.WriteAllText(Path.Combine(template, "main.js"), "import '/examples.js';\nimport '/catalog.js';\nexport default {};\n");
         File.WriteAllText(Path.Combine(staging, "docfx.json"), JsonSerializer.Serialize(new
         {
             build = new
@@ -159,6 +159,10 @@ public static class SiteBuilder
         SiteNavigation.WriteLegacyPages(output, pages);
 
         File.WriteAllText(Path.Combine(output, "examples.js"), Assets.Examples);
+        File.WriteAllText(Path.Combine(output, "catalog.js"), Assets.Catalog);
+
+        // Keep the modern theme's search controls and pagination, replace its tokenizer and ranking.
+        File.WriteAllText(Path.Combine(output, "public", "search-worker.min.js"), Assets.Search);
         File.Delete(Path.Combine(output, "xrefmap.yml"));
 
         // Debug maps are not needed for serving the documentation.
@@ -210,7 +214,8 @@ public static class SiteBuilder
             string entry = Path.GetRelativePath(root, Path.GetFullPath(Path.Combine(root, Path.GetDirectoryName(source)!, app[0]))).Replace('\\', '/');
             if (entry.StartsWith(Runner, StringComparison.Ordinal) && File.Exists(Path.Combine(root, entry))
                 && Regex.IsMatch(entry[Runner.Length..], "^[a-z-]+/[a-z-]+/index[.]html$", RegexOptions.CultureInvariant)
-                && (app.Length == 1 || app[1] is "popups" or "sequential" or "same-content"))
+                && (app.Length == 1 || app[1] is "popups" or "sequential" or "same-content"
+                    || (app[1] == "settings" && entry == Runner + "ui/application-browser/index.html")))
             {
                 return "/interactive/" + entry[Runner.Length..] + (app.Length == 2 ? "?" + app[1] : string.Empty);
             }

@@ -1,4 +1,5 @@
 <Project>
+  <Import Project="../../../tools/markdown/Documentation.UiExamples.props" />
   <PropertyGroup>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>

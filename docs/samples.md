@@ -9,6 +9,15 @@
 2. [余白を変える](features/ui/layout.md)：親の設定が子の位置にどう影響するかを見ます。
 3. [同じ部品を2つ置く](features/ui/functions.md)：押した方だけを更新します。
 
+## 日本語ラベルと実用例（WebGPU）
+
+- 設定画面：[1. 最初の画面を作る](features/ui/tutorial/screen.md) ／ [2. 文字とボタンを表示する](features/ui/tutorial/actions.md) ／ [3. 配置と余白を整える](features/ui/tutorial/layout.md) ／ [4. Signalで状態を管理する](features/ui/tutorial/state.md) ／ [5. 入力部品を追加する](features/ui/tutorial/inputs.md) ／ [6. 部品を関数に分ける](features/ui/tutorial/reuse.md) ／ [7. 確認画面に進む](features/ui/tutorial/navigation.md) ／ [8. DesktopとBrowserで起動する](features/ui/tutorial/launch.md)
+- 基本と表示：[Button](features/ui/components/button.md) ／ [Text](features/ui/components/text.md) ／ [Image](features/ui/components/image.md) ／ [Icon](features/ui/components/icon.md) ／ [Rectangle](features/ui/components/rectangle.md) ／ [Separator](features/ui/components/separator.md) ／ [BusyIndicator](features/ui/components/busy-indicator.md) ／ [ProgressBar](features/ui/components/progress-bar.md) ／ [LineChart](features/ui/components/line-chart.md)
+- 入力と選択：[Switch](features/ui/components/switch.md) ／ [CheckBox](features/ui/components/check-box.md) ／ [RadioGroup](features/ui/components/radio-group.md) ／ [ToggleButton](features/ui/components/toggle-button.md) ／ [Slider](features/ui/components/slider.md) ／ [RangeSlider](features/ui/components/range-slider.md)
+- レイアウト：[Stack](features/ui/components/stack.md) ／ [Flex](features/ui/components/flex.md) ／ [Grid](features/ui/components/grid.md) ／ [Wrap](features/ui/components/wrap.md) ／ [Panel](features/ui/components/panel.md) ／ [SizedBox](features/ui/components/sized-box.md) ／ [ScrollView](features/ui/components/scroll-view.md) ／ [ScrollBar](features/ui/components/scroll-bar.md)
+- 一覧とデータ：[ItemsRepeater](features/ui/components/items-repeater.md) ／ [ListBox](features/ui/components/list-box.md) ／ [TreeView](features/ui/components/tree-view.md) ／ [DataGrid](features/ui/components/data-grid.md)
+- 切り替えと通知：[TabView](features/ui/components/tab-view.md) ／ [Expander](features/ui/components/expander.md) ／ [Menu](features/ui/components/menu.md) ／ [Dialog](features/ui/components/dialog.md) ／ [Toast](features/ui/components/toast.md)
+
 ## UIの部品を試す（WebGPU）
 
 - 設定画面：[スイッチ](features/ui/controls.md) ／ [スライダー](features/ui/numeric.md) ／ [進捗バー](features/ui/media.md)
@@ -31,12 +40,13 @@
 
 Wasmに対応したブラウザーを使います。WebGPUにはHTTPSまたはlocalhost、音声の開始には画面内のボタン操作が必要です。
 
+- [設定画面を実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/application-browser/index.html?settings)：通知と音量を変更して保存（[完成版のコード](features/ui/tutorial/launch.md)）
 - [標準ホストを実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/application-browser/index.html)：灰色のボタンで終了（[説明とコード](features/ui/application-browser.md)）
 - [入力とフォーカスを実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/browser/index.html)：クリックとTabを比較（[説明とコード](features/ui/browser.md)）
 - [ポップアップを実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/browser/index.html?popups)：青い部分を右クリック（[説明とコード](features/ui/popup.md)）
 - [ページ移動を実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/navigation-browser/index.html)：ホームから詳細へ移動（[説明とコード](features/ui/navigation-browser.md)）
 - [ページとDIを実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/pages-browser/index.html)：共有する値と画面の寿命（[説明とコード](features/ui/pages-browser.md)）
-- [画面遷移を実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html)：0.5秒ずつ進めて比較（[説明とコード](features/ui/transitions-browser.md)）
+- [画面遷移を実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html)：[順次切り替え](../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html?sequential)・[共有要素の移動](../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html?same-content)と0.5秒ずつ進めて比較（[説明とコード](features/ui/transitions-browser.md)）
 - [地図を実行](../samples/Lumyte.Documentation.Runner/wwwroot/maps/browser/index.html)：同梱データを表示（[説明とコード](features/maps/browser.md)）
 - [GPUの機能を実行](../samples/Lumyte.Documentation.Runner/wwwroot/graphics/browser/index.html)：対応機能と制限値を確認（[説明とコード](features/graphics/browser.md)）
 - [文字の配置を実行](../samples/Lumyte.Documentation.Runner/wwwroot/graphics/text-browser/index.html)：付属フォントを使って描画（[説明とコード](features/graphics/text-browser.md)）

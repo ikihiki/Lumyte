@@ -197,6 +197,34 @@ try {
     }
     await call('Page.navigate', {url:origin+'/guides/ui/'});
     await wait(`document.readyState==='complete' && document.querySelector('article a[href="layout/index.html"]')`, 'UI category landing');
+    await call('Page.navigate', {url:origin+'/guides/ui/components/'});
+    await wait(`document.querySelector('.component-count') && !document.querySelector('#search-query').disabled`, 'UI catalog and search');
+    const entries = await evaluate(`[...document.querySelectorAll('.component-grid a')].map(a => a.pathname)`);
+    assert.equal(entries.length, 44, 'All UI components are listed');
+    assert.ok(entries.includes('/guides/ui/components/button/'));
+    assert.equal(new Set(entries).size, entries.length, 'Each component appears once');
+    await evaluate(`(() => {
+        const filter = document.querySelector('article input[type=search]');
+        filter.value = '音量';
+        filter.dispatchEvent(new Event('input'));
+    })()`);
+    assert.ok(await evaluate(`document.querySelector('.component-grid li:not([hidden]) a').pathname.endsWith('/slider/')`));
+    for (const [term, slug] of [
+        ['ボタン','button'], ['Button','button'], ['チェックボックス','check-box'], ['ラジオボタン','radio-group'],
+        ['すいっち','switch'], ['ｽﾗｲﾀﾞｰ','slider'], ['音量 確定','slider'], ['トースト','toast'],
+    ]) {
+        await evaluate(`(() => {
+            const input = document.querySelector('#search-query');
+            input.value = ${JSON.stringify(term)};
+            input.dispatchEvent(new Event('input'));
+        })()`);
+        await wait(`document.querySelector('.search-list')?.textContent.includes(${JSON.stringify(term)})`, 'search for ' + term);
+        assert.equal(await evaluate(`document.querySelector('.sr-item a')?.pathname`), '/guides/ui/components/' + slug + '/index.html', term);
+    }
+    await call('Page.navigate', {url:origin+'/guides/ui/tutorial/launch/'});
+    await wait(`document.querySelector('#example-settings-launch .example-header')`, 'settings tutorial');
+    assert.equal(await evaluate(`document.querySelector('article a[href$="?settings"]')?.href`),
+        origin+'/interactive/ui/application-browser/index.html?settings', 'Launch the published settings app, not the source page');
     await call('Page.navigate', {url:origin+'/features/signals/?from=legacy#最初のsignal'});
     await wait(`location.pathname==='/guides/signals/overview/' && document.readyState==='complete' && document.querySelector('article h1')`, 'legacy URL migration');
     assert.equal(await evaluate('location.search'), '?from=legacy');
@@ -359,6 +387,22 @@ try {
     await wait(`${frame(0)}.contentWindow.documentationState.Revision===1`, 'UI pointer input');
     const after = (await capture(0, 'button-after'))(40, 30);
     assert.ok(after[0]>240 && Math.abs(after[1]-165)<=3 && after[2]<10, 'Button turns orange: ' + after);
+    await call('Page.navigate', {url:origin+'/guides/ui/components/button/'});
+    await wait(`document.querySelector('#example-save .example-header')`, 'labelled button');
+    await evaluate(`document.querySelector('#example-save button[data-example-src]').click()`);
+    await ready(0);
+    const savedLabel = await capture(0, 'label-before');
+    await click(0, 'canvas', 52, 32);
+    await wait(`${frame(0)}.contentWindow.documentationState.Revision===1`, 'save button activation');
+    const updatedLabel = await capture(0, 'label-after');
+    let ink = 0, changed = 0;
+    for (let y = 65; y < 100; y++) {
+        for (let x = 16; x < 140; x++) {
+            if (savedLabel(x,y)[0] > 160) ink++;
+            if (Math.abs(savedLabel(x,y)[0] - updatedLabel(x,y)[0]) > 80) changed++;
+        }
+    }
+    assert.ok(ink > 20 && changed > 20, 'Japanese status label must be drawn and updated');
     await call('Page.navigate', {url:origin+'/guides/animation/overview/'});
     await wait(`document.querySelector('#example-fade .example-header')`, 'animation without WebGPU');
     await evaluate(`document.querySelector('#example-fade button[data-example-src]').click()`);
