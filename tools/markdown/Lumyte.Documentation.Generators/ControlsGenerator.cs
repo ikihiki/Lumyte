@@ -37,20 +37,24 @@ public sealed class ControlsGenerator : IIncrementalGenerator
             }
 
             var storiesBySlug = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            foreach ((string Path, string Text) file in input.Left.Where(f => f.Path.EndsWith(".md", StringComparison.Ordinal)))
+
+            // A host-backed story can stand alone on a page without a drawing example.
+            foreach (IGrouping<string, (string Path, string Text)> group in input.Left.GroupBy(f => System.IO.Path.GetFileNameWithoutExtension(f.Path), StringComparer.Ordinal))
             {
-                string slug = System.IO.Path.GetFileNameWithoutExtension(file.Path);
-                string source = input.Left.FirstOrDefault(f => System.IO.Path.GetFileName(f.Path) == slug + ".story").Text
+                string slug = group.Key;
+                (string Path, string Text) file = group.SingleOrDefault(f => f.Path.EndsWith(".md", StringComparison.Ordinal));
+                (string Path, string Text) custom = group.SingleOrDefault(f => f.Path.EndsWith(".story", StringComparison.Ordinal));
+                string source = custom.Text
                     ?? Regex.Match(file.Text, @"(?m)^<!-- lumyte:example [^\r\n]*kind=drawing2d -->\s*\x60{3}csharp\s*([\s\S]*?)^\x60{3}").Groups[1].Value;
                 try
                 {
                     string name = string.Concat(slug.Split('-').Select(s => char.ToUpperInvariant(s[0]) + s.Substring(1)));
-                    Generate(output, input.Right, name, Regex.IsMatch(file.Text, @"<!-- lumyte:example id=look-"), source.Replace("\r\n", "\n").Trim());
+                    Generate(output, input.Right, name, file.Text is null || Regex.IsMatch(file.Text, @"<!-- lumyte:example id=look-"), source.Replace("\r\n", "\n").Trim());
                     storiesBySlug.Add(slug, name + "Story");
                 }
                 catch (InvalidOperationException error)
                 {
-                    output.ReportDiagnostic(Diagnostic.Create(_invalid, Location.None, file.Path + ": " + error.Message));
+                    output.ReportDiagnostic(Diagnostic.Create(_invalid, Location.None, (custom.Path ?? file.Path) + ": " + error.Message));
                 }
             }
 
@@ -75,19 +79,32 @@ public sealed class ControlsGenerator : IIncrementalGenerator
 
     private static void Generate(SourceProductionContext output, Compilation compilation, string name, bool light, string source)
     {
-        CompilationUnitSyntax root = SyntaxFactory.ParseCompilationUnit(source);
+        SyntaxTree tree = CSharpSyntaxTree.ParseText(source, (CSharpParseOptions)compilation.SyntaxTrees.First().Options);
+        CompilationUnitSyntax root = tree.GetCompilationUnitRoot();
         InvocationExpressionSyntax[] calls = root.DescendantNodes().OfType<InvocationExpressionSyntax>().ToArray();
-        InvocationExpressionSyntax call = calls.FirstOrDefault(c => c.Expression.ToString() == name)
+        InvocationExpressionSyntax call = calls.FirstOrDefault(c => c.Expression is SimpleNameSyntax id && id.Identifier.ValueText == name)
             ?? throw new InvalidOperationException($"No {name}(...) in the first drawing example.");
-        INamedTypeSymbol type = root.Usings.Select(u => compilation.GetTypeByMetadataName(u.Name + "+Definitions+" + name))
+        var factory = (SimpleNameSyntax)call.Expression;
+        string metadata = name + (factory.Arity == 0 ? string.Empty : "`" + factory.Arity);
+        INamedTypeSymbol type = root.Usings.Select(u => compilation.GetTypeByMetadataName(u.Name + "+Definitions+" + metadata))
             .FirstOrDefault(t => t is not null && Has(t, "Lumyte.Composition.ComposableAttribute"))
             ?? throw new InvalidOperationException($"No [Composable] declaration for {name} in the static imports.");
+        if (factory is GenericNameSyntax generic)
+        {
+            SemanticModel model = compilation.AddSyntaxTrees(tree).GetSemanticModel(tree);
+            type = type.Construct(generic.TypeArgumentList.Arguments.Select(argument =>
+                model.GetTypeInfo(argument).Type is { TypeKind: not TypeKind.Error } resolved
+                    ? resolved : throw new InvalidOperationException($"Cannot resolve type argument {argument}.")).ToArray());
+        }
+
         string qualified = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         string[] parameters = call.ArgumentList.Arguments.Select(a => a.NameColon?.Name.Identifier.ValueText
             ?? throw new InvalidOperationException("Playground examples require named component arguments.")).ToArray();
         var controls = new List<string>();
         var bindings = new Dictionary<string, string>(StringComparer.Ordinal);
         var callbacks = new HashSet<string>(StringComparer.Ordinal);
+        var required = new List<string>();
+        var requiredSeed = new List<string>();
         var imports = new SortedSet<string>(StringComparer.Ordinal);
         for (INamedTypeSymbol? owner = type; owner is not null; owner = owner.BaseType)
         {
@@ -101,6 +118,16 @@ public sealed class ControlsGenerator : IIncrementalGenerator
                 };
                 string key = member.Name.TrimStart('_');
                 key = char.ToLowerInvariant(key[0]) + key.Substring(1);
+                bool mandatory = member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true };
+                if (mandatory)
+                {
+                    required.Add("@" + member.Name + " = default!");
+                    if (!parameters.Contains(key))
+                    {
+                        throw new InvalidOperationException($"Missing required argument {key}.");
+                    }
+                }
+
                 string displayed = value.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
                 bool nullable = value.NullableAnnotation == NullableAnnotation.Annotated;
                 if (value is INamedTypeSymbol named && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
@@ -110,13 +137,32 @@ public sealed class ControlsGenerator : IIncrementalGenerator
                 }
 
                 string kind = Kind(value);
+                if (kind == "strings" && key != "expandedKeys")
+                {
+                    kind = "readonly";
+                }
+
                 string[] choices = value.TypeKind == TypeKind.Enum
                     ? value.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue).Select(f => f.Name).ToArray()
                     : Array.Empty<string>();
+                if (key == "selectedKey" && kind == "text")
+                {
+                    choices = SelectionKeys(call);
+                    if (choices.Length > 0)
+                    {
+                        kind = "choice";
+                    }
+                }
+
                 string id = Quote(key);
-                string info = $"{id}, {Quote(displayed)}, {Quote(owner.Name)}, {Quote(kind)}, {Bool(nullable)}, {Bool(parameters.Contains(key))}";
+                string info = $"{id}, {Quote(displayed)}, {Quote(owner.Name)}, {Quote(kind)}, {Bool(nullable)}, {Bool(parameters.Contains(key))}, {Bool(mandatory)}";
                 if (kind is "readonly" or "event")
                 {
+                    if (mandatory)
+                    {
+                        requiredSeed.Add($"@{key}: default({value.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)})!");
+                    }
+
                     controls.Add($"new({info}, null, null, [])");
                     if (value is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 })
                     {
@@ -127,29 +173,35 @@ public sealed class ControlsGenerator : IIncrementalGenerator
                 }
 
                 // A non-default enum or color may not occur anywhere in the original example.
-                if (kind is "enum" or "color")
+                if (kind is "enum" or "color" or "range" or "size")
                 {
                     imports.Add(value.ContainingNamespace.ToDisplayString());
                 }
 
                 string values = string.Join(", ", choices.Select(Quote));
-                controls.Add($"new({info}, Playground.Format(api.@{member.Name}), Playground.Format(seed.@{member.Name}), [{values}])");
+                string defaultValue = mandatory ? "null" : $"Playground.Format(api.@{member.Name})";
+                controls.Add($"new({info}, {defaultValue}, Playground.Format(seed.@{member.Name}), [{values}])");
                 string read = Read(value, kind, key, nullable, choices);
                 bindings.Add(key, $"@{key}: {read}");
             }
         }
 
         string[] fixedArgs = call.ArgumentList.Arguments.Where(a => !bindings.ContainsKey(a.NameColon!.Name.Identifier.ValueText)).Select(a => a.ToString()).ToArray();
-        string seed = string.Join(", ", call.ArgumentList.Arguments.Where(a => bindings.ContainsKey(a.NameColon!.Name.Identifier.ValueText)));
+        string seed = string.Join(", ", requiredSeed.Concat(call.ArgumentList.Arguments
+            .Where(a => bindings.ContainsKey(a.NameColon!.Name.Identifier.ValueText)).Select(a => a.ToString())));
         var arguments = bindings.Values.Concat(fixedArgs).ToList();
 
         // The declaration's event type is checked by the compiler. Other delegates remain documentation only.
-        if (callbacks.Contains("onChanged") && !parameters.Contains("onChanged"))
+        Bind("onChanged", "value", "isChecked", "isOn", "isExpanded", "selectedKey");
+        Bind("onSelectionChanged", "selectedKey");
+        Bind("onExpandedChanged", "expandedKeys");
+
+        void Bind(string callback, params string[] candidates)
         {
-            string? target = new[] { "value", "isChecked", "isOn", "isExpanded" }.FirstOrDefault(bindings.ContainsKey);
-            if (target is not null)
+            if (callbacks.Contains(callback) && !parameters.Contains(callback)
+                && candidates.FirstOrDefault(bindings.ContainsKey) is { } target)
             {
-                arguments.Add($"onChanged: v => args.Change({Quote(target)}, v)");
+                arguments.Add($"{callback}: v => args.Change({Quote(target)}, v)");
             }
         }
 
@@ -185,7 +237,7 @@ public sealed class ControlsGenerator : IIncrementalGenerator
 
             string kind = extra.Expression.ToString().Substring(6);
             string display = kind switch { "Text" => "string", "Boolean" => "bool", "Number" => "float", "Color" => "SRgba<float>", _ => throw new InvalidOperationException("Unknown story control.") };
-            controls.Add($"new({Quote(key)}, {Quote(display)}, \"Story\", {Quote(kind.ToLowerInvariant())}, false, true, null, Playground.Format({a[1].Expression}), [])");
+            controls.Add($"new({Quote(key)}, {Quote(display)}, \"Story\", {Quote(kind.ToLowerInvariant())}, false, true, false, null, Playground.Format({a[1].Expression}), [])");
             code = code.Replace(extra.ToString(), $"args.{kind}({Quote(key)})");
             template = template.Replace(extra.ToString(), "__LUMYTE_" + key + "__");
             component = component.Replace(extra.ToString(), "__LUMYTE_" + key + "__");
@@ -203,13 +255,44 @@ public sealed class ControlsGenerator : IIncrementalGenerator
         file.AppendLine("using Lumyte.Documentation.Examples;\nnamespace " + Host + ";");
         file.AppendLine($"internal static class {name}Story\n{{");
         file.AppendLine("    internal static PlaygroundStory Describe()\n    {");
-        file.AppendLine($"        var api = new {qualified}();\n        var seed = {name}({seed});");
+        string initializer = required.Count == 0 ? string.Empty : " { " + string.Join(", ", required) + " }";
+        file.AppendLine($"        var api = new {qualified}(){initializer};\n        var seed = {factory}({seed});");
         file.AppendLine($"        return new({Quote(name)}, {Bool(light)}, {Quote(template)}, {Quote(component)}, [{string.Join(", ", fixedArgs.Select(Quote))}], [");
         file.AppendLine("            " + string.Join(",\n            ", controls) + "]);\n    }");
         file.AppendLine("    internal static DrawingExample2D Create(Playground args)\n    {");
         file.AppendLine(code);
         file.AppendLine("    }\n}");
         output.AddSource(name + "Story.g.cs", SourceText.From(file.ToString(), Encoding.UTF8));
+    }
+
+    // The catalog uses literal string items or keyed children. Do not guess keys for computed selectors.
+    private static string[] SelectionKeys(InvocationExpressionSyntax call)
+    {
+        IEnumerable<ArgumentSyntax> args = call.ArgumentList.Arguments;
+        if (call.Parent is ElementAccessExpressionSyntax slots)
+        {
+            args = args.Concat(slots.ArgumentList.DescendantNodes().OfType<ArgumentSyntax>());
+        }
+
+        var choices = new List<string>();
+        foreach (ArgumentSyntax argument in args)
+        {
+            string? key = argument.NameColon?.Name.Identifier.ValueText;
+            if (key == "key" && argument.Parent != call.ArgumentList && argument.Expression is LiteralExpressionSyntax child)
+            {
+                choices.Add(child.Token.ValueText);
+            }
+
+            if (key == "items" && argument.Expression is ImplicitArrayCreationExpressionSyntax items
+                && call.ArgumentList.Arguments.Any(a => a.NameColon?.Name.Identifier.ValueText == "keySelector"
+                    && a.Expression is SimpleLambdaExpressionSyntax lambda && lambda.Body.ToString() == lambda.Parameter.Identifier.ValueText))
+            {
+                choices.AddRange(items.Initializer.Expressions.OfType<LiteralExpressionSyntax>()
+                    .Where(e => e.IsKind(SyntaxKind.StringLiteralExpression)).Select(e => e.Token.ValueText));
+            }
+        }
+
+        return choices.Distinct(StringComparer.Ordinal).ToArray();
     }
 
     private static string Kind(ITypeSymbol value) => value.SpecialType switch
@@ -220,6 +303,9 @@ public sealed class ControlsGenerator : IIncrementalGenerator
         _ when value.TypeKind == TypeKind.Enum => "enum",
         _ when value.TypeKind == TypeKind.Delegate => "event",
         _ when value.ToDisplayString() == "Lumyte.Mathematics.Colors.SRgba<float>" => "color",
+        _ when value.ToDisplayString() == "Lumyte.UI.Controls.SliderRange" => "range",
+        _ when value.ToDisplayString() == "System.Numerics.Vector2" => "size",
+        _ when value.ToDisplayString() == "System.Collections.Generic.IReadOnlyList<string>" => "strings",
         _ => "readonly",
     };
 
@@ -233,7 +319,10 @@ public sealed class ControlsGenerator : IIncrementalGenerator
             "number" when type.SpecialType == SpecialType.System_Double => $"args.Real({id})",
             "number" when type.SpecialType == SpecialType.System_Int32 => $"args.Integer({id})",
             "number" => $"args.Number({id})",
-            "text" => $"args.Text({id})",
+            "text" or "choice" => $"args.Text({id})",
+            "range" => $"args.Range({id})",
+            "size" => $"args.Size({id})",
+            "strings" => $"args.Strings({id})",
             "color" => $"args.Color({id})",
             "enum" => "args.Text(" + id + ") switch { " + string.Join(", ", choices.Select(c => $"{Quote(c)} => {qualified}.@{c}")) + ", _ => throw new global::System.ArgumentException(" + id + ") }",
             _ => throw new InvalidOperationException("No reader for " + kind),

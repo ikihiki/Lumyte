@@ -28,6 +28,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`width` でメニューの幅を変えられます。
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

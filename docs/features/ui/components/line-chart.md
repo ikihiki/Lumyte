@@ -35,6 +35,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`strokeWidth` で折れ線の太さを変えられます。
+
 ## 見本の補足
 
 3日間の注文数を表示します。X の単位は日、Y の単位は件です。

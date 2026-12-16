@@ -2,6 +2,10 @@
 
 操作のヒントを一時的に表示します。
 
+## Playground
+
+`isOpen` で補足を表示・非表示にできます。
+
 ## 基本の使い方
 
 `Tooltip(popupHost: host, isOpen: show.Value, createPopup: CreateHelp)[anchor]` にメニュー用ホストと表示元を渡します。通常のポップアップとの違いは[ブラウザー例](../popup.md)でも比較できます。

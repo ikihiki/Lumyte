@@ -2,6 +2,12 @@
 
 アプリ内に Web ページを表示します。
 
+## Playground
+
+`width` と `height` で表示枠を調整できます。
+
+枠は未接続の WebView の配置を示します。外部ページの描画には CEF が必要です。
+
 ## 基本の使い方
 
 `WebView(session: session, automationName: "ヘルプ")` に所有側のセッションを渡します。[準備前の保留](../webview.md)は WebGPU なしで試せます。

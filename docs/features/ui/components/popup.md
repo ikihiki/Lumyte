@@ -2,6 +2,12 @@
 
 部品の近くに操作欄を開きます。
 
+## Playground
+
+`placement` で起点に対する表示位置を選べます。
+
+見本では同じキャンバス内で配置を比較します。別ウィンドウを開くには実行ホストが必要です。
+
 ## 基本の使い方
 
 [ブラウザーで実行](../../../../samples/Lumyte.Documentation.Runner/wwwroot/ui/browser/index.html?popups)し、青い領域を右クリックします。`Popup(key: "menu", anchor: "trigger", isOpen: open.Value)[body]` の anchor は起点のキーです。

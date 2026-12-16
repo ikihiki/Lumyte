@@ -2,6 +2,10 @@
 
 メニューの項目を一つ表示します。
 
+## Playground
+
+`isChecked` でチェック表示を切り替えられます。
+
 ## 基本の使い方
 
 `MenuItem(key: "save", onInvoke: Save)[label]` を Menu に入れます。

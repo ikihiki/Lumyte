@@ -24,6 +24,7 @@
     <AdditionalFiles Include="../../docs/features/ui/functions.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/ui/headless.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/ui/webview.md" LumyteDocumentationPreviewsOnly="true" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.TextEditing.Parley/Lumyte.UI.TextEditing.Parley.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <ProjectReference Include="../../src/UI/Lumyte.UI.WebView/Lumyte.UI.WebView.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <AdditionalFiles Include="../../docs/features/ui/layout.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/ui/media.md" LumyteDocumentationPreviewsOnly="true" />

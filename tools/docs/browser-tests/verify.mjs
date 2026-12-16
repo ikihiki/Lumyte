@@ -49,9 +49,11 @@ try {
     socket = new WebSocket(tabs.find(tab => tab.type === 'page').webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, {once:true}); socket.addEventListener('error', reject, {once:true}); });
     let id = 0;
+    let mainFrameUrl = '';
     const pending = new Map();
     socket.addEventListener('message', event => {
         const message = JSON.parse(event.data);
+        if (message.method === 'Page.frameNavigated' && !message.params.frame.parentId) mainFrameUrl = message.params.frame.url;
         if (message.id) {
             const promise = pending.get(message.id); pending.delete(message.id);
             if (message.error) promise?.reject(new Error(JSON.stringify(message.error))); else promise?.resolve(message.result);
@@ -76,9 +78,13 @@ try {
         if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
         return result.result.value;
     }
-    async function wait(expression, label) {
+    async function wait(expression, label, destination = '') {
         const deadline = Date.now() + 120000;
-        while (Date.now() < deadline) { if (await evaluate(expression)) return; await delay(100); }
+        while (Date.now() < deadline) {
+            // A client-side redirect destroys the old JS context. Wait for the destination before evaluating.
+            if (mainFrameUrl.startsWith(destination) && await evaluate(expression)) return;
+            await delay(100);
+        }
         throw new Error('Timed out: ' + label + '; errors: ' + errors.join('\n'));
     }
     async function verifySourceCode(source) {
@@ -315,7 +321,7 @@ try {
     assert.equal(await evaluate(`document.querySelector('article a[href$="?settings"]')?.href`),
         origin+'/interactive/ui/application-browser/index.html?settings', 'Launch the published settings app, not the source page');
     await call('Page.navigate', {url:origin+'/features/signals/?from=legacy#最初のsignal'});
-    await wait(`location.pathname==='/guides/signals/overview/' && document.readyState==='complete' && document.querySelector('article h1')`, 'legacy URL migration');
+    await wait(`location.pathname==='/guides/signals/overview/' && document.readyState==='complete' && document.querySelector('article h1')`, 'legacy URL migration', origin + '/guides/signals/overview/');
     assert.equal(await evaluate('location.search'), '?from=legacy');
     assert.equal(await evaluate('decodeURIComponent(location.hash)'), '#最初のsignal');
     assert.ok(await evaluate(`Boolean(document.getElementById(decodeURIComponent(location.hash.slice(1))))`), 'Legacy anchor must exist on the destination');
@@ -531,6 +537,62 @@ try {
             assert.equal(await evaluate("document.querySelector('#example-look-basic .example-placeholder').hidden"), false);
         }
         await verifyPlayground(component);
+    }
+    // Exercise controls whose schema depends on a generic type, a parent story,
+    // a required parameter, a popup host or a value with two coordinates.
+    for (const [component, name, value, fragment] of [
+        ['list-box', 'selectedKey', '大阪', 'selectedKey: "大阪"'],
+        ['combo-box', 'selectedKey', '福岡', 'selectedKey: "福岡"'],
+        ['range-slider', 'value', '0.35', 'new SliderRange(0.35, 0.8)'],
+        ['tree-view', 'expandedKeys', '資料', 'new string[] { "資料" }'],
+        ['tab-item', 'label', '設定', 'value: "設定"'],
+        ['popup', 'placement', 'TopStart', 'placement: PopupPlacement.TopStart'],
+        ['dialog', 'initialClientSize', '200', 'new Vector2(200f, 96f)'],
+        ['text-box', 'text', '保存', 'text: "保存"'],
+        ['numeric-box', 'value', '68', 'value: 68'],
+    ]) {
+        const path = '/guides/ui/components/' + component + '/';
+        await call('Page.navigate', {url:origin + path});
+        await wait(`location.pathname === '${path}' && document.querySelector('.playground > button, .pg-stage')`, component + ' playground');
+        await evaluate("document.querySelector('.playground > button')?.click()");
+        await wait("document.querySelector('.pg-stage')", component + ' controls');
+        const code = "document.querySelector('.pg-source code').textContent";
+        const initial = await evaluate(code);
+        if (process.argv.includes('--capture-previews')) {
+            await wait("document.querySelector('.pg-start img')?.naturalWidth === 320", component + ' initial image');
+        }
+        await evaluate(`(() => {
+            const field = document.querySelector('.pg-editor [name="${name}"]');
+            field.value = ${JSON.stringify(value)};
+            field.dispatchEvent(new Event(field.tagName === 'SELECT' || field.type === 'number' ? 'change' : 'input'));
+        })()`);
+        const idle = "!document.querySelector('.pg-stage').hasAttribute('aria-busy')";
+        await wait(idle, component + ' update');
+        assert.equal(await evaluate("document.querySelector('.pg-stage canvas').hidden"), false, component);
+        assert.ok((await evaluate(code)).includes(fragment), component + ' edited C#');
+        const tap = async (x, y) => {
+            await evaluate(`(() => {
+                const canvas = document.querySelector('.pg-stage canvas'), rect = canvas.getBoundingClientRect();
+                canvas.dispatchEvent(new MouseEvent('click', { detail: 1,
+                    clientX: rect.left + rect.width * ${x} / 320, clientY: rect.top + rect.height * ${y} / 180 }));
+            })()`);
+            await wait(idle, component + ' pointer');
+        };
+        if (component === 'combo-box') {
+            await tap(158, 38);
+            await tap(144, 105);
+            assert.equal(await evaluate("document.querySelector('.pg-editor [name=selectedKey]').value"), '大阪');
+            assert.match(await evaluate(code), /selectedKey: "大阪"/);
+        } else if (component === 'range-slider') {
+            await tap(206, 90);
+            const upper = await evaluate("document.querySelectorAll('.pg-pair input')[1].value");
+            assert.ok(Number(upper) > 0.65 && Number(upper) < 0.75, 'Upper thumb moved');
+            assert.equal(upper, String(Number(Number(upper).toFixed(2))), 'Use the 0.01 tick precision');
+            assert.ok((await evaluate(code)).includes(`new SliderRange(0.35, ${upper})`));
+        }
+        await evaluate("document.querySelector('.pg-row[data-name=\"" + name + "\"] > button').click()");
+        await wait(idle, component + ' individual reset');
+        assert.equal(await evaluate(code), initial, component + ' initial C#');
     }
     await call('Page.navigate', {url:origin+'/guides/ui/concepts/state/'});
     await wait(`document.querySelector('#example-save .example-header')`, 'labelled button');

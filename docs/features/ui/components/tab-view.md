@@ -32,6 +32,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`selectedKey` で表示するタブを切り替えられます。
+
 ## 見本の補足
 
 左の二つの見出しを押します。表示名と本文は別のスロットです。

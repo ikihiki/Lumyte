@@ -2,6 +2,10 @@
 
 届いた通知をまとめて配置します。
 
+## Playground
+
+`width` で通知の表示領域を変えられます。
+
 ## 基本の使い方
 
 `ToastHost(notices, width: 220, height: 96)` を画面に設置します。

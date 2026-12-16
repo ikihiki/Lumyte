@@ -31,6 +31,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`thumbColor` でつまみの色を変えられます。
+
 ## 見本の補足
 
 右のバーで上端と下端の間を移動します。

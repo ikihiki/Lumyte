@@ -2,6 +2,10 @@
 
 候補を開いて一つの項目を選びます。
 
+## Playground
+
+`selectedKey` で表示する都市を選べます。
+
 ## 基本の使い方
 
 `ComboBox<string>` に `items`、`keySelector`、`popupHost` を指定し、`Item`、`SelectedItem`、`Empty` の表示を分けます。候補を常に出す構成は [ListBox](../collections.md#example-try-list-box) で試せます。

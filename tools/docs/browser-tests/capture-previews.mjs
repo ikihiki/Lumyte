@@ -22,31 +22,42 @@ export async function capturePreviews({ root, call, evaluate }) {
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         };
     })()`);
+    async function capture(key) {
+        await evaluate(`window.captureExample(${JSON.stringify(key)})`);
+        const image = await call('Page.captureScreenshot', {
+            format: 'png', fromSurface: true, clip: { x: 0, y: 0, width: 320, height: 180, scale: 1 },
+        });
+        return 'data:image/png;base64,' + image.data;
+    }
+    let controls = 0;
+    for await (const file of glob('guides/ui/components/*/index.html', { cwd: root })) {
+        const slug = dirname(file).split(/[\\/]/).pop();
+        const html = await readFile(join(root, file), 'utf8');
+        assert.ok(html.includes('<h2 id="playground">'), 'Missing Playground in ' + file);
+        const story = await evaluate(`window.posterRuntime.controls(${JSON.stringify(slug)})`);
+        assert.ok(story.Fields.some(field => field.Name === 'isEnabled'), 'Missing widget controls for ' + file);
+        assert.equal(new Set(story.Fields.map(field => field.Name)).size, story.Fields.length, 'Repeated control in ' + file);
+        assert.equal(story.Component.split(/[<(]/)[0], story.Name, 'Missing component expression in ' + file);
+        assert.ok(story.Component.includes('(__LUMYTE_ARGS__)'), 'Missing arguments in ' + file);
+        for (const field of story.Fields.filter(field => ['enum','choice'].includes(field.Kind))) {
+            assert.ok(field.Choices.includes(field.Initial) || (field.Nullable && field.Initial === null), field.Name + ' in ' + file);
+        }
+        story.Poster = await capture('playground:' + slug);
+        await writeFile(join(root, dirname(file), 'controls.json'), JSON.stringify(story));
+        controls++;
+    }
+    assert.ok(controls > 0, 'No component pages found');
+    console.log('Captured ' + controls + ' playgrounds');
     let count = 0;
     for await (const file of glob('guides/**/previews.json', { cwd: root })) {
         const html = await readFile(join(root, dirname(file), 'index.html'), 'utf8');
-        if (html.includes('<h2 id="playground">')) {
-            const slug = dirname(file).split(/[\\/]/).pop();
-            const story = await evaluate(`window.posterRuntime.controls(${JSON.stringify(slug)})`);
-            assert.ok(story.Fields.some(field => field.Name === 'isEnabled'), 'Missing widget controls for ' + file);
-            assert.equal(new Set(story.Fields.map(field => field.Name)).size, story.Fields.length, 'Repeated control in ' + file);
-            assert.ok(story.Component.startsWith(story.Name + '(__LUMYTE_ARGS__)'), 'Missing component expression in ' + file);
-            for (const field of story.Fields.filter(field => field.Kind === 'enum')) {
-                assert.ok(field.Choices.includes(field.Initial) || (field.Nullable && field.Initial === null), field.Name + ' in ' + file);
-            }
-            await writeFile(join(root, dirname(file), 'controls.json'), JSON.stringify(story));
-        }
         const posters = Object.create(null);
         for (const [, src] of html.matchAll(/data-example-src="([^"]+)"/gu)) {
             const url = new URL(src.replaceAll('&amp;', '&'), 'https://localhost');
             if (url.searchParams.get('kind') !== 'drawing2d') continue;
             const key = url.searchParams.get('example');
             assert.ok(key && !(key in posters), 'Missing or repeated example in ' + file);
-            await evaluate(`window.captureExample(${JSON.stringify(key)})`);
-            const image = await call('Page.captureScreenshot', {
-                format: 'png', fromSurface: true, clip: { x: 0, y: 0, width: 320, height: 180, scale: 1 },
-            });
-            posters[key] = 'data:image/png;base64,' + image.data;
+            posters[key] = await capture(key);
             count++;
         }
         assert.ok(Object.keys(posters).length, 'Missing drawing examples in ' + file);

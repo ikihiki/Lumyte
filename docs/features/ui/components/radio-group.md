@@ -30,6 +30,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`selectedKey` で選ぶ画質を切り替えられます。
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |
