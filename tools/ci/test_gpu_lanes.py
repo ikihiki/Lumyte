@@ -37,6 +37,36 @@ class GpuLaneTests(unittest.TestCase):
         common = list((ROOT / 'tests/Graphics/Lumyte.Graphics.Tests/Gpu').glob('*.cs'))
         self.assertEqual(51, sum(p.read_text().count('[Trait("GpuContract", "Common")]') for p in common))
 
+    def test_gpu_consumers_never_build_or_publish(self):
+        workflow = (ROOT / '.github/workflows/composition.yml').read_text()
+        blocks = {b.split(':', 1)[0].strip(): b for b in
+                  re.split(r'(?=^  [a-z][a-z0-9-]+:\n)', workflow, flags=re.M)}
+        for name, producer in (('gpu-linux-x64', 'gpu-build-linux-x64'),
+                               ('gpu-windows-x64', 'gpu-build-windows-x64')):
+            with self.subTest(job=name):
+                consumer = blocks[name]
+                self.assertIn(producer, consumer)
+                self.assertIn('actions/download-artifact@', consumer)
+                self.assertIn('digest-mismatch: error', consumer)
+                self.assertIn("LUMYTE_PREBUILT_CONSUMER: '1'", consumer)
+                self.assertNotIn('exec-build.sh', consumer)
+                self.assertNotRegex(consumer, r"dotnet (?:build|restore|publish|run)\b")
+                self.assertNotIn("'publish',", consumer)
+                self.assertNotIn("'build',", consumer)
+
+    def test_gpu_producers_publish_but_do_not_run_contracts(self):
+        workflow = (ROOT / '.github/workflows/composition.yml').read_text()
+        blocks = {b.split(':', 1)[0].strip(): b for b in
+                  re.split(r'(?=^  [a-z][a-z0-9-]+:\n)', workflow, flags=re.M)}
+        for name in ('gpu-build-linux-x64', 'gpu-build-windows-x64'):
+            with self.subTest(job=name):
+                producer = blocks[name]
+                self.assertIn('actions/upload-artifact@', producer)
+                self.assertIn('.sha256', producer)
+                self.assertIn('TestGpu.proj', producer)
+                self.assertNotIn('-target:Test', producer)
+                self.assertNotIn('-target:ValidatePipeline', producer)
+
     def test_gpu_roots_exclude_hardware_benchmark_suites(self):
         source = (ROOT / 'tests/Categories/TestCategory.targets').read_text()
         selected = source.split('<!-- GPU producers', 1)[1].split('<Target Name="CollectProjects">', 1)[0]

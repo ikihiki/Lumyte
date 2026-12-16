@@ -5,8 +5,8 @@ The required GPU lanes run on x64 only:
 - Linux: Vulkan with the pinned lavapipe runtime.
 - Linux: wgpu with the same pinned lavapipe Vulkan ICD.
 
-Each lane restores, builds and publishes its selected category roots and their
-transitive project references. It does not build the entire solution or depend
+Each lane has a producer that restores, builds and publishes its selected
+category roots and their transitive project references. It does not build the entire solution or depend
 on a native producer's all-backend GPU artifact. Vulkan retains cold-cache
 capacity and documentation-runner pipeline validation.
 
@@ -47,3 +47,18 @@ This is a shared suite, not a claim that all three backends already pass it.
 Unsupported public contract behavior must be exposed by the same assertion,
 not hidden through a backend-specific skip. Hardware-only mesh/preview features
 remain separate from these software GPU contracts.
+
+
+## Build/test isolation
+
+gpu-build-linux-x64 (Vulkan/wgpu matrix) and gpu-build-windows-x64 (WARP)
+produce backend-specific archives and SHA-256 files. The test jobs depend on
+those producers and download artifacts from the current workflow run using
+strict artifact digest validation. They verify archive checksums before
+extraction and run only the published category runner.
+
+Consumers retain LUMYTE_PREBUILT_CONSUMER=1 and disabled native source-build
+switches. Host fallback installs tools/runtime only. No dotnet build, restore,
+publish or build-runner invocation is part of the test jobs. Provisioning the
+software GPU runtime remains a test-machine prerequisite, not a product build.
+Integration jobs are unchanged by this separation.

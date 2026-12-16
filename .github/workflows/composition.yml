@@ -387,8 +387,8 @@ jobs:
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
       LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
-  gpu-linux-x64:
-    name: Gpu (linux-x64, ${{ matrix.backend }})
+  gpu-build-linux-x64:
+    name: GPU build (linux-x64, ${{ matrix.backend }})
     needs:
     - resolve-ci-images
     runs-on: ubuntu-24.04
@@ -433,6 +433,75 @@ jobs:
       run: |
         bash tools/ci/container/exec-build.sh dotnet run --project build -c Release -- --target Setup --setup-tool dxc
         bash tools/ci/container/exec-build.sh dotnet publish tests/Categories/TestGpu.proj -c Release "-p:GpuBackend=${{ matrix.backend }}"
+    - name: Archive published GPU dependency closure
+      run: |
+        mkdir -p "$RUNNER_TEMP/prebuilt"
+        archive="$RUNNER_TEMP/prebuilt/gpu-linux-x64-${{ matrix.backend }}.tar.gz"
+        bash tools/ci/container/exec-build.sh tar -C artifacts/test-publish -czf "$archive" Gpu
+        sha256sum "$archive" | cut -d ' ' -f 1 > "$archive.sha256"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: gpu-published-linux-x64-${{ matrix.backend }}
+        path: ${{ runner.temp }}/prebuilt/gpu-linux-x64-${{ matrix.backend }}.tar.gz*
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 0
+    env:
+      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.browser }}
+      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.resolve-ci-images.outputs.available != 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [Vulkan, Wgpu]
+  gpu-linux-x64:
+    name: Gpu (linux-x64, ${{ matrix.backend }})
+    needs:
+    - resolve-ci-images
+    - gpu-build-linux-x64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        persist-credentials: false
+    - name: Pull resolved dependency image
+      if: needs.resolve-ci-images.outputs.available == 'true'
+      shell: bash
+      env:
+        GHCR_USER: ${{ github.actor }}
+        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        auth=$(mktemp -d "$RUNNER_TEMP/image-auth-XXXXXX")
+        trap 'rm -rf -- "$auth"' EXIT
+        export DOCKER_CONFIG="$auth"
+        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+        docker pull "$LUMYTE_CI_IMAGE"
+    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      with:
+        global-json-file: global.json
+    - name: Provision tools and runtime only (no product compilation)
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      shell: bash
+      run: |
+        LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
+        source tools/setup/activate.sh
+        test "$(dotnet --version)" = 10.0.403
+        bash tools/setup/install-ci-runtime.sh native
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: gpu-published-linux-x64-${{ matrix.backend }}
+        path: ${{ runner.temp }}/prebuilt
+        digest-mismatch: error
+    - name: Verify and extract published GPU tests
+      run: |
+        archive="$RUNNER_TEMP/prebuilt/gpu-linux-x64-${{ matrix.backend }}.tar.gz"
+        test "$(sha256sum "$archive" | cut -d ' ' -f 1)" = "$(cat "$archive.sha256")"
+        mkdir -p artifacts/test-publish
+        bash tools/ci/container/exec-cpu.sh tar -xzf "$archive" -C artifacts/test-publish --no-same-owner
     - name: Cache verified process-local software GPU runtime
       uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
       with:
@@ -508,8 +577,8 @@ jobs:
       fail-fast: false
       matrix:
         backend: [Vulkan, Wgpu]
-  gpu-windows-x64:
-    name: Gpu (win-x64, Direct3D12 WARP)
+  gpu-build-windows-x64:
+    name: GPU build (win-x64, Direct3D12 WARP)
     runs-on: windows-2022
     timeout-minutes: 120
     steps:
@@ -529,6 +598,50 @@ jobs:
       run: |
         . ./tools/setup/activate.ps1
         Invoke-LumyteCommand dotnet @('publish', 'tests/Categories/TestGpu.proj', '-c', 'Release', '-p:GpuBackend=Direct3D12')
+    - name: Archive published WARP test closure
+      shell: powershell
+      run: |
+        New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/prebuilt" | Out-Null
+        $archive = "$env:RUNNER_TEMP/prebuilt/gpu-win-x64-warp.tar.gz"
+        tar -czf $archive -C artifacts/test-publish Gpu
+        if ($LASTEXITCODE -ne 0) { throw 'GPU archive creation failed' }
+        (Get-FileHash $archive -Algorithm SHA256).Hash | Set-Content "$archive.sha256" -Encoding ascii
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: gpu-published-win-x64-warp
+        path: ${{ runner.temp }}/prebuilt/gpu-win-x64-warp.tar.gz*
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 0
+  gpu-windows-x64:
+    name: Gpu (win-x64, Direct3D12 WARP)
+    needs: [gpu-build-windows-x64]
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+    - name: Provision tools only (no product compilation)
+      shell: powershell
+      run: |
+        $env:LUMYTE_SETUP_TOOLS_ONLY='1'
+        .\tools\setup\setup.ps1
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: gpu-published-win-x64-warp
+        path: ${{ runner.temp }}/prebuilt
+        digest-mismatch: error
+    - name: Verify and extract published WARP tests
+      shell: powershell
+      run: |
+        $archive = "$env:RUNNER_TEMP/prebuilt/gpu-win-x64-warp.tar.gz"
+        $expected = (Get-Content "$archive.sha256" -Raw).Trim()
+        if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw 'GPU archive checksum mismatch' }
+        New-Item -ItemType Directory -Force artifacts/test-publish | Out-Null
+        tar -xzf $archive -C artifacts/test-publish
+        if ($LASTEXITCODE -ne 0) { throw 'GPU archive extraction failed' }
     - name: Run Direct3D12 WARP contracts
       shell: powershell
       run: |
@@ -545,6 +658,11 @@ jobs:
       LUMYTE_GRAPHICS_GPU_TESTS: '1'
       LUMYTE_GRAPHICS_INTEGRATION_TESTS: '1'
       LUMYTE_GPU_BACKEND: Direct3D12
+      LUMYTE_PREBUILT_CONSUMER: '1'
+      LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
+      LumyteBuildParleyNative: 'false'
+      LumyteBuildWgpuNative: 'false'
+      LumyteBuildUsvgNative: 'false'
   quality-linux-x64:
     name: Quality (linux-x64)
     needs:
