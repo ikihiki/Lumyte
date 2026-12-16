@@ -11,7 +11,7 @@ public sealed partial class PipelineKeyTests
     [AgilityFact]
     public void PublicAdmissionRejectsNineAttachments()
     {
-        using var device = Direct3D12Device.Create();
+        using var device = Direct3D12Device.Create(new() { UseWarp = true, EnableDebugLayer = true });
         Assert.InRange(device.Caps.MaxColorAttachments, 1u, 8u);
         using IGraphicsCommandBuffer command = device.CreateCommandBuffer(new());
         Assert.Throws<ArgumentException>(() => command.BeginRenderPass(new() { ColorAttachments = new RenderColorAttachmentDesc[9] }));

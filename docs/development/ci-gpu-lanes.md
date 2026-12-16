@@ -1,6 +1,7 @@
 # CI software GPU lanes
 
 The required GPU lanes run on x64 only:
+
 - Windows 2022: Direct3D12 WARP, using the Direct3D12 GPU test project.
 - Linux: Vulkan with the pinned lavapipe runtime.
 - Linux: wgpu with the same pinned lavapipe Vulkan ICD.
@@ -29,7 +30,6 @@ producers keep Integration, Parley, the documentation/window runner, and Windows
 package roots. The independent Quality jobs intentionally retain their complete
 host scope to preserve analyzer/format coverage.
 
-
 ## Shared public contracts
 
 The common GPU suite has 51 backend-neutral contract entry points, tagged
@@ -49,7 +49,6 @@ Unsupported public contract behavior must be exposed by the same assertion,
 not hidden through a backend-specific skip. Hardware-only mesh/preview features
 remain separate from these software GPU contracts.
 
-
 ## Build/test isolation
 
 native-build-linux-x64 produces one GPU archive shared by the Vulkan/wgpu test
@@ -64,3 +63,29 @@ switches. Host fallback installs tools/runtime only. No dotnet build, restore,
 publish or build-runner invocation is part of the test jobs. Provisioning the
 software GPU runtime remains a test-machine prerequisite, not a product build.
 Integration jobs are unchanged by this separation.
+
+## Local GPU execution
+
+The existing LUMYTE_GRAPHICS_GPU_TESTS=1 opt-in remains sufficient for TestGpu.
+Common contracts default to Direct3D12 WARP on Windows and Vulkan on other hosts.
+Set LUMYTE_GPU_BACKEND=Vulkan, Wgpu or Direct3D12 to override that default.
+For example, run LUMYTE_GRAPHICS_GPU_TESTS=1 LUMYTE_GPU_BACKEND=Wgpu
+dotnet run --project build -c Release -- --target TestGpu on a configured host.
+Set LUMYTE_GRAPHICS_INTEGRATION_TESTS=1 for the optional end-to-end GPU cases.
+
+## Redistributable WARP
+
+Microsoft.Direct3D.WARP 1.0.23 is pinned in Directory.Packages.props. Only the
+release d3d10warp.dll for the SDK host architecture, its license and distributable
+files list are copied and published under WARP/. PDB files are not shipped.
+The Direct3D12 backend loads that DLL by absolute path before native device
+creation and retains it for the process lifetime. It logs the path and version.
+
+Applications can attempt Windows WARP if the redistributable cannot load and
+must still check device creation independently. The WARP CI lane sets
+LUMYTE_REQUIRE_REDISTRIBUTABLE_WARP=1, making a missing/rejected DLL a failure
+instead of silently testing the older OS implementation. No system DLL is
+replaced and no Developer Mode exception is required.
+
+See [Microsoft's redistribution announcement](https://devblogs.microsoft.com/directx/warp-is-now-redistributable-with-your-windows-applications/)
+and the package README/license for architecture and version restrictions.

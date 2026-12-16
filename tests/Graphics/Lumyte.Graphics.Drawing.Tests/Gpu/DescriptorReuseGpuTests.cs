@@ -219,6 +219,7 @@ public sealed partial class DescriptorReuseGpuTests
     /// <summary>Rejects explicitly disposed resources on reuse, without executing invalid recorded commands.</summary>
     /// <param name="resource">The disposed resource category.</param>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [DrawingGpuTheory]
     [InlineData("view")]
     [InlineData("texture")]

@@ -75,6 +75,33 @@ class GpuLaneTests(unittest.TestCase):
         self.assertIn("'--no-build', '--no-restore', '-p:GpuBackend=Direct3D12'", workflow)
         self.assertIn('name: gpu-published-linux-x64\n', workflow)
 
+    def test_vulkan_theories_keep_backend_coverage(self):
+        for name, attribute in (
+            ('tests/Graphics/Lumyte.Graphics.Drawing.Tests/Gpu/DescriptorReuseGpuTests.cs', 'DrawingGpuTheory'),
+            ('tests/Maps/Lumyte.Maps.Session.Tests/Gpu/LayerBlendGpuTests.cs', 'MapGpuTheory'),
+        ):
+            source = (ROOT / name).read_text()
+            self.assertIn('[Trait("GpuBackend", "Vulkan")]\n    [' + attribute + ']', source)
+
+    def test_warp_requires_pinned_release_and_software_selection(self):
+        self.assertIn('Include="Microsoft.Direct3D.WARP" Version="1.0.23"',
+                      (ROOT / 'Directory.Packages.props').read_text())
+        for name in ('DescriptorPageTests.cs', 'GpuTimingTests.cs', 'ArgumentTableLifetimeTests.cs',
+                     'PipelineKeyTests.cs', 'ResourceValidationCacheTests.cs'):
+            source = (ROOT / 'tests/Graphics/Lumyte.Graphics.Direct3D12.Tests/Gpu' / name).read_text()
+            self.assertNotIn('new() { EnableDebugLayer = true }', source)
+            self.assertNotIn('Direct3D12Device.Create();', source)
+            self.assertIn('UseWarp = true', source)
+        native = (ROOT / 'build/Targets/Direct3D12Native.targets').read_text()
+        self.assertIn('Link="WARP/d3d10warp.dll"', native)
+        self.assertNotIn('d3d10warp.pdb', native)
+        workflow = (ROOT / '.github/workflows/composition.yml').read_text()
+        self.assertIn("LUMYTE_REQUIRE_REDISTRIBUTABLE_WARP: '1'", workflow)
+
+    def test_local_common_gpu_runner_retains_default_backend(self):
+        source = (ROOT / 'tests/Graphics/Lumyte.Graphics.Tests/Shared/GpuContractDevice.cs').read_text()
+        self.assertIn('OperatingSystem.IsWindows() ? "Direct3D12" : "Vulkan"', source)
+
     def test_gpu_roots_exclude_hardware_benchmark_suites(self):
         source = (ROOT / 'tests/Categories/TestCategory.targets').read_text()
         selected = source.split('<!-- GPU producers', 1)[1].split('<Target Name="CollectProjects">', 1)[0]

@@ -29,7 +29,7 @@ public sealed partial class DescriptorPageTests
             }
             """;
         ShaderArtifact artifact = await new SlangShaderCompiler().CompileAsync(new() { Source = Source, Target = ShaderTarget.Dxil });
-        using var device = Direct3D12Device.Create(new() { EnableDebugLayer = true });
+        using var device = Direct3D12Device.Create(new() { UseWarp = true, EnableDebugLayer = true });
         using IGraphicsShader shader = device.CreateShader(artifact);
         using IGraphicsComputePipeline pipeline = device.CreateComputePipeline(new() { ComputeShader = shader });
         using IGraphicsBuffer<uint> first = device.CreateBuffer<uint>(new() { Count = 1, Usage = BufferUsage.ShaderRead, Memory = MemoryPreference.Upload });

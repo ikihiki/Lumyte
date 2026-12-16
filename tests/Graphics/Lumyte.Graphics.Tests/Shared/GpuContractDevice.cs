@@ -6,7 +6,7 @@ namespace Lumyte.Graphics.Tests;
 internal static class GpuContractDevice
 {
     internal static string Backend => Environment.GetEnvironmentVariable("LUMYTE_GPU_BACKEND")
-        ?? throw new InvalidOperationException("Set LUMYTE_GPU_BACKEND to Vulkan, Wgpu or Direct3D12.");
+        ?? (OperatingSystem.IsWindows() ? "Direct3D12" : "Vulkan");
 
     internal static ShaderTarget ShaderTarget => Backend switch
     {
