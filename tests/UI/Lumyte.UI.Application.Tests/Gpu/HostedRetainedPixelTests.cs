@@ -143,7 +143,7 @@ public sealed partial class HostedRetainedPixelTests
         UiWindowPresentationView top = view with { Window = new(source.SourceId, 2), BoundsInPresentation = new(5, 6, 10, 10), StackingOrder = 1 };
         await using IUiWindowPresentation one = await source.PreparePresentationAsync(view, surface, default);
         await using IUiWindowPresentation two = await source.PreparePresentationAsync(top, overlay, default);
-        for (int frame = 0; frame < 5; frame++)
+        for (int frame = 0; frame < 6; frame++)
         {
             if (frame == 2)
             {
@@ -162,6 +162,14 @@ public sealed partial class HostedRetainedPixelTests
             {
                 var outside = new ChartSeries("line", "Line", new ChartPoint[] { new(0, 10.5), new(10, 10.5) }, new(0, 0, 1, 1));
                 surface.Rebuild(Lumyte.UI.Charts.Compose.LineChart(viewport: new ChartViewport(0, 10, 0, 10), series: new[] { outside }, strokeWidth: 4));
+            }
+
+            if (frame == 5)
+            {
+                var points = new ChartSeries("points", "Points", new ChartPoint[] { new(0, 0), new(5, 5), new(10.5, 10) }, new(1, 0, 0, 0.5f));
+                surface.Rebuild(Lumyte.UI.Charts.Compose.ChartScale(viewport: new ChartViewport(0, 10, 0, 10))[
+                    Lumyte.UI.Charts.Compose.LinePlot(series: new[] { points }, strokeWidth: 2),
+                    Lumyte.UI.Charts.Compose.ScatterPlot(series: new[] { points }, markerSize: 4)]);
             }
 
             top = top with { IsVisible = frame != 3 };

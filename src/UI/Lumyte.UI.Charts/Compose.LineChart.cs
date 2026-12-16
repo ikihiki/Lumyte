@@ -20,6 +20,10 @@ public static partial class Compose
                 ClipToBounds = true;
             }
 
+            /// <summary>Gets or sets optional outer axis ticks and labels; null preserves a plot-only body.</summary>
+            [ComposeParameter]
+            public ChartAxes? Axes { get; set; }
+
             /// <summary>Gets or sets explicit bounds, required at mounting.</summary>
             [ComposeParameter]
             public ChartViewport Viewport { get; set; } = null!;
@@ -57,11 +61,6 @@ public static partial class Compose
                     {
                         throw new ArgumentException("Series keys must be unique.", nameof(Series));
                     }
-                }
-
-                if (context.GetChildren(this).Count != 0)
-                {
-                    throw new ArgumentException("A chart is a drawing leaf.");
                 }
             }
         }

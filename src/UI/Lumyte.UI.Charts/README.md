@@ -2,7 +2,7 @@
 
 使い方と対話サンプルは[チャートの利用ガイド](../../../docs/features/ui/charts/line-chart.md)を参照してください。
 
-任意の汎用 X/Y 折れ線パッケージ。UI core にチャートやデータ取得の依存を追加しない。
+任意の汎用 X/Y 折れ線・散布図パッケージ。UI core にチャートやデータ取得の依存を追加しない。
 
 ```csharp
 using Lumyte.UI.Charts;
@@ -24,7 +24,7 @@ var chart = LineChart(
 - 系列キーはチャート内で ordinal 一意とする。系列リストも宣言への代入時にコピーする。元の配列の変更は表示へ反映しない。
 - `viewport` と `series` は通常の Signal 引数に対応する。接続 thread でモデルを更新し、標準 host または `UiSurface.UpdateLayout` で適用する。独自 timer やデータ取得は持たない。
 - `LineChartGeometry.Build` は X/Y 境界でクリップした正規化済み中心線を返す。UI描画は線幅半分の余白で中心線をクリップし、bodyの矩形でstrokeを切り取る。中心線が範囲外でも、線幅が内側へ重なる部分は通常・retained・数値fallbackのどの経路でも表示する。画面外の端点を境界へ単純に押し付けない。射影と傾きが有限 double で表せないデータは公開前に拒否する。
-- 既定サイズは 320 × 160 論理単位。寸法・box modifier・Wrap・Grid は既存 UI の契約を使う。チャートは子を持たない描画末端で、focus や activation を公開しない。
+- 既定サイズは 320 × 160 論理単位。寸法・box modifier・Wrap・Grid は既存 UI の契約を使う。通常のChartはScaleとPlotを内部に持ち、外部の子やplot引数は受け取らない。focusやactivationは公開しない。
 - 各 mounted Element が配置時に線分を生成する。Record はコピー済み geometry のみを読み、retained scene は未変更のローカル描画を再利用する。
 
 ## 時系列も利用側で X/Y へ変換する
@@ -42,7 +42,7 @@ var point = new ChartPoint((timestamp - origin).TotalSeconds, 42);
 
 ## 現在の範囲
 
-これは折れ線の描画基盤であり、完成したダッシュボード製品ではない。軸ラベル・凡例は外側の Text 等で明示合成する。自動目盛り、hover、zoom 操作、範囲選択、間引き、対数軸、読み上げ用の系列値、画像 export、ネットワーク取得は含まない。
+これは折れ線の描画基盤であり、完成したダッシュボード製品ではない。任意の`ChartAxes`で等間隔の軸・目盛り・ラベルを表示できる。凡例は外側で合成する。nice ticks、hover、zoom 操作、範囲選択、間引き、対数軸、読み上げ用の系列値、画像 export、ネットワーク取得は含まない。
 
 全観測を検査し、表示線分数に比例した記録を作る。retained scene 経路は Scene 所有 Viewport に接続し、256 線分単位の描画と stroke 込みの Bounds を登録する。同じ X/Y 倍率での pan はカメラだけを変更し、ノード・描画命令を再利用する。倍率・サイズ・系列・stroke の変更は全チャンクを再構築する。配置時の全点走査、末尾更新のみの差分化、間引きは最適化していない。通常 Record／opaque 経路は従来のクリッピングを使う。大規模・高頻度データの性能保証はなく、呼び出し側が保持量を制限する。GPU と各 platform の画素検証は CPU テストとは別に必要となる。
 
@@ -51,3 +51,16 @@ var point = new ChartPoint((timestamp - origin).TotalSeconds, 42);
 極端な有限座標で境界との交点を失わないよう、必要な線分だけ厳密な整数比でクリップする。
 チャンクのローカル座標や配置がfloatの範囲または軸ごとの精度条件を満たさない場合は、Viewport内へクリップした有限の描画記録へ切り替える。
 この経路ではpan時にも再クリップする。通常のチャンクのカメラ移動・命令再利用は変わらない。
+
+## ScaleとPlotの合成
+
+通常は`LineChart(...)`または`ScatterChart(...)`へデータと表示範囲を渡す。
+線と点の重ね合わせだけ、`ChartScale(viewport: range)[LinePlot(...), ScatterPlot(...)]`を使う。
+子は同じ内側領域へ指定順に重なり、後の子が手前になる。`children:`引数は持たない。
+PlotはScaleの直接の子に限り、範囲の状態は持たない。
+
+`axes: new ChartAxes(labelProvider)`は既存`ITextLayoutProvider`で数値ラベルを作る。
+軸は固定し、内側のPlotだけをScene所有Viewportへ接続する。既定は軸なし。
+散布図のマーカー直径は`markerSize`（論理単位）。欠測を除き、孤立点も表示する。
+散布図は256点単位で可視マーカーを記録する。変更なしの記録は再利用するが、
+pan・サイズ・データ・マーカー寸法の変更では再構築する。全点走査や密度集約は最適化していない。

@@ -7,6 +7,44 @@
 このページの例は同じC#をブラウザーと自動テストで実行します。
 プレビューにはWebGPU対応ブラウザーが必要です。各例は独立し、「再起動」で初期状態に戻ります。
 
+## 通常のChartと高度な合成
+
+通常は`LineChart`または`ScatterChart`を使います。データと表示範囲を渡すと、
+mountedコンポーネントが範囲を保持し、内部で`ChartScale`と対応するPlotを組み立てます。
+プロット引数はありません。`viewport`と`series`のSignal更新もこの入口で受け付けます。
+
+線と点を重ねる場合だけ、既存Composeの子指定記法`[]`を使って組み立てます。
+`children:`や`plots:`引数ではありません。
+
+```csharp
+var mixed = ChartScale(viewport: range, width: 320, height: 180)[
+    LinePlot(series: new[] { series }, strokeWidth: 2),
+    ScatterPlot(series: new[] { series }, markerSize: 6)
+];
+```
+
+全ての子は同じX/Y範囲・同じ内側領域へ配置され、後に指定した子が手前になります。
+Plot単独では使用できません。直接の親として`ChartScale`が必要です。
+高度な合成では利用側が共通の`range`を管理します。
+通常のChart同士では内部状態を共有しません。明示的に同じSignalを渡すと同期できます。
+
+`ScatterPlot`は孤立した有限点も描き、欠測点は描きません。点同士を結びません。
+`markerSize`は直径で、UIの論理単位です。範囲を変更しても直径は変わりません。
+中心が範囲外でもマーカーが内側へ重なる場合は描画し、親の領域でクリップします。
+
+### 外側の軸・目盛り
+
+`axes: new ChartAxes(labelProvider)`をChartまたはScaleへ指定すると、左と下の余白へ
+軸線・線形目盛り・数値ラベルを表示します。`labelProvider`は既存の
+`Lumyte.UI.Media.ITextLayoutProvider`で、フォントの所有権は利用側に残ります。
+`formatX`・`formatY`で単位や日時へ変換でき、既定はInvariantCultureの数値書式です。
+`intervals`は両軸共通で1〜20、既定4の等間隔です。nice ticksや衝突回避は未実装です。
+
+軸を付けた場合も、全Plotへは余白を除いた同一の描画領域を渡します。
+左64、右24、上12、下28論理単位の固定余白を使用します。
+長いラベルや小さいパネルではラベルが重なる可能性があります。
+既存のplot-only表示を維持するため`axes`の既定値はnullです。
+
 ## 最初の折れ線
 
 まずは4点を1本の系列にします。青い線が左下から右上へ3区間で描かれます。
@@ -51,7 +89,7 @@ if (example.Record().Count != 3)
 ブラウザー用の`DrawingExample2D`は表示・入力・破棄の接続部分です。
 アプリでは`LineChart(...)`を既存のUIツリーへ置きます。例の`UiSurface`も、通常はアプリのホストが管理します。
 チャートはXの最小値を左、Yの最小値を下へ対応させ、X/Yを独立して線形に拡大縮小します。
-この段階では軸線・目盛り・系列名は自動表示されません。名前と単位は外側のTextなどで明示してください。
+この例は`axes`を省略しているため軸線・目盛りを表示しません。系列名の凡例は外側に合成してください。
 
 ## 欠測と点の順序
 
@@ -60,7 +98,8 @@ Xの間隔が広いだけでは欠測にならず、連続した有限の2点は
 
 次の例は右向き、上向き、左下向きの順に三角形を描きます。
 Xの降順や同じXを持つ垂直線もそのまま扱い、自動ソートしません。
-末尾の欠測の先にある点は孤立するため、線も点マーカーも表示されません。
+末尾の欠測の先にある点は孤立するため線は描かれませんが、重ねた散布図のマーカーは表示されます。
+この例では`ChartScale(...)[LinePlot(...), ScatterPlot(...)]`で同じデータの線と点を合成します。
 
 <!-- lumyte:example id=gaps-and-order kind=drawing2d -->
 ```csharp
@@ -76,10 +115,12 @@ var series = new ChartSeries("path", "Path", new ChartPoint[]
     new(-2, 0), new(2, 0), new(2, 2), new(-2, 0),
     new(1, null), new(2, 2),
 }, SRgba<float>.Orange);
-var surface = new UiSurface(LineChart(
-    viewport: new ChartViewport(-3, 3, -1, 3),
-    series: new[] { series }, width: 320, height: 180,
-    strokeWidth: 2, automationName: "Closed path with a missing interval"));
+var surface = new UiSurface(ChartScale(
+    viewport: new ChartViewport(-3, 3, -1, 3), width: 320, height: 180,
+    automationName: "Closed path with independent points")[
+    LinePlot(series: new[] { series }, strokeWidth: 2),
+    ScatterPlot(series: new[] { series }, markerSize: 6)
+]);
 surface.SetViewport(new(320, 180));
 surface.UpdateLayout();
 return new DrawingExample2D(
@@ -92,9 +133,9 @@ return new DrawingExample2D(
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Record().Count != 3)
+if (example.Record().Count != 8)
 {
-    throw new InvalidOperationException("The closed path has three edges; the gap must add none.");
+    throw new InvalidOperationException("The closed path has three edges and five finite point markers.");
 }
 ```
 
