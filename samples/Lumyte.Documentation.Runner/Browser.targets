@@ -4,6 +4,40 @@
     <EventSourceSupport>true</EventSourceSupport>
   </PropertyGroup>
   <ItemGroup>
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="LumyteDocumentationPreviewsOnly" />
+    <AdditionalFiles Include="Host/Browser/Drawing2D/*.story" />
+    <AdditionalFiles Include="../../docs/features/animation/README.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/animation/state-machine.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/composition/README.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/diagnostics/README.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/execution/README.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/input/README.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/mathematics/README.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/pipelines/README.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/resources/README.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/signals/async.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/state-machines/README.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/collections.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/controls.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/data-grid.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/dialogs.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/functions.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/headless.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/webview.md" LumyteDocumentationPreviewsOnly="true" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.TextEditing.Parley/Lumyte.UI.TextEditing.Parley.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.WebView/Lumyte.UI.WebView.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <AdditionalFiles Include="../../docs/features/ui/layout.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/media.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/menus.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/numeric.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/scroll.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/tabs.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/tree-view.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/virtualization.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/getting-started.md" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Collections/Lumyte.UI.Collections.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Media/Lumyte.UI.Media.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Core/Lumyte.Pipelines/Lumyte.Pipelines.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <AdditionalFiles Include="../../docs/features/ui/charts/line-chart.md" />
     <ProjectReference Include="../../src/UI/Lumyte.UI.Charts/Lumyte.UI.Charts.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <CompilerVisibleProperty Include="LumyteDocumentationMode" />
@@ -52,6 +86,7 @@
     <ProjectReference Include="../../src/Graphics/Lumyte.Resources.Graphics.Drawing2D.RenderGraph/Lumyte.Resources.Graphics.Drawing2D.RenderGraph.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <ProjectReference Include="../../src/UI/Lumyte.UI/Lumyte.UI.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <ProjectReference Include="../../src/Input/Lumyte.Input/Lumyte.Input.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Input/Lumyte.Input.Actions/Lumyte.Input.Actions.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <ProjectReference Include="../../src/Platform/Lumyte.Windowing/Lumyte.Windowing.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <ProjectReference Include="../../src/UI/Lumyte.UI.Windowing.Automation/Lumyte.UI.Windowing.Automation.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <SlangShader Include="Assets/ui-contracts/Shaders/present-vertex.slang" ResourceName="Lumyte.UI.Sample.present-vertex" Stage="vertex" Targets="wgsl" />

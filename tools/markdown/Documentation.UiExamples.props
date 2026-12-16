@@ -1,0 +1,45 @@
+<Project>
+  <!-- Shared by the native and browser runners and the generated documentation tests. -->
+  <ItemGroup>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/busy-indicator.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/button.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/check-box.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/data-grid.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/dialog.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/expander.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/flex.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/grid.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/icon.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/image.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/items-repeater.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/line-chart.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/list-box.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/menu.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/panel.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/progress-bar.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/radio-group.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/range-slider.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/rectangle.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/scroll-bar.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/scroll-view.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/separator.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/sized-box.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/slider.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/stack.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/switch.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/tab-view.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/text.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/toast.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/toggle-button.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/tree-view.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/wrap.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/actions.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/inputs.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/launch.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/layout.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/navigation.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/reuse.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/screen.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/state.md" />
+  </ItemGroup>
+</Project>

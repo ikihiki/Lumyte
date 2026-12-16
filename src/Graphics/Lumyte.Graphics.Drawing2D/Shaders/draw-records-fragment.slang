@@ -2,6 +2,9 @@
 #ifndef LUMYTE_GLYPH_RECORDS
 #define LUMYTE_GLYPH_RECORDS 0
 #endif
+#ifndef LUMYTE_SOLID_PATH_RECORDS
+#define LUMYTE_SOLID_PATH_RECORDS 0
+#endif
 #ifndef LUMYTE_LEAF_RECORDS
 #define LUMYTE_LEAF_RECORDS 0
 #endif
@@ -868,7 +871,7 @@ float4 shadeGraph<let capacity:int>(DrawRecord2D record,DrawPageMetadata2D page,
     }
     return result/16;
 }
-#if LUMYTE_SIMPLE_RECORDS
+#if LUMYTE_SIMPLE_RECORDS || LUMYTE_SOLID_PATH_RECORDS
 float simpleShape(DrawRecord2D r,float2 pixel) {
     float2 p=float2(dot(r.InverseX.xyz,float3(pixel,1)),dot(r.InverseY.xyz,float3(pixel,1)));
     if(r.Kind==1) return all(p>=r.Shape0.xy) && all(p<r.Shape0.xy+r.Shape0.zw) ? 1 : 0;
@@ -877,6 +880,40 @@ float simpleShape(DrawRecord2D r,float2 pixel) {
     float2 halfSize=r.Shape0.zw/2,q=abs(p-r.Shape0.xy-halfSize)-halfSize+radius;
     return length(max(q,0))+min(max(q.x,q.y),0)<=radius && all(r.Shape0.zw>0) ? 1 : 0;
 }
+#endif
+#if LUMYTE_SOLID_PATH_RECORDS
+// Small WebGPU pipeline for solid UI shapes and outlines. Use the same
+// 4x4 sample locations, path winding rule and accumulation as the leaf path,
+// without compiling image sampling, gradients or arbitrary clipping.
+[shader("fragment")]
+float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV_Target0
+{
+    DrawRecord2D record=arguments.Records.Load(min(index,arguments.Records.Count-1));
+    DrawPageMetadata2D page=arguments.PageMetadata.Load(0);
+    DrawDirectoryEntry2D root=page.PaintDirectory.Load(min(record.PaintId,page.PaintDirectory.Count-1));
+    if(root.Kind==0) return 0;
+    float4 color=numericLoad(page.NumericPayload,root.PayloadOffset16);
+    float2 origin=floor(position.xy);
+    uint outer=viewportBits(origin);
+    EvaluationNode n=(EvaluationNode)0; n.First=record.PayloadOffset16; n.Count=record.PayloadCount; n.Mode=record.Mode;
+    float4 result=0;
+    for(uint sample=0;sample<16;sample++)
+    {
+        if(((outer>>sample)&1)==0) continue;
+        float2 pixel=localPixel(origin+(float2(sample%4,sample/4)+0.5)/4);
+        float coverage=1;
+        if(record.Kind==4)
+        {
+            if((record.Mode&2)!=0) pixel=floor(pixel)+0.5;
+            float2 p=float2(dot(record.InverseX.xyz,float3(pixel,1)),dot(record.InverseY.xyz,float3(pixel,1)));
+            coverage=pathCoverage(n,p,page.NumericPayload);
+        }
+        else if(record.Kind!=9) coverage=simpleShape(record,pixel);
+        result+=coverage*color;
+    }
+    return result/16;
+}
+#elif LUMYTE_SIMPLE_RECORDS
 [shader("fragment")]
 float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV_Target0 {
     DrawRecord2D record=arguments.Records.Load(min(index,arguments.Records.Count-1));

@@ -1,6 +1,49 @@
 # UI：項目と単一選択
 
-説明に続くコードそのものを、単一サンプルプロジェクトのID指定で実行します。
+候補を並べて比較するなら `ListBox`、普段は選択結果だけを見せるなら `ComboBox` が向いています。
+
+部品別の使い方：[ListBox](components/list-box.md) ／ [ComboBox](components/combo-box.md)
+
+## 色を一つ選ぶ
+
+青とオレンジのどちらかを押すと、下の細い帯が選んだ色に変わります。
+
+<!-- lumyte:example id=palette kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.Signals;
+using Lumyte.UI.Collections;
+using static Lumyte.UI.Collections.Compose;
+using static Lumyte.UI.Compose;
+
+var selected = Signal.Create<string?>("blue");
+SRgba<float> Color(string? key) =>
+    key == "blue" ? SRgba<float>.Blue : SRgba<float>.Orange;
+
+return UiPreview.Show(() =>
+    Stack(spacing: 12)[
+        ListBox<string>(items: new[] { "blue", "orange" },
+            keySelector: key => key, selectedKey: selected.Value,
+            onSelectionChanged: key => selected.Value = key, height: 100,
+            itemTemplate: key => Rectangle(width: 120, height: 38, fill: Color(key))),
+        Rectangle(width: 240, height: 16, fill: Color(selected.Value))
+    ]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("The preview must draw its initial state.");
+}
+```
+
+選択は行番号ではなく `keySelector` が返すキーで覚えます。並べ替えても同じ項目を指せるよう、一意で変化しない値を使います。
+行が多い場合は[固定長の仮想化](virtualization.md)も参照してください。
+
+<!-- docs:from-component list-box -->
+
+## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。
 

@@ -16,10 +16,29 @@ public sealed partial class RunnerTests
         Assert.Empty(error);
         string[] ids = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(SampleProgramCatalog.Keys, ids);
-        Assert.Equal(65, ids.Length);
+        Assert.Equal(172, ids.Length);
+        foreach (string control in new[] { "button", "switch", "slider", "check-box" })
+        {
+            Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind($"features/ui/components/{control}.md#look-basic"));
+        }
+
+        Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/components/button.md#save"));
+        Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/components/check-box.md#mixed"));
+        Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/tutorial/launch.md#settings-launch"));
+        Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/getting-started.md#light"));
+        Assert.Equal("signals", SampleProgramCatalog.PreviewKind("features/animation/README.md#fade"));
+        Assert.Equal("signals", SampleProgramCatalog.PreviewKind("features/ui/headless.md#hit-test"));
+        Assert.Null(SampleProgramCatalog.PreviewKind("features/ui/layout.md#workflow"));
         foreach (string chart in new[] { "first-line", "gaps-and-order", "shared-dashboard" })
         {
             Assert.Contains("features/ui/charts/line-chart.md#" + chart, ids);
+        }
+
+        foreach (string chart in new[] { "try-line-chart", "axes-and-legend", "inspect-point" })
+        {
+            string id = "features/ui/components/line-chart.md#" + chart;
+            Assert.Contains(id, ids);
+            Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind(id));
         }
 
         Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());

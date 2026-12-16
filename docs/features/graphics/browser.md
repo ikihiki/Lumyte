@@ -1,8 +1,14 @@
-# Graphics：Browser
+# Graphics：WebGPUの対応機能
 
-Browser用の実行例です。通常のアプリケーションコードと初期化に必要な型を、この文書からコンパイルします。
+描画を始める前に、今のブラウザーでどのGPU機能を使えるかを調べます。
 
-描画にはWebGPU対応ブラウザーとHTTPSまたはlocalhostが必要です。利用できなければエラーとして表示します。
+**[ブラウザーで実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/graphics/browser/index.html)**（WebGPU対応）
+
+起動後に表示される機能一覧と制限値を確認してください。
+
+端末やドライバーによって結果は変わります。図形を描くには[2Dの基本図形](drawing2d/shapes.md)に進みます。
+
+## 手元での実行と検証
 
 ## 実行環境と操作
 

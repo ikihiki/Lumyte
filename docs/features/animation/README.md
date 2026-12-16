@@ -1,5 +1,50 @@
 # Animation
 
+## 時刻を進めて透明度を読む
+
+「0.25秒進める」を押すと、透明度が0から1まで4段階で変わります。
+実時間を待たず、`ManualClock` を進めた分だけ計算します。
+
+<!-- lumyte:example id=fade kind=signals -->
+```csharp
+using Lumyte.Animation;
+using Lumyte.Core.Time;
+using static Lumyte.Animation.ComposeAnimation;
+
+var clock = new ManualClock();
+var opacity = AnimationChannel<float>.Create();
+var fade = new Tween<float>(0, 1, Duration.FromSeconds(1),
+    AnimationInterpolators.Float, AnimationEasing.Linear);
+var playback = new AnimationPlayback(clock, Timeline()[Track<float>(opacity, fade)].Build());
+var output = new AnimationOutput();
+float value = 0;
+playback.Play();
+
+preview.Text("透明度", () => value);
+preview.Button("0.25秒進める", () =>
+{
+    if (playback.State == AnimationPlaybackState.Completed) return;
+    clock.Advance(Duration.FromSeconds(0.25));
+    output.Clear();
+    playback.Update(output, []);
+    output.TryGet(opacity, out value);
+});
+```
+
+<!-- lumyte:verify -->
+```csharp
+preview.Invoke("0.25秒進める");
+if (value != 0.25f)
+{
+    throw new InvalidOperationException("Unexpected preview state.");
+}
+```
+
+`Tween` が始点・終点・所要時間を決め、`Track` が結果を読むチャンネルを指定します。
+1秒で完了します。最初から試すには「リセット」を押します。
+
+## 手元での実行と検証
+
 ManualClockで時刻を進め、Timelineの値とイベントを取得します。実時間の待機やGPUは不要です。
 
 ## 実行環境と操作

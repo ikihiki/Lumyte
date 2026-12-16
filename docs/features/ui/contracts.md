@@ -1,5 +1,7 @@
 # UI：hostと描画の共有契約
 
+このページはホスト実装者向けの型定義集です。UIを作り始める方は[最初のボタン](getting-started.md)、入力と描画をつなぐ方は[描画ループ](rendering.md)を参照してください。
+
 Native／Browserの利用例から共有する入力・描画・Automationの接続です。補助型もこの文書からコンパイルします。
 
 ## UiAutomationExercise

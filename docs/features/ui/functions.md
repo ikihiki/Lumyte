@@ -1,5 +1,51 @@
 # UI：関数コンポーネント
 
+同じ部品を2か所に置くときは、見た目の定義と状態の置き場所を分けて考えます。
+
+## 同じ関数、別々の値
+
+上下のボタンを別々に押してください。押した方の幅だけが変わります。
+まずは普通のC#の関数に、呼び出し元で作った2つの `Signal` を一つずつ渡します。
+
+<!-- lumyte:example id=two-buttons kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.Signals;
+using static Lumyte.UI.Compose;
+
+var first = Signal.Create(false);
+var second = Signal.Create(false);
+
+Lumyte.UI.Compose.Definitions.Widget Bar(Signal<bool> expanded)
+{
+    float width = expanded.Value ? 240 : 100;
+    return Button(width: width, height: 52, onClick: () => expanded.Value = !expanded.Value)[
+        Rectangle(width: width, height: 52, fill: SRgba<float>.Orange)];
+}
+
+return UiPreview.Show(() => Stack(spacing: 12)[Bar(first), Bar(second)]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+example.MovePointer(new(36, 24));
+example.Click();
+if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
+{
+    throw new InvalidOperationException("The widget must receive the click and draw its result.");
+}
+```
+
+## 親に渡す状態と部品に閉じる状態
+
+同じ値を共有したいなら両方に `first` を渡します。部品自身が状態を持つなら、以下の `CounterUi` のように
+`[Composable]` を付けた関数の中で `UseSignal` を呼びます。普通のヘルパー関数と違い、同じ部品として再構築される限り初期値は使い直されません。
+別の対象へ切り替えて状態をリセットしたいときは `key` を変えます。
+
+次は[選択と切り替え](controls.md)で専用の入力部品を使います。
+
+## 手元での実行と検証
+
 SignalとUseSignalで関数コンポーネントを更新します。入力、状態の保持、型付きプロパティを確認します。
 
 ## 実行環境と操作

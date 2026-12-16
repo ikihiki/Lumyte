@@ -1,0 +1,139 @@
+# UI：折れ線チャート（LineChart）
+
+数値の組を線で結び、推移を比較します。
+
+## 線の太さ
+
+`strokeWidth` で線の太さを変えます。
+
+<!-- lumyte:example id=try-line-chart kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.UI.Charts;
+using static Lumyte.UI.Charts.Compose;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Media.Compose;
+
+var orders = new ChartSeries("orders", "注文数", new ChartPoint[] {
+    new(1, 20), new(2, 8), new(3, 24)
+}, new SRgba<float>(0.3f, 0.8f, 0.7f, 1));
+
+return UiPreview.Show(() =>
+    LineChart(viewport: new ChartViewport(1, 3, 0, 30),
+        series: new[] { orders }, width: 260, height: 96, strokeWidth: 2,
+        automationName: "3日間の注文数：20、8、24件",
+        with: [Align.Center()]));
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("Expected a visible initial drawing.");
+}
+```
+
+## 軸と凡例を付ける
+
+`axes` で値の目盛り、`legend` で系列名を表示します。単位はラベルの書式で指定します。
+この例のフォントはサイト用ヘルパーが用意し、例の終了時に破棄します。
+
+<!-- lumyte:example id=axes-and-legend kind=drawing2d -->
+```csharp
+using Lumyte.UI;
+using Lumyte.UI.Charts;
+using static Lumyte.UI.Charts.Compose;
+using static Lumyte.UI.Compose;
+
+var orders = new ChartSeries("orders", "注文数", new ChartPoint[] {
+    new(1, 20), new(2, 8), new(3, 24)
+}, new(0.3f, 0.8f, 0.7f, 1));
+
+return UiPreview.WithLabels((light, dark) =>
+    LineChart(viewport: new ChartViewport(1, 3, 0, 30),
+        series: new[] { orders }, width: 300, height: 164,
+        axes: new ChartAxes(light.ConstantValue!, formatY: value => $"{value:G3}件"),
+        legend: new ChartLegendOptions(light.ConstantValue!),
+        with: [Align.Center()]));
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("Axes, series and legend must draw.");
+}
+```
+
+## 観測点の値を表示する
+
+`inspection` を指定すると、点の値とクロスヘアを表示できます。
+この見本では中央の点を押してください。アプリではマウスの接近とキー操作でも選べます。
+サイト用の `UiPreview` はクリックを配送するヘルパーで、アプリの全入力経路を再現するものではありません。
+
+<!-- lumyte:example id=inspect-point kind=drawing2d -->
+```csharp
+using Lumyte.UI;
+using Lumyte.UI.Charts;
+using static Lumyte.UI.Charts.Compose;
+
+var orders = new ChartSeries("orders", "注文数", new ChartPoint[] {
+    new(1, 20), new(2, 15), new(3, 24)
+}, new(0.3f, 0.8f, 0.7f, 1));
+
+return UiPreview.WithLabels((light, dark) =>
+    LineChart(viewport: new ChartViewport(1, 3, 0, 30),
+        series: new[] { orders }, width: 320, height: 180,
+        inspection: new ChartInspection(dark.ConstantValue!,
+            format: point => $"{point.SeriesName}: {point.Y:G3}件")));
+```
+
+<!-- lumyte:verify -->
+```csharp
+int initial = example.Record().Count;
+example.MovePointer(new(160, 90));
+example.Click();
+if (example.Record().Count <= initial)
+{
+    throw new InvalidOperationException("Clicking an observed point must show its inspection overlay.");
+}
+```
+
+## 状態とイベント
+
+`viewport` はX/Yの表示範囲です。通常は `LineChart` が状態と内側のPlotを管理します。
+更新には新しい系列を渡します。複数Chartの範囲を同期するときは同じSignalを渡します。
+選択中の観測値はmounted `LineChartElement.Selection`から参照できます。
+選択を外部へ通知するイベントはありません。
+
+## 主な引数
+
+- `viewport`：必須。有限なX/Y範囲を指定します。
+- `series`：既定は空。系列キーはチャート内で一意にします。
+- `strokeWidth`：既定は1。正の有限値で、論理単位の線幅です。
+- `axes`／`legend`：既定はnull。フォントのレイアウトproviderを渡して有効にします。
+- `inspection`：既定はnull。`ChartInspection`の選択距離は既定12論理単位です。
+
+## キーボードとアクセシビリティ
+
+`inspection`を指定したChartにはTabやクリックでフォーカスできます。
+右／下矢印で次の点、左／上矢印で前の点、Home／Endで先頭／末尾、Escapeで解除します。
+移動順は系列順・入力順で、欠測と範囲外を飛ばします。未指定ならフォーカスを受けません。
+`automationName`には内容の要約を付けます。全観測値の読み上げ機能ではないため、
+正確な数値の比較が必要なら外側へTextやDataGridを併置してください。
+
+## 注意点
+
+- X/Yは数値です。日時・単位の変換は利用側で行います。
+- 点は入力順に結びます。Xでの自動ソートはしません。`Y = null`は線を途切れさせます。
+- Inspectionは線上の補間値ではなく、表示範囲内の観測点を選びます。同距離では後の系列・点を優先します。
+- 軸・凡例・描画領域外への移動、フォーカス喪失で選択を解除します。
+- `axes`は線形軸です。対数軸、組み込みのzoom／pan、範囲選択はありません。
+- 軸ラベルの寸法に応じて内側のプロットが小さくなります。十分な高さと幅を確保してください。
+
+## 関連部品
+
+[DataGrid](data-grid.md) ／ [ProgressBar](progress-bar.md) ／ [使い方を組み合わせる](../charts/line-chart.md) ／ [部品一覧](../components.md)
+
+[APIリファレンス](../api.md) · [`Lumyte.UI.Charts` の LineChart 定義](../../../../src/UI/Lumyte.UI.Charts/Compose.LineChart.cs)

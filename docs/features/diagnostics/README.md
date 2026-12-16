@@ -1,5 +1,36 @@
 # Diagnostics
 
+## 診断コマンドの値を読み取る
+
+「入力を切り替える」を押すと、真偽値が反転します。型を付けた引数を診断操作側で読むところまでを試せます。
+
+<!-- lumyte:example id=arguments kind=signals -->
+```csharp
+using Lumyte.Diagnostics;
+
+var fields = new Dictionary<string, DiagnosticValue> {
+    ["jump"] = DiagnosticValue.From(false)
+};
+var input = new DiagnosticArguments(fields);
+preview.Text("ジャンプ", () => input.GetBoolean("jump"));
+preview.Button("入力を切り替える", () =>
+    fields["jump"] = DiagnosticValue.From(!input.GetBoolean("jump")));
+```
+
+<!-- lumyte:verify -->
+```csharp
+preview.Invoke("入力を切り替える");
+if (!input.GetBoolean("jump"))
+{
+    throw new InvalidOperationException("Unexpected preview state.");
+}
+```
+
+コマンド側で値を `DiagnosticValue` にし、受け手はキーと型を指定して取り出します。
+別プロセスと接続する場合は[リモート診断](remote.md)を使います。
+
+## 手元での実行と検証
+
 診断情報の収集と操作の配送を設定します。ローカル実行のみで、診断サーバーやトークンは不要です。
 
 ## 実行環境と操作

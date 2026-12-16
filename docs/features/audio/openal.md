@@ -1,5 +1,9 @@
 # Audio：OpenAL
 
+[ブラウザー版を実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/audio/browser/index.html) ／ [Audio：ブラウザーで再生する](browser.md)
+
+ブラウザー版はWeb Audioで再生、一時停止、ループ、終了を確認します。下のローカル版とは実行環境が異なります。
+
 実際のbackendを使用します。必要なnative library／driverがなければ失敗し、別のbackendへは切り替えません。
 
 ## 実行環境と操作

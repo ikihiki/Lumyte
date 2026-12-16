@@ -1,5 +1,48 @@
 # Animationと状態遷移
 
+## 再生し終えたら待機に戻る
+
+「開始」で待機から再生へ移ります。「1秒進める」を押すと、最後まで再生し、自動で待機に戻ります。
+
+<!-- lumyte:example id=once kind=signals -->
+```csharp
+using Lumyte.Animation;
+using Lumyte.Core.Time;
+using Lumyte.StateMachines;
+using static Lumyte.Animation.ComposeAnimation;
+
+var clock = new ManualClock();
+var start = StateMachineTrigger.Create();
+var channel = AnimationChannel<float>.Create();
+var fade = new Tween<float>(0, 1, Duration.FromSeconds(1),
+    AnimationInterpolators.Float, AnimationEasing.Linear);
+var clip = Timeline()[Track<float>(channel, fade)];
+var machine = StateMachine<string, bool>("待機")[
+    State<string, bool>("待機", clip, wrap: AnimationWrapMode.Loop)[
+        Transition<string, bool>("再生", trigger: start)],
+    State<string, bool>("再生", clip)[Transition<string, bool>("待機", onCompleted: true)]
+].Build(clock, true);
+
+void Update() => machine.Update(true, new AnimationOutput(), [], []);
+preview.Text("状態", () => machine.CurrentState);
+preview.Button("開始", () => { machine.SetTrigger(start); Update(); });
+preview.Button("1秒進める", () => { clock.Advance(Duration.FromSeconds(1)); Update(); });
+```
+
+<!-- lumyte:verify -->
+```csharp
+preview.Invoke("開始");
+preview.Invoke("1秒進める");
+if (machine.CurrentState != "待機")
+{
+    throw new InvalidOperationException("Unexpected preview state.");
+}
+```
+
+開始は外から渡したトリガー、終了は `onCompleted` が条件です。操作と再生終了を別々に判定できます。
+
+## 手元での実行と検証
+
 Actionのアニメーションが完了したらIdleへ戻します。ManualClockで進行を制御し、マーカーと遷移の時刻を確認します。
 
 ## 実行環境と操作

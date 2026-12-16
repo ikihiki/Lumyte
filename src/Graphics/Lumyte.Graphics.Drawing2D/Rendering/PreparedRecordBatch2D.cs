@@ -507,7 +507,9 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
             }
             else if (_mode == 0 && Cpu.Paints.All(paint => paint.Kind <= 5))
             {
-                _mode = Cpu.Paints.All(paint => paint.Kind <= 1) && Cpu.Records.All(record => record.Kind == 5) ? 9 : 8;
+                _mode = OperatingSystem.IsBrowser() && DrawRecordResources2D.CanUseSolidPath(_batch._context.Device.Caps, Cpu.Records, Cpu.Paints)
+                    ? 17
+                    : Cpu.Paints.All(paint => paint.Kind <= 1) && Cpu.Records.All(record => record.Kind == 5) ? 9 : 8;
             }
             else
             {
@@ -549,7 +551,8 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
                     case 8:
                     case 9:
                     case 12:
-                    case 13: _basicMetadata = Create<DrawBasicMetadata2D>(1, 48); break;
+                    case 13:
+                    case 17: _basicMetadata = Create<DrawBasicMetadata2D>(1, 48); break;
                     case 1: _maskMetadata = Create<DrawMaskMetadata2D>(1, 64); break;
                     case 2:
                     case 6:
@@ -623,7 +626,8 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
                         case 8:
                         case 9:
                         case 12:
-                        case 13: Draw(render, info, _basicMetadata!.Reference!, selectedFirst, selectedCount); break;
+                        case 13:
+                        case 17: Draw(render, info, _basicMetadata!.Reference!, selectedFirst, selectedCount); break;
                         case 1: Draw(render, info, _maskMetadata!.Reference!, selectedFirst, selectedCount); break;
                         case 2:
                         case 6:
@@ -812,7 +816,7 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
 
                     copied += _mode switch
                     {
-                        0 or 8 or 9 or 12 or 13 => _basicMetadata!.Fill([new(_paints.Reference!, clips, _numericRef!)]),
+                        0 or 8 or 9 or 12 or 13 or 17 => _basicMetadata!.Fill([new(_paints.Reference!, clips, _numericRef!)]),
                         1 => _maskMetadata!.Fill([new(_paints.Reference!, clips, _numericRef!, _masks.Reference!)]),
                         2 or 6 or 7 or 15 or 16 => _imageMetadata!.Fill([new(_paints.Reference!, clips, _numericRef!, _images.Reference!)]),
                         _ => _metadata!.Fill([new(_paints.Reference!, clips, _numericRef!, _masks.Reference!, _images.Reference!)]),
