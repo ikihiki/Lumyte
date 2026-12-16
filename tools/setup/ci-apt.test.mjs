@@ -59,3 +59,30 @@ test('CI routing rejects unsupported architectures before writing files', () => 
   assert.notEqual(result.status, 0);
   assert.deepEqual(result.files, []);
 });
+
+for (const scenario of ['update-once', 'install-once', 'always-fail']) {
+  test('APT retries refresh signed indexes: ' + scenario, () => {
+    const result = spawnSync('bash', ['-eu', '-c', `
+      source "$TEST_HELPER"
+      updates=0; installs=0
+      sleep() { :; }
+      fake() {
+        if [[ "$*" == *" update "* ]]; then
+          updates=$((updates+1))
+          if [[ "$SCENARIO" == always-fail || ("$SCENARIO" == update-once && "$updates" == 1) ]]; then return 100; fi
+        else
+          installs=$((installs+1))
+          if [[ "$SCENARIO" == install-once && "$installs" == 1 ]]; then return 100; fi
+        fi
+      }
+      status=0
+      lumyte_apt_install fake -- test-package || status=$?
+      echo "$updates $installs $status"
+    `], { encoding: 'utf8', env: { ...process.env, TEST_HELPER: helper,
+      LUMYTE_CI_APT: '0', SCENARIO: scenario } });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), {
+      'update-once': '2 1 0', 'install-once': '2 2 0', 'always-fail': '3 0 100',
+    }[scenario]);
+  });
+}

@@ -25,3 +25,25 @@ EOF
         -o Binary::apt-get::APT::Keep-Downloaded-Packages=true)
     unset mirror security apt_ci
 fi
+
+# Refresh signed indexes again when a mirror changes between update and install.
+# Prefix arguments support sudo/proxy handling without weakening APT validation.
+lumyte_apt_install() {
+    local -a prefix=()
+    while [[ "$1" != -- ]]; do prefix+=("$1"); shift; done
+    shift
+    local attempt status=1
+    for attempt in 1 2 3; do
+        if "${prefix[@]}" apt-get "${lumyte_apt_options[@]}" update -o APT::Update::Error-Mode=any \
+            && "${prefix[@]}" env DEBIAN_FRONTEND=noninteractive apt-get "${lumyte_apt_options[@]}" install -y --no-install-recommends "$@"; then
+            return 0
+        else
+            status=$?
+        fi
+        if [[ "$attempt" != 3 ]]; then
+            echo "APT update/install failed (attempt $attempt/3); refreshing signed indexes before retry." >&2
+            sleep "$((attempt * 15))"
+        fi
+    done
+    return "$status"
+}
