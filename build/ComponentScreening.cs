@@ -169,7 +169,7 @@ internal static partial class ComponentScreening
         // Retain that revision's explicit versions for the harness references.
         if (legacyPackages && File.Exists(projectPath))
         {
-            XDocument project = XDocument.Load(projectPath, LoadOptions.PreserveWhitespace);
+            var project = XDocument.Load(projectPath, LoadOptions.PreserveWhitespace);
             bool changed = false;
             foreach (XElement package in project.Descendants("PackageReference"))
             {
