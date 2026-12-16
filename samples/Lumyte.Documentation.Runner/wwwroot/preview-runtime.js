@@ -30,6 +30,7 @@ async function createRuntime() {
             await serialize(() => drawing.OpenAsync(id, key, module, context));
             return {
                 input: (...args) => serialize(() => drawing.InputAsync(id, ...args)),
+                play: (...args) => serialize(() => drawing.PlayAsync(id, ...args)),
                 stop: () => serialize(() => drawing.Stop(id)),
             };
         },

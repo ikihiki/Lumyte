@@ -89,6 +89,65 @@ try {
         assert.deepEqual(actual, expected, 'Rendered C# must match every original Markdown fence: ' + source);
         assert.equal(await evaluate(`document.querySelector('article').textContent.includes('\\x60\\x60\\x60csharp')`), false, 'No literal fences may leak into the page');
     }
+    async function verifyPlayground(component) {
+        const code = `document.querySelector('.pg-source code').textContent`;
+        const canvas = `document.querySelector('.pg-stage canvas')`;
+        const idle = `!document.querySelector('.pg-stage').hasAttribute('aria-busy')`;
+        await wait(`document.querySelector('.pg-jump[href="#playground"]') && ${canvas}`, component + ' property editor');
+        const original = await evaluate(code);
+        const devices = await evaluate('globalThis.documentationDeviceCount || 0');
+        await evaluate(`document.querySelector('.pg-jump').click(); document.querySelector('.pg-colors [value="1"]').click()`);
+        await wait(`${idle} && !${canvas}.hidden`, component + ' live preview');
+        assert.match(await evaluate(code), /0\.17f, 0\.39f, 0\.79f/, 'Accent and C# are synchronized');
+        const clickCanvas = async (x = 0.5) => {
+            await evaluate(`(() => {
+                const canvas = ${canvas}, b = canvas.getBoundingClientRect();
+                canvas.dispatchEvent(new MouseEvent('click', { detail: 1, clientX: b.left + b.width * ${x}, clientY: b.top + b.height / 2 }));
+            })()`);
+            await wait(idle, 'C# pointer input');
+        };
+        if (component === 'button') {
+            await evaluate(`document.querySelector('.pg-panel [name="hasIcon"]').click()`);
+            await wait(idle, 'Icon rendered');
+            assert.match(await evaluate(code), /Icon\(source: UiPreview\.PlusIcon/);
+            const { x, y } = await evaluate(`(async () => {
+                const node = ${canvas};
+                node.scrollIntoView({block:'center', behavior:'instant'});
+                await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                const b = node.getBoundingClientRect();
+                return { x: b.left + b.width / 2, y: b.top + b.height * 0.42 };
+            })()`);
+            const { data } = await call('Page.captureScreenshot', {format:'png',fromSurface:true});
+            const image = PNG.sync.read(Buffer.from(data, 'base64'));
+            const offset = 4 * (Math.floor(y) * image.width + Math.floor(x));
+            const [red, green, blue] = image.data.subarray(offset, offset + 3);
+            assert.ok(red < 60 && green > 80 && green < 115 && blue > 180, `Expected blue fill, got ${red}, ${green}, ${blue}`);
+        } else if (component === 'switch') {
+            await clickCanvas();
+            assert.match(await evaluate(code), /isOn: false/);
+            await evaluate(`document.querySelector('.pg-panel [name="isEnabled"]').click()`);
+            await wait(idle, 'Disable switch');
+            await clickCanvas();
+            assert.equal(await evaluate(`document.querySelector('.pg-panel [name="isOn"]').checked`), false);
+        } else if (component === 'check-box') {
+            await evaluate(`document.querySelector('.pg-panel [name="threeState"]').click()`);
+            await wait(idle, 'Three states');
+            await clickCanvas();
+            assert.match(await evaluate(code), /isChecked: \(bool\?\)null/);
+        } else {
+            await clickCanvas(0.3);
+            const value = await evaluate(`document.querySelector('.pg-panel [name="value"]').valueAsNumber`);
+            assert.ok(value > 0 && value < 0.5);
+            assert.ok((await evaluate(code)).includes(`value: ${value},`));
+        }
+        await evaluate(`document.querySelector('.pg-toolbar button:nth-of-type(2)').click()`);
+        assert.match(await evaluate(code), /return UiPreview\./);
+        await evaluate(`document.querySelector('.pg-toolbar button').click(); document.querySelector('.pg-bar button').click()`);
+        await wait(idle, 'Playground reset');
+        assert.equal(await evaluate(code), original);
+        assert.equal(await evaluate('globalThis.documentationDeviceCount'), devices + 1, 'Edits reuse the GPU device');
+    }
+
     async function verifySignals() {
         for (const [page, id] of [['getting-started','counter'],['values','equality'],['computed','lazy'],['effects','observation'],['batching','coalesce']]) {
             await call('Page.navigate', {url:origin+'/guides/signals/overview/'});
@@ -443,6 +502,7 @@ try {
             await wait("!document.querySelector('#example-look-basic iframe')", 'restore swatch');
             assert.equal(await evaluate("document.querySelector('#example-look-basic .example-placeholder').hidden"), false);
         }
+        await verifyPlayground(component);
     }
     await call('Page.navigate', {url:origin+'/guides/ui/concepts/state/'});
     await wait(`document.querySelector('#example-save .example-header')`, 'labelled button');

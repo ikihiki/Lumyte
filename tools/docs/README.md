@@ -84,6 +84,20 @@ JavaScript無効時は、通常のコードブロックと説明をそのまま�
 カードの「リセット」はiframeを残したままその例だけ作り直す。
 「停止」は子から終了応答を受けてからiframeを取り除く。ページ離脱時も解放する（戻る・進むキャッシュへの退避を除く）。
 
+### 部品の Playground
+
+Button・Switch・CheckBox・Slider は、基本見本の右上のリンクまたは部品ページの `#playground` から編集できる。
+`## Playground` 見出しと基本見本があるページだけが `playground.js` を読み込む。
+掲載済みの見本とコードは変更せず、専用の canvas で編集する。初期表示には同じ部品の静止画を再利用する。
+最初の変更またはプレビューのクリックで既存の Wasm ランタイムに独立した描画セッションを開く。
+設定中も GPU デバイスやフォントを作り直さない。WebGPU 非対応時も編集・コード表示・コピーは使える。
+
+「部品のみ」は現在の外観を作る式、「プレビュー全体」はドキュメントの `UiPreview` を使う C# 実行例の本文。
+アプリの状態管理やイベント配線は UI ガイドを参照する。任意のコードは実行しない。
+プロパティを追加するときは `Assets/playground.js` の編集欄と出力コード、
+Runner の `Host/Browser/Drawing2D/PlaygroundOptions.cs` と `Playground.cs` の引数、
+ブラウザー検証の `verifyPlayground` を合わせて更新する。
+
 ### 起動時間を比較する
 
 - 同じChrome・GPU・配信設定で、毎回新しいブラウザーコンテキストを使い、`/guides/ui/concepts/state/` を開く。

@@ -196,7 +196,11 @@ function enhanceExamples() {
     }
 }
 enhanceExamples();
-showPosters().catch(() => {}); // A missing poster never blocks an interactive example.
+const posters = showPosters().catch(() => {}); // Missing posters never block interaction.
+const playground = document.querySelector('article h2#playground');
+if (playground && document.querySelector('#example-look-basic.swatch')) {
+    import('./playground.js').then(module => module.mount(playground, posters));
+}
 warmOnApproach();
 // A deep link into a folded local example should reveal the target, not a blank section.
 function revealTarget() {

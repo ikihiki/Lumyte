@@ -176,6 +176,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`isChecked` で選択状態を試せます。
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

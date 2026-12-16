@@ -12,6 +12,11 @@ namespace Lumyte.Documentation.Examples;
 /// <summary>Connects a small UI tree to the same logical canvas and input in Wasm and verification.</summary>
 public static class UiPreview
 {
+    private static readonly Lazy<IconSource> _plusIcon = new(CreatePlusIcon);
+
+    /// <summary>Gets a white vector plus for the button playground.</summary>
+    public static IconSource PlusIcon => _plusIcon.Value;
+
     /// <summary>Provides a Japanese label font for one self-contained preview.</summary>
     /// <param name="build">Builds the widget tree with the borrowed text provider.</param>
     /// <returns>A preview which owns the font until its surface is disposed.</returns>
@@ -103,6 +108,19 @@ public static class UiPreview
 
     private static UiArgument<ITextLayoutProvider?> LightLabel(ParleyTextEngine2D engine, string family) =>
         UiArgument<ITextLayoutProvider?>.Constant(new LabelProvider(engine, family, new(0.96f, 0.98f, 1, 1)));
+
+    private static IconSource CreatePlusIcon()
+    {
+        var path = new PathBuilder2D();
+        path.MoveTo(new(0, 5));
+        foreach (Vector2 point in new Vector2[] { new(5, 5), new(5, 0), new(7, 0), new(7, 5), new(12, 5), new(12, 7), new(7, 7), new(7, 12), new(5, 12), new(5, 7), new(0, 7) })
+        {
+            path.LineTo(point);
+        }
+
+        path.Close();
+        return IconSource.Vector(path.Build(), new(0, 0, 12, 12), PaintGraph2D.Solid(new(1, 1, 1, 1)));
+    }
 
     private static string LoadFamily(ParleyTextEngine2D engine)
     {

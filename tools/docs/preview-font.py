@@ -9,6 +9,10 @@ from fontTools.ttLib import TTFont
 root = Path(__file__).resolve().parents[2]
 out = root / "samples/Lumyte.Documentation.Runner/Assets/ui-preview/Labels.otf"
 characters = set(map(chr, range(32, 127)))
+# Keep short, editable playground labels useful without shipping the full CJK collection.
+for first, last in (("ぁ", "ゖ"), ("ァ", "ヶ")):
+    characters.update(map(chr, range(ord(first), ord(last) + 1)))
+characters.update("ー、。！？・「」開始閉終了試取消中止決削除編集登録完了実行戻新規合計検索再生続行詳細利用設定表示非送信確認定追加保存更新選択解除通知参照注文購入商品書込変更戻次進設定同意作成印刷名前応答読込再試行")
 for guide in (root / "docs/features/ui").rglob("*.md"):
     for code in re.findall(r"(?:kind=drawing2d|lumyte:declarations) -->\s*```csharp(.*?)```", guide.read_text(encoding="utf-8"), re.S):
         if "WithText(" in code or "WithLabels(" in code or "UiPreview.CreateLabelFont(" in code:
