@@ -1,3 +1,4 @@
+import { activatePopupOwner } from './popup-owner.mjs';
 import { classifyBrowserTimeoutQuarantine } from "../../../graphics/browser-timeout-quarantine.mjs";
 import { createBrowserFlightRecorder } from "../../../graphics/browser-flight-recorder.mjs";
 import { captureDiagnosticBinding, captureDiagnosticsEnabled, installCaptureDiagnosticsRequest, createCaptureTraceReporter } from "../../../graphics/browser-capture-trace.mjs";
@@ -216,7 +217,7 @@ try {
             if (await evaluate(expression)) return;
             await delay(50);
         }
-        assert.fail(`Wait expired: ${expression}; ${await evaluate(`${probe}.GetState()`)}; popup=${await evaluate(`${probe}.GetPopupState()`)}; visual=${await evaluate(`${probe}.GetVisual()`)}; disposed=${await evaluate(`${probe}.GetDisposed()`)}`);
+        assert.fail(`Wait expired: ${expression}; ${await evaluate(`${probe}.GetState()`)}; owner=${await evaluate(`${probe}.GetPopupOwnerState()`)}; popup=${await evaluate(`${probe}.GetPopupState()`)}; visual=${await evaluate(`${probe}.GetVisual()`)}; disposed=${await evaluate(`${probe}.GetDisposed()`)}`);
     }
     const canvasRect = JSON.parse(await evaluate("JSON.stringify(document.querySelector('canvas').getBoundingClientRect().toJSON())"));
     async function click(id) {
@@ -245,12 +246,7 @@ try {
         await evaluate(`${probe}.AdvanceAsync(0.5)`);
         color(await png(), 20, 20, [0, 0, 255, 255]);
         await until(`${probe}.GetEntered() === 1`);
-        // An actual user click activates the Browser owner before opening a menu.
-        for (const type of ["mousePressed", "mouseReleased"]) {
-            await command("Input.dispatchMouseEvent", { type, x: canvasRect.x + 190, y: canvasRect.y + 10, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
-        }
-        await png();
-        await png();
+        await activatePopupOwner({ command, evaluate, until, probe });
         console.log("Entry presented; opening Hosted popup");
         await evaluate(`${probe}.PopupAsync(true)`);
         await until(`${probe}.GetPopupState() === 'Open'`);

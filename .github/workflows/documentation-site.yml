@@ -85,7 +85,7 @@ jobs:
           bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj -c Release
       - name: Test the publication contract and validate static assets
         run: |
-          bash tools/ci/container/exec-build.sh node --test tools/docs/deploy/deploy.test.mjs tools/docs/browser-tests/copy-source.test.mjs tools/docs/browser-tests/exports.test.mjs tools/docs/browser-tests/host-routing.test.mjs
+          bash tools/ci/container/exec-build.sh node --test tools/docs/deploy/deploy.test.mjs tools/docs/browser-tests/popup-owner.test.mjs tools/docs/browser-tests/copy-source.test.mjs tools/docs/browser-tests/exports.test.mjs tools/docs/browser-tests/host-routing.test.mjs
           bash tools/ci/container/exec-build.sh node tools/docs/deploy/validate.mjs artifacts/documentation-site
       - name: Install browser-verification dependencies, not a site generator
         run: bash tools/ci/container/exec-build.sh npm ci --ignore-scripts --prefix tools/docs/browser-tests
