@@ -2,9 +2,9 @@
 
 限られた幅を子に分けます。
 
-## 基本の使い方
+## 幅の配分
 
-左の項目名に残り幅を割り当て、右に値を表示します。
+`Flex.Expanded()` で残り幅を割り当てます。
 
 <!-- lumyte:example id=try-flex kind=drawing2d -->
 ```csharp
@@ -27,7 +27,9 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
+
+左の項目名に残り幅を割り当て、右に値を表示します。
 
 [左列を固定幅にする](../components/grid.md) — 二行の値を同じ位置で揃えたときの違いを確認します。
 
@@ -50,7 +52,7 @@ if (example.Record().Count == 0)
 
 残りの長さを求めるには、主軸の大きさが定まった親が必要です。
 
-## 関連項目
+## 関連部品
 
 [Stack](stack.md) ／ [Grid](grid.md) ／ [使い方を組み合わせる](../layout.md) ／ [部品一覧](../components.md)
 

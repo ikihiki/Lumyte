@@ -11,6 +11,7 @@
 
 ## 日本語ラベルと実用例（WebGPU）
 
+- 状態と操作：[保存と二重送信の防止](features/ui/concepts/state.md) ／ [通知と選択](features/ui/controls.md) ／ [音量と値の確定](features/ui/numeric.md)
 - 設定画面：[1. 最初の画面を作る](features/ui/tutorial/screen.md) ／ [2. 文字とボタンを表示する](features/ui/tutorial/actions.md) ／ [3. 配置と余白を整える](features/ui/tutorial/layout.md) ／ [4. Signalで状態を管理する](features/ui/tutorial/state.md) ／ [5. 入力部品を追加する](features/ui/tutorial/inputs.md) ／ [6. 部品を関数に分ける](features/ui/tutorial/reuse.md) ／ [7. 確認画面に進む](features/ui/tutorial/navigation.md) ／ [8. DesktopとBrowserで起動する](features/ui/tutorial/launch.md)
 - 基本と表示：[Button](features/ui/components/button.md) ／ [Text](features/ui/components/text.md) ／ [Image](features/ui/components/image.md) ／ [Icon](features/ui/components/icon.md) ／ [Rectangle](features/ui/components/rectangle.md) ／ [Separator](features/ui/components/separator.md) ／ [BusyIndicator](features/ui/components/busy-indicator.md) ／ [ProgressBar](features/ui/components/progress-bar.md) ／ [LineChart](features/ui/components/line-chart.md)
 - 入力と選択：[Switch](features/ui/components/switch.md) ／ [CheckBox](features/ui/components/check-box.md) ／ [RadioGroup](features/ui/components/radio-group.md) ／ [ToggleButton](features/ui/components/toggle-button.md) ／ [Slider](features/ui/components/slider.md) ／ [RangeSlider](features/ui/components/range-slider.md)
@@ -20,6 +21,7 @@
 
 ## UIの部品を試す（WebGPU）
 
+- 状態と操作：[保存と二重送信の防止](features/ui/concepts/state.md) ／ [通知と選択](features/ui/controls.md) ／ [音量と値の確定](features/ui/numeric.md)
 - 設定画面：[スイッチ](features/ui/controls.md) ／ [スライダー](features/ui/numeric.md) ／ [進捗バー](features/ui/media.md)
 - 一覧：[色を選ぶ](features/ui/collections.md) ／ [スクロール](features/ui/scroll.md) ／ [1万行の仮想化](features/ui/virtualization.md)
 - データ表示：[階層を開く](features/ui/tree-view.md) ／ [列を揃える](features/ui/data-grid.md) ／ [折れ線チャート](features/ui/charts/line-chart.md)

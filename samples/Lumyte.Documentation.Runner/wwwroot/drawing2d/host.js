@@ -4,6 +4,13 @@ const canvas = document.querySelector('canvas');
 const status = document.querySelector('#status');
 const parameters = new URLSearchParams(location.search);
 const key = parameters.get('example');
+if (parameters.get('swatch') === '1' && key?.startsWith('features/ui/components/')) {
+    document.documentElement.classList.add('swatch');
+    globalThis.activateSwatch = async (x, y) => {
+        await input('move', x, y);
+        await input('click');
+    };
+}
 const theme = parameters.get('theme');
 if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
 let session, stopped = false, failed = false, queue = Promise.resolve();

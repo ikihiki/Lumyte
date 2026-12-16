@@ -1,16 +1,16 @@
 # UI：通知の表示領域（ToastHost）
 
-ToastController に追加した通知を画面に配置します。
+届いた通知をまとめて配置します。
 
 ## 基本の使い方
 
 `ToastHost(notices, width: 220, height: 96)` を画面に設置します。
 
-[Toast と一緒に試す](toast.md)。
+[Toast と一緒に試す](../dialogs.md#example-try-toast)。
 
 ## バリエーションを試す
 
-[保存通知の例](toast.md)の青いボタンを二度押します。一度目は通知を追加し、二度目は ID を指定して通知だけを閉じます。表示領域は作り直しません。
+[保存通知の例](../dialogs.md#example-try-toast)の青いボタンを二度押します。一度目は通知を追加し、二度目は ID を指定して通知だけを閉じます。表示領域は作り直しません。
 
 ## 状態とイベント
 

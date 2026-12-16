@@ -1,10 +1,10 @@
 # UI：ツリービュー（TreeView）
 
-フォルダーとファイルなど、親子関係と開閉状態を示します。
+項目の親子関係と開閉状態を示します。
 
-## 基本の使い方
+## 階層
 
-「資料」の左の開閉部分を押します。子のファイルを隠してから、もう一度開いてください。
+`childrenSelector` で子項目を指定します。
 
 <!-- lumyte:example id=try-tree-view kind=drawing2d -->
 ```csharp
@@ -30,7 +30,9 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
+
+「資料」の左の開閉部分を押します。子のファイルを隠してから、もう一度開いてください。
 
 [親子関係なしで選ぶ](../components/list-box.md) — 階層が一段だけなら一覧の方が操作は少なくなります。
 
@@ -54,7 +56,7 @@ if (example.Record().Count == 0)
 
 同じ名前のファイルがあるなら、ファイル名ではなくフルパスなどをキーにします。
 
-## 関連項目
+## 関連部品
 
 [ListBox](list-box.md) ／ [DataGrid](data-grid.md) ／ [使い方を組み合わせる](../tree-view.md) ／ [部品一覧](../components.md)
 

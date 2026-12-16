@@ -2,7 +2,56 @@
 
 全候補を並べて比較し、一つを選択します。
 
-## 基本の使い方
+## 選択項目
+
+`items` で選択肢を並べます。
+
+<!-- lumyte:example id=look-list-box kind=drawing2d -->
+```csharp
+using Lumyte.UI;
+using static Lumyte.UI.Collections.Compose;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Media.Compose;
+
+return UiPreview.WithLabels((light, dark) =>
+    ListBox<string>(items: new[] { "東京", "大阪", "福岡" }, height: 96, width: 120,
+        keySelector: city => city, selectedKey: "東京", with: [Align.Center()],
+        itemTemplate: name => Text(value: name, layoutProvider: dark, height: 30)));
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("Expected a visible control.");
+}
+```
+
+## 主なプロパティ
+
+| 引数 | 既定値 | 役割 |
+| --- | --- | --- |
+| `items` | 空 | 候補 |
+| `selectedKey` | null | 選択キー |
+| `keySelector` | null | 一意なキーの取得関数 |
+
+## キーボードとアクセシビリティ
+
+矢印、Home、End で移動できます。表示名が同じでも区別できる説明を付けます。
+
+## 注意点
+
+候補を追加・並べ替えする場合は添字をキーにしません。
+
+## 関連部品
+
+[選んだ都市を表示する](../collections.md#example-try-list-box) ／ [ComboBox](combo-box.md) ／ [ItemsRepeater](items-repeater.md) ／ [使い方を組み合わせる](../collections.md) ／ [部品一覧](../components.md)
+
+[APIリファレンス](../api.md) · [`Lumyte.UI.Collections` の ListBox 定義](../../../../src/UI/Lumyte.UI.Collections/Compose.ListBox.cs)
+
+<!-- docs:guide-examples -->
+
+## 選んだ都市を表示する
 
 都道府県を押すと下の選択結果が変わります。
 
@@ -34,32 +83,6 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
-
 [大量の項目を扱う](../virtualization.md) — 1万件を並べる場合に、表示範囲だけを作る方法を試します。
 
-## 状態とイベント
-
 `onSelectionChanged` は選んだ項目のキーを渡します。未選択は `null` として扱います。
-
-## 主なプロパティ
-
-| 引数 | 既定値 | 役割 |
-| --- | --- | --- |
-| `items` | 空 | 候補 |
-| `selectedKey` | null | 選択キー |
-| `keySelector` | null | 一意なキーの取得関数 |
-
-## キーボードとアクセシビリティ
-
-矢印、Home、End で移動できます。表示名が同じでも区別できる説明を付けます。
-
-## 注意点
-
-候補を追加・並べ替えする場合は添字をキーにしません。
-
-## 関連項目
-
-[ComboBox](combo-box.md) ／ [ItemsRepeater](items-repeater.md) ／ [使い方を組み合わせる](../collections.md) ／ [部品一覧](../components.md)
-
-[APIリファレンス](../api.md) · [`Lumyte.UI.Collections` の ListBox 定義](../../../../src/UI/Lumyte.UI.Collections/Compose.ListBox.cs)

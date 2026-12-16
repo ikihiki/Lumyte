@@ -191,7 +191,9 @@ internal sealed partial class Program : IDisposable
             View = _targetView!,
             PixelScale = scale,
             LoadOp = AttachmentLoadOp.Clear,
-            ClearColor = new SRgba<float>(0.05f, 0.07f, 0.1f, 1),
+            ClearColor = _key.Contains("#look-", StringComparison.Ordinal)
+                ? new SRgba<float>(1, 1, 1, 1)
+                : new SRgba<float>(0.05f, 0.07f, 0.1f, 1),
         });
         using IArgumentTable table = _device!.CreateArgumentTable(new() { TextureCapacity = 1, SamplerCapacity = 1 });
         var arguments = new PresentArguments(table.WriteTexture(0, _targetView!), table.WriteSampler(0, _sampler!), new(_target!.Width, _target.Height), 1);

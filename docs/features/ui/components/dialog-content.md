@@ -1,16 +1,16 @@
 # UI：ダイアログの中身（DialogContent）
 
-見出し、本文、操作、閉じるボタンを分けて配置します。
+確認画面の見出しや操作を配置します。
 
 ## 基本の使い方
 
 `DialogContent()[DialogContent.Header()[title], DialogContent.Content()[body], DialogContent.Actions()[buttons]]` と組み立てます。
 
-[Dialog と一緒に試す](dialog.md)。
+[Dialog と一緒に試す](../dialogs.md#example-try-dialog)。
 
 ## バリエーションを試す
 
-[削除の確認](dialog.md)で「キャンセル」を選び、リセットして「削除」を選びます。本文は変えず、操作ごとに違う結果を返しています。
+[削除の確認](../dialogs.md#example-try-dialog)で「キャンセル」を選び、リセットして「削除」を選びます。本文は変えず、操作ごとに違う結果を返しています。
 
 ## 状態とイベント
 

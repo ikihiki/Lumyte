@@ -18,11 +18,23 @@ public static class UiPreview
     public static DrawingExample2D WithText(Func<UiArgument<ITextLayoutProvider?>, Widget> build)
     {
         ArgumentNullException.ThrowIfNull(build);
+        return WithLabels((light, _) => build(light));
+    }
+
+    /// <summary>Shares one font across light and dark labels in a comparison.</summary>
+    /// <param name="build">Builds the widget tree with light and dark ink, respectively.</param>
+    /// <returns>A preview owning the shared text engine.</returns>
+    public static DrawingExample2D WithLabels(Func<UiArgument<ITextLayoutProvider?>, UiArgument<ITextLayoutProvider?>, Widget> build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
         var engine = new ParleyTextEngine2D();
-        UiArgument<ITextLayoutProvider?> font;
+        UiArgument<ITextLayoutProvider?> light;
+        UiArgument<ITextLayoutProvider?> dark;
         try
         {
-            font = CreateLabelFont(engine);
+            string family = LoadFamily(engine);
+            light = LightLabel(engine, family);
+            dark = UiArgument<ITextLayoutProvider?>.Constant(new LabelProvider(engine, family, new(0.02f, 0.35f, 0.32f, 1)));
         }
         catch
         {
@@ -30,7 +42,7 @@ public static class UiPreview
             throw;
         }
 
-        return Show(() => build(font), engine);
+        return Show(() => build(light, dark), engine);
     }
 
     /// <summary>Creates an independent 320 × 180 surface. The preview owns the surface and optional resource.</summary>
@@ -86,16 +98,22 @@ public static class UiPreview
         }
     }
 
-    internal static UiArgument<ITextLayoutProvider?> CreateLabelFont(ParleyTextEngine2D engine)
+    internal static UiArgument<ITextLayoutProvider?> CreateLabelFont(ParleyTextEngine2D engine) =>
+        LightLabel(engine, LoadFamily(engine));
+
+    private static UiArgument<ITextLayoutProvider?> LightLabel(ParleyTextEngine2D engine, string family) =>
+        UiArgument<ITextLayoutProvider?>.Constant(new LabelProvider(engine, family, new(0.96f, 0.98f, 1, 1)));
+
+    private static string LoadFamily(ParleyTextEngine2D engine)
     {
         using Stream stream = typeof(UiPreview).Assembly.GetManifestResourceStream("Lumyte.Docs.Labels.otf")
             ?? throw new InvalidOperationException("The preview font is missing.");
-        return UiArgument<ITextLayoutProvider?>.Constant(new LabelProvider(engine, engine.AddFont(stream)));
+        return engine.AddFont(stream);
     }
 
-    private sealed class LabelProvider(ParleyTextEngine2D engine, string family) : ITextLayoutProvider
+    private sealed class LabelProvider(ParleyTextEngine2D engine, string family, SRgba<float> ink) : ITextLayoutProvider
     {
-        private readonly PaintGraph2D _ink = PaintGraph2D.Solid(new SRgba<float>(0.96f, 0.98f, 1, 1));
+        private readonly PaintGraph2D _ink = PaintGraph2D.Solid(ink);
 
         public TextLayout2D CreateLayout(string value, float maximumWidth) => maximumWidth == 0
             ? TextLayout2D.FromDrawings(value, default, default, 0, [])

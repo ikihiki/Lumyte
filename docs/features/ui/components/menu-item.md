@@ -1,16 +1,16 @@
 # UI：メニュー項目（MenuItem）
 
-メニュー内の一つの命令、チェック項目、サブメニューへの入口です。
+メニューの項目を一つ表示します。
 
 ## 基本の使い方
 
 `MenuItem(key: "save", onInvoke: Save)[label]` を Menu に入れます。
 
-[Menu と一緒に試す](menu.md)。
+[Menu と一緒に試す](../menus.md#example-try-menu)。
 
 ## バリエーションを試す
 
-[メニューの例](menu.md)で「保存」から「印刷」に切り替えます。項目ごとに別の `onInvoke` を持ち、同じ結果欄を書き換えます。
+[メニューの例](../menus.md#example-try-menu)で「保存」から「印刷」に切り替えます。項目ごとに別の `onInvoke` を持ち、同じ結果欄を書き換えます。
 
 ## 状態とイベント
 

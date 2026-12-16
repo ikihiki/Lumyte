@@ -1,6 +1,184 @@
 # UI：スライダー（Slider）
 
-音量のような値を範囲から選びます。正確な数値を入力するなら NumericBox、両端を選ぶなら RangeSlider です。
+音量などを連続した範囲から選びます。
+
+<!-- lumyte:example id=look-basic kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+
+return UiPreview.Show(() =>
+    Slider(value: 0.65, width: 210, height: 24,
+        trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
+        thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()]));
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("Expected a visible control.");
+}
+```
+
+## 位置
+
+`value` でつまみの位置を指定します。
+
+<!-- lumyte:example id=look-value kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+
+return UiPreview.Show(() =>
+    Stack(width: 288, height: 24, orientation: UiOrientation.Horizontal, spacing: 12,
+        with: [Align.Center()])[
+        Slider(value: 0.15, width: 88, height: 24,
+            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
+            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()]),
+        Slider(value: 0.5, width: 88, height: 24,
+            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
+            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()]),
+        Slider(value: 0.85, width: 88, height: 24,
+            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
+            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()])
+    ]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("Expected a visible control.");
+}
+```
+
+## サイズ
+
+`width` でスライダーの長さを変えます。
+
+<!-- lumyte:example id=look-size kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+
+return UiPreview.Show(() =>
+    Stack(width: 304, height: 24, orientation: UiOrientation.Horizontal, spacing: 12,
+        with: [Align.Center()])[
+        Slider(value: 0.65, width: 48, height: 24,
+            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
+            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()]),
+        Slider(value: 0.65, width: 92, height: 24,
+            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
+            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()]),
+        Slider(value: 0.65, width: 140, height: 24,
+            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
+            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()])
+    ]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("Expected a visible control.");
+}
+```
+
+## カラー
+
+`thumbColor` でつまみの色を変えます。
+
+<!-- lumyte:example id=look-color kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+
+return UiPreview.Show(() =>
+    Stack(width: 288, height: 24, orientation: UiOrientation.Horizontal, spacing: 12,
+        with: [Align.Center()])[
+        Slider(value: 0.65, width: 88, height: 24,
+            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
+            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()]),
+        Slider(value: 0.65, width: 88, height: 24,
+            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
+            thumbColor: new SRgba<float>(0.17f, 0.39f, 0.79f, 1), automationName: "音量", with: [Align.Center()]),
+        Slider(value: 0.65, width: 88, height: 24,
+            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
+            thumbColor: new SRgba<float>(0.45f, 0.31f, 0.75f, 1), automationName: "音量", with: [Align.Center()])
+    ]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("Expected a visible control.");
+}
+```
+
+## 縦向き
+
+`orientation` で操作の向きを変えます。
+
+<!-- lumyte:example id=look-vertical kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+
+return UiPreview.Show(() =>
+    Slider(orientation: UiOrientation.Vertical, value: 0.65, width: 24, height: 112,
+            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
+            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()]));
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("Expected a visible control.");
+}
+```
+
+## 主なプロパティ
+
+| 引数 | 既定値 | 役割 |
+| --- | --- | --- |
+| `thumbColor` | 白 | つまみの色 |
+| `min` | 0 | 下限 |
+| `max` | 1 | 上限 |
+| `step` | 0.01 | 正の刻み幅 |
+| `value` | 0 | 現在値 |
+| `orientation` | Horizontal | 操作軸 |
+| `isReversed` | false | 増加方向を逆にする |
+| `onChanged` | null | 値が変化したとき |
+| `onCommitted` | null | [値を確定したとき](../numeric.md#example-commit) |
+
+## キーボードとアクセシビリティ
+
+軸方向の矢印キーで一段、Home / End で端へ移動します。値には単位を添えます。
+
+## 注意点
+
+`step` は有限かつ正で、上限は下限以上にします。入力値は採用時に範囲に収まります。
+
+## 関連部品
+
+[状態とイベント](../concepts/state.md) ／ [操作例](../numeric.md#example-volume) ／ [RangeSlider](range-slider.md) ／ [NumericBox](numeric-box.md) ／ [ProgressBar](progress-bar.md) ／ [使い方を組み合わせる](../numeric.md) ／ [部品一覧](../components.md)
+
+[APIリファレンス](../api.md) · [`Lumyte.UI.Controls` の Slider 定義](../../../../src/UI/Lumyte.UI.Controls/Compose.Slider.cs)
+
+<!-- docs:guide-examples -->
 
 ## 音量を調整する
 
@@ -190,37 +368,6 @@ if (example.Snapshot.Revision == 0 || example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
-
 [二つの音量を独立させる](../tutorial/reuse.md) — 通知音と音楽を別々の Signal で保持します。
 
-## 状態とイベント
-
 `onChanged` は受理値が変わったとき、`onCommitted` は操作が終わったときです。書き込みを変更時だけに絞るなら前回の保存値とも比較します。
-
-## 主なプロパティ
-
-| 引数 | 既定値 | 役割 |
-| --- | --- | --- |
-| `min` | 0 | 下限 |
-| `max` | 1 | 上限 |
-| `step` | 0.01 | 正の刻み幅 |
-| `value` | 0 | 現在値 |
-| `orientation` | Horizontal | 操作軸 |
-| `isReversed` | false | 増加方向を逆にする |
-| `onChanged` | null | 値が変化したとき |
-| `onCommitted` | null | 操作が完了したとき |
-
-## キーボードとアクセシビリティ
-
-軸方向の矢印キーで一段、Home / End で端へ移動します。値には単位を添えます。
-
-## 注意点
-
-`step` は有限かつ正で、上限は下限以上にします。入力値は採用時に範囲に収まります。
-
-## 関連項目
-
-[RangeSlider](range-slider.md) ／ [NumericBox](numeric-box.md) ／ [ProgressBar](progress-bar.md) ／ [使い方を組み合わせる](../numeric.md) ／ [部品一覧](../components.md)
-
-[APIリファレンス](../api.md) · [`Lumyte.UI.Controls` の Slider 定義](../../../../src/UI/Lumyte.UI.Controls/Compose.Slider.cs)

@@ -1,10 +1,10 @@
 # UI：項目の繰り返し（ItemsRepeater）
 
-同じ形式を繰り返し、選択を必要としない一覧を作ります。
+項目を同じ形式で繰り返し表示します。
 
-## 基本の使い方
+## 項目の表示
 
-行の見た目だけを `itemTemplate` で決めます。
+`itemTemplate` で各項目の表示を揃えます。
 
 <!-- lumyte:example id=try-items-repeater kind=drawing2d -->
 ```csharp
@@ -29,7 +29,9 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
+
+行の見た目だけを `itemTemplate` で決めます。
 
 [行に選択状態を持たせる](../components/list-box.md) — キーと選択結果を受け取る処理を足します。
 
@@ -53,7 +55,7 @@ if (example.Record().Count == 0)
 
 選択管理や大量の固定長行の仮想化には ListBox が便利です。
 
-## 関連項目
+## 関連部品
 
 [ListBox](list-box.md) ／ [Stack](stack.md) ／ [使い方を組み合わせる](../virtualization.md) ／ [部品一覧](../components.md)
 

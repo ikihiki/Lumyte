@@ -2,9 +2,9 @@
 
 背景の上にラベルなどを重ねます。
 
-## 基本の使い方
+## 重ね合わせ
 
-先に背景を置き、同じ領域の中央に文字を配置します。
+`Align.Center()` で文字を中央に置きます。
 
 <!-- lumyte:example id=try-panel kind=drawing2d -->
 ```csharp
@@ -14,7 +14,7 @@ using static Lumyte.UI.Compose;
 using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
-    Panel(width: 220, height: 72)[
+    Panel(width: 220, height: 72, with: [Align.Center()])[
         Rectangle(fill: new SRgba<float>(0.07f, 0.34f, 0.38f, 1)),
         Text(value: "接続済み", layoutProvider: font, with: [Align.Center()])
     ]);
@@ -28,7 +28,9 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
+
+先に背景を置き、同じ領域の中央に文字を配置します。
 
 [背景だけを別の層にする](../components/button.md) — ボタンであれば専用の背景スロットも使えます。
 
@@ -51,7 +53,7 @@ if (example.Record().Count == 0)
 
 子を並べるコンテナではありません。意図せず重なる場合は Stack に切り替えます。
 
-## 関連項目
+## 関連部品
 
 [Rectangle](rectangle.md) ／ [Stack](stack.md) ／ [使い方を組み合わせる](../layout.md) ／ [部品一覧](../components.md)
 

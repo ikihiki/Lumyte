@@ -1,10 +1,10 @@
 # UI：処理中インジケーター（BusyIndicator）
 
-残り時間や総数がまだ分からないことを示します。
+進行中の処理を示します。
 
-## 基本の使い方
+## 表示色
 
-処理中のラベルを添えます。カードは描画時点の表示で、アプリの連続アニメーションとは異なります。
+`color` で処理中のマークの色を変えます。
 
 <!-- lumyte:example id=try-busy-indicator kind=drawing2d -->
 ```csharp
@@ -12,11 +12,9 @@ using Lumyte.UI;
 using static Lumyte.UI.Compose;
 using static Lumyte.UI.Media.Compose;
 
-return UiPreview.WithText(font =>
-    Stack(spacing: 12, with: [Padding.All(16)])[
-        BusyIndicator(automationName: "読み込み中", width: 40, height: 40),
-        Text(value: "読み込み中", layoutProvider: font)
-    ]);
+return UiPreview.Show(() =>
+    BusyIndicator(automationName: "読み込み中", width: 40, height: 40,
+        with: [Align.Center()]));
 ```
 
 <!-- lumyte:verify -->
@@ -27,7 +25,9 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
+
+マークは描画時点の表示で、アプリの連続アニメーションとは異なります。
 
 [完了件数が分かるようになったら](../components/progress-bar.md) — 残りの作業量を示せる割合表示に切り替えます。
 
@@ -50,7 +50,7 @@ if (example.Record().Count == 0)
 
 進捗が判明したら ProgressBar に切り替えると、残量を伝えられます。
 
-## 関連項目
+## 関連部品
 
 [ProgressBar](progress-bar.md) ／ [Text](text.md) ／ [使い方を組み合わせる](../media.md) ／ [部品一覧](../components.md)
 

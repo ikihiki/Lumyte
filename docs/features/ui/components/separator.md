@@ -2,9 +2,9 @@
 
 異なるグループを一本の線で分けます。
 
-## 基本の使い方
+## 区切り線
 
-見出しと設定項目の間に水平線を引きます。
+`color` で区切り線の色を変えます。
 
 <!-- lumyte:example id=try-separator kind=drawing2d -->
 ```csharp
@@ -29,7 +29,9 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
+
+見出しと設定項目の間に水平線を引きます。
 
 [背景色で領域を分ける](../components/panel.md) — 線ではなく面全体で区切りを表現します。
 
@@ -53,7 +55,7 @@ if (example.Record().Count == 0)
 
 既定色は透明です。背景と区別できる色を明示します。
 
-## 関連項目
+## 関連部品
 
 [Stack](stack.md) ／ [Rectangle](rectangle.md) ／ [使い方を組み合わせる](../layout.md) ／ [部品一覧](../components.md)
 

@@ -46,12 +46,12 @@ public static class SiteNavigation
         ]),
         ("基本概念", [
             ("concepts/declarative", "宣言とスロットを読み解く"),
-            ("concepts/state", "値の共有と更新を理解する"),
+            ("concepts/state", "ボタンと表示をつなぐ"),
             ("concepts/layout", "サイズとクリック範囲を揃える"),
             ("concepts/lifecycle", "状態と資源の寿命を決める"),
         ]),
         ("部品：基本と表示", [
-            ("components/button", "保存や送信など、一度だけ命令を実行する部品です"),
+            ("components/button", "保存や送信などの操作を実行します"),
             ("components/text", "編集しない文字を表示します"),
             ("components/image", "準備済みの画像を表示します"),
             ("components/icon", "小さな図形を決まった領域に収めて表示します"),
@@ -210,7 +210,10 @@ public static class SiteNavigation
                     }
 
                     landing.AppendLine();
-                    localToc.Append("  - name: ").AppendLine(JsonSerializer.Serialize(title));
+                    string label = ui && route.StartsWith("components/", StringComparison.Ordinal) && title.EndsWith('）') && title.Contains('（')
+                        ? title[(title.LastIndexOf('（') + 1)..^1]
+                        : title;
+                    localToc.Append("  - name: ").AppendLine(JsonSerializer.Serialize(label));
                     localToc.Append("    href: ").AppendLine(JsonSerializer.Serialize(route));
                 }
 

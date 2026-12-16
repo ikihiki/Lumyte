@@ -1,10 +1,10 @@
 # UI：アイコン（Icon）
 
-小さな図形を決まった領域に収めて表示します。
+小さな図柄で操作や状態を示します。
 
-## 基本の使い方
+## 図柄
 
-三角形をベクターのパスで定義します。ファイルの読み込みは不要です。
+`source` で表示する図柄を指定します。
 
 <!-- lumyte:example id=try-icon kind=drawing2d -->
 ```csharp
@@ -22,11 +22,9 @@ path.Close();
 var play = IconSource.Vector(path.Build(), new(0, 0, 12, 12),
     PaintGraph2D.Solid(new(0.2f, 0.8f, 0.65f, 1)));
 
-return UiPreview.WithText(font =>
-    Stack(spacing: 12, with: [Padding.All(16)])[
-        Icon(source: play, size: 36, automationName: "再生"),
-        Text(value: "再生", layoutProvider: font)
-    ]);
+return UiPreview.Show(() =>
+    Icon(source: play, size: 36, automationName: "再生",
+        with: [Align.Center()]));
 ```
 
 <!-- lumyte:verify -->
@@ -37,7 +35,9 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
+
+三角形をベクターのパスで定義します。ファイルの読み込みは不要です。
 
 [クリックできる背景と組み合わせる](../components/button.md) — 通常の子を Text から Icon に替えるときも、操作の名前は Button に残します。
 
@@ -60,7 +60,7 @@ if (example.Record().Count == 0)
 
 画像を使う場合は描画が完了するまで元のリソースを保持します。
 
-## 関連項目
+## 関連部品
 
 [Image](image.md) ／ [Button](button.md) ／ [使い方を組み合わせる](../media.md) ／ [部品一覧](../components.md)
 

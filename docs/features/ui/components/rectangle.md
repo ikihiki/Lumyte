@@ -1,10 +1,10 @@
 # UI：矩形（Rectangle）
 
-色面を描きます。ボタンやゲージに意味を持たせるのは親の役割です。
+背景や印に使う色面を描きます。
 
-## 基本の使い方
+## 色
 
-適用済みの設定を色と文字の両方で示します。
+`fill` で矩形を塗る色を指定します。
 
 <!-- lumyte:example id=try-rectangle kind=drawing2d -->
 ```csharp
@@ -13,11 +13,9 @@ using Lumyte.UI;
 using static Lumyte.UI.Compose;
 using static Lumyte.UI.Media.Compose;
 
-return UiPreview.WithText(font =>
-    Stack(spacing: 12, with: [Padding.All(16)])[
-        Rectangle(width: 120, height: 10, fill: new SRgba<float>(0.1f, 0.8f, 0.66f, 1)),
-        Text(value: "適用済み", layoutProvider: font)
-    ]);
+return UiPreview.Show(() =>
+    Rectangle(width: 120, height: 10, fill: new SRgba<float>(0.1f, 0.8f, 0.66f, 1),
+        with: [Align.Center()]));
 ```
 
 <!-- lumyte:verify -->
@@ -28,9 +26,11 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
 
-[同じ矩形の色を変える](../getting-started.md) — 押すたびに Signal を反転し、塗り色を変えます。
+幅 120、高さ 10 の矩形に一色を塗っています。
+
+[同じ矩形の色を変える](../getting-started.md) — 押すたびに青とオレンジを切り替えます。
 
 ## 状態とイベント
 
@@ -52,7 +52,7 @@ if (example.Record().Count == 0)
 
 矩形だけではクリックを受けるボタンにはなりません。
 
-## 関連項目
+## 関連部品
 
 [Button](button.md) ／ [Panel](panel.md) ／ [使い方を組み合わせる](../getting-started.md) ／ [部品一覧](../components.md)
 

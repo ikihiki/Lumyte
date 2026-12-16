@@ -5,7 +5,7 @@
 ## 色と枠
 
 `SRgba<float>` は赤・緑・青・不透明度を0から1で受け取ります。`new SRgba<float>(0.1f, 0.36f, 0.65f, 1)` は不透明な青です。
-[送信ボタン](components/button.md)のように、操作できないことは色だけでなく `isEnabled` と文言でも伝えます。
+[送信ボタン](concepts/state.md#example-send-once)のように、操作できないことは色だけでなく `isEnabled` と文言でも伝えます。
 
 - 背景は `Button.Background()` に [Rectangle](components/rectangle.md) を置きます。
 - 枠には `Border.Stroke(color, 1)`、内側の余白には `Padding.All(12)`、中央揃えには `Align.Center()` を使います。

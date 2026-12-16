@@ -16,7 +16,12 @@ public sealed partial class RunnerTests
         Assert.Empty(error);
         string[] ids = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(SampleProgramCatalog.Keys, ids);
-        Assert.Equal(139, ids.Length);
+        Assert.Equal(170, ids.Length);
+        foreach (string control in new[] { "button", "switch", "slider", "check-box" })
+        {
+            Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind($"features/ui/components/{control}.md#look-basic"));
+        }
+
         Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/components/button.md#save"));
         Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/components/check-box.md#mixed"));
         Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/tutorial/launch.md#settings-launch"));

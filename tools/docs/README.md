@@ -86,7 +86,7 @@ JavaScript無効時は、通常のコードブロックと説明をそのまま�
 
 ### 起動時間を比較する
 
-- 同じChrome・GPU・配信設定で、毎回新しいブラウザーコンテキストを使い、`/guides/ui/components/button/` を開く。
+- 同じChrome・GPU・配信設定で、毎回新しいブラウザーコンテキストを使い、`/guides/ui/concepts/state/` を開く。
 - 「保存」の「実行」から、子の `#status[data-result=ready]` が成立し、親のボタンが有効になった次の描画フレームまでを測る。静止画の表示は含めない。
 - 先読みなし（通信節約設定を有効化）と先読み完了後は分ける。同じ例のリセット、同じページの「送信」例の初回実行も別々に記録する。
 - 各条件で3回以上測り、中央値と環境を併記する。転送量は親と子のResource Timingにある `/_framework/` の `transferSize` の合計で比較する。圧縮とキャッシュの条件を揃える。
@@ -186,14 +186,21 @@ URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作
 
 ## UIカタログと検索を更新する
 
-1. `docs/features/ui/components/` に部品別の Markdown を置く。タイトルは「UI：日本語名（FactoryName）」とする。用途、基本例、状態とイベント、主な引数と既定値、キー操作、制約と関連先を示す。スロットやホストが必要なときは単独の部品として動作すると誤解させない。
+1. `docs/features/ui/components/` に部品別の Markdown を置く。タイトルは「UI：日本語名（FactoryName）」とする。見出し直下には用途を、各見本の上には「どの引数で何を変えるか」を一文で書く。主な引数と既定値、キー操作、制約、操作例へのリンクも示す。スロットやホストが必要なときは単独の部品として動作すると誤解させない。
 2. `components.md` の見本一覧と `api.md` の索引、`SiteNavigation.cs` の該当グループに追加する。`Assets/catalog.js` の模式図は静的な案内であり、Wasm をロードしない。見本を描画できなくても元の Markdown リンクは残す。
 3. プレビューのある部品・チュートリアルだけを `tools/markdown/Documentation.UiExamples.props` に登録し、`docs/samples.md` からリンクする。Native、Browser、ドキュメントテストで同じ集合を使う。単独検証には `dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/ui/components/button.md#save --verify` を使う。`--verify` がないと配信を起動する。
 4. DocFX modern の検索欄とページ送り、`index.json` は維持し、検索 Worker だけを `Assets/search-worker.js` に差し替える。日本語名と API 名はタイトルから取り出す。別の呼び方は `aliases` に足す。DocFX 更新時は `init`、`+語 +語`、`index-ready`、`query-ready` の互換性をブラウザーで確認する。
 
+### 部品見本と操作ガイド
+
+- 部品のページでは、見出し → 説明の段落 → 実行例 → 検証の順で記述する。最初の見本は部品単体にし、比較する行では同じラベルのまま一つの条件だけ変える。状態を保存したり別の部品へ反映したりする例は UI ガイドに置く。
+- `look-` で始まる描画例は白地。見本を `Align.Center()` で中央に置く。`look-basic`、`look-style`、`look-color`、`look-size`、`look-icon`、`look-disabled`、`look-state`、`look-value` は中央の高さ 88px を表示する。背の高い例には固有の ID を使う。従来の暗い背景の例は全体を表示する。
+- 既存の実行 ID を維持したまま操作例を移す場合は、部品 Markdown の末尾に `<!-- docs:guide-examples -->` と操作例を置き、ガイドの挿入位置に `<!-- docs:from-component button -->` のように部品ファイル名（拡張子なし）を指定する。どちらも空行で区切る。リンクと実行 ID は元の文書から解決される。掲載先は一箇所だけにし、部品からはガイドの `#example-…` へリンクする。新規の操作例はガイドに直接記述できる。
+- 公開時は `--capture-previews` で実際の初期画面を取得する。画像未生成のローカルビルドでは「見本を表示」から起動できる。初期画面、最初のクリック、コード表示、停止、幅 320px と 1360px での収まりを確認する。
+
 ### 日本語ラベルの追加
 
-`UiPreview.WithText` はカードごとに同梱フォントを登録し、UiSurface の後にエンジンを破棄する。
+`UiPreview.WithText` と `UiPreview.WithLabels` はカードごとに同梱フォントを登録し、UiSurface の後にエンジンを破棄する。
 `Labels.otf` は [Noto Sans CJK JP Regular](https://github.com/notofonts/noto-cjk) の日本語フェイス（2.004、Adobe、[SIL OFL 1.1](../../samples/Lumyte.Documentation.Runner/Assets/ui-preview/OFL.txt)）のサブセット。改変版のファミリー名は Lumyte Labels。配布用フォントの name ID 13 にもライセンス全文を含める。
 新しい文字を含む例を追加した場合に限り、FontTools 4.61.1 と Noto Sans CJK Regular の TTC を用意し、次を実行する。サイト生成やテストには Python も OS フォントも不要。
 
@@ -201,4 +208,4 @@ URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作
 python3 tools/docs/preview-font.py /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
 ```
 
-サブセットは ASCII と UI の `WithText` 実行コード・`UiPreview.CreateLabelFont` を呼ぶ宣言に含まれる文字を収録する。コードから読み取れない文字を動的に表示する場合は抽出条件も更新する。
+サブセットは ASCII と UI の `WithText`・`WithLabels` 実行コード・`UiPreview.CreateLabelFont` を呼ぶ宣言に含まれる文字を収録する。コードから読み取れない文字を動的に表示する場合は抽出条件も更新する。

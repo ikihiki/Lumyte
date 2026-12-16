@@ -2,9 +2,9 @@
 
 数値の組を線で結び、推移を比較します。
 
-## 基本の使い方
+## 線の太さ
 
-3日間の注文数を表示します。X の単位は日、Y の単位は件です。
+`strokeWidth` で線の太さを変えます。
 
 <!-- lumyte:example id=try-line-chart kind=drawing2d -->
 ```csharp
@@ -35,7 +35,9 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
+
+3日間の注文数を表示します。X の単位は日、Y の単位は件です。
 
 [欠測と表示範囲の共有](../charts/line-chart.md) — 欠測区間を挟んだ線や複数系列の比較を試せます。
 
@@ -58,7 +60,7 @@ if (example.Record().Count == 0)
 
 系列の点は与えた順に結ばれます。欠測をまたぐ場合は別の区間として扱います。
 
-## 関連項目
+## 関連部品
 
 [DataGrid](data-grid.md) ／ [ProgressBar](progress-bar.md) ／ [使い方を組み合わせる](../charts/line-chart.md) ／ [部品一覧](../components.md)
 

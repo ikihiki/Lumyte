@@ -10,7 +10,7 @@
 ## Signalを更新しても表示が変わらない
 
 再構築の外で `var text = state.Value;` と値を一度だけ取り出していないか確認します。
-Signal は外に保持し、`state.Value` を画面を組み立てる関数の中で読みます。[音量](components/slider.md)で数字とつまみが同時に動けば正常です。
+Signal は外に保持し、`state.Value` を画面を組み立てる関数の中で読みます。[音量](numeric.md#example-volume)で数字とつまみが同時に動けば正常です。
 
 ## クリックできない・離れた場所で反応する
 

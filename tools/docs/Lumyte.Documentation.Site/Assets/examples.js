@@ -46,9 +46,83 @@ async function showPosters() {
         image.height = 180;
         image.src = source;
         const placeholder = section.querySelector('.example-placeholder');
+        if (section.classList.contains('swatch')) {
+            image.alt = '';
+            placeholder.replaceChildren(image);
+            if (!navigator.gpu) {
+                placeholder.disabled = true;
+                placeholder.title = '静止画（操作には WebGPU が必要です）';
+                placeholder.setAttribute('aria-label', section.getAttribute('aria-label') + '（静止画）');
+            }
+            continue;
+        }
         placeholder?.replaceChildren(image, element('span', '', '初期画面（静止画） · 「実行」で操作できます'));
     }
 }
+
+// A catalog card is a real Wasm control on demand, not an HTML facsimile.
+// Keep the first frame (or an explicit launch target) usable without preloading a GPU.
+function prepareSwatch(section, code, run, index, label) {
+    const caption = section.previousElementSibling;
+    const heading = caption.previousElementSibling;
+    const toggle = element('button', 'swatch-code');
+    toggle.type = 'button';
+    toggle.title = 'コードを表示';
+    toggle.setAttribute('aria-label', label + 'のコードを表示');
+    toggle.setAttribute('aria-expanded', 'false');
+    const icon = element('i', 'bi bi-code-slash');
+    icon.ariaHidden = 'true';
+    toggle.append(icon);
+    heading.before(toggle);
+
+    const source = element('div', 'example-code is-expanded');
+    source.id = 'swatch-source-' + index;
+    source.hidden = true;
+    const actions = element('div', 'example-tools');
+    const copy = element('button', '', 'コピー');
+    copy.type = 'button';
+    const link = element('a', 'example-link', '別画面で開く ↗');
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.href = run.dataset.exampleSrc;
+    const stop = element('button', 'example-stop', '停止');
+    stop.type = 'button';
+    stop.hidden = true;
+    actions.append(link, stop, copy);
+    source.append(actions, code);
+    const verification = section.nextElementSibling;
+    if (verification?.matches('details.example-verification')) source.append(verification);
+    toggle.setAttribute('aria-controls', source.id);
+    toggle.addEventListener('click', () => {
+        source.hidden = !source.hidden;
+        toggle.setAttribute('aria-expanded', String(!source.hidden));
+        toggle.title = source.hidden ? 'コードを表示' : 'コードを閉じる';
+        toggle.setAttribute('aria-label', label + 'の' + toggle.title);
+    });
+
+    const status = element('output', 'example-status');
+    status.setAttribute('aria-live', 'polite');
+    copy.addEventListener('click', () => copySource(code, status));
+    const preview = element('div', 'example-preview');
+    run.className = 'example-placeholder';
+    run.textContent = '見本を表示';
+    run.setAttribute('aria-label', label + 'を操作する（WebGPU）');
+    preview.append(run);
+    section.classList.add('swatch');
+    section.setAttribute('aria-label', label + 'の見本');
+    section.replaceChildren(preview, status, source);
+    caption.classList.add('swatch-caption');
+}
+
+async function copySource(code, status) {
+    try {
+        await navigator.clipboard.writeText(code.querySelector('code').textContent);
+        status.textContent = 'コードをコピーしました。';
+    } catch {
+        status.textContent = 'コピーできませんでした。コードを選択してコピーしてください。';
+    }
+}
+
 
 function enhanceExamples() {
     for (const [index, section] of [...document.querySelectorAll('.example')].entries()) {
@@ -57,6 +131,17 @@ function enhanceExamples() {
         const run = section.querySelector('button[data-example-src]');
         const hint = section.querySelector('p');
         const id = new URL(run.dataset.exampleSrc, location.href).searchParams.get('example').split('#').pop();
+        if (/^\/guides\/ui\/components\/[^/]+\/(index\.html)?$/.test(location.pathname)) {
+            // Existing examples use a dark, full-height viewport. Centered
+            // comparison rows leave a known empty margin above and below.
+            if (!id.startsWith('look-')) section.classList.add('swatch-original');
+            if (!['look-basic', 'look-style', 'look-color', 'look-size', 'look-icon', 'look-disabled', 'look-state', 'look-value'].includes(id)) {
+                section.classList.add('swatch-tall');
+            }
+            const title = section.previousElementSibling.previousElementSibling.textContent.trim();
+            prepareSwatch(section, code, run, index, title);
+            continue;
+        }
         const status = element('output', 'example-status');
         status.setAttribute('aria-live', 'polite');
         const header = element('div', 'example-header');
@@ -66,14 +151,7 @@ function enhanceExamples() {
         const copy = element('button', '', 'コピー');
         copy.type = 'button';
         copy.setAttribute('aria-label', id + 'のコードをコピー');
-        copy.addEventListener('click', async () => {
-            try {
-                await navigator.clipboard.writeText(code.querySelector('code').textContent);
-                status.textContent = 'コードをコピーしました。';
-            } catch {
-                status.textContent = 'コピーできませんでした。コードを選択してコピーしてください。';
-            }
-        });
+        copy.addEventListener('click', () => copySource(code, status));
         tools.append(copy);
         header.append(filename, tools);
         const editor = element('div', 'example-code');
@@ -107,7 +185,13 @@ function enhanceExamples() {
         placeholder.append(element('strong', '', 'このサンプルを試す'));
         placeholder.append(element('span', '', hint?.textContent || 'WebGPU対応ブラウザーで実行できます。'));
         preview.append(placeholder);
-        section.replaceChildren(header, editor, previewHeader, preview, status);
+        if (location.pathname.startsWith('/guides/ui/')) {
+            const disclosure = element('details', 'guide-source');
+            disclosure.append(element('summary', '', 'C# コードを表示'), header, editor);
+            section.replaceChildren(previewHeader, preview, status, disclosure);
+        } else {
+            section.replaceChildren(header, editor, previewHeader, preview, status);
+        }
         section.setAttribute('aria-label', id + 'のソースコードとプレビュー');
     }
 }
@@ -179,7 +263,13 @@ document.addEventListener('click', async event => {
     const preview = section.querySelector('.example-preview');
     const placeholder = preview.querySelector('.example-placeholder');
     const output = section.querySelector('output');
+    const swatch = section.classList.contains('swatch');
     const previous = preview.querySelector('iframe');
+    // Save the original point: launching Wasm must not swallow the first tap.
+    const bounds = swatch && button.querySelector('img')?.getBoundingClientRect();
+    const point = bounds && event.detail
+        ? [(event.clientX - bounds.left) * 320 / bounds.width, (event.clientY - bounds.top) * 180 / bounds.height]
+        : [160, 90];
     button.disabled = stop.disabled = true;
     output.textContent = '';
     try {
@@ -198,10 +288,19 @@ document.addEventListener('click', async event => {
         frame.title = 'Lumyte interactive example';
         const url = new URL(button.dataset.exampleSrc, location.href);
         url.searchParams.set('theme', document.documentElement.dataset.bsTheme || 'light');
+        if (swatch) {
+            url.searchParams.set('swatch', '1');
+            frame.title = section.getAttribute('aria-label');
+        }
         frame.src = url.href;
         preview.setAttribute('aria-busy', 'true');
         output.textContent = 'C# を起動しています…';
         await launch(frame, preview);
+        if (swatch) {
+            const host = frame.contentWindow;
+            await host.activateSwatch(...point);
+            if (!event.detail) host.document.querySelector('canvas').focus({ preventScroll: true });
+        }
         output.textContent = '';
     } catch (error) {
         output.textContent = error.message;
@@ -220,8 +319,8 @@ document.addEventListener('click', async event => {
             frame.remove();
         }
         stop.hidden = !running;
-        button.textContent = running ? '↻ リセット' : '▶ 実行';
-        button.setAttribute('aria-label', section.id.slice('example-'.length) + (running ? 'をリセット' : 'を実行'));
+        if (!swatch) button.textContent = running ? '↻ リセット' : '▶ 実行';
+        if (!swatch) button.setAttribute('aria-label', section.id.slice('example-'.length) + (running ? 'をリセット' : 'を実行'));
         button.disabled = stop.disabled = false;
     }
 });
