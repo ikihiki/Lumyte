@@ -1,14 +1,19 @@
-import { dotnet } from '../_framework/dotnet.js';
-
-globalThis.lumyteDocumentationGraphicsModule = new URL('../lumyte-graphics.js', import.meta.url).href;
+import { loadRuntime } from '../preview-runtime.js';
 
 const canvas = document.querySelector('canvas');
 const status = document.querySelector('#status');
 const parameters = new URLSearchParams(location.search);
 const key = parameters.get('example');
+if (parameters.get('swatch') === '1' && key?.startsWith('features/ui/components/')) {
+    document.documentElement.classList.add('swatch');
+    globalThis.activateSwatch = async (x, y) => {
+        await input('move', x, y);
+        await input('click');
+    };
+}
 const theme = parameters.get('theme');
 if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
-let exports, stopped = false, failed = false, queue = Promise.resolve();
+let session, stopped = false, failed = false, queue = Promise.resolve();
 
 function fail(error) {
     failed = true;
@@ -24,12 +29,9 @@ function dimensions() {
 const ready = (async () => {
     if (!navigator.gpu) throw new Error('このブラウザーではWebGPUを利用できません。WebGPU対応ブラウザーとHTTPSが必要です。');
     globalThis.lumyteDocumentationKey = key;
-    globalThis.lumyteDocumentationContext = canvas.getContext('webgpu');
-    if (!globalThis.lumyteDocumentationContext) throw new Error('GPUCanvasContextを取得できません。');
-    const runtime = await dotnet.create();
-    exports = (await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName)).Lumyte.Documentation.Drawing2D.Browser.Program;
-    const exitCode = await runtime.runMain();
-    if (exitCode !== 0) throw new Error(`.NET initialization failed: ${exitCode}`);
+    const context = canvas.getContext('webgpu');
+    if (!context) throw new Error('GPUCanvasContextを取得できません。');
+    session = await (await loadRuntime()).drawing(key, context);
 })();
 
 function input(action, x = 0, y = 0) {
@@ -37,8 +39,9 @@ function input(action, x = 0, y = 0) {
         await ready;
         if (stopped || failed) return;
         const { width, height } = dimensions();
-        const state = JSON.parse(await exports.InputAsync(action, x, y, width, height));
-        await new Promise(resolve => requestAnimationFrame(resolve));
+        if (action === 'frame' && lastWidth === width) return;
+        lastWidth = width;
+        const state = JSON.parse(await session.input(action, x, y, width, height));
         globalThis.documentationState = state;
         status.dataset.result = 'ready';
         status.dataset.frames = String(state.Frames);
@@ -53,28 +56,40 @@ async function stop() {
         resizeObserver.disconnect();
         window.removeEventListener('resize', resize);
         resolution.removeEventListener('change', resolutionChanged);
-        exports?.Stop();
         stopped = true;
+        await session?.stop();
         status.dataset.result = 'stopped';
         status.textContent = '停止しました。GPU完了後に例と描画資源を解放しました。';
     }
 }
+globalThis.resetDocumentationExample = () => input('reset');
 let point, scheduled = false;
-canvas.addEventListener('pointermove', event => {
+function position(event) {
     const bounds = canvas.getBoundingClientRect();
-    point = [(event.clientX - bounds.left) * 320 / bounds.width, (event.clientY - bounds.top) * 180 / bounds.height];
+    return [(event.clientX - bounds.left) * 320 / bounds.width, (event.clientY - bounds.top) * 180 / bounds.height];
+}
+canvas.addEventListener('pointermove', event => {
+    point = position(event);
     if (!scheduled) {
         scheduled = true;
         requestAnimationFrame(() => { scheduled = false; input('move', ...point); });
     }
 });
-canvas.addEventListener('click', () => input('click'));
+canvas.addEventListener('click', event => {
+    // A tap may not be preceded by a pointermove, or its frame may still be queued.
+    if (event.detail) input('move', ...position(event));
+    input('click');
+});
 canvas.addEventListener('keydown', event => {
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); input('click'); }
 });
-const resizeObserver = new ResizeObserver(() => input('frame'));
+// The first ResizeObserver notification normally repeats the initial frame.
+let lastWidth;
+const resizeObserver = new ResizeObserver(resize);
 resizeObserver.observe(canvas);
-function resize() { input('frame'); }
+function resize() {
+    if (dimensions().width !== lastWidth) input('frame');
+}
 window.addEventListener('resize', resize);
 let resolution = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
 function resolutionChanged() {
@@ -93,5 +108,5 @@ window.addEventListener('message', event => {
     if (event.data?.type !== 'lumyte-docs-stop') return;
     stop().then(() => parent.postMessage({ type: 'lumyte-docs-stopped', request: event.data.request }, location.origin)).catch(fail);
 });
-window.addEventListener('pagehide', () => { stop().catch(() => {}); });
+window.addEventListener('pagehide', event => { if (!event.persisted) stop().catch(() => {}); });
 globalThis.documentationReady = input('frame');

@@ -89,8 +89,8 @@ jobs:
           bash tools/ci/container/exec-build.sh node tools/docs/deploy/validate.mjs artifacts/documentation-site
       - name: Install browser-verification dependencies, not a site generator
         run: bash tools/ci/container/exec-build.sh npm ci --ignore-scripts --prefix tools/docs/browser-tests
-      - name: Verify real WebGPU pixels, input and independent lifetimes
-        run: bash tools/ci/container/exec-build.sh xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site
+      - name: Capture initial previews and verify WebGPU pixels, input and independent lifetimes
+        run: bash tools/ci/container/exec-build.sh xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site --capture-previews
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

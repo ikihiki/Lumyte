@@ -1,5 +1,7 @@
 # UI：単一ループのAutomation host
 
+入力を自動化するとき、画面を更新するループと自動操作の要求をどのように接続するかを扱います。まず[ウィンドウなしの実行例](headless.md)で操作側の流れを確認できます。
+
 Headlessの例で共有する入力leaseと終了処理です。外部入力や描画backendは所有しません。
 
 ## UiSampleAutomationHost

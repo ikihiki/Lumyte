@@ -1,7 +1,7 @@
 # Lumyte.Documentation.Site
 
-Markdigで正本のMarkdownを読み、静的HTML・CSS・実行ボタン・iframe起動scriptを生成する.NETツール。
-C#の色付けにはRoslynのtokenを使い、元のコード文字列をエスケープして出力する。
+Markdownのリンクと実行例マーカーをMarkdigで変換し、DocFXで目次・検索・コード表示を含む静的サイトを生成する.NETツール。
+[サイト構成と実行例の登録手順](../README.md)を参照してください。
 不正なコミットSHA、リポジトリ外へのリンク、未publishのBrowser host、symlinkは拒否する。
 
 ```sh

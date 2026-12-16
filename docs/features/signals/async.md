@@ -1,5 +1,37 @@
 # Signals：非同期処理と購読の寿命
 
+## 購読だけを止める
+
+「増やす」で値と観測ログが一緒に増えます。「購読を終了」の後でもう一度増やすと、値は進み、ログだけが止まります。
+
+<!-- lumyte:example id=lifetime kind=signals -->
+```csharp
+using Lumyte.Signals;
+
+var count = Signal.Create(0);
+var log = new List<string>();
+var effect = Signal.Effect(() => log.Add($"観測値: {count.Value}"));
+preview.Own(effect);
+preview.Text("現在値", () => count.Value);
+preview.Output(() => log);
+preview.Button("増やす", () => count.Value++);
+preview.Button("購読を終了", effect.Dispose);
+```
+
+<!-- lumyte:verify -->
+```csharp
+effect.Dispose();
+count.Value++;
+if (log.Count != 1 || count.Value != 1)
+{
+    throw new InvalidOperationException("Unexpected preview state.");
+}
+```
+
+購読の破棄は値の破棄ではありません。非同期処理から戻ったあとにも更新があり得る場合は、どの画面が購読を終了するかを決めます。
+
+## 手元での実行と検証
+
 購読はDisposeで終了します。非同期処理はSignal.FromAsyncで値・進行状態・再読み込みを追跡できます。
 
 ## 実行環境と操作

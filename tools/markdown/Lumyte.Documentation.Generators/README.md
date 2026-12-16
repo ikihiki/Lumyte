@@ -30,6 +30,11 @@ RunAsyncは新規Createの結果をexample変数へ入れ、検証終了後に�
 `LumyteDocumentationCatalogOnly`はBrowser専用例をNativeで発見するためのIDだけを登録し、実行成功を偽装しない。
 `LumyteDocumentationDeclarationsOnly`は共有型だけを取り込む。
 
+Browser Runnerでは、`ControlsGenerator`がUI部品の`## Playground`付きページからもコードを生成する。
+既存の見本と`[ComposeParameter]`の型情報を組み合わせ、実行時のリフレクションなしで見本を編集する。
+対象のファクトリーや引数を解決できない場合は`LMDOC003`を確認する。
+追加手順は[部品のPlayground](../../docs/README.md#部品の-playground)を参照する。
+
 別のSource Generatorが処理する属性付き型には、[宣言の前処理](../Documentation.Declarations.targets)を使う。
 通常ビルド内で同じSource GeneratorをDeclarationsモードで実行し、補助型だけをobjへ出力する。
 その後、通常のコンパイラーでComposition／Execution／Diagnosticsなどの生成器を実行し、Programsモードで本文とIDカタログを生成する。

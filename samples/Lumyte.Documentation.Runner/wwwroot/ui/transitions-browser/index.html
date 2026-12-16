@@ -1,4 +1,7 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><title>Lumyte UI Application</title>
+<html lang="ja"><meta charset="utf-8"><title>Lumyte UI：画面遷移</title>
+<p>0.5秒ずつ時間を進めてから「詳細へ」を押し、さらに時間を進めて図形の位置と色を見比べます。</p>
 <canvas id="lumyte" aria-label="Application UI" style="width:240px;height:180px"></canvas>
-<p>The UI button stops the application.</p><script type="module" src="./main.js"></script></html>
+<p><button id="step" disabled>0.5秒進める</button> <button id="next" disabled>詳細へ</button></p>
+<output id="phase" aria-live="polite">起動しています…</output>
+<script type="module" src="./main.js"></script></html>

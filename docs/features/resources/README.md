@@ -1,5 +1,36 @@
 # Resources
 
+## 同じ画像の用途を区別する
+
+「用途を切り替える」を押すと、元ファイルを変えずにアイコン用と原寸用を切り替えられます。
+
+<!-- lumyte:example id=variant kind=signals -->
+```csharp
+using Lumyte.Resources;
+
+var id = new ResourceId("images/face.png");
+var full = new ResourceAddress(id, variant: "full");
+var icon = new ResourceAddress(id, variant: "icon");
+var current = full;
+
+preview.Text("元の画像", () => current.Id.Value);
+preview.Text("用途", () => current.Variant);
+preview.Button("用途を切り替える", () => current = current == full ? icon : full);
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (full == icon || full.Id != icon.Id)
+{
+    throw new InvalidOperationException("Unexpected preview state.");
+}
+```
+
+`ResourceId` は元データ、`ResourceAddress` はそこから取り出す対象と変換の種類まで含めた識別子です。
+ここでは識別子だけを作ります。実際のファイルの読み込みと変更監視はローカル例で扱います。
+
+## 手元での実行と検証
+
 リソースの依存関係をDIへ登録し、ファイルから読み込みます。再取得・更新・解放を同じ手順で確認します。作業用ディレクトリは終了時に削除します。
 
 ## 実行環境と操作

@@ -123,9 +123,13 @@ public sealed class LineChartTests
         scene.Update();
         scene.Update();
         Assert.Equal(0, scene.LastRecordingCount);
-        UiAutomationNode node = Assert.Single(surface.CaptureAutomationSnapshot().Nodes);
-        Assert.False(node.IsFocusable);
-        Assert.Equal(UiAutomationActions.None, node.Actions);
+        IReadOnlyList<UiAutomationNode> nodes = surface.CaptureAutomationSnapshot().Nodes;
+        Assert.Equal(3, nodes.Count);
+        foreach (UiAutomationNode node in nodes)
+        {
+            Assert.False(node.IsFocusable);
+            Assert.Equal(UiAutomationActions.None, node.Actions);
+        }
     }
 
     /// <summary>Duplicate series keys and unsupported geometry fail before declaration publication.</summary>

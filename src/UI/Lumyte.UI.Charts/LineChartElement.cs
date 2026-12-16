@@ -1,23 +1,21 @@
 using System.Numerics;
-using Lumyte.Graphics.Drawing2D;
 using ChartWidget = Lumyte.UI.Charts.Compose.Definitions.LineChart;
+using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Charts;
 
-/// <summary>Owns clipped geometry and retained drawing for a mounted plot.</summary>
+/// <summary>Owns the visible range and composes a scale with a line plot.</summary>
 public class LineChartElement : UiElement<ChartWidget>
 {
-    private IReadOnlyList<ChartSegment>[] _geometry = [];
-
     /// <summary>Initializes a new instance of the <see cref="LineChartElement"/> class.</summary>
-    /// <param name="widget">The passive declaration.</param>
+    /// <param name="widget">The initial declaration.</param>
     protected internal LineChartElement(ChartWidget widget)
         : base(widget)
     {
     }
 
-    /// <inheritdoc/>
-    protected override bool CacheRetainedDrawing => true;
+    /// <summary>Gets the range owned by this mounted chart.</summary>
+    public ChartViewport? Viewport { get; private set; }
 
     /// <inheritdoc/>
     protected override bool CanReceiveFocus => false;
@@ -26,50 +24,40 @@ public class LineChartElement : UiElement<ChartWidget>
     protected override UiAutomationActions AutomationActions => UiAutomationActions.None;
 
     /// <inheritdoc/>
+    protected override UiElementContent? BuildContent(Widget next, UiElementBuildContext context)
+    {
+        var chart = (ChartWidget)next;
+        ChartViewport viewport = chart.Viewport;
+        Compose.Definitions.ChartScale scale = Compose.ChartScale(
+            viewport: viewport,
+            axes: chart.Axes,
+            with: chart.Legend is null ? Array.Empty<Action<Widget>>() : new[] { Lumyte.UI.Compose.Flex.Expanded() })[
+            Compose.LinePlot(series: UiArgument<IReadOnlyList<ChartSeries>>.Constant(chart.Series), strokeWidth: chart.StrokeWidth)];
+        Widget content = chart.Legend is null ? scale : Lumyte.UI.Compose.Flex(crossAxisAlignment: UiCrossAxisAlignment.Stretch)[
+            scale,
+            Compose.ChartLegend(
+                series: UiArgument<IReadOnlyList<ChartSeries>>.Constant(chart.Series),
+                labels: UiArgument<Lumyte.UI.Media.ITextLayoutProvider?>.Constant(chart.Legend.Labels),
+                showLines: true,
+                showMarkers: false)];
+        return new(content, () => Viewport = viewport);
+    }
+
+    /// <inheritdoc/>
     protected override UiInvalidation CompareConfiguration(ChartWidget previous, ChartWidget next) =>
-        previous.Viewport == next.Viewport && previous.Series.SequenceEqual(next.Series) && previous.StrokeWidth == next.StrokeWidth
+        previous.Viewport == next.Viewport && ReferenceEquals(previous.Axes, next.Axes) && ReferenceEquals(previous.Legend, next.Legend) && previous.Series.SequenceEqual(next.Series) && previous.StrokeWidth == next.StrokeWidth
             ? UiInvalidation.None : UiInvalidation.Layout | UiInvalidation.Visual;
 
     /// <inheritdoc/>
     protected override Vector2 LayoutOverride(UiBoxConstraints constraints)
     {
-        // Build before publication of this layout; recording only reads immutable geometry.
         Vector2 size = constraints.Constrain(new(320, 160));
-        _geometry = Widget.Series.Select(series => LineChartGeometry.BuildForDrawing(series, Widget.Viewport, size, Widget.StrokeWidth)).ToArray();
+        foreach (UiElement child in Children)
+        {
+            LayoutChild(child, new(size.X, size.X, size.Y, size.Y));
+            SetChildOffset(child, Vector2.Zero);
+        }
+
         return size;
-    }
-
-    /// <inheritdoc/>
-    protected override Action<DrawingViewport2D>? CreateViewportContent()
-    {
-        var content = new LineChartSceneContent();
-        return viewport => content.Update(viewport, Widget.Series, Widget.Viewport, ContentSize, Widget.StrokeWidth);
-    }
-
-    /// <inheritdoc/>
-    protected override void OnRecord(DrawingCanvas2D canvas)
-    {
-        if (IsRecordingViewportContent || ContentSize.X <= 0 || ContentSize.Y <= 0)
-        {
-            return;
-        }
-
-        canvas.Save();
-        try
-        {
-            canvas.ClipRect(new(0, 0, ContentSize.X, ContentSize.Y));
-            var stroke = new StrokeStyle2D { Width = Widget.StrokeWidth };
-            for (int i = 0; i < _geometry.Length; i++)
-            {
-                foreach (ChartSegment segment in _geometry[i])
-                {
-                    canvas.DrawLine(segment.Start, segment.End, Widget.Series[i].Color, stroke);
-                }
-            }
-        }
-        finally
-        {
-            canvas.Restore();
-        }
     }
 }

@@ -1,6 +1,56 @@
 # UI：選択と切り替え
 
-説明に続くコードそのものを、単一サンプルプロジェクトのID指定で実行します。
+設定がすぐに有効になるなら `Switch`、複数選べる項目には `CheckBox`、候補から一つだけ選ぶときは `RadioGroup` を使います。
+
+部品の見本：[Switch](components/switch.md) ／ [CheckBox](components/check-box.md) ／ [ToggleButton](components/toggle-button.md) ／ [RadioGroup](components/radio-group.md) ／ [RadioButton](components/radio-button.md)
+
+## スイッチで表示を変える
+
+スイッチを押すと、その下の帯がグレーから緑に変わります。
+入力を受ける部品と結果を表示する部品が、同じ `enabled` を読んでいます。
+
+<!-- lumyte:example id=power kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.Signals;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+
+var enabled = Signal.Create(false);
+
+return UiPreview.Show(() =>
+    Stack(spacing: 16, with: [Padding.All(16)])[
+        Switch(isOn: enabled, onChanged: value => enabled.Value = value,
+            width: 96, height: 36, automationName: "Power"),
+        Rectangle(width: 180, height: 32,
+            fill: enabled.Value ? SRgba<float>.Green : SRgba<float>.Gray)
+    ]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+example.MovePointer(new(28, 30));
+example.Click();
+if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
+{
+    throw new InvalidOperationException("The widget must receive the click and draw its result.");
+}
+```
+
+`isOn` には現在の値の供給元、`onChanged` には新しい値の保存先を指定します。
+通知を受けたときにもう一度反転せず、渡された値をそのまま保存します。
+連続した値を選ぶ場合は[数値と範囲](numeric.md)に進んでください。
+
+<!-- docs:from-component switch -->
+
+<!-- docs:from-component check-box -->
+
+<!-- docs:from-component toggle-button -->
+
+<!-- docs:from-component radio-group -->
+
+## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。
 

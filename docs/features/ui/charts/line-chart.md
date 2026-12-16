@@ -1,11 +1,76 @@
 # X/Y折れ線チャート
 
+[注文数を表示する短い例と主な引数](../components/line-chart.md) ／ [部品一覧](../components.md)
+
 `Lumyte.UI.Charts`は、数値のX/Y座標を入力順に直線で結ぶ、任意導入のUIパッケージです。
 測定値の比較にも、平面上の経路にも使えます。日時やメトリクスに限定されません。
 点を作る`ChartPoint`、系列をまとめる`ChartSeries`、表示範囲を決める`ChartViewport`を組み合わせます。
 
 このページの例は同じC#をブラウザーと自動テストで実行します。
-プレビューにはWebGPU対応ブラウザーが必要です。各例は独立し、「再起動」で初期状態に戻ります。
+プレビューにはWebGPU対応ブラウザーが必要です。各例は独立し、「リセット」で初期状態に戻ります。
+
+## 通常のChartと高度な合成
+
+通常は`LineChart`または`ScatterChart`を使います。データと表示範囲を渡すと、
+mountedコンポーネントが範囲を保持し、内部で`ChartScale`と対応するPlotを組み立てます。
+プロット引数はありません。`viewport`と`series`のSignal更新もこの入口で受け付けます。
+
+線と点を重ねる場合だけ、既存Composeの子指定記法`[]`を使って組み立てます。
+`children:`や`plots:`引数ではありません。
+
+```csharp
+var mixed = ChartScale(viewport: range, width: 320, height: 180)[
+    LinePlot(series: new[] { series }, strokeWidth: 2),
+    ScatterPlot(series: new[] { series }, markerSize: 6)
+];
+```
+
+全ての子は同じX/Y範囲・同じ内側領域へ配置され、後に指定した子が手前になります。
+Plot単独では使用できません。直接の親として`ChartScale`が必要です。
+高度な合成では利用側が共通の`range`を管理します。
+通常のChart同士では内部状態を共有しません。明示的に同じSignalを渡すと同期できます。
+
+`ScatterPlot`は孤立した有限点も描き、欠測点は描きません。点同士を結びません。
+`markerSize`は直径で、UIの論理単位です。範囲を変更しても直径は変わりません。
+中心が範囲外でもマーカーが内側へ重なる場合は描画し、親の領域でクリップします。
+
+### 外側の軸・目盛り
+
+`axes: new ChartAxes(labelProvider)`をChartまたはScaleへ指定すると、左と下の余白へ
+軸線・線形目盛り・数値ラベルを表示します。`labelProvider`は既存の
+`Lumyte.UI.Media.ITextLayoutProvider`で、フォントの所有権は利用側に残ります。
+`formatX`・`formatY`で単位や日時へ変換でき、既定はInvariantCultureの数値書式です。
+`intervals`は両軸共通の目標間隔数で1〜20、既定4です。
+既定では1・2・5×10の累乗の読みやすい間隔を選び、表示範囲内の目盛りだけを配置します。
+表示範囲自体は拡張しません。極端な範囲で刻みを表現できない場合は両端を使います。
+従来の等分目盛りは`automaticTicks: false`で指定できます。
+
+軸を付けた場合も、全Plotへは余白を除いた同一の描画領域を渡します。
+左右・上下の余白は、実際のラベルの幅と高さから求めます。
+同じ軸上で隣り合うラベルの間隔が4論理単位未満になる場合は、一部のラベルを非表示にします。
+目盛り線は残します。ラベルの改行・回転や最適配置の探索は行いません。
+パネルがラベル領域より小さい場合は描画領域がゼロになることがあります。
+既存のplot-only表示を維持するため`axes`の既定値はnullです。
+
+### 系列を説明する凡例
+
+通常のChartでは`legend: new ChartLegendOptions(labelProvider)`で凡例を有効にします。
+線グラフは線、散布図は点の記号と系列名を表示します。横幅に収まらない項目は次の行へ折り返します。
+Chartは凡例の高さを先に確保し、残りへScaleを配置します。
+
+```csharp
+var chart = LineChart(
+    viewport: range,
+    series: new[] { series },
+    axes: new ChartAxes(labelProvider),
+    legend: new ChartLegendOptions(labelProvider));
+```
+
+高度な合成では、`ChartLegend`をScaleの外側へ既存のStackやFlexで配置できます。
+`labels`へinterface型の変数を渡すときは、既存Composeの引数規則に従い
+`UiArgument<ITextLayoutProvider?>.Constant(labelProvider)`で包みます。
+`showLines`・`showMarkers`で記号を選べます。既定は両方を表示します。
+凡例は系列の表示・非表示を切り替える操作は持ちません。
 
 ## 最初の折れ線
 
@@ -51,7 +116,7 @@ if (example.Record().Count != 3)
 ブラウザー用の`DrawingExample2D`は表示・入力・破棄の接続部分です。
 アプリでは`LineChart(...)`を既存のUIツリーへ置きます。例の`UiSurface`も、通常はアプリのホストが管理します。
 チャートはXの最小値を左、Yの最小値を下へ対応させ、X/Yを独立して線形に拡大縮小します。
-この段階では軸線・目盛り・系列名は自動表示されません。名前と単位は外側のTextなどで明示してください。
+この例は`axes`を省略しているため軸線・目盛りを表示しません。系列名の凡例は外側に合成してください。
 
 ## 欠測と点の順序
 
@@ -60,7 +125,8 @@ Xの間隔が広いだけでは欠測にならず、連続した有限の2点は
 
 次の例は右向き、上向き、左下向きの順に三角形を描きます。
 Xの降順や同じXを持つ垂直線もそのまま扱い、自動ソートしません。
-末尾の欠測の先にある点は孤立するため、線も点マーカーも表示されません。
+末尾の欠測の先にある点は孤立するため線は描かれませんが、重ねた散布図のマーカーは表示されます。
+この例では`ChartScale(...)[LinePlot(...), ScatterPlot(...)]`で同じデータの線と点を合成します。
 
 <!-- lumyte:example id=gaps-and-order kind=drawing2d -->
 ```csharp
@@ -76,10 +142,12 @@ var series = new ChartSeries("path", "Path", new ChartPoint[]
     new(-2, 0), new(2, 0), new(2, 2), new(-2, 0),
     new(1, null), new(2, 2),
 }, SRgba<float>.Orange);
-var surface = new UiSurface(LineChart(
-    viewport: new ChartViewport(-3, 3, -1, 3),
-    series: new[] { series }, width: 320, height: 180,
-    strokeWidth: 2, automationName: "Closed path with a missing interval"));
+var surface = new UiSurface(ChartScale(
+    viewport: new ChartViewport(-3, 3, -1, 3), width: 320, height: 180,
+    automationName: "Closed path with independent points")[
+    LinePlot(series: new[] { series }, strokeWidth: 2),
+    ScatterPlot(series: new[] { series }, markerSize: 6)
+]);
 surface.SetViewport(new(320, 180));
 surface.UpdateLayout();
 return new DrawingExample2D(
@@ -92,9 +160,9 @@ return new DrawingExample2D(
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Record().Count != 3)
+if (example.Record().Count != 8)
 {
-    throw new InvalidOperationException("The closed path has three edges; the gap must add none.");
+    throw new InvalidOperationException("The closed path has three edges and five finite point markers.");
 }
 ```
 
