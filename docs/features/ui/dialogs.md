@@ -2,6 +2,8 @@
 
 削除の確認など返事が必要なときは `Dialog`、保存完了のように作業を止めずに伝えるときは `Toast` を使います。
 
+部品別の使い方：[Dialog](components/dialog.md) ／ [DialogContent](components/dialog-content.md) ／ [Toast](components/toast.md) ／ [ToastHost](components/toast-host.md)
+
 ## 1件の通知を表示する
 
 青いボタンを押すとオレンジの通知が現れます。もう一度押して閉じてください。

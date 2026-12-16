@@ -3,6 +3,8 @@
 中身の方が表示枠より大きいときは `ScrollView` で見える部分を切り取ります。
 外のボタンから位置を指定するには `ScrollController` を共有します。
 
+部品別の使い方：[ScrollView](components/scroll-view.md) ／ [ScrollBar](components/scroll-bar.md)
+
 ## 1画面ずつ送る
 
 上の緑のボタンを押すと、下の枠が青からオレンジへ切り替わります。もう一度押すと先頭に戻ります。

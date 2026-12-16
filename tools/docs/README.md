@@ -165,3 +165,22 @@ URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作
 4. 追加したMarkdownをRunnerのNative.targets、Browser.targets、テストの共通propsに登録する。ローカル専用の宣言や通常の実行例が同居する場合、Browser.targetsでは `LumyteDocumentationPreviewsOnly="true"` にしてカードだけをコンパイルする。Aot／Probe／Helperにはカードを含めない。
 5. 専用画面が必要な例はRunnerの `wwwroot/<分野>/<例>/index.html` へMarkdownの相対リンクを張る。サイトでは `/interactive/` 配下に解決する。音声開始のように利用者の操作が必要なら明記する。
 6. [サンプル一覧](../../docs/samples.md)から案内し、Runnerの `--list` と `--verify`、生成サイトの操作結果を確認する。実行IDはソースのパスとマーカーの組で、プレビューの種類は生成カタログで決まる。既存のSignals・2D・チャートの単独URLは `kind` がなくても開ける。
+
+## UIカタログと検索を更新する
+
+1. `docs/features/ui/components/` に部品別の Markdown を置く。タイトルは「UI：日本語名（FactoryName）」とする。用途、基本例、状態とイベント、主な引数と既定値、キー操作、制約と関連先を示す。スロットやホストが必要なときは単独の部品として動作すると誤解させない。
+2. `components.md` の見本一覧と `api.md` の索引、`SiteNavigation.cs` の該当グループに追加する。`Assets/catalog.js` の模式図は静的な案内であり、Wasm をロードしない。見本を描画できなくても元の Markdown リンクは残す。
+3. プレビューのある部品・チュートリアルだけを `tools/markdown/Documentation.UiExamples.props` に登録し、`docs/samples.md` からリンクする。Native、Browser、ドキュメントテストで同じ集合を使う。単独検証には `dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/ui/components/button.md#save --verify` を使う。`--verify` がないと配信を起動する。
+4. DocFX modern の検索欄とページ送り、`index.json` は維持し、検索 Worker だけを `Assets/search-worker.js` に差し替える。日本語名と API 名はタイトルから取り出す。別の呼び方は `aliases` に足す。DocFX 更新時は `init`、`+語 +語`、`index-ready`、`query-ready` の互換性をブラウザーで確認する。
+
+### 日本語ラベルの追加
+
+`UiPreview.WithText` はカードごとに同梱フォントを登録し、UiSurface の後にエンジンを破棄する。
+`Labels.otf` は [Noto Sans CJK JP Regular](https://github.com/notofonts/noto-cjk) の日本語フェイス（2.004、Adobe、[SIL OFL 1.1](../../samples/Lumyte.Documentation.Runner/Assets/ui-preview/OFL.txt)）のサブセット。改変版のファミリー名は Lumyte Labels。配布用フォントの name ID 13 にもライセンス全文を含める。
+新しい文字を含む例を追加した場合に限り、FontTools 4.61.1 と Noto Sans CJK Regular の TTC を用意し、次を実行する。サイト生成やテストには Python も OS フォントも不要。
+
+```sh
+python3 tools/docs/preview-font.py /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
+```
+
+サブセットは ASCII と UI の `WithText` 実行コード・`UiPreview.CreateLabelFont` を呼ぶ宣言に含まれる文字を収録する。コードから読み取れない文字を動的に表示する場合は抽出条件も更新する。

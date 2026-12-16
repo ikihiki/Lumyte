@@ -1,0 +1,65 @@
+# UI：部品カタログ
+
+使いたい部品を形と用途から選びます。見本は構造を示す模式図です。各ページの「実行」で実際の C# の挙動を試せます。単独では動かない部品には、親部品の例や専用ホストの手順を掲載しています。
+プレビューはクリック中心です。キー操作は[入力対応ホスト](browser.md)で、OS 固有の入力は各ページの手順で確認します。
+
+[設定画面を作る](tutorial.md) ／ [使い分けのレシピ](recipes.md) ／ [API名で引く](api.md)
+
+## 基本と表示
+
+- [ボタン（Button）](components/button.md) — 保存や送信など、一度だけ命令を実行する部品です。
+- [テキスト表示（Text）](components/text.md) — 編集しない文字を表示します。
+- [画像（Image）](components/image.md) — 準備済みの画像を表示します。
+- [アイコン（Icon）](components/icon.md) — 小さな図形を決まった領域に収めて表示します。
+- [矩形（Rectangle）](components/rectangle.md) — 色面を描きます。
+- [区切り線（Separator）](components/separator.md) — 異なるグループを一本の線で分けます。
+- [処理中インジケーター（BusyIndicator）](components/busy-indicator.md) — 残り時間や総数がまだ分からないことを示します。
+- [進捗バー（ProgressBar）](components/progress-bar.md) — 完了量が分かる処理の進み具合を示します。
+- [折れ線チャート（LineChart）](components/line-chart.md) — 数値の組を線で結び、推移を比較します。
+
+## 入力と選択
+
+- [スイッチ（Switch）](components/switch.md) — 通知など、切り替えると即座に反映される二択です。
+- [チェックボックス（CheckBox）](components/check-box.md) — 独立した項目の確認や複数選択に使います。
+- [ラジオボタン（RadioGroup）](components/radio-group.md) — 候補のうち一つだけを有効にします。
+- [ラジオボタンの選択肢（RadioButton）](components/radio-button.md) — RadioGroup の中で一つの候補を表します。
+- [トグルボタン（ToggleButton）](components/toggle-button.md) — お気に入りのように、押した後も選択が残るボタンです。
+- [スライダー（Slider）](components/slider.md) — 音量のような値を範囲から選びます。
+- [範囲スライダー（RangeSlider）](components/range-slider.md) — 価格帯など、下端と上端を一つの範囲として操作します。
+- [数値入力（NumericBox）](components/numeric-box.md) — 金額や倍率をキーボードから正確に指定します。
+- [テキストボックス（TextBox）](components/text-box.md) — ユーザーが編集できる文字列を扱います。
+- [IME候補（ImeCandidateView）](components/ime-candidate-view.md) — 変換中の候補一覧をアプリ側で表示します。
+
+## レイアウト
+
+- [縦並び・横並び（Stack）](components/stack.md) — 設定の項目を順番に並べます。
+- [余白の分配（Flex）](components/flex.md) — 限られた幅を子に分けます。
+- [グリッド配置（Grid）](components/grid.md) — 項目名と値を複数行で揃えます。
+- [折り返し配置（Wrap）](components/wrap.md) — タグなどを幅に収まるだけ一行に並べます。
+- [重ね合わせ（Panel）](components/panel.md) — 背景の上にラベルなどを重ねます。
+- [サイズ指定（SizedBox）](components/sized-box.md) — 余白や固定寸法の領域を確保します。
+- [スクロール領域（ScrollView）](components/scroll-view.md) — 決まった大きさの枠で長い内容を表示します。
+- [スクロールバー（ScrollBar）](components/scroll-bar.md) — 表示領域の位置を別の部品から変更します。
+
+## 一覧とデータ
+
+- [項目の繰り返し（ItemsRepeater）](components/items-repeater.md) — 同じ形式を繰り返し、選択を必要としない一覧を作ります。
+- [リストボックス（ListBox）](components/list-box.md) — 全候補を並べて比較し、一つを選択します。
+- [コンボボックス（ComboBox）](components/combo-box.md) — 普段は選択結果だけを表示し、必要なときだけ候補を開きます。
+- [ツリービュー（TreeView）](components/tree-view.md) — フォルダーとファイルなど、親子関係と開閉状態を示します。
+- [データグリッド（DataGrid）](components/data-grid.md) — 商品名・価格・在庫を行と列で比較します。
+
+## 切り替えと通知
+
+- [タブ（TabView）](components/tab-view.md) — 同じ領域で複数の内容を切り替えます。
+- [タブ項目（TabItem）](components/tab-item.md) — 一つの見出しと切り替え先の内容を組にします。
+- [折り畳み（Expander）](components/expander.md) — 概要を残したまま補足を開閉します。
+- [メニュー（Menu）](components/menu.md) — 保存と印刷のように複数の命令を並べます。
+- [メニュー項目（MenuItem）](components/menu-item.md) — メニュー内の一つの命令、チェック項目、サブメニューへの入口です。
+- [ツールチップ（Tooltip）](components/tooltip.md) — 入力を奪わず、操作の補足を一時表示します。
+- [ポップアップ（Popup）](components/popup.md) — ある部品を起点として一時的な操作領域を開きます。
+- [ダイアログ（Dialog）](components/dialog.md) — 削除など、続ける前に回答が必要な操作に使います。
+- [ダイアログの中身（DialogContent）](components/dialog-content.md) — 見出し、本文、操作、閉じるボタンを分けて配置します。
+- [通知（Toast）](components/toast.md) — 保存完了など、返事が要らない結果を知らせます。
+- [通知の表示領域（ToastHost）](components/toast-host.md) — ToastController に追加した通知を画面に配置します。
+- [ウェブビュー（WebView）](components/web-view.md) — Web コンテンツをアプリの中に組み込みます。

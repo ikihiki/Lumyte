@@ -2,6 +2,8 @@
 
 画面全体を切り替えず、操作した場所の近くに一時的な候補を出します。
 
+部品別の使い方：[Popup](components/popup.md)
+
 **[ブラウザーで実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/ui/browser/index.html?popups)**（WebGPU対応）
 
 青い領域を右クリックします。緑は保存、オレンジはサブメニューです。外側を押して閉じ、元の画面をもう一度操作してみましょう。

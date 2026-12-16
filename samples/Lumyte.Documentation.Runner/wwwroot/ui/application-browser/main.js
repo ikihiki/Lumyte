@@ -6,7 +6,12 @@ try {
     const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
     globalThis.lumyteApplicationProbe = exports.Lumyte.UI.Application.Browser.Sample.BrowserProbe;
     if (globalThis.__lumyteCaptureDiagnosticsRequested === true) globalThis.lumyteApplicationProbe.EnableCaptureDiagnostics(payload => globalThis.__lumyteCaptureDiagnosticEvent(payload));
-    await runtime.runMain();
+    const settings = new URLSearchParams(location.search).has('settings');
+    if (settings) {
+        document.title = 'Lumyte UI：通知と音量の設定';
+        document.querySelector('p').textContent = '通知と音量を変えて「保存」を押し、表示を確認します。「終了」で停止します。';
+    }
+    await runtime.runMain(runtime.getConfig().mainAssemblyName, settings ? ['--settings'] : []);
     globalThis.lumyteApplicationFinished = true;
     document.querySelector('p').textContent = '終了しました。再読み込みすると最初から試せます。';
 } catch (error) {

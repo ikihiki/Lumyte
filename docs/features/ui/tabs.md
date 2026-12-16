@@ -2,6 +2,8 @@
 
 同じ場所で内容を切り替えるには `TabView`、今の内容を残したまま詳細を開くには `Expander` を使います。
 
+部品別の使い方：[Expander](components/expander.md) ／ [TabView](components/tab-view.md) ／ [TabItem](components/tab-item.md)
+
 ## 見出しと中身を対応させる
 
 左側に縦に並ぶ、青とオレンジの見出しを交互に押してください。右の大きな面が見出しと同じ色になります。

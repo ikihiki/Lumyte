@@ -26,6 +26,84 @@ public static class SiteNavigation
             ("layout", "余白を取り、部品を並べる"),
             ("functions", "状態を持つ部品を再利用する"),
         ]),
+        ("目的から探す", [
+            ("tutorial", "設定画面を作る全8回"),
+            ("components", "見た目と名前で選ぶ"),
+            ("recipes", "複数の部品を組み合わせる"),
+            ("styling", "文字・配色・枠・余白を調整する"),
+            ("troubleshooting", "症状と対処を確認する"),
+            ("api", "引数と宣言を名前から引く"),
+        ]),
+        ("チュートリアル", [
+            ("tutorial/screen", "画面と見出し"),
+            ("tutorial/actions", "保存の結果"),
+            ("tutorial/layout", "操作欄の余白"),
+            ("tutorial/state", "通知の状態"),
+            ("tutorial/inputs", "通知と音量"),
+            ("tutorial/reuse", "二つの音量"),
+            ("tutorial/navigation", "編集と確認"),
+            ("tutorial/launch", "実アプリへの移行"),
+        ]),
+        ("基本概念", [
+            ("concepts/declarative", "宣言とスロットを読み解く"),
+            ("concepts/state", "値の共有と更新を理解する"),
+            ("concepts/layout", "サイズとクリック範囲を揃える"),
+            ("concepts/lifecycle", "状態と資源の寿命を決める"),
+        ]),
+        ("部品：基本と表示", [
+            ("components/button", "保存や送信など、一度だけ命令を実行する部品です"),
+            ("components/text", "編集しない文字を表示します"),
+            ("components/image", "準備済みの画像を表示します"),
+            ("components/icon", "小さな図形を決まった領域に収めて表示します"),
+            ("components/rectangle", "色面を描きます"),
+            ("components/separator", "異なるグループを一本の線で分けます"),
+            ("components/busy-indicator", "残り時間や総数がまだ分からないことを示します"),
+            ("components/progress-bar", "完了量が分かる処理の進み具合を示します"),
+            ("components/line-chart", "数値の組を線で結び、推移を比較します"),
+        ]),
+        ("部品：入力と選択", [
+            ("components/switch", "通知など、切り替えると即座に反映される二択です"),
+            ("components/check-box", "独立した項目の確認や複数選択に使います"),
+            ("components/radio-group", "候補のうち一つだけを有効にします"),
+            ("components/radio-button", "RadioGroup の中で一つの候補を表します"),
+            ("components/toggle-button", "お気に入りのように、押した後も選択が残るボタンです"),
+            ("components/slider", "音量のような値を範囲から選びます"),
+            ("components/range-slider", "価格帯など、下端と上端を一つの範囲として操作します"),
+            ("components/numeric-box", "金額や倍率をキーボードから正確に指定します"),
+            ("components/text-box", "ユーザーが編集できる文字列を扱います"),
+            ("components/ime-candidate-view", "変換中の候補一覧をアプリ側で表示します"),
+        ]),
+        ("部品：レイアウト", [
+            ("components/stack", "設定の項目を順番に並べます"),
+            ("components/flex", "限られた幅を子に分けます"),
+            ("components/grid", "項目名と値を複数行で揃えます"),
+            ("components/wrap", "タグなどを幅に収まるだけ一行に並べます"),
+            ("components/panel", "背景の上にラベルなどを重ねます"),
+            ("components/sized-box", "余白や固定寸法の領域を確保します"),
+            ("components/scroll-view", "決まった大きさの枠で長い内容を表示します"),
+            ("components/scroll-bar", "表示領域の位置を別の部品から変更します"),
+        ]),
+        ("部品：一覧とデータ", [
+            ("components/items-repeater", "同じ形式を繰り返し、選択を必要としない一覧を作ります"),
+            ("components/list-box", "全候補を並べて比較し、一つを選択します"),
+            ("components/combo-box", "普段は選択結果だけを表示し、必要なときだけ候補を開きます"),
+            ("components/tree-view", "フォルダーとファイルなど、親子関係と開閉状態を示します"),
+            ("components/data-grid", "商品名・価格・在庫を行と列で比較します"),
+        ]),
+        ("部品：切り替えと通知", [
+            ("components/tab-view", "同じ領域で複数の内容を切り替えます"),
+            ("components/tab-item", "一つの見出しと切り替え先の内容を組にします"),
+            ("components/expander", "概要を残したまま補足を開閉します"),
+            ("components/menu", "保存と印刷のように複数の命令を並べます"),
+            ("components/menu-item", "メニュー内の一つの命令、チェック項目、サブメニューへの入口です"),
+            ("components/tooltip", "入力を奪わず、操作の補足を一時表示します"),
+            ("components/popup", "ある部品を起点として一時的な操作領域を開きます"),
+            ("components/dialog", "削除など、続ける前に回答が必要な操作に使います"),
+            ("components/dialog-content", "見出し、本文、操作、閉じるボタンを分けて配置します"),
+            ("components/toast", "保存完了など、返事が要らない結果を知らせます"),
+            ("components/toast-host", "ToastController に追加した通知を画面に配置します"),
+            ("components/web-view", "Web コンテンツをアプリの中に組み込みます"),
+        ]),
         ("入力と表示", [
             ("controls", "オンとオフを切り替える"),
             ("numeric", "数値の範囲と刻みを決める"),
@@ -107,6 +185,11 @@ public static class SiteNavigation
             landing.AppendLine(ui
                 ? "最初の3ページでは、ボタンを作り、並べ、繰り返し使える部品にします。途中から読む場合は、作りたい画面に近い項目を選んでください。各例は前のページのコードなしで試せます。"
                 : "各ページの説明・C#の利用例・固有の注意点を確認できます。実行ボタンがある例はブラウザー内でも試せます。").AppendLine();
+            if (ui)
+            {
+                landing.AppendLine("[順に学ぶ](tutorial/index.md) ／ [部品を見た目で探す](components/index.md) ／ [API名で引く](api/index.md) ／ [症状から調べる](troubleshooting/index.md)").AppendLine();
+            }
+
             var localToc = new StringBuilder("- name: この機能の目次\n  href: index.md\n");
             IEnumerable<TopicLink> topics = category.Where(p => !IsConsolidatedSignal(p.Key))
                 .Select(p => new TopicLink(p.Value, titles[p.Key], Describe(p.Key, ui)));

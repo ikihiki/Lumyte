@@ -2,6 +2,8 @@
 
 音量のような値を選ぶには `Slider` を使います。下限・上限・刻みを先に決めると、表示側でも同じ単位を使えます。
 
+部品別の使い方：[Slider](components/slider.md) ／ [RangeSlider](components/range-slider.md) ／ [NumericBox](components/numeric-box.md)
+
 ## 4段階の長さを選ぶ
 
 上のトラックの別の位置をクリックしてください。下の青い帯は40ずつ伸び縮みします。

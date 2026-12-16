@@ -1,0 +1,82 @@
+// These compact illustrations are navigation, not substitute controls. The linked
+// pages render the real C# examples. Without JS the ordinary Markdown list remains.
+const pictures = {
+    button: ['solid', '保存'], text: ['label', '春の便り'], image: ['landscape', '☀'],
+    icon: ['label', '★'], rectangle: ['solid', ''], separator: ['rule', ''],
+    'busy-indicator': ['label', '◌ 読み込み中'], 'progress-bar': ['meter', ''],
+    'line-chart': ['label', '▁▃▂▆▄▇'], switch: ['toggle', '通知'],
+    'check-box': ['label', '☑ 確認済み'], 'radio-group': ['label', '◉ 標準　○ 高'],
+    'radio-button': ['label', '◉ 標準'], 'toggle-button': ['solid', '★ お気に入り'],
+    slider: ['track', ''], 'range-slider': ['track range', ''],
+    'numeric-box': ['field', '12.5　↕'], 'text-box': ['field', '青木│'],
+    'ime-candidate-view': ['field', '1　変換　2　返還'],
+    stack: ['blocks vertical', ''], flex: ['blocks flex', ''], grid: ['blocks grid', ''],
+    wrap: ['blocks wrap', ''], panel: ['layers', ''], 'sized-box': ['size', '80 × 32'],
+    'scroll-view': ['field', '一覧　 ▥'], 'scroll-bar': ['scroll', ''],
+    'items-repeater': ['label', '●  ●  ●'], 'list-box': ['field', '▪ 東京　▪ 大阪'],
+    'combo-box': ['field', '東京　　 ▾'], 'tree-view': ['label', '▾ 資料\n  └ 見積書'],
+    'data-grid': ['table', '商品　価格\n鉛筆　120'],
+    'tab-view': ['field', '▏概要　詳細'], 'tab-item': ['solid', '概要'],
+    expander: ['label', '▸ 配送の詳細'], menu: ['field', '≡　操作　▾'],
+    'menu-item': ['label', '＋ 新規作成'], tooltip: ['bubble', '補足説明'],
+    popup: ['field', '⋮　メニュー'], dialog: ['field', '削除しますか？\n戻る　 削除'],
+    'dialog-content': ['table', '確認\n変更を保存'], toast: ['solid', '✓ 保存しました'],
+    'toast-host': ['layers', '通知'], 'web-view': ['field', '◉  https://…'],
+};
+
+function enhanceCatalog() {
+    if (!/\/guides\/ui\/components\/(index\.html)?$/.test(location.pathname)) return;
+    const groups = [];
+    for (const list of document.querySelectorAll('article h2 + ul')) {
+        const heading = list.previousElementSibling;
+        list.classList.add('component-grid');
+        for (const item of list.children) {
+            const link = item.querySelector('a');
+            const slug = link.pathname.split('/').filter(p => p && p !== 'index.html').pop();
+            const [style, text] = pictures[slug] || ['label', slug];
+            const picture = document.createElement('span');
+            picture.className = 'component-picture ' + style;
+            picture.ariaHidden = 'true';
+            picture.textContent = text;
+            if (style.startsWith('blocks')) {
+                for (let i = 0; i < 4; i++) picture.append(document.createElement('i'));
+            }
+            const description = document.createElement('span');
+            description.className = 'component-caption';
+            description.textContent = item.textContent.slice(link.textContent.length).replace(/^\s*—\s*/, '');
+            link.prepend(picture);
+            link.append(description);
+            item.replaceChildren(link);
+        }
+        groups.push({list, heading});
+    }
+    if (!groups.length) return;
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'form-control';
+    search.placeholder = '部品を探す（例：音量、Button）';
+    search.setAttribute('aria-label', '部品を絞り込む');
+    const count = document.createElement('output');
+    count.className = 'component-count';
+    groups[0].heading.before(search, count);
+    const normalize = s => s.normalize('NFKC').toLowerCase().replace(/[ぁ-ゖ]/gu, c => String.fromCharCode(c.charCodeAt(0) + 96));
+    function filter() {
+        let hits = 0;
+        const words = normalize(search.value).trim().split(/\s+/);
+        for (const {list, heading} of groups) {
+            const before = hits;
+            for (const item of list.children) {
+                const content = normalize(item.textContent);
+                item.hidden = !words.every(w => content.includes(w));
+                if (!item.hidden) hits++;
+            }
+            heading.hidden = list.hidden = before === hits;
+        }
+        count.textContent = hits ? hits + ' 件の部品' : '一致する部品がありません。別の名前や用途を入力してください。';
+    }
+    search.addEventListener('input', filter);
+    filter();
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enhanceCatalog);
+else enhanceCatalog();

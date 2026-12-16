@@ -2,6 +2,8 @@
 
 デスクトップアプリの中にWebページを埋め込む例です。ブラウザー上でUIを動かす[標準ホスト](application-browser.md)とは逆の構成です。CEFのネイティブプロセスが必要です。
 
+部品別の使い方：[WebView](components/web-view.md)
+
 実験的な経路です。`--enable-experimental-cef`など、コード内の明示指定と実際のCEF helperが必要です。
 
 ## 実行環境と操作

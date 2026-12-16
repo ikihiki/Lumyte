@@ -2,6 +2,8 @@
 
 コマンドを選んでもらうなら `Menu`、操作を遮らず補足だけ見せるなら `Tooltip` を使います。
 
+部品別の使い方：[Menu](components/menu.md) ／ [MenuItem](components/menu-item.md) ／ [Tooltip](components/tooltip.md)
+
 ## 選んだコマンドを反映する
 
 上の青かオレンジの項目を押すと、下の帯がその色になります。ここではメニューを常に表示して、項目の動作だけを試します。

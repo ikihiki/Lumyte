@@ -2,6 +2,8 @@
 
 設定がすぐに有効になるなら `Switch`、複数選べる項目には `CheckBox`、候補から一つだけ選ぶときは `RadioGroup` を使います。
 
+部品別の使い方：[Switch](components/switch.md) ／ [CheckBox](components/check-box.md) ／ [ToggleButton](components/toggle-button.md) ／ [RadioGroup](components/radio-group.md) ／ [RadioButton](components/radio-button.md)
+
 ## スイッチで表示を変える
 
 スイッチを押すと、その下の帯がグレーから緑に変わります。
