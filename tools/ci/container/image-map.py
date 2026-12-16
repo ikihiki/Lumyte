@@ -32,6 +32,7 @@ def is_input(name):
     # NuGet versions are a repository-wide contract, not project/build metadata.
     return (name in {'global.json', 'mise.toml', 'mise.lock', 'NuGet.config', 'Directory.Packages.props',
                      'build/Build.Prefetch.cs', 'build/Build.Tools.cs', 'build/Build.Environment.cs',
+                     'build/Build.Dxc.cs', 'build/Build.Parley.cs', 'build/Build.Usvg.cs', 'build/Build.Wgpu.cs',
                      'build/PythonRuntimes.json', 'build/RustBootstrap.json', 'build/packages.lock.json'}
             or name.startswith('.mise/locks/')
             or p.name in {'Cargo.toml', 'Cargo.lock'}

@@ -55,6 +55,16 @@ class ImageKeyTests(unittest.TestCase):
         self.put('tools/ci/container/image-policy.json', '{"schema":1,"epoch":2,"platform":"linux/amd64"}')
         self.assertNotEqual(before, m.dependency_key(self.root, 'native'))
 
+    def test_native_tool_recipe_changes_invalidate_every_profile(self):
+        for name in ('build/Build.Dxc.cs', 'build/Build.Parley.cs',
+                     'build/Build.Usvg.cs', 'build/Build.Wgpu.cs'):
+            with self.subTest(recipe=name):
+                before = {profile: m.dependency_key(self.root, profile)
+                          for profile in ('native', 'browser', 'native-arm64')}
+                self.put(name, 'updated native tool recipe')
+                for profile, key in before.items():
+                    self.assertNotEqual(key, m.dependency_key(self.root, profile))
+
     def test_arm64_keys_and_repositories_are_architecture_isolated(self):
         self.assertNotEqual(m.dependency_key(self.root, 'native'),
                             m.dependency_key(self.root, 'native-arm64'))
