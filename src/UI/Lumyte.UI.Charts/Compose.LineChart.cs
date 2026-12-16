@@ -20,6 +20,10 @@ public static partial class Compose
                 ClipToBounds = true;
             }
 
+            /// <summary>Gets or sets optional wrapped series legend settings.</summary>
+            [ComposeParameter]
+            public ChartLegendOptions? Legend { get; set; }
+
             /// <summary>Gets or sets optional outer axis ticks and labels; null preserves a plot-only body.</summary>
             [ComposeParameter]
             public ChartAxes? Axes { get; set; }

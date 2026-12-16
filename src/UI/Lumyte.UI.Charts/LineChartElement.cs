@@ -28,14 +28,24 @@ public class LineChartElement : UiElement<ChartWidget>
     {
         var chart = (ChartWidget)next;
         ChartViewport viewport = chart.Viewport;
-        return new(
-            Compose.ChartScale(viewport: viewport, axes: chart.Axes)[Compose.LinePlot(series: UiArgument<IReadOnlyList<ChartSeries>>.Constant(chart.Series), strokeWidth: chart.StrokeWidth)],
-            () => Viewport = viewport);
+        Compose.Definitions.ChartScale scale = Compose.ChartScale(
+            viewport: viewport,
+            axes: chart.Axes,
+            with: chart.Legend is null ? Array.Empty<Action<Widget>>() : new[] { Lumyte.UI.Compose.Flex.Expanded() })[
+            Compose.LinePlot(series: UiArgument<IReadOnlyList<ChartSeries>>.Constant(chart.Series), strokeWidth: chart.StrokeWidth)];
+        Widget content = chart.Legend is null ? scale : Lumyte.UI.Compose.Flex(crossAxisAlignment: UiCrossAxisAlignment.Stretch)[
+            scale,
+            Compose.ChartLegend(
+                series: UiArgument<IReadOnlyList<ChartSeries>>.Constant(chart.Series),
+                labels: UiArgument<Lumyte.UI.Media.ITextLayoutProvider?>.Constant(chart.Legend.Labels),
+                showLines: true,
+                showMarkers: false)];
+        return new(content, () => Viewport = viewport);
     }
 
     /// <inheritdoc/>
     protected override UiInvalidation CompareConfiguration(ChartWidget previous, ChartWidget next) =>
-        previous.Viewport == next.Viewport && ReferenceEquals(previous.Axes, next.Axes) && previous.Series.SequenceEqual(next.Series) && previous.StrokeWidth == next.StrokeWidth
+        previous.Viewport == next.Viewport && ReferenceEquals(previous.Axes, next.Axes) && ReferenceEquals(previous.Legend, next.Legend) && previous.Series.SequenceEqual(next.Series) && previous.StrokeWidth == next.StrokeWidth
             ? UiInvalidation.None : UiInvalidation.Layout | UiInvalidation.Visual;
 
     /// <inheritdoc/>
