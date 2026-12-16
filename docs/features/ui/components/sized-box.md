@@ -28,6 +28,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`height` で行間の余白を変えます。
+
 ## 見本の補足
 
 セクションの途中だけに高さ24の空きを入れます。

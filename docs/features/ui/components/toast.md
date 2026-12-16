@@ -29,6 +29,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`width` で通知の幅を変えます。
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

@@ -29,6 +29,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`isExpanded` で開閉を切り替えます。
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

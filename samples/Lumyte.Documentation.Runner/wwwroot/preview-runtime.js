@@ -25,6 +25,7 @@ async function createRuntime() {
         return result;
     }
     return {
+        controls: key => JSON.parse(drawing.Controls('playground:' + key)),
         async drawing(key, context) {
             const id = ++nextId;
             await serialize(() => drawing.OpenAsync(id, key, module, context));

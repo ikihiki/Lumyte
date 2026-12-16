@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="LumyteDocumentationPreviewsOnly" />
+    <AdditionalFiles Include="Host/Browser/Drawing2D/*.story" />
     <AdditionalFiles Include="../../docs/features/animation/README.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/animation/state-machine.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/composition/README.md" LumyteDocumentationPreviewsOnly="true" />

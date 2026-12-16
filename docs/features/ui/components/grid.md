@@ -30,6 +30,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`rowSpacing` で行の間隔を変えます。
+
 ## 見本の補足
 
 左を120、右を残り幅にしています。行と列は0から数えます。

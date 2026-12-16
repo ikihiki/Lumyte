@@ -198,7 +198,7 @@ function enhanceExamples() {
 enhanceExamples();
 const posters = showPosters().catch(() => {}); // Missing posters never block interaction.
 const playground = document.querySelector('article h2#playground');
-if (playground && document.querySelector('#example-look-basic.swatch')) {
+if (playground && document.querySelector('article .swatch')) {
     import('./playground.js').then(module => module.mount(playground, posters));
 }
 warmOnApproach();

@@ -29,6 +29,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`runSpacing` で行間を変えます。
+
 ## 見本の補足
 
 幅を超えた名前は次の行へ送ります。行の間隔は `runSpacing` です。

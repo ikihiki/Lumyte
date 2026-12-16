@@ -25,6 +25,17 @@ export async function capturePreviews({ root, call, evaluate }) {
     let count = 0;
     for await (const file of glob('guides/**/previews.json', { cwd: root })) {
         const html = await readFile(join(root, dirname(file), 'index.html'), 'utf8');
+        if (html.includes('<h2 id="playground">')) {
+            const slug = dirname(file).split(/[\\/]/).pop();
+            const story = await evaluate(`window.posterRuntime.controls(${JSON.stringify(slug)})`);
+            assert.ok(story.Fields.some(field => field.Name === 'isEnabled'), 'Missing widget controls for ' + file);
+            assert.equal(new Set(story.Fields.map(field => field.Name)).size, story.Fields.length, 'Repeated control in ' + file);
+            assert.ok(story.Component.startsWith(story.Name + '(__LUMYTE_ARGS__)'), 'Missing component expression in ' + file);
+            for (const field of story.Fields.filter(field => field.Kind === 'enum')) {
+                assert.ok(field.Choices.includes(field.Initial) || (field.Nullable && field.Initial === null), field.Name + ' in ' + file);
+            }
+            await writeFile(join(root, dirname(file), 'controls.json'), JSON.stringify(story));
+        }
         const posters = Object.create(null);
         for (const [, src] of html.matchAll(/data-example-src="([^"]+)"/gu)) {
             const url = new URL(src.replaceAll('&amp;', '&'), 'https://localhost');

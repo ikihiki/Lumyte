@@ -93,10 +93,16 @@ try {
         const code = `document.querySelector('.pg-source code').textContent`;
         const canvas = `document.querySelector('.pg-stage canvas')`;
         const idle = `!document.querySelector('.pg-stage').hasAttribute('aria-busy')`;
-        await wait(`document.querySelector('.pg-jump[href="#playground"]') && ${canvas}`, component + ' property editor');
+        await wait("document.querySelector('.pg-jump[href=\"#playground\"]')", component + ' property editor');
+        await wait("document.querySelector('.playground > button, .pg-stage canvas')", component + ' Controls initialized');
+        if (await evaluate("!!document.querySelector('.playground > button')")) await evaluate("document.querySelector('.playground > button').click()");
+        await wait("document.querySelector('.pg-stage canvas')", component + ' generated schema');
         const original = await evaluate(code);
         const devices = await evaluate('globalThis.documentationDeviceCount || 0');
-        await evaluate(`document.querySelector('.pg-jump').click(); document.querySelector('.pg-colors [value="1"]').click()`);
+        const color = component === 'button' ? 'fill' : component === 'slider' ? 'thumbColor' : 'trackColor';
+        assert.equal(await evaluate("document.querySelector('.pg-row[data-name=width] .pg-default').textContent"), 'null');
+        assert.ok(await evaluate("document.querySelector('.pg-row[data-name=onEntered]') && !document.querySelector('.pg-editor [name=onEntered]')"));
+        await evaluate(`document.querySelector('.pg-jump').click(); document.querySelector('.pg-row[data-name="${color}"] .pg-colors button:nth-child(2)').click()`);
         await wait(`${idle} && !${canvas}.hidden`, component + ' live preview');
         assert.match(await evaluate(code), /0\.17f, 0\.39f, 0\.79f/, 'Accent and C# are synchronized');
         const clickCanvas = async (x = 0.5) => {
@@ -109,7 +115,7 @@ try {
         if (component === 'button') {
             await evaluate(`document.querySelector('.pg-panel [name="hasIcon"]').click()`);
             await wait(idle, 'Icon rendered');
-            assert.match(await evaluate(code), /Icon\(source: UiPreview\.PlusIcon/);
+            assert.match(await evaluate(code), /UiPreview\.ButtonLabel\(font, "保存", true,/);
             const { x, y } = await evaluate(`(async () => {
                 const node = ${canvas};
                 node.scrollIntoView({block:'center', behavior:'instant'});
@@ -135,15 +141,37 @@ try {
             await clickCanvas();
             assert.match(await evaluate(code), /isChecked: \(bool\?\)null/);
         } else {
+            assert.equal(await evaluate("document.querySelector('[name=orientation]').tagName"), 'SELECT');
+            assert.equal(await evaluate("document.querySelector('.pg-row[data-name=step] .pg-default').textContent"), '0.01');
             await clickCanvas(0.3);
             const value = await evaluate(`document.querySelector('.pg-panel [name="value"]').valueAsNumber`);
             assert.ok(value > 0 && value < 0.5);
             assert.ok((await evaluate(code)).includes(`value: ${value},`));
         }
+        await evaluate("document.querySelector('.pg-bar [aria-controls=pg-code]').click()");
         await evaluate(`document.querySelector('.pg-toolbar button:nth-of-type(2)').click()`);
         assert.match(await evaluate(code), /return UiPreview\./);
-        await evaluate(`document.querySelector('.pg-toolbar button').click(); document.querySelector('.pg-bar button').click()`);
+        await evaluate(`document.querySelector('.pg-toolbar button').click(); document.querySelector('.pg-reset').click()`);
         await wait(idle, 'Playground reset');
+        assert.equal(await evaluate(code), original);
+        await evaluate(`(() => {
+            const filter = document.querySelector('.pg-filter');
+            filter.value = 'hitTestVisible';
+            filter.dispatchEvent(new Event('input'));
+            document.querySelector('[name=hitTestVisible]').click();
+        })()`);
+        await wait(idle, 'Inherited control');
+        assert.equal(await evaluate("document.querySelectorAll('.pg-row:not([hidden])').length"), 1);
+        assert.match(await evaluate(code), /hitTestVisible: false/);
+        await evaluate(`(() => {
+            const filter = document.querySelector('.pg-filter');
+            filter.value = '';
+            filter.dispatchEvent(new Event('input'));
+            document.querySelector('.pg-bar button[aria-pressed]').click();
+        })()`);
+        assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.pg-row:not([hidden])'), row => row.dataset.name)"), ['hitTestVisible']);
+        await evaluate("document.querySelector('.pg-row[data-name=hitTestVisible] > button').click()");
+        await wait(idle, 'Individual reset');
         assert.equal(await evaluate(code), original);
         assert.equal(await evaluate('globalThis.documentationDeviceCount'), devices + 1, 'Edits reuse the GPU device');
     }

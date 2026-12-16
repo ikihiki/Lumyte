@@ -28,6 +28,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`orientation` で並べる方向を選びます。
+
 ## 見本の補足
 
 既定は縦です。`orientation: UiOrientation.Horizontal` で横一列に変わります。

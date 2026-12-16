@@ -17,6 +17,25 @@ public static class UiPreview
     /// <summary>Gets a white vector plus for the button playground.</summary>
     public static IconSource PlusIcon => _plusIcon.Value;
 
+    /// <summary>Arranges a button's optional icon and label without changing the Button API.</summary>
+    /// <param name="font">The preview font.</param>
+    /// <param name="label">Visible caption.</param>
+    /// <param name="icon">Whether to show a plus.</param>
+    /// <param name="padding">Inset in logical units.</param>
+    /// <returns>The button's content.</returns>
+    /// <remarks>The plus stays inside its view box; a fractional clip after centering would require the general shader.</remarks>
+    public static Widget ButtonLabel(UiArgument<ITextLayoutProvider?> font, string label, bool icon, float padding) =>
+        icon
+            ? Lumyte.UI.Compose.Flex(
+                orientation: UiOrientation.Horizontal,
+                spacing: 6,
+                mainAxisAlignment: UiMainAxisAlignment.Center,
+                crossAxisAlignment: UiCrossAxisAlignment.Center,
+                with: [Lumyte.UI.Compose.Align.Center(), Lumyte.UI.Compose.Padding.All(padding)])[
+                Lumyte.UI.Media.Compose.Icon(source: PlusIcon, size: 14, clipToBounds: false, with: [Lumyte.UI.Compose.Align.Center()]),
+                Lumyte.UI.Media.Compose.Text(value: label, layoutProvider: font, with: [Lumyte.UI.Compose.Align.Center()])]
+            : Lumyte.UI.Media.Compose.Text(value: label, layoutProvider: font, with: [Lumyte.UI.Compose.Align.Center(), Lumyte.UI.Compose.Padding.All(padding)]);
+
     /// <summary>Provides a Japanese label font for one self-contained preview.</summary>
     /// <param name="build">Builds the widget tree with the borrowed text provider.</param>
     /// <returns>A preview which owns the font until its surface is disposed.</returns>

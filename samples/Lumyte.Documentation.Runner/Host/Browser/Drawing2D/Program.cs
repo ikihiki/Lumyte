@@ -37,7 +37,7 @@ internal sealed partial class Program : IDisposable
         _key = key;
         if (key.StartsWith("playground:", StringComparison.Ordinal))
         {
-            _playground = new Playground();
+            _playground = new Playground(key);
         }
 
         _example = _playground?.Create(key) ?? DrawingExampleCatalog.Create(key);
@@ -91,6 +91,10 @@ internal sealed partial class Program : IDisposable
     [JSExport]
     internal static Task<string> InputAsync(int id, string action, double x, double y, int width, int height) =>
         _sessions[id].DispatchAsync(action, x, y, width, height);
+
+    [JSExport]
+    internal static string Controls(string key) =>
+        JsonSerializer.Serialize(Playground.Describe(key), BrowserJsonContext.Default.PlaygroundStory);
 
     [JSExport]
     internal static async Task<string> PlayAsync(int id, string settings, double x, double y, int width, int height)
@@ -212,7 +216,7 @@ internal sealed partial class Program : IDisposable
             View = _targetView!,
             PixelScale = scale,
             LoadOp = AttachmentLoadOp.Clear,
-            ClearColor = _playground is not null || _key.Contains("#look-", StringComparison.Ordinal)
+            ClearColor = (_playground?.Light ?? _key.Contains("#look-", StringComparison.Ordinal))
                 ? new SRgba<float>(1, 1, 1, 1)
                 : new SRgba<float>(0.05f, 0.07f, 0.1f, 1),
         });

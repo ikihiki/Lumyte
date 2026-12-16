@@ -8,13 +8,6 @@ const palette = [
     ['スレート', 0.14, 0.23, 0.29],
 ];
 const presets = ['保存', '確認', '送信', '追加', '削除', '更新', '次へ', '戻る', 'キャンセル', 'OK'];
-const defaults = {
-    button: { label: '保存', width: 86, height: 38, padding: 0, hasIcon: false },
-    switch: { isOn: true, markSize: 40 },
-    'check-box': { isChecked: 'true', threeState: false, markSize: 22 },
-    slider: { value: 0.65, step: '0.01', vertical: false, isReversed: false, length: 210 },
-};
-
 function element(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -27,46 +20,6 @@ function button(text, icon) {
     node.type = 'button';
     if (icon) node.prepend(element('i', 'bi bi-' + icon));
     return node;
-}
-
-// The snippet shows the selected appearance, not the editor's state management.
-function snippet(kind, p, full) {
-    const color = `new SRgba<float>(${p.Red}f, ${p.Green}f, ${p.Blue}f, 1)`;
-    const enabled = p.IsEnabled ? '' : 'isEnabled: false, ';
-    const quote = text => JSON.stringify(text).replace(/[\u0085\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
-    const name = label => `automationName: ${quote(label)}, with: [Align.Center()]`;
-    let body;
-    if (kind === 'button') {
-        const text = `Text(value: ${quote(p.Label)}, layoutProvider: font`;
-        const align = `with: [Align.Center()${p.Padding ? `, Padding.All(${p.Padding})` : ''}]`;
-        const child = p.HasIcon
-            ? `Flex(orientation: UiOrientation.Horizontal, spacing: 6,\n        mainAxisAlignment: UiMainAxisAlignment.Center,\n        crossAxisAlignment: UiCrossAxisAlignment.Center,\n        ${align})[\n        Icon(source: UiPreview.PlusIcon, size: 14, with: [Align.Center()]),\n        ${text}, with: [Align.Center()])]`
-            : `${text}, ${align})`;
-        body = `Button(width: ${p.Width}, height: ${p.Height},\n    ${enabled}${name(p.Label)})[\n    Button.Background()[Rectangle(fill: ${color})],\n    ${child}]`;
-    } else if (kind === 'slider') {
-        body = `Slider(value: ${p.Value}, step: ${p.Step}, width: ${p.Width}, height: ${p.Height},
-    orientation: UiOrientation.${p.Vertical ? 'Vertical' : 'Horizontal'}, isReversed: ${p.IsReversed},
-    trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-    thumbColor: ${color},
-    ${enabled}${name('音量')})`;
-    } else {
-        const toggle = kind === 'switch';
-        const control = toggle ? `Switch(isOn: ${p.IsOn}` :
-            `CheckBox(isChecked: ${p.IsChecked ?? '(bool?)null'}, threeState: ${p.ThreeState}`;
-        body = `${control}, markSize: ${p.MarkSize}, gap: 0,
-    trackColor: ${color},
-    foreground: new SRgba<float>(${toggle ? '0.14f, 0.23f, 0.29f' : '0.89f, 0.96f, 0.94f'}, 1),
-    ${enabled}${name(toggle ? '通知' : '確認')})`;
-    }
-    if (!full) return body;
-    const label = kind === 'button';
-    return `using Lumyte.Mathematics.Colors;
-using Lumyte.UI;
-using static Lumyte.UI.Compose;
-using static Lumyte.UI.${label ? 'Media' : 'Controls'}.Compose;
-
-return UiPreview.${label ? 'WithText(font' : 'Show(()'} =>
-    ${body.replaceAll('\n', '\n    ')});`;
 }
 
 function showSnippet(code, source) {
@@ -85,141 +38,249 @@ function showSnippet(code, source) {
     code.replaceChildren(parts);
 }
 
-function properties(kind, values) {
-    const [, Red, Green, Blue] = kind === 'button' && !values.isEnabled
-        ? ['無効', 0.44, 0.50, 0.54] : palette[values.color];
-    const common = { IsEnabled: values.isEnabled, Red, Green, Blue };
-    if (kind === 'button') {
-        return { ...common, Label: values.label, HasIcon: values.hasIcon, Padding: values.padding,
-            Width: values.width, Height: values.height };
-    }
-    if (kind === 'slider') {
-        return { ...common, Value: values.value, Step: Number(values.step), Vertical: values.vertical,
-            IsReversed: values.isReversed, Width: values.vertical ? 24 : values.length, Height: values.vertical ? values.length : 24 };
-    }
-    if (kind === 'switch') return { ...common, IsOn: values.isOn, MarkSize: values.markSize };
-    return { ...common, IsChecked: values.isChecked === 'null' ? null : values.isChecked === 'true',
-        ThreeState: values.threeState, MarkSize: values.markSize };
+// The generator supplies field names, types, actual constructor defaults, example values,
+// enum members and the source template. These labels and limits are presentation hints only.
+const hints = {
+    width:'幅', height:'高さ', markSize:'大きさ', gap:'間隔', trackColor:'トラック', foreground:'前景色', background:'背景色',
+    thumbColor:'つまみ', fill:'塗り', isOn:'オン', isChecked:'選択状態', threeState:'3状態', isExpanded:'展開',
+    orientation:'方向', spacing:'間隔', min:'最小値', max:'最大値', step:'刻み幅', value:'値', isReversed:'反転',
+    label:'文字', hasIcon:'アイコン', padding:'内側の余白', isEnabled:'有効', isVisible:'表示', focusable:'フォーカス',
+    automationName:'読み上げ名', clipToBounds:'切り抜き', hitTestVisible:'入力判定', isPresent:'配置', color:'色',
+};
+const readOnly = f => f.Kind === 'event' || f.Kind === 'readonly';
+const parts = text => text.split(',').map(Number);
+const hex = text => '#' + parts(text).slice(0, 3).map(n => Math.round(n * 255).toString(16).padStart(2, '0')).join('');
+
+function literal(field, value) {
+    if (value == null) return `(${field.Type})null`;
+    if (field.Kind === 'color') return `new SRgba<float>(${parts(value).map(c => `${c}f`).join(', ')})`;
+    if (field.Kind === 'enum') return field.Type.replace('?', '') + '.' + value;
+    if (field.Kind === 'text') return JSON.stringify(value).replace(/[\u0085\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+    return value + (field.Type.startsWith('float') && /[.eE]/.test(value) ? 'f' : '');
 }
 
-function createControls(panel, kind, values, update) {
-    const fields = new Map();
-    function add(key, title, prop, input, read) {
-        const row = element('label', 'pg-row');
-        const label = element('span', 'pg-label', title);
-        label.append(element('span', 'pg-prop', prop));
-        input.name = key;
-        row.append(label, input);
-        panel.append(row);
-        fields.set(key, input);
-        input.addEventListener('input', event => {
-            if (event.isComposing) return;
-            if (key === 'padding') {
-                // Keep the usable space fixed as the insets grow.
-                const extra = 2 * (input.valueAsNumber - values.padding);
-                values.width += extra;
-                values.height += extra;
-            }
-            values[key] = read(input);
-            if (key === 'isChecked' && values.isChecked === 'null') values.threeState = true;
-            if (key === 'threeState' && !values.threeState && values.isChecked === 'null') values.isChecked = 'false';
-            if (key === 'vertical') values.length = values.vertical ? 132 : 210;
-            update();
-        });
+function snippet(story, values, full) {
+    const args = [], extras = new Map();
+    for (const field of story.Fields) {
+        if (readOnly(field)) continue;
+        const value = values[field.Name];
+        const formatted = literal(field, value);
+        if (field.Owner === 'Story') extras.set(field.Name, formatted);
+        else if (field.Explicit || value !== field.Default) args.push(`${field.Name}: ${formatted}`);
     }
-    function range(key, title, prop, min, max, step = 1) {
-        const input = Object.assign(element('input'), { type: 'range', min, max, step });
-        add(key, title, prop, input, node => node.valueAsNumber);
-        const scale = element('span', 'pg-scale');
-        input.replaceWith(scale);
-        scale.append(input, element('span', 'pg-value'));
-    }
-    function toggle(key, title, prop = key) {
-        add(key, title, prop, Object.assign(element('input'), { type: 'checkbox' }), node => node.checked);
-    }
-    function select(key, title, prop, choices) {
-        const input = element('select');
-        for (const [value, name] of choices) input.add(new Option(name, value));
-        add(key, title, prop, input, node => node.value);
-    }
-
-    if (kind === 'button') {
-        const input = Object.assign(element('input'), { type: 'text', maxLength: 10, autocomplete: 'off' });
-        input.addEventListener('blur', () => { input.value = values.label; });
-        const options = element('datalist');
-        options.id = 'pg-labels';
-        for (const label of presets) options.append(new Option(label, label));
-        input.setAttribute('list', options.id);
-        add('label', '文字', 'Text.value', input, node => node.value);
-        const hint = element('small', 'pg-hint', '最大10文字。一部の漢字・絵文字は非対応です。');
-        hint.id = 'pg-label-hint';
-        input.setAttribute('aria-describedby', hint.id);
-        input.addEventListener('compositionend', () => { values.label = input.value; update(); });
-        panel.append(options, hint);
-        range('width', '幅', 'width', 56, 272);
-        range('height', '高さ', 'height', 28, 104);
-        range('padding', '内側の余白', 'Padding.All', 0, 16);
-        toggle('hasIcon', 'アイコン', 'Icon');
-    } else if (kind === 'slider') {
-        range('value', '値', 'value', 0, 1, 0.01);
-        select('step', '刻み幅', 'step', ['0.01', '0.05', '0.1', '0.25', '0.5'].map(n => [n, n]));
-        range('length', '長さ', 'width', 64, 280);
-        toggle('vertical', '縦向き', 'orientation');
-        toggle('isReversed', '反転');
-    } else {
-        if (kind === 'switch') toggle('isOn', 'オン');
-        else {
-            select('isChecked', '選択状態', 'isChecked', [['false', '未選択'], ['true', '選択'], ['null', '一部']]);
-            toggle('threeState', '3状態');
-        }
-        range('markSize', '大きさ', 'markSize', 14, kind === 'switch' ? 88 : 64);
-    }
-    const colors = element('div', 'pg-row');
-    const colorLabel = element('span', 'pg-label', '色');
-    colorLabel.id = 'pg-color-title';
-    colorLabel.append(element('span', 'pg-prop', kind === 'button' ? 'fill' : kind === 'slider' ? 'thumbColor' : 'trackColor'));
-    const paletteRow = element('div', 'pg-colors');
-    paletteRow.setAttribute('role', 'radiogroup');
-    paletteRow.setAttribute('aria-labelledby', colorLabel.id);
-    palette.forEach(([title, ...rgb], i) => {
-        const radio = Object.assign(element('input'), { type: 'radio', name: 'color', title, value: i });
-        radio.setAttribute('aria-label', title);
-        radio.style.setProperty('--chip', 'rgb(' + rgb.map(c => Math.round(c * 255)).join(' ') + ')');
-        radio.addEventListener('change', () => { values.color = i; update(); });
-        paletteRow.append(radio);
+    args.push(...story.Fixed);
+    // Substitute once; label text can itself contain tokens, quotes or HTML.
+    const source = full ? story.Source : story.Component;
+    return source.replace(/__LUMYTE_(\w+?)__/g, (token, name, index) => {
+        if (name !== 'ARGS') return extras.get(name);
+        const indent = source.slice(source.lastIndexOf('\n', index) + 1, index).match(/^ */)[0] + '    ';
+        return args.length ? '\n' + indent + args.join(',\n' + indent) : '';
     });
-    colors.append(colorLabel, paletteRow);
-    panel.append(colors);
-    toggle('isEnabled', '有効');
+}
 
+function limits(field, values) {
+    const bounds = {
+        width:[1,320], height:[1,180], size:[1,144], markSize:[1,96], thickness:[1,64],
+        padding:[0,16], min:[-100,100], max:[-100,100], step:[0.01,10,0.01],
+        value:[Number(values.min ?? 0),Number(values.max ?? 1),Number(values.step ?? 0.01)],
+    };
+    const [min, max, step = 1] = bounds[field.Name] ?? [0, 96, field.Type === 'int' ? 1 : 0.5];
+    return {min, max, step};
+}
+
+function normalize(values, key, previous) {
+    if (key === 'isChecked' && values.isChecked == null) values.threeState = 'true';
+    if (key === 'threeState' && values.threeState === 'false' && values.isChecked == null) values.isChecked = 'false';
+    if (key === 'orientation' && values.step != null && previous !== values.orientation) {
+        const {width, height} = values;
+        values.width = height;
+        values.height = width == null ? null : String(Math.min(156, Number(width)));
+    }
+    if (values.step != null && values.value != null) {
+        if (Number(values.max) < Number(values.min)) values[key === 'min' ? 'max' : 'min'] = values[key];
+        const min = Number(values.min), max = Number(values.max), step = Number(values.step);
+        const tick = Math.round((Number(values.value) - min) / step);
+        values.value = String(Number(Math.min(max, Math.max(min, min + tick * step)).toFixed(8)));
+    }
+    if (values.padding != null && values.label != null) {
+        const inset = Number(values.padding) * 2;
+        const extra = key === 'padding' ? inset - 2 * Number(previous) : 0;
+        const width = [...values.label].length * 16 + (values.hasIcon === 'true' ? 32 : 12);
+        if (values.width != null) values.width = String(Math.min(320, Math.max(width + inset, Number(values.width) + extra)));
+        if (values.height != null) values.height = String(Math.min(180, Math.max(28 + inset, Number(values.height) + extra)));
+    }
+}
+
+function editor(field, cell, values, change) {
+    const {Name: name, Kind: kind, Nullable: nullable} = field;
+    const input = element(kind === 'enum' || (kind === 'boolean' && nullable) ? 'select' : 'input');
+    input.name = name;
+    input.id = 'pg-' + name;
+    input.setAttribute('aria-label', name);
+    const set = value => change(name, value);
+    let refresh = () => {};
+    if (input.tagName === 'SELECT') {
+        const choices = kind === 'enum' ? field.Choices : ['true', 'false'];
+        for (const choice of choices) input.add(new Option(choice, choice));
+        if (nullable) input.add(new Option('null', 'null'));
+        input.onchange = () => set(input.value === 'null' ? null : input.value);
+    } else if (kind === 'boolean') {
+        input.type = 'checkbox';
+        input.onchange = () => set(String(input.checked));
+        const value = element('span', 'pg-bool');
+        cell.append(value);
+        refresh = v => { input.checked = v === 'true'; value.textContent = v; };
+    } else if (kind === 'number') {
+        input.type = 'range';
+        const box = element('input', 'pg-number');
+        box.type = 'number';
+        box.setAttribute('aria-label', name + ' を数値で指定');
+        input.oninput = () => set(input.value);
+        box.onchange = () => {
+            const {min,max} = limits(field,values);
+            const n = box.valueAsNumber;
+            set(Number.isFinite(n) ? String(Math.min(max, Math.max(min, field.Type === 'int' ? Math.round(n) : n))) : values[name]);
+        };
+        box.onkeydown = e => { if (e.key === 'Enter') box.blur(); };
+        cell.append(box);
+        if (nullable) {
+            const auto = button('自動');
+            auto.setAttribute('aria-label', name + ' を自動にする');
+            auto.onclick = () => set(null);
+            cell.append(auto);
+        }
+        refresh = v => {
+            const bounds = limits(field,values);
+            Object.assign(input,bounds);
+            Object.assign(box, {...bounds,step:'any',value:v ?? '',placeholder:'自動'});
+            input.value = v ?? bounds.min;
+            cell.querySelector('button')?.setAttribute('aria-pressed',String(v === null));
+        };
+    } else if (kind === 'text') {
+        input.type = 'text';
+        input.autocomplete = 'off';
+        input.maxLength = name === 'label' ? 10 : 64;
+        input.placeholder = nullable ? 'null' : '';
+        const commit = () => set(nullable && input.value.trim() === '' ? null : input.value);
+        input.oninput = event => { if (!event.isComposing) commit(); };
+        input.oncompositionend = commit;
+        if (name === 'label') {
+            const options = element('datalist');
+            options.id = 'pg-labels';
+            for (const label of presets) options.append(new Option(label,label));
+            input.setAttribute('list', options.id);
+            input.title = '最大10文字。一部の漢字・絵文字は非対応です。';
+            cell.append(options);
+        }
+    } else if (kind === 'color') {
+        input.type = 'color';
+        const value = element('span','pg-hex');
+        const colors = element('div', 'pg-colors');
+        for (const [title, ...rgb] of palette) {
+            const swatch = button('');
+            swatch.title = title;
+            swatch.setAttribute('aria-label', name + ' ' + title);
+            swatch.style.setProperty('--chip',hex(rgb.join(',')));
+            swatch.onclick = () => set([...rgb,parts(values[name])[3]].join(','));
+            colors.append(swatch);
+        }
+        input.oninput = () => set([...input.value.match(/\w\w/g).map(c => Number((parseInt(c,16)/255).toFixed(4))),parts(values[name])[3]].join(','));
+        cell.append(value,colors);
+        refresh = v => {
+            input.value = value.textContent = hex(v);
+            for (const chip of colors.children) chip.setAttribute('aria-pressed',String(chip.style.getPropertyValue('--chip') === input.value));
+        };
+    }
+    cell.prepend(input);
     return () => {
-        if (kind === 'button') {
-            const minimum = Math.max(56, [...values.label].length * 16 + (values.hasIcon ? 32 : 12)) + 2 * values.padding;
-            fields.get('width').min = minimum;
-            fields.get('height').min = 28 + 2 * values.padding;
-            values.width = Math.min(272, Math.max(minimum, values.width));
-            values.height = Math.min(104, Math.max(28 + 2 * values.padding, values.height));
-        } else if (kind === 'slider') {
-            fields.get('length').max = values.vertical ? 156 : 280;
-            fields.get('length').closest('label').querySelector('.pg-prop').textContent = values.vertical ? 'height' : 'width';
-            fields.get('value').step = values.step;
-            values.value = Number((Math.round(values.value / values.step) * values.step).toFixed(2));
+        const v = values[name];
+        if (!['range','checkbox','color'].includes(input.type) && (input.type !== 'text' || document.activeElement !== input)) {
+            input.value = v ?? (input.tagName === 'SELECT' ? 'null' : '');
         }
-        for (const [key, input] of fields) {
-            if (input.type === 'checkbox') input.checked = values[key];
-            else if (input.value !== String(values[key]) && !input.matches('input[type=text]:focus')) input.value = values[key];
-            if (input.type === 'range') input.nextElementSibling.textContent = input.value;
-        }
-        for (const radio of paletteRow.children) {
-            radio.checked = values.color === Number(radio.value);
-            radio.disabled = kind === 'button' && !values.isEnabled;
-        }
+        refresh(v);
     };
 }
 
-export function mount(heading, posters) {
-    const kind = location.pathname.split('/')[4];
-    if (!Object.hasOwn(defaults, kind)) return;
+function createControls(panel, bar, story, values, update) {
+    const count = element('strong','pg-count');
+    const search = Object.assign(element('input','pg-filter'),{type:'search',placeholder:'引数を検索'});
+    search.setAttribute('aria-label','引数を検索');
+    const changed = button('変更のみ','funnel');
+    changed.setAttribute('aria-pressed','false');
+    bar.prepend(count,search,changed);
+    const rows = [];
+    const groups = new Map();
+    const header = element('div','pg-columns');
+    for (const label of ['引数 / 型','API 既定値','コントロール']) header.append(element('span','',label));
+    panel.append(header);
+    function change(key,next) {
+        const previous = values[key];
+        values[key] = next;
+        normalize(values,key,previous);
+        update();
+    }
+    const group = field => readOnly(field) ? 4 : field.Owner === 'Story' ? 1 :
+        field.Owner !== 'Widget' ? 0 : ['width','height','isEnabled'].includes(field.Name) ? 2 : 3;
+    const labels = [story.Name, '見本のコンテンツ', 'Widget · 基本', 'Widget · その他', 'イベント・参照専用'];
+    const sorted = [...story.Fields].sort((a,b) => group(a)-group(b) || Number(b.Explicit)-Number(a.Explicit));
+    for (const field of sorted) {
+        const index = group(field);
+        if (!groups.has(index)) {
+            const section = element('details','pg-group');
+            section.open = index < 3;
+            section.append(element('summary','',labels[index]));
+            groups.set(index,section);
+            panel.append(section);
+        }
+        const name = field.Name;
+        const row = element('div','pg-row');
+        row.dataset.name = name;
+        const label = element('label','pg-label',name);
+        if (!readOnly(field)) label.htmlFor = 'pg-' + name;
+        label.append(element('span','pg-prop',field.Type));
+        const api = element('span','pg-default',field.Owner === 'Story' || readOnly(field) ? '—'
+            : field.Kind === 'color' ? hex(field.Default) : field.Default === '' ? '""' : field.Default ?? 'null');
+        api.title = 'API 既定値: ' + api.textContent;
+        const cell = element('div','pg-editor');
+        const undo = button('', 'arrow-counterclockwise');
+        undo.title = name + ' を見本の初期値に戻す';
+        undo.setAttribute('aria-label', undo.title);
+        undo.onclick = () => change(name,field.Initial);
+        const refresh = readOnly(field) ? () => {} : editor(field,cell,values,change);
+        if (readOnly(field)) cell.textContent = field.Kind === 'event' ? 'コールバック' : 'コードで指定';
+        row.append(label,api,cell,undo);
+        groups.get(index).append(row);
+        rows.push({field,row,undo,refresh,terms:[name,field.Type,field.Owner,hints[name]].join(' ').toLowerCase()});
+    }
+    const empty = element('p','pg-empty','一致する引数がありません。');
+    panel.append(empty);
+    function sync() {
+        const query = search.value.trim().toLowerCase();
+        const onlyChanged = changed.getAttribute('aria-pressed') === 'true';
+        let shown=0;
+        for (const {field,row,undo,refresh,terms} of rows) {
+            const edited = values[field.Name] !== field.Initial && !readOnly(field);
+            row.hidden = !terms.includes(query) || (onlyChanged && !edited);
+            row.classList.toggle('pg-edited',edited);
+            undo.disabled = !edited;
+            refresh();
+            if (!row.hidden) shown++;
+        }
+        for (const section of groups.values()) {
+            section.hidden = !section.querySelector('.pg-row:not([hidden])');
+            if (query || onlyChanged) section.open = true;
+        }
+        empty.hidden = shown > 0;
+        empty.textContent = onlyChanged && !query ? '見本の初期値から変更した引数はありません。' : '一致する引数がありません。';
+        count.textContent = 'Controls ' + rows.filter(r => !readOnly(r.field)).length;
+    }
+    search.oninput = sync;
+    changed.onclick = () => { changed.setAttribute('aria-pressed',String(changed.getAttribute('aria-pressed') !== 'true')); sync(); };
+    return sync;
+}
+
+export async function mount(heading, posters) {
+    const kind = new URL('.', location.href).pathname.split('/').at(-2);
     const jump = element('a', 'pg-jump');
     jump.href = '#playground';
     jump.setAttribute('aria-label', 'Playground でプロパティを試す');
@@ -230,6 +291,24 @@ export function mount(heading, posters) {
     const root = element('section', 'playground');
     root.setAttribute('aria-labelledby', heading.id);
     caption.after(root);
+    let story;
+    try {
+        const response = await fetch('./controls.json');
+        if (response.ok) story = await response.json();
+        if (!story?.Fields) {
+            // A local dotnet-only build has no capture pass. Avoid booting .NET just
+            // to populate the table while the reader is browsing static samples.
+            const open = button('Controls を開く', 'sliders');
+            root.append(open);
+            await new Promise(resolve => { open.onclick = resolve; });
+            open.textContent = '読み込み中…';
+            story = (await globalThis.lumytePreviewRuntime()).controls(kind);
+            open.remove();
+        }
+    } catch {
+        root.textContent = 'Controls を読み込めませんでした。ページを再読み込みしてください。';
+        return;
+    }
     const area = element('div', 'pg-area');
     const stage = element('div', 'pg-stage');
     stage.setAttribute('role', 'group');
@@ -245,13 +324,16 @@ export function mount(heading, posters) {
     start.setAttribute('aria-label', 'WebGPU プレビューを開始');
     const status = element('output', 'pg-status');
     status.setAttribute('aria-live', 'polite');
+    stage.classList.toggle('pg-dark', !story.Light);
     stage.append(start, canvas, status);
     const panel = element('div', 'pg-panel');
     const bar = element('div', 'pg-bar');
     const reset = button('リセット', 'arrow-counterclockwise');
-    bar.append(element('strong', '', 'プロパティ'), reset);
-    panel.append(bar);
-    area.append(stage, panel);
+    const seeCode = button('コード', 'code-slash');
+    seeCode.setAttribute('aria-expanded','false');
+    seeCode.setAttribute('aria-controls','pg-code');
+    bar.append(seeCode, reset);
+    area.append(stage);
     const source = element('div', 'pg-source');
     const toolbar = element('div', 'pg-toolbar');
     const short = button('部品のみ');
@@ -263,18 +345,23 @@ export function mount(heading, posters) {
     toolbar.append(element('strong', '', 'C#'), short, complete, copy);
     pre.append(code);
     source.append(toolbar, pre);
-    root.append(area, source);
-
-    const initial = { ...defaults[kind], isEnabled: true, color: 0 };
+    source.id = 'pg-code';
+    source.hidden = true;
+    seeCode.onclick = () => {
+        source.hidden = !source.hidden;
+        seeCode.setAttribute('aria-expanded', String(!source.hidden));
+    };
+    root.append(area, bar, source, panel);
+    const initial = Object.fromEntries(story.Fields.filter(f => !readOnly(f)).map(f => [f.Name, f.Initial]));
     const values = { ...initial };
-    const sync = createControls(panel, kind, values, update);
+    const sync = createControls(panel, bar, story, values, update);
     let full = false;
     function showCode() {
         short.setAttribute('aria-pressed', String(!full));
         complete.setAttribute('aria-pressed', String(full));
-        const source = snippet(kind, properties(kind, values), full);
+        const source = snippet(story, values, full);
         if (source !== code.textContent) showSnippet(code, source);
-        canvas.setAttribute('aria-disabled', String(!values.isEnabled));
+        canvas.setAttribute('aria-disabled', String(values.isEnabled === 'false' || values.hitTestVisible === 'false'));
     }
     short.onclick = () => { full = false; showCode(); };
     complete.onclick = () => { full = true; showCode(); };
@@ -292,7 +379,7 @@ export function mount(heading, posters) {
     };
 
     posters.then(() => {
-        const img = document.querySelector('#example-look-basic .example-poster');
+        const img = document.querySelector('article .swatch .example-poster');
         if (img) start.replaceChildren(img.cloneNode());
     });
     const unsupported = 'WebGPU 非対応のため、コードのみ更新します。';
@@ -303,6 +390,7 @@ export function mount(heading, posters) {
     }
     sync();
     showCode();
+    reset.classList.add('pg-reset');
     reset.onclick = () => { Object.assign(values, initial); update(); };
 
     // Keep one session alive while editing. Coalesce changes during startup or
@@ -329,14 +417,12 @@ export function mount(heading, posters) {
                 session = await runtime.drawing('playground:' + kind, context);
             }
             while (!disposed && (dirty || gestures.length)) {
-                const json = dirty ? JSON.stringify(properties(kind, values)) : '';
+                const json = dirty ? JSON.stringify(values) : '';
                 const [x, y] = dirty ? [-1, -1] : gestures.shift();
                 dirty = false;
                 const state = JSON.parse(await session.play(json, x, y, canvas.width, canvas.height));
                 if (dirty || disposed) continue;
-                if (kind === 'switch') values.isOn = state.IsOn;
-                if (kind === 'check-box') values.isChecked = String(state.IsChecked);
-                if (kind === 'slider') values.value = state.Value;
+                for (const key of Object.keys(initial)) values[key] = state[key];
                 sync();
                 showCode();
                 start.hidden = true;
@@ -366,13 +452,13 @@ export function mount(heading, posters) {
         const rect = event.currentTarget.getBoundingClientRect();
         const point = event.detail === 0 && event.type === 'click' ? [160, 90] :
             [(event.clientX - rect.left) * 320 / rect.width, (event.clientY - rect.top) * 180 / rect.height];
-        if (kind === 'slider') gestures.length = 0;
+        if ('step' in values && 'value' in values) gestures.length = 0;
         gestures.push(point);
         draw();
     }
     start.onclick = event => start.querySelector('img') ? activate(event) : draw();
     canvas.onclick = activate;
-    if (kind === 'slider') {
+    if ('step' in values && 'value' in values) {
         canvas.style.touchAction = 'none';
         canvas.onpointerdown = event => {
             if (event.button !== 0) return;
