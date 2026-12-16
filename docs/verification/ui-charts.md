@@ -120,3 +120,26 @@ Scaleの子は同じ描画領域へ指定順に重なり、範囲の状態を持
 範囲・サイズ・系列・マーカー寸法の変更では可視マーカーを再記録する。
 既存の折れ線チャンクのpan時の命令再利用は維持する。
 Browserの実表示、全solution、Windows、NativeAOTと負荷測定はこの変更では再実施していない。
+
+## 自動目盛り・測定余白・凡例
+
+`ChartTicks.Create`は1・2・5×10の累乗の刻みを選ぶ。表示範囲は変更せず、
+有限な目盛りを有限回で生成する。極端な範囲のfallback、負数、非正規化数、大きな原点を検査した。
+`ChartAxes`の`intervals`は目標数で、`automaticTicks: false`は従来の等分を維持する。
+
+Scaleはラベルのadvance幅・高さを測定して余白を求め、同じ軸で4論理単位の間隔を
+確保できないラベルを非表示にする。目盛り線は残す。Plotの座標系は共通のままにする。
+`ChartLegend`は系列名と線／点の記号を幅に応じて折り返す。
+通常Chartでは`legend: new ChartLegendOptions(labelProvider)`で組み込み、既存Flexで凡例の高さを差し引く。
+
+- Charts CPU：55件成功。
+- Documentation CPU：67件成功。
+- Documentation Integration：32件成功。
+- Hosted retained CPU：17件成功。
+- Hosted retained／通常描画のWgpu画素比較：1件成功。
+  自動目盛り・凡例を有効にしたフレームを追加した。
+  テスト用の文字レイアウトは有色の矩形であり、実フォントの文字品質検証ではない。
+- 合計172件成功、失敗・skipなし。shader compilationとanalyzerは有効のまま実行した。
+
+ラベルの回転・改行・最適な配置探索、凡例の系列切替、hover・zoom操作は追加していない。
+Browser実表示、実フォントの見た目、全solution CIと他OSは今回再検証していない。

@@ -28,14 +28,24 @@ public class ScatterChartElement : UiElement<ChartWidget>
     {
         var chart = (ChartWidget)next;
         ChartViewport viewport = chart.Viewport;
-        return new(
-            Compose.ChartScale(viewport: viewport, axes: chart.Axes)[Compose.ScatterPlot(series: UiArgument<IReadOnlyList<ChartSeries>>.Constant(chart.Series), markerSize: chart.MarkerSize)],
-            () => Viewport = viewport);
+        Compose.Definitions.ChartScale scale = Compose.ChartScale(
+            viewport: viewport,
+            axes: chart.Axes,
+            with: chart.Legend is null ? Array.Empty<Action<Widget>>() : new[] { Lumyte.UI.Compose.Flex.Expanded() })[
+            Compose.ScatterPlot(series: UiArgument<IReadOnlyList<ChartSeries>>.Constant(chart.Series), markerSize: chart.MarkerSize)];
+        Widget content = chart.Legend is null ? scale : Lumyte.UI.Compose.Flex(crossAxisAlignment: UiCrossAxisAlignment.Stretch)[
+            scale,
+            Compose.ChartLegend(
+                series: UiArgument<IReadOnlyList<ChartSeries>>.Constant(chart.Series),
+                labels: UiArgument<Lumyte.UI.Media.ITextLayoutProvider?>.Constant(chart.Legend.Labels),
+                showLines: false,
+                showMarkers: true)];
+        return new(content, () => Viewport = viewport);
     }
 
     /// <inheritdoc/>
     protected override UiInvalidation CompareConfiguration(ChartWidget previous, ChartWidget next) =>
-        previous.Viewport == next.Viewport && ReferenceEquals(previous.Axes, next.Axes) && previous.Series.SequenceEqual(next.Series) && previous.MarkerSize == next.MarkerSize
+        previous.Viewport == next.Viewport && ReferenceEquals(previous.Axes, next.Axes) && ReferenceEquals(previous.Legend, next.Legend) && previous.Series.SequenceEqual(next.Series) && previous.MarkerSize == next.MarkerSize
             ? UiInvalidation.None : UiInvalidation.Layout | UiInvalidation.Visual;
 
     /// <inheritdoc/>

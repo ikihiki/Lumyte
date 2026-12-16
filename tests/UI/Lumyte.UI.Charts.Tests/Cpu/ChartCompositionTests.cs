@@ -116,9 +116,9 @@ public sealed class ChartCompositionTests
         var axes = new ChartAxes(labels, intervals: 2, formatX: x => "X=" + x, formatY: y => "Y=" + y);
         using var surface = new UiSurface(LineChart(viewport: _bounds, axes: axes, series: new[] { Series(new(0, 0), new(10, 10)) }));
         DrawList2D drawing = Record(surface);
-        Assert.Equal(new[] { "X=0", "Y=0", "X=5", "Y=5", "X=10", "Y=10" }, labels.Values);
+        Assert.Equal(new[] { "X=0", "X=5", "X=10", "Y=0", "Y=5", "Y=10" }, labels.Values);
         UiElement plot = Assert.Single(Assert.Single(surface.RootElement.Children).Children);
-        Assert.Equal(new Rect2D(64, 12, 112, 60), plot.Bounds);
+        Assert.Equal(new Rect2D(28, 5, 162, 77), plot.Bounds);
         Assert.Equal(9, drawing.Count);
     }
 

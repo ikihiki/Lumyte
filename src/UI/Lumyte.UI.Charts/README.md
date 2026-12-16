@@ -42,7 +42,7 @@ var point = new ChartPoint((timestamp - origin).TotalSeconds, 42);
 
 ## 現在の範囲
 
-これは折れ線の描画基盤であり、完成したダッシュボード製品ではない。任意の`ChartAxes`で等間隔の軸・目盛り・ラベルを表示できる。凡例は外側で合成する。nice ticks、hover、zoom 操作、範囲選択、間引き、対数軸、読み上げ用の系列値、画像 export、ネットワーク取得は含まない。
+これは折れ線の描画基盤であり、完成したダッシュボード製品ではない。任意の`ChartAxes`で1・2・5刻みの軸・目盛り・ラベルを表示できる。ラベル寸法から余白を確保し、密なラベルは間引く。`legend: new ChartLegendOptions(labelProvider)`で凡例を組み込める。hover、zoom 操作、範囲選択、間引き、対数軸、読み上げ用の系列値、画像 export、ネットワーク取得は含まない。
 
 全観測を検査し、表示線分数に比例した記録を作る。retained scene 経路は Scene 所有 Viewport に接続し、256 線分単位の描画と stroke 込みの Bounds を登録する。同じ X/Y 倍率での pan はカメラだけを変更し、ノード・描画命令を再利用する。倍率・サイズ・系列・stroke の変更は全チャンクを再構築する。配置時の全点走査、末尾更新のみの差分化、間引きは最適化していない。通常 Record／opaque 経路は従来のクリッピングを使う。大規模・高頻度データの性能保証はなく、呼び出し側が保持量を制限する。GPU と各 platform の画素検証は CPU テストとは別に必要となる。
 
@@ -60,6 +60,9 @@ var point = new ChartPoint((timestamp - origin).TotalSeconds, 42);
 PlotはScaleの直接の子に限り、範囲の状態は持たない。
 
 `axes: new ChartAxes(labelProvider)`は既存`ITextLayoutProvider`で数値ラベルを作る。
+`intervals`は目標間隔数。等分したい場合は`automaticTicks: false`を指定する。
+`ChartLegend`は単独でも利用でき、名前と線／点の記号を幅に応じて折り返す。
+凡例による系列表示切替は未実装。
 軸は固定し、内側のPlotだけをScene所有Viewportへ接続する。既定は軸なし。
 散布図のマーカー直径は`markerSize`（論理単位）。欠測を除き、孤立点も表示する。
 散布図は256点単位で可視マーカーを記録する。変更なしの記録は再利用するが、

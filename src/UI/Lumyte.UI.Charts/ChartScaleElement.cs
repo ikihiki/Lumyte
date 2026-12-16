@@ -9,7 +9,8 @@ namespace Lumyte.UI.Charts;
 /// <summary>Lays out plot children against one shared coordinate space.</summary>
 public class ChartScaleElement : UiElement<ScaleWidget>
 {
-    private (TextLayout2D X, TextLayout2D Y)[] _labels = [];
+    private Tick[] _x = [];
+    private Tick[] _y = [];
     private Vector2 _plotSize;
     private Vector2 _origin;
 
@@ -31,19 +32,23 @@ public class ChartScaleElement : UiElement<ScaleWidget>
     protected override Vector2 LayoutOverride(UiBoxConstraints constraints)
     {
         Vector2 size = constraints.Constrain(new(320, 180));
-        Vector2 origin = Widget.Axes is null ? Vector2.Zero : new(Math.Min(64, size.X), Math.Min(12, size.Y));
-        Vector2 plotSize = Widget.Axes is null ? size : new(Math.Max(0, size.X - origin.X - 24), Math.Max(0, size.Y - origin.Y - 28));
-        var labels = new List<(TextLayout2D X, TextLayout2D Y)>();
+        Tick[] x = [], y = [];
+        Vector2 origin = Vector2.Zero, plotSize = size;
         if (Widget.Axes is { } axes)
         {
-            for (int i = 0; i <= axes.Intervals; i++)
-            {
-                double t = (double)i / axes.Intervals;
-                ChartViewport range = Widget.Viewport;
-                double x = i == axes.Intervals ? range.MaximumX : range.MinimumX + ((range.MaximumX - range.MinimumX) * t);
-                double y = i == axes.Intervals ? range.MaximumY : range.MinimumY + ((range.MaximumY - range.MinimumY) * t);
-                labels.Add((axes.Labels.CreateLayout(axes.FormatX(x), 64), axes.Labels.CreateLayout(axes.FormatY(y), 56)));
-            }
+            ChartViewport range = Widget.Viewport;
+            x = Measure(range.MinimumX, range.MaximumX, axes, axes.FormatX);
+            y = Measure(range.MinimumY, range.MaximumY, axes, axes.FormatY);
+            float halfX = x.Max(t => t.Layout.AdvanceBounds.Width) / 2;
+            float halfY = y.Max(t => t.Layout.AdvanceBounds.Height) / 2;
+            float left = Math.Min(size.X, Math.Max(y.Max(t => t.Layout.AdvanceBounds.Width) + 8, halfX));
+            float right = Math.Min(size.X - left, halfX);
+            float top = Math.Min(size.Y, halfY);
+            float bottom = Math.Min(size.Y - top, Math.Max(x.Max(t => t.Layout.AdvanceBounds.Height) + 8, halfY));
+            origin = new(left, top);
+            plotSize = new(size.X - left - right, size.Y - top - bottom);
+            x = FilterLabels(x, plotSize.X, horizontal: true);
+            y = FilterLabels(y, plotSize.Y, horizontal: false);
         }
 
         foreach (UiElement child in GetChildren(Widget.Children))
@@ -61,7 +66,8 @@ public class ChartScaleElement : UiElement<ScaleWidget>
             SetChildOffset(child, origin);
         }
 
-        _labels = labels.ToArray();
+        _x = x;
+        _y = y;
         _plotSize = plotSize;
         _origin = origin;
         InvalidateDrawing();
@@ -71,23 +77,62 @@ public class ChartScaleElement : UiElement<ScaleWidget>
     /// <inheritdoc/>
     protected override void OnRecord(DrawingCanvas2D canvas)
     {
-        if (_labels.Length < 2 || _plotSize.X <= 0 || _plotSize.Y <= 0)
+        if (_x.Length == 0 || _y.Length == 0 || _plotSize.X <= 0 || _plotSize.Y <= 0)
         {
             return;
         }
 
+        var stroke = new StrokeStyle2D { Width = 1 };
         Vector2 bottom = _origin + new Vector2(0, _plotSize.Y);
-        canvas.DrawLine(_origin, bottom, SRgba<float>.Black, new StrokeStyle2D { Width = 1 });
-        canvas.DrawLine(bottom, bottom + new Vector2(_plotSize.X, 0), SRgba<float>.Black, new StrokeStyle2D { Width = 1 });
-        for (int i = 0; i < _labels.Length; i++)
+        canvas.DrawLine(_origin, bottom, SRgba<float>.Black, stroke);
+        canvas.DrawLine(bottom, bottom + new Vector2(_plotSize.X, 0), SRgba<float>.Black, stroke);
+        foreach (Tick tick in _x)
         {
-            float t = (float)i / (_labels.Length - 1);
-            Vector2 x = bottom + new Vector2(t * _plotSize.X, 0);
-            Vector2 y = bottom - new Vector2(0, t * _plotSize.Y);
-            canvas.DrawLine(x, x + new Vector2(0, 4), SRgba<float>.Black, new StrokeStyle2D { Width = 1 });
-            canvas.DrawLine(y, y - new Vector2(4, 0), SRgba<float>.Black, new StrokeStyle2D { Width = 1 });
-            canvas.DrawText(_labels[i].X, x + new Vector2(-_labels[i].X.AdvanceBounds.Width / 2, 6));
-            canvas.DrawText(_labels[i].Y, new(0, y.Y - (_labels[i].Y.AdvanceBounds.Height / 2)));
+            Vector2 point = bottom + new Vector2(tick.Position * _plotSize.X, 0);
+            canvas.DrawLine(point, point + new Vector2(0, 4), SRgba<float>.Black, stroke);
+            if (tick.ShowLabel)
+            {
+                canvas.DrawText(tick.Layout, point + new Vector2(-tick.Layout.AdvanceBounds.Width / 2, 6));
+            }
+        }
+
+        foreach (Tick tick in _y)
+        {
+            Vector2 point = bottom - new Vector2(0, tick.Position * _plotSize.Y);
+            canvas.DrawLine(point, point - new Vector2(4, 0), SRgba<float>.Black, stroke);
+            if (tick.ShowLabel)
+            {
+                canvas.DrawText(tick.Layout, new(_origin.X - tick.Layout.AdvanceBounds.Width - 8, point.Y - (tick.Layout.AdvanceBounds.Height / 2)));
+            }
         }
     }
+
+    private static Tick[] Measure(double minimum, double maximum, ChartAxes axes, Func<double, string> format)
+    {
+        IReadOnlyList<double> values = axes.AutomaticTicks ? ChartTicks.Create(minimum, maximum, axes.Intervals)
+            : Enumerable.Range(0, axes.Intervals + 1).Select(i => i == axes.Intervals ? maximum : minimum + ((maximum - minimum) * ((double)i / axes.Intervals))).ToArray();
+        return values.Select(value => new Tick(
+            (float)((value - minimum) / (maximum - minimum)),
+            axes.Labels.CreateLayout(format(value), float.PositiveInfinity) ?? throw new InvalidOperationException("The text provider returned no snapshot."),
+            true)).ToArray();
+    }
+
+    private static Tick[] FilterLabels(Tick[] ticks, float extent, bool horizontal)
+    {
+        float last = float.NegativeInfinity;
+        return ticks.Select(tick =>
+        {
+            float half = (horizontal ? tick.Layout.AdvanceBounds.Width : tick.Layout.AdvanceBounds.Height) / 2;
+            float position = tick.Position * extent;
+            bool visible = position - half >= last + 4;
+            if (visible)
+            {
+                last = position + half;
+            }
+
+            return tick with { ShowLabel = visible };
+        }).ToArray();
+    }
+
+    private sealed record Tick(float Position, TextLayout2D Layout, bool ShowLabel);
 }

@@ -38,12 +38,37 @@ Plot単独では使用できません。直接の親として`ChartScale`が必�
 軸線・線形目盛り・数値ラベルを表示します。`labelProvider`は既存の
 `Lumyte.UI.Media.ITextLayoutProvider`で、フォントの所有権は利用側に残ります。
 `formatX`・`formatY`で単位や日時へ変換でき、既定はInvariantCultureの数値書式です。
-`intervals`は両軸共通で1〜20、既定4の等間隔です。nice ticksや衝突回避は未実装です。
+`intervals`は両軸共通の目標間隔数で1〜20、既定4です。
+既定では1・2・5×10の累乗の読みやすい間隔を選び、表示範囲内の目盛りだけを配置します。
+表示範囲自体は拡張しません。極端な範囲で刻みを表現できない場合は両端を使います。
+従来の等分目盛りは`automaticTicks: false`で指定できます。
 
 軸を付けた場合も、全Plotへは余白を除いた同一の描画領域を渡します。
-左64、右24、上12、下28論理単位の固定余白を使用します。
-長いラベルや小さいパネルではラベルが重なる可能性があります。
+左右・上下の余白は、実際のラベルの幅と高さから求めます。
+同じ軸上で隣り合うラベルの間隔が4論理単位未満になる場合は、一部のラベルを非表示にします。
+目盛り線は残します。ラベルの改行・回転や最適配置の探索は行いません。
+パネルがラベル領域より小さい場合は描画領域がゼロになることがあります。
 既存のplot-only表示を維持するため`axes`の既定値はnullです。
+
+### 系列を説明する凡例
+
+通常のChartでは`legend: new ChartLegendOptions(labelProvider)`で凡例を有効にします。
+線グラフは線、散布図は点の記号と系列名を表示します。横幅に収まらない項目は次の行へ折り返します。
+Chartは凡例の高さを先に確保し、残りへScaleを配置します。
+
+```csharp
+var chart = LineChart(
+    viewport: range,
+    series: new[] { series },
+    axes: new ChartAxes(labelProvider),
+    legend: new ChartLegendOptions(labelProvider));
+```
+
+高度な合成では、`ChartLegend`をScaleの外側へ既存のStackやFlexで配置できます。
+`labels`へinterface型の変数を渡すときは、既存Composeの引数規則に従い
+`UiArgument<ITextLayoutProvider?>.Constant(labelProvider)`で包みます。
+`showLines`・`showMarkers`で記号を選べます。既定は両方を表示します。
+凡例は系列の表示・非表示を切り替える操作は持ちません。
 
 ## 最初の折れ線
 
