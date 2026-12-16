@@ -12,10 +12,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Bootstrap/**/*.cs" />
-    <PackageReference Include="Fallout.Build" Version="10.4.0" PrivateAssets="all" />
+    <PackageReference Include="Fallout.Build" PrivateAssets="all" />
     <!-- Keep patched cryptography packages while Fallout's transitive baseline is older. -->
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" PrivateAssets="all" />
-    <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.14" PrivateAssets="all" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" PrivateAssets="all" />
+    <PackageReference Include="System.Security.Cryptography.Xml" PrivateAssets="all" />
     <EmbeddedResource Include="PythonRuntimes.json" LogicalName="Lumyte.Build.PythonRuntimes.json" />
     <EmbeddedResource Include="RustBootstrap.json" LogicalName="Lumyte.Build.RustBootstrap.json" />
   </ItemGroup>

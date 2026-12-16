@@ -8,7 +8,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Lumyte.Signals.Benchmarks.Tests" />
     <Compile Include="../Shared/BenchmarkEntry.cs" Link="BenchmarkEntry.cs" />
-    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+    <PackageReference Include="BenchmarkDotNet" />
     <ProjectReference Include="../../../src/Core/Lumyte.Signals/Lumyte.Signals.csproj" />
   </ItemGroup>
 </Project>

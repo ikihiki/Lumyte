@@ -28,7 +28,8 @@ class ImageKeyTests(unittest.TestCase):
         self.put('src/Product.cs', 'source')
         self.put('src/P.csproj', '<Project />')
         self.put('native/P/Cargo.lock', 'lock')
-        self.put('build/Build.cs', 'recipe')
+        self.put('build/Build.Prefetch.cs', 'recipe')
+        self.put('Directory.Packages.props', '<Project />')
 
     def put(self, name, value):
         path = self.root / name
@@ -39,17 +40,30 @@ class ImageKeyTests(unittest.TestCase):
     def test_product_source_changes_do_not_require_an_image_update(self):
         before = m.dependency_key(self.root, 'native')
         self.put('src/Product.cs', 'new product')
+        self.put('src/P.csproj', '<Project><PropertyGroup /></Project>')
+        self.put('Directory.Build.props', '<Project />')
+        self.put('samples/Browser.targets', '<Project />')
         self.assertEqual(before, m.dependency_key(self.root, 'native'))
         self.assertNotEqual(before, m.dependency_key(self.root, 'browser'))
 
-    def test_lock_project_recipe_and_epoch_changes_invalidate_key(self):
-        for name in ('native/P/Cargo.lock', 'src/P.csproj', 'build/Build.cs'):
+    def test_central_packages_native_lock_recipe_and_epoch_changes_invalidate_key(self):
+        for name in ('native/P/Cargo.lock', 'Directory.Packages.props', 'build/Build.Prefetch.cs'):
             before = m.dependency_key(self.root, 'native')
             self.put(name, 'new inputs')
             self.assertNotEqual(before, m.dependency_key(self.root, 'native'))
         before = m.dependency_key(self.root, 'native')
         self.put('tools/ci/container/image-policy.json', '{"schema":1,"epoch":2,"platform":"linux/amd64"}')
         self.assertNotEqual(before, m.dependency_key(self.root, 'native'))
+
+    def test_native_tool_recipe_changes_invalidate_every_profile(self):
+        for name in ('build/Build.Dxc.cs', 'build/Build.Parley.cs',
+                     'build/Build.Usvg.cs', 'build/Build.Wgpu.cs'):
+            with self.subTest(recipe=name):
+                before = {profile: m.dependency_key(self.root, profile)
+                          for profile in ('native', 'browser', 'native-arm64')}
+                self.put(name, 'updated native tool recipe')
+                for profile, key in before.items():
+                    self.assertNotEqual(key, m.dependency_key(self.root, profile))
 
     def test_arm64_keys_and_repositories_are_architecture_isolated(self):
         self.assertNotEqual(m.dependency_key(self.root, 'native'),
@@ -58,8 +72,8 @@ class ImageKeyTests(unittest.TestCase):
                          'owner/repo/ci-native-arm64-dependencies')
 
     def test_symlink_dependency_input_is_rejected(self):
-        (self.root / 'src/P.csproj').unlink()
-        (self.root / 'src/P.csproj').symlink_to(self.root / 'src/Product.cs')
+        (self.root / 'Directory.Packages.props').unlink()
+        (self.root / 'Directory.Packages.props').symlink_to(self.root / 'src/Product.cs')
         with self.assertRaises(ValueError):
             m.dependency_key(self.root, 'native')
 

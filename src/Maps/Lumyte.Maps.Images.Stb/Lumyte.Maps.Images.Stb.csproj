@@ -6,6 +6,6 @@
   <ItemGroup>
     <ProjectReference Include="../Lumyte.Maps/Lumyte.Maps.csproj" />
     <ProjectReference Include="../Lumyte.Maps.Http/Lumyte.Maps.Http.csproj" />
-    <PackageReference Include="StbImageNext" Version="1.2.2" />
+    <PackageReference Include="StbImageNext" />
   </ItemGroup>
 </Project>

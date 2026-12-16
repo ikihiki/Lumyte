@@ -7,7 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.RenderGraph/Lumyte.Graphics.RenderGraph.csproj" />
-    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+    <PackageReference Include="BenchmarkDotNet" />
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.ImageEffects/Lumyte.Graphics.ImageEffects.csproj" />
     <ProjectReference Include="../Shared/CpuGraphics/Lumyte.Graphics.BenchmarkDevice.csproj" />
     <Compile Include="../../Core/Shared/BenchmarkEntry.cs" Link="Shared/BenchmarkEntry.cs" />

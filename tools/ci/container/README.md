@@ -223,9 +223,18 @@ This is Linux-image coverage; Windows/ARM/AOT image adoption remains separate.
 
 `image-map.py` stores the mapping in GHCR itself:
 `ghcr.io/<owner>/<repo>/ci-{native,browser}-dependencies:deps-v1-<sha256>`.
-The key hashes tracked SDK/mise/lock/project/imported-build inputs, native tool
-recipes, image helpers and `image-policy.json`, with separate profile domains.
-Ordinary product `.cs`/`.rs` changes do not change the key. Increment policy `epoch`
+NuGet package versions for product, tests, samples and build tools are declared
+once in root `Directory.Packages.props` (NuGet Central Package Management).
+Projects reference package IDs without local versions. Image construction restores
+the complete central package inventory, including both Agility SDK channels; the
+locally generated setup-smoke package is not an external dependency.
+
+The key hashes this central NuGet declaration and feed configuration, SDK/mise,
+native Cargo manifests/locks, tool-prefetch recipes, image helpers and
+`image-policy.json`, with separate profile domains. Project files, imported
+`.props`/`.targets`, analyzer settings and ordinary product `.cs`/`.rs` changes do
+not change the key. Adding a reference to an already central package therefore
+reuses the image; adding/updating a central package creates a new key. Increment policy `epoch`
 for an intentional OS/base-image security refresh; a mutable SDK base tag alone
 must not overwrite an existing key. GPU/browser builds still validate their tool
 compatibility and standard Cargo evaluates changed product sources.

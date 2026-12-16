@@ -118,7 +118,7 @@ internal sealed partial class Build
         try
         {
             CopySmokeDirectory(Path.Combine(RootDirectory, "tools", "setup", "smoke"), smoke);
-            foreach (string config in new[] { "Directory.Build.props", ".editorconfig", "stylecop.json" })
+            foreach (string config in new[] { "Directory.Build.props", "Directory.Packages.props", ".editorconfig", "stylecop.json" })
             {
                 File.Copy(Path.Combine(RootDirectory, config), Path.Combine(smoke, config));
             }

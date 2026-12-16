@@ -6,7 +6,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+    <PackageReference Include="BenchmarkDotNet" />
     <ProjectReference Include="../../../src/Core/Lumyte.StateMachines/Lumyte.StateMachines.csproj" />
     <Compile Include="../Shared/BenchmarkEntry.cs" Link="BenchmarkEntry.cs" />
   </ItemGroup>
