@@ -23,6 +23,7 @@ internal sealed partial class Program : IDisposable
     private static IGraphicsPipeline? _presentPipeline;
     private static IGraphicsSampler? _sampler;
     private readonly string _key;
+    private readonly Playground? _playground;
     private readonly IGraphicsSurface _surface;
     private IGraphicsTexture? _target;
     private IGraphicsTextureView? _targetView;
@@ -34,7 +35,12 @@ internal sealed partial class Program : IDisposable
     private Program(string key, JSObject context)
     {
         _key = key;
-        _example = DrawingExampleCatalog.Create(key);
+        if (key.StartsWith("playground:", StringComparison.Ordinal))
+        {
+            _playground = new Playground(key);
+        }
+
+        _example = _playground?.Create(key) ?? DrawingExampleCatalog.Create(key);
         try
         {
             _surface = _device!.CreateSurface(context);
@@ -87,6 +93,20 @@ internal sealed partial class Program : IDisposable
         _sessions[id].DispatchAsync(action, x, y, width, height);
 
     [JSExport]
+    internal static string Controls(string key) =>
+        JsonSerializer.Serialize(Playground.Describe(key), BrowserJsonContext.Default.PlaygroundStory);
+
+    [JSExport]
+    internal static async Task<string> PlayAsync(int id, string settings, double x, double y, int width, int height)
+    {
+        Program session = _sessions[id];
+        Playground playground = session._playground ?? throw new InvalidOperationException("Not a playground.");
+        playground.Update(session._example, settings, x, y);
+        await session.RenderAsync(width, height);
+        return playground.Snapshot();
+    }
+
+    [JSExport]
     internal static void Stop(int id)
     {
         if (_sessions.Remove(id, out Program? session))
@@ -132,6 +152,13 @@ internal sealed partial class Program : IDisposable
             default: throw new ArgumentException("Unknown input action.", nameof(action));
         }
 
+        await RenderAsync(width, height);
+        DrawingExampleState state = _example.Snapshot;
+        return JsonSerializer.Serialize(new BrowserState(state.Position.X, state.Position.Y, state.Color.R, state.Color.G, state.Color.B, state.Revision, _frames), BrowserJsonContext.Default.BrowserState);
+    }
+
+    private async Task RenderAsync(int width, int height)
+    {
         if (width < 1 || height < 1 || width > 4096 || height > 4096)
         {
             throw new ArgumentOutOfRangeException(nameof(width));
@@ -177,8 +204,6 @@ internal sealed partial class Program : IDisposable
         }
 
         await DrawAsync((float)width / 320);
-        DrawingExampleState state = _example.Snapshot;
-        return JsonSerializer.Serialize(new BrowserState(state.Position.X, state.Position.Y, state.Color.R, state.Color.G, state.Color.B, state.Revision, _frames), BrowserJsonContext.Default.BrowserState);
     }
 
     private async Task DrawAsync(float scale)
@@ -191,7 +216,7 @@ internal sealed partial class Program : IDisposable
             View = _targetView!,
             PixelScale = scale,
             LoadOp = AttachmentLoadOp.Clear,
-            ClearColor = _key.Contains("#look-", StringComparison.Ordinal)
+            ClearColor = (_playground?.Light ?? _key.Contains("#look-", StringComparison.Ordinal))
                 ? new SRgba<float>(1, 1, 1, 1)
                 : new SRgba<float>(0.05f, 0.07f, 0.1f, 1),
         });

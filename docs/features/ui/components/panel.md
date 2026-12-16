@@ -28,6 +28,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`width` と `height` で表示領域を変えます。
+
 ## 見本の補足
 
 先に背景を置き、同じ領域の中央に文字を配置します。

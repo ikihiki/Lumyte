@@ -27,6 +27,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`spacing` で項目の間隔を変えます。
+
 ## 見本の補足
 
 左の項目名に残り幅を割り当て、右に値を表示します。

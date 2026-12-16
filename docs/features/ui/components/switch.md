@@ -172,6 +172,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`isOn` と `markSize` で状態と大きさを試せます。
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

@@ -5,6 +5,7 @@
     <EmbeddedResource Include="Assets/examples.css" LogicalName="Lumyte.Docs.examples.css" />
     <EmbeddedResource Include="Assets/search-worker.js" LogicalName="Lumyte.Docs.search-worker.js" />
     <EmbeddedResource Include="Assets/catalog.js" LogicalName="Lumyte.Docs.catalog.js" />
+    <EmbeddedResource Include="Assets/playground.js" LogicalName="Lumyte.Docs.playground.js" />
     <EmbeddedResource Include="Assets/examples.js" LogicalName="Lumyte.Docs.examples.js" />
     <PackageReference Include="Markdig" Version="1.6.0" />
     <EmbeddedResource Include="../docfx/dotnet-tools.json" LogicalName="Lumyte.Docs.docfx-tools.json" />

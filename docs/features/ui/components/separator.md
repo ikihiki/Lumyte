@@ -29,6 +29,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`thickness` で区切り線の太さを変えます。
+
 ## 見本の補足
 
 見出しと設定項目の間に水平線を引きます。

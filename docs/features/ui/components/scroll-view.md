@@ -27,6 +27,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`height` で表示領域の高さを変えます。
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

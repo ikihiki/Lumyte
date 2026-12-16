@@ -201,6 +201,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`width` と `fill` で幅や背景色を試せます。
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

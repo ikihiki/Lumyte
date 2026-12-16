@@ -8,6 +8,8 @@ internal static class Assets
 
     internal static string Search => Read("search-worker.js");
 
+    internal static string Playground => Read("playground.js");
+
     internal static string Catalog => Read("catalog.js");
 
     internal static string Logo => Read("logo.svg");

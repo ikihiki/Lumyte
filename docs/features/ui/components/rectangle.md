@@ -26,6 +26,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`fill` で矩形の色を変えます。
+
 ## 見本の補足
 
 幅 120、高さ 10 の矩形に一色を塗っています。

@@ -25,11 +25,13 @@ async function createRuntime() {
         return result;
     }
     return {
+        controls: key => JSON.parse(drawing.Controls('playground:' + key)),
         async drawing(key, context) {
             const id = ++nextId;
             await serialize(() => drawing.OpenAsync(id, key, module, context));
             return {
                 input: (...args) => serialize(() => drawing.InputAsync(id, ...args)),
+                play: (...args) => serialize(() => drawing.PlayAsync(id, ...args)),
                 stop: () => serialize(() => drawing.Stop(id)),
             };
         },

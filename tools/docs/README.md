@@ -84,6 +84,35 @@ JavaScript無効時は、通常のコードブロックと説明をそのまま�
 カードの「リセット」はiframeを残したままその例だけ作り直す。
 「停止」は子から終了応答を受けてからiframeを取り除く。ページ離脱時も解放する（戻る・進むキャッシュへの退避を除く）。
 
+### 部品の Playground
+
+部品ページの右上にある Playground または `#playground` から、見本とは独立したプレビューを編集する。
+Controls の「API 既定値」は引数を省いた場合の値。行ごと、または全体のリセットでは**見本の初期値**に戻す。
+たとえば Switch の `isOn` の既定値は false だが、見本では true から始まる。
+「変更のみ」もこの初期値との比較。引数名・型・日本語の別名で絞り込める。
+
+「部品のみ」は現在の外観を作る式、「プレビュー全体」はドキュメントの `UiPreview` を使う C# 実行例の本文。
+ブラウザーで任意の C# は実行しない。最初の変更またはクリックで既存の Wasm ランタイムに描画セッションを開き、
+値と座標だけを渡す。WebGPU 非対応時も Controls とコピーは使える。状態管理やイベント配線は UI ガイドで扱う。
+
+#### Controls の生成と検証
+
+1. Runner の UI プレビューに登録した `docs/features/ui/components/<slug>.md` に
+   `## Playground` と、どの引数で何を変えられるかを示す説明を 1 行追加する。
+   最初の `kind=drawing2d` の例で、対象のファクトリーを名前付き引数で呼び出す（例：`switch.md`）。
+2. [ControlsGenerator](../markdown/Lumyte.Documentation.Generators/ControlsGenerator.cs) が Browser ビルド時に
+   `[Composable]` の型と継承元の `[ComposeParameter]` を読み、型・既定値・見本の初期値・列挙値・
+   描画用の引数・コピー用のテンプレートを生成する。複数の同種の部品があれば最初の 1 個が対象。
+   真偽値・文字列・数値・列挙型・色は共通のエディターを使い、イベントや複合型は参照専用にする。
+   `Assets/playground.js` には表示範囲や関連する値の補正だけを置き、部品ごとに引数一覧を複製しない。
+3. 合成した内容も編集する場合に限り、Runner の `Host/Browser/Drawing2D/<slug>.story` に別の見本を置く。
+   例：`button.story` のラベルやアイコンは Button の API ではないため「見本のコンテンツ」に分ける。
+   `Story.Text` などは生成時に置換する記法で、公開 API には追加しない。
+4. Wasm とサイトを再生成し、ブラウザー検証を `--capture-previews` 付きで実行する。
+   初期画像と一緒に各ページの `controls.json` を同じ Wasm から出力する。
+   撮影工程を省いたローカルビルドでは「Controls を開く」で Wasm から直接取得する。
+   新しい型の追加時は `verifyPlayground` で入力・描画・C# 出力と初期値への復帰を確認する。
+
 ### 起動時間を比較する
 
 - 同じChrome・GPU・配信設定で、毎回新しいブラウザーコンテキストを使い、`/guides/ui/concepts/state/` を開く。
