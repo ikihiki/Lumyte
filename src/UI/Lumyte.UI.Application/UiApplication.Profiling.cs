@@ -23,6 +23,7 @@ public sealed partial class UiApplication
     internal Task<bool> RecordAndDrawFrame(UiDriverWindow target)
     {
         target.ProfileKey = default;
+        target.BeginAutomationFrame();
         if (!UiApplicationProfiling.Log.IsEnabled())
         {
             return DrawFrameAsync(target, target.Source.RecordRetainedFrame(GraphicsGeneration, Driver.SupportsImageLayers));

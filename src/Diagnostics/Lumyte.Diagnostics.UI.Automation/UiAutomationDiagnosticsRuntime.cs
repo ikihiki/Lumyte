@@ -505,6 +505,18 @@ public sealed partial class UiAutomationDiagnosticsRuntime : IDisposable
     {
         private int _inputSent;
 
+        internal object ExecutionGate { get; } = new();
+
+        internal List<UiRemoteExecutionEvent> Execution { get; } = [];
+
+        internal int DroppedExecutionEvents { get; set; }
+
+        internal string Operation { get; } = plan.Kind;
+
+        internal UiRemoteExecutionTarget? ResolvedTarget { get; set; }
+
+        internal UiRemoteFrameMetadata? FrameMetadata { get; set; }
+
         internal Guid Id { get; } = Guid.NewGuid();
 
         internal Guid TargetId { get; } = target;

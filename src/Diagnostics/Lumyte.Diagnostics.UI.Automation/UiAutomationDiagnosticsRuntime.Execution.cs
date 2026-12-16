@@ -266,6 +266,11 @@ public sealed partial class UiAutomationDiagnosticsRuntime
                     break;
             }
 
+            if (plan.Kind is "expect" or "expect-value")
+            {
+                RecordExecution(job, "verification", "succeeded", job.ResolvedTarget);
+            }
+
             return new(result, contentType, [], string.Empty);
         }
         catch (UiAutomationException failure)
@@ -371,15 +376,29 @@ public sealed partial class UiAutomationDiagnosticsRuntime
         job.Cancellation.Dispose();
     }
 
-    private class TrackedHost(IUiAutomationHost host, Job job) : IUiAutomationHost, IUiAutomationRoutingHost, IUiAutomationTextHost, IUiAutomationImeHost
+    private class TrackedHost(IUiAutomationHost host, Job job) : IUiAutomationHost, IUiAutomationRoutingHost, IUiAutomationTextHost, IUiAutomationImeHost, IUiAutomationTargetObserver, IUiAutomationInputObserver
     {
+        private readonly HashSet<Key> _requestedKeys = [];
+        private UiRemoteExecutionTarget? _dispatchTarget;
+        private bool _dispatchRequested;
+
         public TimeProvider TimeProvider => host.TimeProvider;
 
         private IUiAutomationTextHost Text => host as IUiAutomationTextHost ?? throw new NotSupportedException();
 
         private IUiAutomationImeHost Ime => host as IUiAutomationImeHost ?? throw new NotSupportedException();
 
-        public void Fill(UiSurface surface, UiAutomationId editor, string text) => Text.Fill(surface, editor, text);
+        public void Fill(UiSurface surface, UiAutomationId editor, string text)
+        {
+            UiAutomationSnapshot snapshot = surface.CaptureAutomationSnapshot();
+            UiAutomationNode? node = snapshot.Nodes.FirstOrDefault(candidate => candidate.Id == editor);
+            UiRemoteExecutionTarget? target = node is null ? null : Geometry(snapshot, node);
+            RecordExecution(job, "fill", "attempted", target);
+            Text.Fill(surface, editor, text);
+            RecordExecution(job, "fill", "applied", target);
+        }
+
+        public void ObserveTarget(UiAutomationSnapshot snapshot, UiAutomationNode? node) => job.ResolvedTarget = node is null ? null : Geometry(snapshot, node);
 
         public string ReadValue(UiSurface surface, UiAutomationId editor) => Text.ReadValue(surface, editor);
 
@@ -430,6 +449,45 @@ public sealed partial class UiAutomationDiagnosticsRuntime
 
         public bool Dispatch(UiSurface surface, UiInput input) => host is IUiAutomationRoutingHost routing ? routing.Dispatch(surface, input) : surface.Dispatch(input);
 
+        public void ObserveInput(UiSurface surface, UiInput input, bool dispatched)
+        {
+            if (!dispatched)
+            {
+                _dispatchTarget = null;
+                if (input is UiPointerInput { Phase: UiPointerPhase.Down or UiPointerPhase.Up } || input is UiKeyInput)
+                {
+                    try
+                    {
+                        _dispatchTarget = InputTarget(surface, input, ProbePointer);
+                    }
+                    catch (Exception)
+                    {
+                        // Optional geometry must never interrupt or duplicate actual input delivery.
+                    }
+                }
+
+                if (input is UiKeyInput key)
+                {
+                    _dispatchRequested = key.IsDown
+                        ? job.Plan is { Kind: "press" } plan && plan.Key == key.Key.ToString() && _dispatchTarget?.ElementId == job.ResolvedTarget?.ElementId
+                        : _requestedKeys.Contains(key.Key);
+                }
+            }
+
+            Record(input, dispatched ? "dispatched" : "attempted", _dispatchTarget);
+            if (dispatched && input is UiKeyInput requested && _dispatchRequested)
+            {
+                if (requested.IsDown)
+                {
+                    _requestedKeys.Add(requested.Key);
+                }
+                else
+                {
+                    _requestedKeys.Remove(requested.Key);
+                }
+            }
+        }
+
         public ValueTask NextFrameAsync(CancellationToken cancellationToken = default) => host.NextFrameAsync(cancellationToken);
 
         public async ValueTask<IUiAutomationInputLease> AcquireInputAsync(CancellationToken cancellationToken = default)
@@ -438,10 +496,42 @@ public sealed partial class UiAutomationDiagnosticsRuntime
             job.MarkInputSent();
             return lease;
         }
+
+        protected void SetFrameMetadata(UiAutomationSnapshot? snapshot)
+        {
+            lock (job.ExecutionGate)
+            {
+                job.FrameMetadata = snapshot is null ? null : FrameMetadata(snapshot);
+            }
+        }
+
+        private void Record(UiInput input, string outcome, UiRemoteExecutionTarget? target)
+        {
+            if (input is UiPointerInput { Phase: UiPointerPhase.Down or UiPointerPhase.Up } pointer)
+            {
+                RecordExecution(job, "pointer", outcome + "-" + pointer.Phase.ToString().ToLowerInvariant(), target, position: new(pointer.Position.X, pointer.Position.Y));
+            }
+            else if (input is UiKeyInput key)
+            {
+                string origin = _dispatchRequested ? string.Empty : "-focus-or-modifier";
+                RecordExecution(job, "key", outcome + origin + (key.IsDown ? "-down" : "-up"), target, SafeKey(key.Key), key.Modifiers.ToString());
+            }
+        }
     }
 
     private sealed class TrackedScreenshotHost(IUiAutomationHost host, Job job, IUiAutomationScreenshotHost screenshot) : TrackedHost(host, job), IUiAutomationScreenshotHost
     {
-        public ValueTask<byte[]> CapturePngAsync(CancellationToken cancellationToken = default) => screenshot.CapturePngAsync(cancellationToken);
+        public async ValueTask<byte[]> CapturePngAsync(CancellationToken cancellationToken = default)
+        {
+            if (screenshot is IUiAutomationFrameScreenshotHost frames)
+            {
+                UiAutomationCapturedFrame frame = await frames.CaptureFrameAsync(cancellationToken);
+                SetFrameMetadata(frame.Snapshot);
+
+                return frame.Png;
+            }
+
+            return await screenshot.CapturePngAsync(cancellationToken);
+        }
     }
 }

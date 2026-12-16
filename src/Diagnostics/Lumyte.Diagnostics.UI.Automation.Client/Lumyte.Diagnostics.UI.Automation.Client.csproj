@@ -6,6 +6,8 @@
     <Description>Typed operator client for UI automation over the existing diagnostics service.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Lumyte.Diagnostics.UI.Automation.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Diagnostics.UI.Automation.Tests.Integration" />
     <None Update="README.md" Pack="true" PackagePath="/" />
     <ProjectReference Include="../Lumyte.Diagnostics.Transport/Lumyte.Diagnostics.Transport.csproj" />
     <ProjectReference Include="../Lumyte.Diagnostics.UI.Automation.Contracts/Lumyte.Diagnostics.UI.Automation.Contracts.csproj" />

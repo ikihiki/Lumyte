@@ -142,7 +142,10 @@ internal sealed class UiAutomationRun : IDisposable
     internal bool Send(IUiAutomationInputLease lease, UiSurface surface, UiInput input)
     {
         Trace("send " + input);
-        return lease.Dispatch(surface, input);
+        (Host as IUiAutomationInputObserver)?.ObserveInput(surface, input, dispatched: false);
+        bool consumed = lease.Dispatch(surface, input);
+        (Host as IUiAutomationInputObserver)?.ObserveInput(surface, input, dispatched: true);
+        return consumed;
     }
 
     private sealed class RoutingLease(IUiAutomationHost host, IUiAutomationRoutingHost routing, IUiAutomationInputLease inner) : IUiAutomationInputLease

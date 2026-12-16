@@ -76,6 +76,52 @@ public sealed class UiRemotePage
     /// <returns>Verified PNG bytes.</returns>
     public Task<byte[]> ScreenshotAsync(CancellationToken cancellationToken = default) => ExecuteAsync(new(1, "screenshot", []), cancellationToken);
 
+    /// <summary>Starts operator-side WebM encoding using existing permission-checked screenshots.</summary>
+    /// <param name="path">A new operator-local .webm file; existing destinations are never overwritten.</param>
+    /// <param name="options">Bounded sampling and FFmpeg settings.</param>
+    /// <param name="cancellationToken">Cancels startup and aborts the recording for its entire lifetime.</param>
+    /// <returns>A recording after its first frame has been captured and submitted to FFmpeg.</returns>
+    public async Task<UiVideoRecording> StartRecordingAsync(string path, UiVideoRecordingOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        options ??= new();
+        options.Validate();
+        VideoAnnotationSession? annotations = options.Annotations is null ? null : await _client.RegisterVideoAsync(TargetId, options, cancellationToken);
+        try
+        {
+            var encoder = new FfmpegUiVideoEncoder(path, options, annotations);
+            return await UiVideoRecording.StartAsync(annotations is null ? ScreenshotAsync : CaptureAnnotatedAsync, encoder, options, encoder.Destination, cancellationToken, annotations);
+        }
+        catch
+        {
+            annotations?.Dispose();
+            throw;
+        }
+
+        async Task<byte[]> CaptureAnnotatedAsync(CancellationToken token)
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(_client.Options.OperationTimeout);
+            UiRemoteJob job = await StartObservationAsync(new(1, "screenshot", []), deadline.Token);
+            UiRemoteJobStatus status = await job.WaitAsync(deadline.Token);
+            if (status.State != "Succeeded" || status.ResultArtifactId is not { } artifact)
+            {
+                throw new UiRemoteAutomationException(status.Code, job.Id);
+            }
+
+            byte[] png = await job.DownloadArtifactAsync(artifact, deadline.Token);
+            UiRemoteExecutionInfo info = await _client.ReadExecutionAsync(job.Id, TargetId, deadline.Token);
+            if (info.Operation != "screenshot" || info.State != "Succeeded")
+            {
+                throw new UiRemoteAutomationException("invalid-execution-info", job.Id);
+            }
+
+            annotations!.RememberFrame(png, info.Frame);
+            await job.ReleaseAsync(deadline.Token);
+            return png;
+        }
+    }
+
     /// <summary>Reads the explicit candidate list when text inspection is enabled.</summary>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The completed operation result.</returns>
@@ -110,7 +156,7 @@ public sealed class UiRemotePage
         return new("role", Role: role, Name: name, IncludeHidden: hidden);
     }
 
-    internal async Task<byte[]> ExecuteAsync(UiRemotePlan plan, CancellationToken token)
+    internal async Task<byte[]> ExecuteAsync(UiRemotePlan plan, CancellationToken token, string? videoLabel = null)
     {
         await _client.RequireSchemaAsync(plan.SchemaVersion, token);
         if (UiRemoteSchema.IsAction(plan) && _control is null)
@@ -118,26 +164,67 @@ public sealed class UiRemotePage
             throw new InvalidOperationException("Use a control page for input.");
         }
 
+        VideoAnnotationSession? annotations = plan.Kind is "screenshot" or "snapshot" or "count" or "ime-candidates" ? null : _client.VideoFor(TargetId);
+        if (annotations is not null && !annotations.Includes(plan.Kind))
+        {
+            annotations = null;
+        }
+
+        annotations?.Started(plan.Kind, videoLabel);
+        UiRemoteJob? job = null;
+        string state = "Unknown";
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(_client.Options.OperationTimeout);
-        UiRemoteJob job = UiRemoteSchema.IsAction(plan) ? await _control!.StartTargetAsync(TargetId, plan, deadline.Token) : await StartObservationAsync(plan, deadline.Token);
-        UiRemoteJobStatus status = await job.WaitAsync(deadline.Token);
-        if (status.State != "Succeeded")
+        try
         {
-            throw new UiRemoteAutomationException(status.Code, job.Id, status.InputMayHaveBeenSent);
-        }
+            job = UiRemoteSchema.IsAction(plan) ? await _control!.StartTargetAsync(TargetId, plan, deadline.Token) : await StartObservationAsync(plan, deadline.Token);
+            UiRemoteJobStatus status = await job.WaitAsync(deadline.Token);
+            state = status.State;
+            if (annotations is not null)
+            {
+                try
+                {
+                    UiRemoteExecutionInfo info = await _client.ReadExecutionAsync(job.Id, TargetId, deadline.Token);
+                    if (info.Operation != plan.Kind || info.State != status.State)
+                    {
+                        throw new UiRemoteAutomationException("invalid-execution-info", job.Id);
+                    }
 
-        byte[] result = [];
-        if (status.ResultArtifactId is { } id)
-        {
-            result = await job.DownloadArtifactAsync(id, deadline.Token);
-        }
-        else if (plan.Kind is "count" or "snapshot" or "screenshot" or "ime-candidates")
-        {
-            throw new UiRemoteAutomationException("invalid-response", job.Id, status.InputMayHaveBeenSent);
-        }
+                    annotations.Completed(plan.Kind, videoLabel, state, info);
+                }
+                catch (Exception failure)
+                {
+                    // Never turn an executed click into a retry just because annotation retrieval failed.
+                    annotations.Fail(failure);
+                }
+            }
 
-        await job.ReleaseAsync(deadline.Token);
-        return result;
+            if (status.State != "Succeeded")
+            {
+                throw new UiRemoteAutomationException(status.Code, job.Id, status.InputMayHaveBeenSent);
+            }
+
+            byte[] result = [];
+            if (status.ResultArtifactId is { } id)
+            {
+                result = await job.DownloadArtifactAsync(id, deadline.Token);
+            }
+            else if (plan.Kind is "count" or "snapshot" or "screenshot" or "ime-candidates")
+            {
+                throw new UiRemoteAutomationException("invalid-response", job.Id, status.InputMayHaveBeenSent);
+            }
+
+            await job.ReleaseAsync(deadline.Token);
+            return result;
+        }
+        catch
+        {
+            if (state == "Unknown")
+            {
+                annotations?.Completed(plan.Kind, videoLabel, "Unknown", null);
+            }
+
+            throw;
+        }
     }
 }

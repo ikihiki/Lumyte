@@ -11,14 +11,16 @@ internal sealed class LoopbackHandler : HttpMessageHandler
     private readonly TaskCompletionSource<Guid> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Thread _thread;
     private readonly bool _popups;
+    private readonly byte[]? _image;
     private readonly Action<Lumyte.UI.UiSurface>? _configureSurface;
     private bool _stop;
     private int _clicks;
     private int _dropStarts;
 
-    internal LoopbackHandler(bool popups = false, Action<Lumyte.UI.UiSurface>? configureSurface = null)
+    internal LoopbackHandler(bool popups = false, Action<Lumyte.UI.UiSurface>? configureSurface = null, byte[]? image = null)
     {
         _popups = popups;
+        _image = image;
         _configureSurface = configureSurface;
         _thread = new Thread(Run) { IsBackground = true };
         _thread.Start();
@@ -36,9 +38,13 @@ internal sealed class LoopbackHandler : HttpMessageHandler
 
     internal bool CorruptCatalog { get; set; }
 
+    internal bool HideExecution { get; set; }
+
     internal int SchemaVersion { get; set; } = 9;
 
     internal ConcurrentQueue<string> ActionBodies { get; } = new();
+
+    internal ConcurrentQueue<int> ExecutionTimeouts { get; } = new();
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -47,6 +53,11 @@ internal sealed class LoopbackHandler : HttpMessageHandler
         {
             byte[] bytes = await request.Content!.ReadAsByteArrayAsync(cancellationToken);
             invocation = JsonSerializer.Deserialize(bytes, DiagnosticJson.Context.OperationInvocation)!;
+            if (invocation.OperationId == "execution-get")
+            {
+                ExecutionTimeouts.Enqueue(invocation.TimeoutMilliseconds);
+            }
+
             if (invocation.OperationId == "action-start")
             {
                 ActionBodies.Enqueue(System.Text.Encoding.UTF8.GetString(bytes));
@@ -79,6 +90,11 @@ internal sealed class LoopbackHandler : HttpMessageHandler
         try
         {
             using var h = new Harness(screenshots: true);
+            if (_image is not null)
+            {
+                h.Image = _image;
+            }
+
             _configureSurface?.Invoke(h.Surface);
             if (_popups)
             {
@@ -110,7 +126,7 @@ internal sealed class LoopbackHandler : HttpMessageHandler
                     }
                     else
                     {
-                        OperationDescriptor[] operations = h.Operations.Catalog.ToArray();
+                        OperationDescriptor[] operations = h.Operations.Catalog.Where(operation => !HideExecution || operation.Id != "execution-get").ToArray();
                         if (CorruptCatalog)
                         {
                             operations[0] = operations[0] with { RequiredPermission = DiagnosticPermission.Edit };
