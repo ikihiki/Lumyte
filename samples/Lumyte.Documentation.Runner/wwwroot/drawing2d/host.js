@@ -60,15 +60,22 @@ async function stop() {
     }
 }
 let point, scheduled = false;
-canvas.addEventListener('pointermove', event => {
+function position(event) {
     const bounds = canvas.getBoundingClientRect();
-    point = [(event.clientX - bounds.left) * 320 / bounds.width, (event.clientY - bounds.top) * 180 / bounds.height];
+    return [(event.clientX - bounds.left) * 320 / bounds.width, (event.clientY - bounds.top) * 180 / bounds.height];
+}
+canvas.addEventListener('pointermove', event => {
+    point = position(event);
     if (!scheduled) {
         scheduled = true;
         requestAnimationFrame(() => { scheduled = false; input('move', ...point); });
     }
 });
-canvas.addEventListener('click', () => input('click'));
+canvas.addEventListener('click', event => {
+    // A tap may not be preceded by a pointermove, or its frame may still be queued.
+    if (event.detail) input('move', ...position(event));
+    input('click');
+});
 canvas.addEventListener('keydown', event => {
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); input('click'); }
 });

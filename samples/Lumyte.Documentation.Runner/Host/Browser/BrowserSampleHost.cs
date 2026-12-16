@@ -11,14 +11,14 @@ internal static class BrowserSampleHost
     {
         string key = JSHost.GlobalThis.GetPropertyAsString("lumyteDocumentationKey")
             ?? throw new ArgumentException("No documented sample ID supplied.");
-        if (key.StartsWith("features/signals/", StringComparison.Ordinal))
+        string? kind = global::Lumyte.Documentation.Examples.SampleProgramCatalog.PreviewKind(key);
+        if (kind == "signals")
         {
             Lumyte.Documentation.Signals.Browser.Program.Start();
             return;
         }
 
-        if (key.StartsWith("features/graphics/drawing2d/", StringComparison.Ordinal)
-            || key.StartsWith("features/ui/charts/", StringComparison.Ordinal))
+        if (kind == "drawing2d")
         {
             await Lumyte.Documentation.Drawing2D.Browser.Program.StartAsync();
             return;

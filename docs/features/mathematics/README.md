@@ -1,5 +1,31 @@
 # Mathematics
 
+## 8ビットの色を0〜1に直す
+
+「緑を切り替える」を押すと緑の成分が128と255の間で変わります。正規化後は約0.502と1です。
+
+<!-- lumyte:example id=normalize kind=signals -->
+```csharp
+using Lumyte.Mathematics.Colors;
+
+byte green = 128;
+preview.Text("緑（8ビット）", () => green);
+preview.Text("緑（正規化後）", () => new SRgba8(255, green, 0).ToNormalized<double>().G);
+preview.Button("緑を切り替える", () => green = green == 128 ? (byte)255 : (byte)128);
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (new SRgba8(255, green, 0).ToNormalized<double>().G != 128d / 255)
+{
+    throw new InvalidOperationException("Unexpected preview state.");
+}
+```
+
+正規化は数の範囲を変える操作で、ガンマ変換ではありません。元の符号値を保ちたい場合は `ToCodes()` を使います。
+
+## 手元での実行と検証
+
 公開APIによる色変換・2D／3D幾何・数値型ごとの演算を確認します。整数・decimal・BigIntegerなどの境界条件も実行例内で検証します。
 
 ## 実行環境と操作

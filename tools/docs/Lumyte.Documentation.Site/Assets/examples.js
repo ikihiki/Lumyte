@@ -64,6 +64,17 @@ function enhanceExamples() {
     }
 }
 enhanceExamples();
+// A deep link into a folded local example should reveal the target, not a blank section.
+function revealTarget() {
+    const target = document.querySelector(':target');
+    if (!target) return;
+    const details = target.closest('details');
+    if (!details) return;
+    for (let node = details; node; node = node.parentElement.closest('details')) node.open = true;
+    target.scrollIntoView();
+}
+revealTarget();
+window.addEventListener('hashchange', revealTarget);
 new MutationObserver(() => {
     for (const frame of document.querySelectorAll('.example iframe')) {
         frame.contentWindow.postMessage({ type: 'lumyte-docs-theme', theme: document.documentElement.dataset.bsTheme }, location.origin);

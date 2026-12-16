@@ -1,12 +1,12 @@
 # UI：Desktopアプリケーション
 
-説明に続くコードそのものを、単一サンプルプロジェクトのID指定で実行します。
+OSのウィンドウで動かす場合は `UseDesktop()` を選びます。灰色のボタンを押すと `RequestStop` が呼ばれ、終了します。ウィンドウの作成にはデスクトップ環境が必要です。同じ操作は[ブラウザー版](application-browser.md)でも試せます。
 
-OSウィンドウまたはCEFの実行環境が必要です。Headlessで成功したことを実ウィンドウの成功とは扱いません。
+## 手元で起動する
 
-## 実行環境と操作
-
-Standard host sample. Input, layout, drawing and cleanup are owned by `UiApplication`.
+```sh
+dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/desktop.md#workflow
+```
 
 ## 実行コード
 

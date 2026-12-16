@@ -1,6 +1,14 @@
-# UI：Application：Browser
+# UI：ブラウザーアプリの起動
 
-Browser用の実行例です。通常のアプリケーションコードと初期化に必要な型を、この文書からコンパイルします。
+標準ホストを使うと、入力・配置・描画を自分で繰り返す必要はありません。
+
+**[ブラウザーで実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/ui/application-browser/index.html)**（WebGPU対応）
+
+左上の灰色のボタンを押すとアプリが停止します。もう一度試すには再読み込みします。
+
+起動には `UseBrowser()`、最初に出す画面には `UseRoot`、終了には `context.RequestStop` を使います。複数画面を扱うなら[ページ遷移](navigation.md)へ進みます。
+
+## 手元での実行と検証
 
 ## 実行環境と操作
 

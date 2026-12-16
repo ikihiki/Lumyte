@@ -1,6 +1,14 @@
-# UI：Navigation：Browser
+# UI：ブラウザーでページ遷移
 
-Browser用の実行例です。通常のアプリケーションコードと初期化に必要な型を、この文書からコンパイルします。
+同じウィンドウの中で表示するページだけを交換します。
+
+**[ブラウザーで実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/ui/navigation-browser/index.html)**（WebGPU対応）
+
+左上の灰色のボタンを押すと、詳細ページの青いボタンに変わります。青いボタンは終了です。
+
+[ページ定義](navigation.md)の `RequestNavigate` が遷移先を決めます。ブラウザーで別のURLを開く操作とは異なります。
+
+## 手元での実行と検証
 
 ## 実行環境と操作
 

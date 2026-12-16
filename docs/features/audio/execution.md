@@ -1,5 +1,9 @@
 # AudioとExecution
 
+[ブラウザー版を実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/audio/execution-browser/index.html) ／ [Audio：ブラウザーで再生処理を実行する](execution-browser.md)
+
+ブラウザー版は音声操作をExecution経由で実行し、終了までの結果を確認します。下のローカル版とは実行環境が異なります。
+
 実際のbackendを使用します。必要なnative library／driverがなければ失敗し、別のbackendへは切り替えません。
 
 ## 実行環境と操作

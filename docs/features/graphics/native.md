@@ -1,5 +1,9 @@
 # Graphics：Vulkanとwgpu
 
+[ブラウザー版を実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/graphics/browser/index.html) ／ [Graphics：WebGPUの対応機能](browser.md)
+
+ブラウザー版は描画を始める前に、今のブラウザーでどのGPU機能を使えるかを調べます。下のローカル版とは実行環境が異なります。
+
 実際のbackendを使用します。必要なnative library／driverがなければ失敗し、別のbackendへは切り替えません。
 
 引数なしではVulkanのcapsを表示します。`wgpu caps`、`vulkan suite`などをIDの後へ指定できます。

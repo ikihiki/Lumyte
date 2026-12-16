@@ -9,5 +9,6 @@ try {
     globalThis.lumyteMapsFinished = true;
 } catch (error) {
     globalThis.lumyteMapsError = String(error);
+    document.querySelector('p').textContent = String(error);
     console.error(error);
 }

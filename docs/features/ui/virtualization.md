@@ -1,6 +1,46 @@
 # UI：固定長の仮想化一覧
 
-説明に続くコードそのものを、単一サンプルプロジェクトのID指定で実行します。
+全件を一度に部品にする必要はありません。行の高さが一定なら、表示位置から必要な行を計算できます。
+
+## 1万件から見える行を作る
+
+青とオレンジの行が交互に並びます。行を押すと、その行の番号に応じて下の緑の帯が伸びます。
+
+<!-- lumyte:example id=rows kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.Signals;
+using Lumyte.UI.Collections;
+using Lumyte.UI;
+using static Lumyte.UI.Collections.Compose;
+using static Lumyte.UI.Compose;
+
+var rows = Enumerable.Range(1, 10000).Select(i => i.ToString()).ToArray();
+var selected = Signal.Create(1);
+
+return UiPreview.Show(() =>
+    Stack(spacing: 4)[
+        ListBox<string>(items: rows, keySelector: key => key, height: 144,
+            virtualization: new UiItemVirtualization(24, 2),
+            onSelectionChanged: key => selected.Value = key is null ? 0 : int.Parse(key),
+            itemTemplate: key => Rectangle(height: 24, width: 160,
+                fill: int.Parse(key) % 2 == 0 ? SRgba<float>.Orange : SRgba<float>.Blue)),
+        Rectangle(width: selected.Value * 24, height: 12, fill: SRgba<float>.Green)
+    ]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("The preview must draw its initial state.");
+}
+```
+
+高さ144の枠には高さ24の行が6行入ります。`UiItemVirtualization(24, 2)` の2は表示範囲の前後に余分に用意する行数です。
+項目の配列自体は全件分あります。減らすのは同時に作る部品の数です。
+
+## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。
 

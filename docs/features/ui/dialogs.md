@@ -1,6 +1,52 @@
-# UI：Dialogと通知
+# UI：ダイアログと通知
 
-説明に続くコードそのものを、単一サンプルプロジェクトのID指定で実行します。
+削除の確認など返事が必要なときは `Dialog`、保存完了のように作業を止めずに伝えるときは `Toast` を使います。
+
+## 1件の通知を表示する
+
+青いボタンを押すとオレンジの通知が現れます。もう一度押して閉じてください。
+
+<!-- lumyte:example id=notice kind=drawing2d -->
+```csharp
+using Lumyte.Core.Time;
+using Lumyte.Mathematics.Colors;
+using Lumyte.UI.Controls;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+
+var notices = new ToastController(new ManualClock());
+ToastId id = default;
+void Toggle()
+{
+    if (notices.CaptureSnapshot().Count == 0)
+        id = notices.Enqueue(() => Toast(onDismissRequested: () => notices.Dismiss(id))[
+            Toast.Content()[Rectangle(width: 112, height: 32, fill: SRgba<float>.Orange)]
+        ], TimeSpan.Zero);
+    else
+        notices.Dismiss(id);
+}
+
+return UiPreview.Show(() => Stack(spacing: 8)[
+    Button(width: 100, height: 40, onClick: Toggle)[
+        Rectangle(width: 100, height: 40, fill: SRgba<float>.Blue)],
+    ToastHost(notices, width: 220, height: 96)
+], resource: notices);
+```
+
+<!-- lumyte:verify -->
+```csharp
+example.MovePointer(new(36, 22));
+example.Click();
+if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
+{
+    throw new InvalidOperationException("The widget must receive the click and draw its result.");
+}
+```
+
+`TimeSpan.Zero` は自動で閉じない指定です。表示した通知のIDを覚えておくと、ほかの通知に影響せず閉じられます。
+ダイアログでは表示の切り替えに加え、閉じたときにフォーカスを戻す先も決めておきます。
+
+## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。
 

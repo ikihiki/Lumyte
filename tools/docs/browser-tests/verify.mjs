@@ -166,9 +166,9 @@ try {
         const b = await bounds(index);
         await call('Input.dispatchMouseEvent', {type:'mouseMoved', x:b.x + x*b.width/320, y:b.y + y*b.height/180});
     }
-    async function click(index, selector) {
+    async function click(index, selector, x = 160, y = 90) {
         const b = await bounds(index, selector);
-        const point = {x:b.x+b.width/2,y:b.y+b.height/2};
+        const point = {x:b.x+b.width*x/320,y:b.y+b.height*y/180};
         await call('Input.dispatchMouseEvent', {type:'mouseMoved',...point});
         await call('Input.dispatchMouseEvent', {type:'mousePressed',button:'left',clickCount:1,...point});
         await call('Input.dispatchMouseEvent', {type:'mouseReleased',button:'left',clickCount:1,...point});
@@ -223,7 +223,7 @@ try {
         }
     `});
     await call('Page.addScriptToEvaluateOnNewDocument', {source:`
-        try { if (parent !== window && parent.location.pathname.startsWith('/guides/signals/overview/')) Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true}); } catch {}
+        try { if (parent !== window && ['/guides/signals/overview/', '/guides/animation/overview/'].includes(parent.location.pathname)) Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true}); } catch {}
     `});
     await verifySignals();
     await evaluate(`document.querySelector('iframe').scrollIntoView({block:'center',behavior:'instant'})`);
@@ -348,10 +348,47 @@ try {
     await call('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:2,mobile:true});
     assert.ok(await evaluate(`document.documentElement.scrollWidth<=innerWidth+1`),'Chart guide must fit mobile');
     await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
+    await call('Page.navigate', {url:origin+'/guides/ui/getting-started/'});
+    await wait(`document.querySelector('#example-light .example-header')`, 'first UI example');
+    await verifySourceCode('docs/features/ui/getting-started.md');
+    await evaluate(`document.querySelector('#example-light button[data-example-src]').click()`);
+    await ready(0);
+    const before = (await capture(0, 'button-before'))(40, 30);
+    assert.ok(before[2]>240 && before[0]<10, 'Button starts blue: ' + before);
+    await click(0, 'canvas', 40, 30);
+    await wait(`${frame(0)}.contentWindow.documentationState.Revision===1`, 'UI pointer input');
+    const after = (await capture(0, 'button-after'))(40, 30);
+    assert.ok(after[0]>240 && Math.abs(after[1]-165)<=3 && after[2]<10, 'Button turns orange: ' + after);
+    await call('Page.navigate', {url:origin+'/guides/animation/overview/'});
+    await wait(`document.querySelector('#example-fade .example-header')`, 'animation without WebGPU');
+    await evaluate(`document.querySelector('#example-fade button[data-example-src]').click()`);
+    await wait(`${frame(0)}?.contentWindow?.signalDocumentationState?.Values['透明度']==='0'`, 'fresh animation');
+    assert.equal(await evaluate(`${frame(0)}.contentWindow.navigator.gpu === undefined`), true);
+    await evaluate(`${frame(0)}.contentDocument.querySelector('#actions button').click()`);
+    await wait(`${frame(0)}.contentWindow.signalDocumentationState.Values['透明度']==='0.25'`, 'manual clock step');
+    result.ui = { before, after };
     result.charts = chartResults;
     assert.deepEqual(errors,[],'No chart JS/.NET/WebGPU errors are allowed');
     errors.length = 0;
     await call('Page.addScriptToEvaluateOnNewDocument', {source:"Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true});"});
+    // UI input and host contracts can also run as value-only examples without a GPU.
+    for (const [page, id, initial, changed] of [
+        ['headless', 'hit-test', {'クリック数':'0', 'ボタンの幅':'80'}, {'クリック数':'1', 'ボタンの幅':'160'}],
+        ['webview', 'ready', {'状態':'Creating', '送信数':'0'}, {'状態':'Ready', '送信数':'1'}],
+    ]) {
+        await call('Page.navigate', {url:origin+'/guides/ui/'+page+'/'});
+        await wait(`document.querySelector('#example-${id} .example-header')`, page);
+        await evaluate(`document.querySelector('#example-${id} button[data-example-src]').click()`);
+        const preview = `${frame(0)}.contentWindow`;
+        await wait(`${frame(0)}?.contentWindow?.signalDocumentationState?.Values`, page+' initial state');
+        assert.equal(await evaluate(`${preview}.navigator.gpu === undefined`), true);
+        assert.deepEqual(await evaluate(`${preview}.signalDocumentationState.Values`), initial);
+        for (const button of ['first-child', 'last-child']) {
+            await evaluate(`${preview}.document.querySelector('#actions button:${button}').click(); ${preview}.documentationPending`);
+            assert.deepEqual(await evaluate(`${preview}.signalDocumentationState.Values`), changed, page + ' ' + button);
+        }
+    }
+    assert.deepEqual(errors, [], 'Value-only UI samples must not require a graphics adapter');
     await call('Page.navigate', {url:origin+'/interactive/index.html?example='+encodeURIComponent('features/graphics/drawing2d/shapes.md#rectangle')});
     await wait(`document.querySelector('#status')?.dataset.result==='failed'`, 'explicit unsupported-WebGPU message');
     result.unavailable = await evaluate(`document.querySelector('#status').textContent`);
