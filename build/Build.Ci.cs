@@ -66,7 +66,20 @@ internal sealed partial class Build
         string name = Path.GetFileNameWithoutExtension(path);
         if (name.EndsWith(".Tests.Gpu", StringComparison.Ordinal))
         {
-            return false;
+            if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64)
+            {
+                return false;
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                return name is "Lumyte.Graphics.Tests.Gpu" or "Lumyte.Graphics.Direct3D12.Tests.Gpu";
+            }
+
+            return OperatingSystem.IsLinux() && name is "Lumyte.Graphics.Tests.Gpu"
+                or "Lumyte.Graphics.Hosting.Tests.Gpu" or "Lumyte.Graphics.Drawing.Tests.Gpu"
+                or "Lumyte.Maps.Session.Tests.Gpu" or "Lumyte.Graphics.Svg.Tests.Gpu"
+                or "Lumyte.Graphics.Wgpu.Tests.Gpu" or "Lumyte.UI.Application.Tests.Gpu";
         }
 
         bool linuxX64 = OperatingSystem.IsLinux()

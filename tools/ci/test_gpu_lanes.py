@@ -15,10 +15,10 @@ class GpuLaneTests(unittest.TestCase):
         self.assertIn('- gpu-linux-x64', success)
         self.assertIn('- gpu-windows-x64', success)
 
-    def test_native_producers_do_not_publish_gpu_artifacts(self):
+    def test_arm64_and_integration_do_not_publish_gpu_artifacts(self):
         workflow = (ROOT / '.github/workflows/composition.yml').read_text()
         for block in re.split(r'(?=^  [a-z][a-z0-9-]+:\n)', workflow, flags=re.M):
-            if block.startswith(('  native-build-', '  integration-windows-')):
+            if block.startswith(('  native-build-linux-arm64:', '  native-build-windows-arm64:', '  integration-windows-')):
                 self.assertNotIn('tests-Gpu-', block)
 
     def test_common_gpu_methods_have_explicit_backend(self):
@@ -41,8 +41,8 @@ class GpuLaneTests(unittest.TestCase):
         workflow = (ROOT / '.github/workflows/composition.yml').read_text()
         blocks = {b.split(':', 1)[0].strip(): b for b in
                   re.split(r'(?=^  [a-z][a-z0-9-]+:\n)', workflow, flags=re.M)}
-        for name, producer in (('gpu-linux-x64', 'gpu-build-linux-x64'),
-                               ('gpu-windows-x64', 'gpu-build-windows-x64')):
+        for name, producer in (('gpu-linux-x64', 'native-build-linux-x64'),
+                               ('gpu-windows-x64', 'native-build-windows-x64')):
             with self.subTest(job=name):
                 consumer = blocks[name]
                 self.assertIn(producer, consumer)
@@ -58,7 +58,7 @@ class GpuLaneTests(unittest.TestCase):
         workflow = (ROOT / '.github/workflows/composition.yml').read_text()
         blocks = {b.split(':', 1)[0].strip(): b for b in
                   re.split(r'(?=^  [a-z][a-z0-9-]+:\n)', workflow, flags=re.M)}
-        for name in ('gpu-build-linux-x64', 'gpu-build-windows-x64'):
+        for name in ('native-build-linux-x64', 'native-build-windows-x64'):
             with self.subTest(job=name):
                 producer = blocks[name]
                 self.assertIn('actions/upload-artifact@', producer)
@@ -66,6 +66,14 @@ class GpuLaneTests(unittest.TestCase):
                 self.assertIn('TestGpu.proj', producer)
                 self.assertNotIn('-target:Test', producer)
                 self.assertNotIn('-target:ValidatePipeline', producer)
+
+    def test_rid_builds_publish_without_recompiling(self):
+        workflow = (ROOT / '.github/workflows/composition.yml').read_text()
+        self.assertNotIn('gpu-build-linux-x64:', workflow)
+        self.assertNotIn('gpu-build-windows-x64:', workflow)
+        self.assertIn('--no-build --no-restore -p:GpuBackend=Linux', workflow)
+        self.assertIn("'--no-build', '--no-restore', '-p:GpuBackend=Direct3D12'", workflow)
+        self.assertIn('name: gpu-published-linux-x64\n', workflow)
 
     def test_gpu_roots_exclude_hardware_benchmark_suites(self):
         source = (ROOT / 'tests/Categories/TestCategory.targets').read_text()

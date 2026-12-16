@@ -5,10 +5,11 @@ The required GPU lanes run on x64 only:
 - Linux: Vulkan with the pinned lavapipe runtime.
 - Linux: wgpu with the same pinned lavapipe Vulkan ICD.
 
-Each lane has a producer that restores, builds and publishes its selected
-category roots and their transitive project references. It does not build the entire solution or depend
-on a native producer's all-backend GPU artifact. Vulkan retains cold-cache
-capacity and documentation-runner pipeline validation.
+Artifact-producing native and GPU builds share one producer per RID. Each
+producer builds the union of its required roots and transitive references once.
+Linux x64 publishes a shared Vulkan/wgpu GPU closure; Windows x64 publishes the
+common and Direct3D12 WARP closure. Publication uses --no-build --no-restore.
+Vulkan retains cold-cache capacity and documentation-runner pipeline validation.
 
 The common Vulkan/wgpu GPU assembly contains shared helpers that reference both
 APIs; both compile-time references are still necessary. Explicit GpuBackend
@@ -21,9 +22,9 @@ benchmark oracles are not software GPU CI targets. Their sources remain for
 opt-in hardware runs. The Direct3D12 lane excludes the hardware mesh triangle
 oracle rather than claiming WARP supports that hardware capability.
 
-Native producer Compile calls use --host-only --ci-native-build. GPU projects
-and standalone benchmark roots are omitted; required transitive dependencies
-remain. Linux x64 keeps CPU tests and package source roots. Other native
+Native producer Compile calls use --host-only --ci-native-build. Only the
+selected x64 software GPU roots are included; ARM64 GPU roots and standalone
+benchmark roots are omitted. Required transitive dependencies remain. Linux x64 keeps CPU tests and package source roots. Other native
 producers keep Integration, Parley, the documentation/window runner, and Windows
 package roots. The independent Quality jobs intentionally retain their complete
 host scope to preserve analyzer/format coverage.
@@ -51,8 +52,9 @@ remain separate from these software GPU contracts.
 
 ## Build/test isolation
 
-gpu-build-linux-x64 (Vulkan/wgpu matrix) and gpu-build-windows-x64 (WARP)
-produce backend-specific archives and SHA-256 files. The test jobs depend on
+native-build-linux-x64 produces one GPU archive shared by the Vulkan/wgpu test
+matrix. native-build-windows-x64 produces the WARP archive. Both include SHA-256
+files; there are no separate GPU build jobs. The test jobs depend on
 those producers and download artifacts from the current workflow run using
 strict artifact digest validation. They verify archive checksums before
 extraction and run only the published category runner.
