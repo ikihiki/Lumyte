@@ -10,7 +10,7 @@ using Markdig.Syntax.Inlines;
 
 namespace Lumyte.Documentation.Site;
 
-/// <summary>Builds static Markdown pages and embeds independent .NET browser hosts.</summary>
+/// <summary>Builds static Markdown pages and embeds the .NET browser sample host.</summary>
 public static class SiteBuilder
 {
     private static readonly IReadOnlyDictionary<string, string> _pages = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -154,6 +154,12 @@ public static class SiteBuilder
             },
                 RegexOptions.Singleline | RegexOptions.CultureInvariant);
             File.WriteAllText(html, content);
+            if (content.Contains("data-example-kind=\"drawing2d\"", StringComparison.Ordinal))
+            {
+                // Browser verification fills this optional per-page asset from
+                // actual canvas frames. A dotnet-only build still runs as-is.
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(html)!, "previews.json"), "{}");
+            }
         }
 
         SiteNavigation.WriteLegacyPages(output, pages);

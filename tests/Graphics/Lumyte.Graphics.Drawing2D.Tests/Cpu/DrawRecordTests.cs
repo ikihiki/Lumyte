@@ -85,6 +85,28 @@ public sealed partial class DrawRecordTests
         Assert.DoesNotContain("array<u32, i32(256)>", source, StringComparison.Ordinal);
     }
 
+    /// <summary>Only solid paths and basic shapes on WGSL can skip the general leaf pipeline.</summary>
+    [Fact]
+    public void SolidPathsPreserveTheBasicAbiAndRejectUnsupportedRecords()
+    {
+        var caps = new DeviceCaps { ShaderTarget = ShaderTarget.Wgsl };
+        DrawDirectoryEntry2D[] paints = [default, new(1, 0, 1, 0)];
+        DrawRecord2D[] records = [new() { Kind = 1, PaintId = 1 }, new() { Kind = 4, PaintId = 1 }];
+        Assert.True(DrawRecordResources2D.CanUseSolidPath(caps, records, paints));
+        Assert.False(DrawRecordResources2D.CanUseSolidPath(new DeviceCaps { ShaderTarget = ShaderTarget.SpirV }, records, paints));
+        Assert.False(DrawRecordResources2D.CanUseSolidPath(caps, records, [new(2, 0, 1, 0)]));
+        Assert.False(DrawRecordResources2D.CanUseSolidPath(caps, [records[1] with { ClipId = 1 }], paints));
+        Assert.False(DrawRecordResources2D.CanUseSolidPath(caps, [records[1] with { Kind = 5 }], paints));
+        foreach (string stage in new[] { "vertex", "fragment" })
+        {
+            ShaderArtifact shader = DrawingShaders2D.Get("draw-records-solid-path-" + stage);
+            DrawRecordAbi2D.Validate(shader, caps, 17);
+            string source = Encoding.UTF8.GetString(shader.GetTarget(ShaderTarget.Wgsl).Code);
+            Assert.DoesNotContain("gradient", source, StringComparison.Ordinal);
+            Assert.DoesNotContain("meshCoverage", source, StringComparison.Ordinal);
+        }
+    }
+
     /// <summary>Image-only graphs admit clipping/composition without admitting gradients, cycles or complex geometry.</summary>
     [Fact]
     public void ImageGraphPipelineKeepsBoundedEligibility()

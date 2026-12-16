@@ -18,8 +18,9 @@ Nativeのテスト後にWasmを再生成する場合も、依存プロジェク�
 ## 対話実行
 
 `kind=drawing2d`（WebGPU）と `kind=signals`（テキストと操作ボタン）の明示ブロックに実行ボタンを追加する。
-ボタンを押すと、その例専用のiframeと.NET Wasm runtimeを起動する。
-親ページの再起動は停止完了の応答を確認してからiframeを作り直す。
+ページ内のプレビューは1つの.NET Wasmランタイムを共有する。別画面と専用アプリはそれぞれ単独で起動する。
+例ごとにiframeとC#の状態を分離する。描画例はGPUデバイスとRenderer2Dを共有するが、canvas、描画先、入力は共有しない。
+描画操作はページ単位で順番に実行し、最後の描画例の停止時にデバイスも解放する。
 Browser hostはSource Generatorが生成したfactoryを直接呼び、反射で探索しない。
 
 描画プレビューの入力と状態はC#で処理し、Lumyte Renderer2D／WebGPUでsRGBターゲットへ描画する。
@@ -40,12 +41,16 @@ dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.cs
 dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj -c Release
 npm ci --ignore-scripts --prefix tools/docs/browser-tests
 node tools/docs/deploy/validate.mjs artifacts/documentation-site
-xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site
+xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site --capture-previews
 ```
 
 Nodeはここではブラウザー検証とCloudflare配信のために使い、サイトを生成しない。
 Browser検証はChromeと既存のsoftware WebGPU設定を使い、CSPを有効にした状態で、
-実画素・ポインター・クリック・キーボード・独立した再起動・内部の資源解放を確認する。
+実画素・ポインター・クリック・キーボード・独立したリセット・内部の資源解放を確認する。
+
+`--capture-previews` は、公開するWasmで描画例の初期フレームを実行し、Chromeのスクリーンショットを各ガイドの `previews.json` に保存する。
+ガイドはそのページ分だけ取得し、起動完了まで静止画と明記して表示する。値だけの例では画像を作らない。
+.NETだけで生成した場合や画像がない場合も、説明文から「実行」できる。
 CHROMEでChrome実行ファイルを指定でき、証拠をartifacts/documentation-browser-testsへ保存する。
 
 Cloudflareの設定と初回導入条件は[公開ガイド](../../docs/site/cloudflare-pages.md)を参照する。
@@ -69,13 +74,26 @@ Browser検証ではSignalsと2Dの各C#ブロックのDOM textContentを正本�
 ## 実行例カード
 
 実行例はReactドキュメントのサンプルを参考に、ファイル名・コピー・折りたたみを持つ読み取り専用コードと、
-実行／再起動・単独表示を持つプレビューを一枚のカードへまとめる。
+実行／リセット／停止・単独表示を持つプレビューを一枚のカードへまとめる。
 これはブラウザー内C#エディターではなく、Markdownを正本とする既存のコンパイル済み実行例を表示するUI。
 JavaScript無効時は、通常のコードブロックと説明をそのまま読める。
-runtimeは実行ボタンを押すまでロードしない。コードの開閉でiframeや実行中の状態を作り直さない。
+プレビューが表示領域の200px以内に入ると、空き時間にランタイムだけを先読みする。
+通信節約モード、低速回線、非表示タブ、WebGPU非対応で描画例しかないページでは先読みしない。
+例の作成とGPUの初期化は「実行」まで行わない。コードの開閉でもiframeや実行中の状態を作り直さない。
 
-プレビュー内にはリセット／停止ボタンを置かず、カード上部の再起動へ操作を集約する。
-再起動時の停止メッセージとページ離脱時の解放処理は維持する。
+カードの「リセット」はiframeを残したままその例だけ作り直す。
+「停止」は子から終了応答を受けてからiframeを取り除く。ページ離脱時も解放する（戻る・進むキャッシュへの退避を除く）。
+
+### 起動時間を比較する
+
+- 同じChrome・GPU・配信設定で、毎回新しいブラウザーコンテキストを使い、`/guides/ui/components/button/` を開く。
+- 「保存」の「実行」から、子の `#status[data-result=ready]` が成立し、親のボタンが有効になった次の描画フレームまでを測る。静止画の表示は含めない。
+- 先読みなし（通信節約設定を有効化）と先読み完了後は分ける。同じ例のリセット、同じページの「送信」例の初回実行も別々に記録する。
+- 各条件で3回以上測り、中央値と環境を併記する。転送量は親と子のResource Timingにある `/_framework/` の `transferSize` の合計で比較する。圧縮とキャッシュの条件を揃える。
+- WebGPUで待ち時間が長い場合は、.NET初期化と初回の描画コマンド送信から完了通知までを分ける。後者にはドライバーのコンパイル等も含まれ、純粋なGPU実行時間ではない。
+
+ブラウザー向けDrawing2DにはWGSLだけを含め、ネイティブ向けとは出力先を分ける。
+単色で複雑なクリップを使わない輪郭には専用パイプラインを使い、その他は従来の経路で描画する。
 
 Browser検証ではGPUCanvasContext.configure／getCurrentTextureを監査し、Canvas2Dの取得とcopyTextureToBufferを禁止した状態で実画素を検査する。
 

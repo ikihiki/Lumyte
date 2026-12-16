@@ -1,0 +1,51 @@
+// One module instance in the guide page. A standalone preview can own its
+// own instance too; never depend on access to a cross-origin parent.
+let loading;
+export function loadRuntime() {
+    if (window.frameElement?.closest('.example') && typeof parent.lumytePreviewRuntime === 'function') {
+        return parent.lumytePreviewRuntime();
+    }
+    return loading ??= createRuntime().catch(error => { loading = undefined; throw error; });
+}
+
+async function createRuntime() {
+    const { dotnet } = await import('./_framework/dotnet.js');
+    const runtime = await dotnet.create();
+    const exports = (await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName)).Lumyte.Documentation;
+    const drawing = exports.Drawing2D.Browser.Program;
+    const signals = exports.Signals.Browser.Program;
+    const module = new URL('./lumyte-graphics.js', import.meta.url).href;
+    let nextId = 0;
+    // Renderer2D is shared. Never hold the queue while waiting for an iframe's
+    // animation frame (a scrolled-out iframe can be throttled indefinitely).
+    let queue = Promise.resolve();
+    function serialize(work) {
+        const result = queue.then(work);
+        queue = result.catch(() => {});
+        return result;
+    }
+    return {
+        async drawing(key, context) {
+            const id = ++nextId;
+            await serialize(() => drawing.OpenAsync(id, key, module, context));
+            return {
+                input: (...args) => serialize(() => drawing.InputAsync(id, ...args)),
+                stop: () => serialize(() => drawing.Stop(id)),
+            };
+        },
+        signals(key) {
+            const id = ++nextId;
+            signals.Open(id, key);
+            return {
+                snapshot: () => signals.Snapshot(id),
+                invoke: action => signals.Invoke(id, action),
+                reset() {
+                    signals.Stop(id);
+                    signals.Open(id, key);
+                    return signals.Snapshot(id);
+                },
+                stop: () => signals.Stop(id),
+            };
+        },
+    };
+}
