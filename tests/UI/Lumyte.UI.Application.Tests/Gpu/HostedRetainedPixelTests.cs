@@ -143,7 +143,7 @@ public sealed partial class HostedRetainedPixelTests
         UiWindowPresentationView top = view with { Window = new(source.SourceId, 2), BoundsInPresentation = new(5, 6, 10, 10), StackingOrder = 1 };
         await using IUiWindowPresentation one = await source.PreparePresentationAsync(view, surface, default);
         await using IUiWindowPresentation two = await source.PreparePresentationAsync(top, overlay, default);
-        for (int frame = 0; frame < 7; frame++)
+        for (int frame = 0; frame < 8; frame++)
         {
             if (frame == 2)
             {
@@ -186,10 +186,33 @@ public sealed partial class HostedRetainedPixelTests
                 top = top with { IsVisible = false };
             }
 
-            top = top with { IsVisible = frame != 3 && frame != 6 };
+            if (frame == 7)
+            {
+                var labels = new ChartPixelLabels();
+                var points = new ChartSeries("points", "Points", new ChartPoint[] { new(0, 0), new(5, 5), new(10, 10) }, new(0, 0, 1, 1));
+                surface.Rebuild(Lumyte.UI.Charts.Compose.LineChart(
+                    viewport: new ChartViewport(0, 10, 0, 10),
+                    series: new[] { points },
+                    axes: new ChartAxes(labels),
+                    legend: new ChartLegendOptions(labels),
+                    inspection: new ChartInspection(labels)));
+                view = view with { BoundsInPresentation = new(2, 3, 60, 40), ClipInPresentation = new(0, 0, 64, 48), Scale = Vector2.One };
+                one.Update(view);
+                surface.SetViewport(new(60, 40));
+                surface.UpdateLayout();
+                surface.Dispatch(new UiPointerInput(10, UiPointerPhase.Move, new(35, 9)));
+                Assert.NotNull(Assert.IsType<LineChartElement>(surface.RootElement).Selection);
+            }
+
+            top = top with { IsVisible = frame != 3 && frame != 6 && frame != 7 };
             two.Update(top);
             using DrawingSnapshot2D scene = source.RecordRetainedFrame(frame == 4 ? 1ul : 0ul);
             source.CompleteFrame();
+            if (frame == 7)
+            {
+                Assert.NotNull(Assert.IsType<LineChartElement>(surface.RootElement).Selection);
+            }
+
             var canvas = new Canvas2D();
             canvas.Begin();
             Record(surface, view);

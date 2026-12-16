@@ -143,3 +143,35 @@ Scaleはラベルのadvance幅・高さを測定して余白を求め、同じ�
 
 ラベルの回転・改行・最適な配置探索、凡例の系列切替、hover・zoom操作は追加していない。
 Browser実表示、実フォントの見た目、全solution CIと他OSは今回再検証していない。
+
+## 観測点のInspectionとポインター在席
+
+main `15ff7896a`を基点に、通常の`LineChart`／`ScatterChart`へ任意の
+`ChartInspection`を追加した。具体的Chartが選択状態を管理する。
+指定した論理距離内の観測点にクロスヘア・マーカー・書式付きTooltipを表示する。
+線分上の補間値ではない。同距離では後から重なる系列・点を優先する。
+focus中は矢印・Home・Endで入力順の点を移動し、Escapeで解除する。
+欠測・範囲外の点は対象にしない。
+
+mouseの在席通知は明示的opt-inで通常の入力配送から分離した。
+ネイティブ対象間の移動・対象外への移動・デバイス切断でも退出を通知し、
+押下系列・captureを在席解除だけで取り消さない。
+オーバーレイの再記録を系列のgeometryから分離し、hoverで系列を再構築しない。
+
+- UI CPU：508件成功。既存profiling契約を含む。
+- Charts CPU：64件成功。複数ポインターの退出順も含む。
+- Application CPU：132件成功。Hosted retained CPU17件を含む。
+- Documentation CPU：67件成功。
+- Documentation Integration：32件成功。
+- Hosted retained／通常描画のWgpu画素比較：1件成功、skipなし。
+  Inspection表示と選択の維持を比較した。
+- 実フォント（DejaVu Sans）を使ったGPUプレビューも生成し、
+  クロスヘアと観測値Tooltipの表示を目視確認した。
+
+点探索はO(n)で、空間索引・大量データ性能の保証は追加していない。
+高度なScale／Plot合成のInspection公開API、補間、zoom／pan、範囲選択、
+チャート間カーソル同期は今回の対象外。Browser実表示・他OS・NativeAOT・
+全solution CIは再検証していない。
+
+今回の独立したテスト群は合計804件成功、失敗・skipなし。
+Markdown lintは508ファイルで指摘なし。

@@ -8,6 +8,10 @@ public partial class UiElement
     private IReadOnlyList<UiElement> _inputChildren = Array.Empty<UiElement>();
     private UiInputBounds _inputSubtreeBounds;
 
+    internal bool HasPointerPresenceObservers { get; private set; }
+
+    internal bool ReceivesPointerPresence => ObservePointerPresence;
+
     internal object? InputVersion { get; private set; }
 
     internal UiInputBounds InputBounds { get; private set; }
@@ -24,12 +28,18 @@ public partial class UiElement
     /// <summary>Gets a value indicating whether an asynchronous input session still borrows this realization.</summary>
     protected virtual bool PreserveRealization => false;
 
+    /// <summary>Gets a value indicating whether this element requests passive mouse presence notifications.</summary>
+    protected virtual bool ObservePointerPresence => false;
+
     internal UiInputResult InvokeInput(in UiInputContext context) => OnInput(in context);
+
+    internal void InvokePointerPresence(UiPointerPresenceState state) => OnPointerPresenceChanged(state);
 
     internal void InvokePointerCaptureChanged(UiPointerCaptureState state) => OnPointerCaptureChanged(state);
 
     internal void UpdateInput(Vector2 parentOrigin, UiInputBounds ancestorClip, object version)
     {
+        HasPointerPresenceObservers = false;
         if (!UiInputGeometry.AcceptsInput(this))
         {
             return;
@@ -40,6 +50,7 @@ public partial class UiElement
         Vector2 bodyOrigin = UiLayoutMath.Add(origin, ContentOffset);
         UiInputBounds clip = Widget.ClipToBounds ? ancestorClip.Intersect(bounds) : ancestorClip;
         UiProfiling.Add(3, 301);
+        HasPointerPresenceObservers = ObservePointerPresence;
         InputVersion = version;
         InputFocusable = CanReceiveFocus;
         InputBounds = UiInputBounds.From(bodyOrigin, ContentSize).Intersect(clip);
@@ -53,6 +64,7 @@ public partial class UiElement
             if (ReferenceEquals(child.InputVersion, version))
             {
                 _inputSubtreeBounds = _inputSubtreeBounds.Union(child._inputSubtreeBounds);
+                HasPointerPresenceObservers |= child.HasPointerPresenceObservers;
             }
         }
     }
@@ -96,6 +108,12 @@ public partial class UiElement
     /// <param name="context">The synchronous delivery context; do not retain it.</param>
     /// <returns>Consumption and propagation behavior.</returns>
     protected virtual UiInputResult OnInput(in UiInputContext context) => UiInputResult.Unhandled;
+
+    /// <summary>Observes noncapturing mouse presence when ObservePointerPresence is enabled, without changing ordinary input routing.</summary>
+    /// <param name="state">The current body-local presence state.</param>
+    protected virtual void OnPointerPresenceChanged(UiPointerPresenceState state)
+    {
+    }
 
     /// <summary>Observes capture acquisition, refreshed input geometry or loss after the surface changes ownership.</summary>
     /// <param name="state">The current capture state; loss is also reported before Up and cancellation.</param>
