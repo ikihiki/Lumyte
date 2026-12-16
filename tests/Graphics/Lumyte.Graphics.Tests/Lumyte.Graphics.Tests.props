@@ -33,6 +33,12 @@
     <ProjectReference Include="../../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj" />
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Shaders/Lumyte.Graphics.Shaders.csproj" />
   </ItemGroup>
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <DefineConstants>$(DefineConstants);LUMYTE_GPU_DIRECT3D12</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Direct3D12/Lumyte.Graphics.Direct3D12.csproj" />
+  </ItemGroup>
   <ItemGroup>
     <SlangShader Include="Shaders/numeric-stream-bits.slang" ResourceName="Lumyte.Graphics.Tests.numeric-stream-bits" Stage="compute" />
   </ItemGroup>

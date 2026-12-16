@@ -1,5 +1,4 @@
-using Lumyte.Graphics.Vulkan;
-using Lumyte.Graphics.Wgpu;
+using Lumyte.Graphics.Abstractions;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -9,21 +8,11 @@ public sealed partial class DeviceCapsTests
 {
     /// <summary>Checks a native wgpu device through the common interface.</summary>
     [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Wgpu")]
+    [Trait("GpuContract", "Common")]
     [GpuFact]
-    public void WgpuReportsStableCapabilities()
+    public void ContractReportsStableCapabilities()
     {
-        using var device = WgpuDevice.Create();
-        AssertCapabilities(device);
-    }
-
-    /// <summary>Checks a Vulkan device through the common interface.</summary>
-    [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Vulkan")]
-    [GpuFact]
-    public void VulkanReportsStableCapabilities()
-    {
-        using var device = VulkanDevice.Create();
+        using IDisposable deviceOwner = GpuContractDevice.Create(out IGraphicDevice device);
         AssertCapabilities(device);
     }
 }

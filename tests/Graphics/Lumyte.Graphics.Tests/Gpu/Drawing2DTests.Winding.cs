@@ -1,5 +1,4 @@
-using Lumyte.Graphics.Vulkan;
-using Lumyte.Graphics.Wgpu;
+using Lumyte.Graphics.Abstractions;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -7,25 +6,14 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Checks signed winding and parity with GPU readback.</summary>
 public sealed partial class Drawing2DTests
 {
-    /// <summary>Checks winding on Vulkan.</summary>
+    /// <summary>Checks winding on every contract backend.</summary>
     /// <returns>The asynchronous GPU checks.</returns>
     [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Vulkan")]
+    [Trait("GpuContract", "Common")]
     [GpuFact]
-    public async Task VulkanWindingAsync()
+    public async Task ContractWindingAsync()
     {
-        using var device = VulkanDevice.Create();
-        await CheckWindingAsync(device);
-    }
-
-    /// <summary>Checks winding on wgpu.</summary>
-    /// <returns>The asynchronous GPU checks.</returns>
-    [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Wgpu")]
-    [GpuFact]
-    public async Task WgpuWindingAsync()
-    {
-        using var device = WgpuDevice.Create();
+        using IDisposable deviceOwner = GpuContractDevice.Create(out IGraphicDevice device);
         await CheckWindingAsync(device);
     }
 }

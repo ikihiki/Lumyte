@@ -4,7 +4,6 @@ using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.Validation;
 using Lumyte.Graphics.Vulkan;
-using Lumyte.Graphics.Wgpu;
 using Lumyte.Mathematics.Colors;
 using Xunit;
 
@@ -13,33 +12,14 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Exercises revision-driven retained transfers with real registration generations and dependency metadata.</summary>
 public sealed partial class Drawing2DTests
 {
-    /// <summary>Checks Vulkan unchanged, local edit, reallocation, reset and image/sampler replacement pixels.</summary>
-    /// <returns>The completed retained pixel checks.</returns>
-    [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Vulkan")]
-    [GpuFact]
-    public async Task VulkanRetainedTransferPixelsAsync()
-    {
-        using var raw = VulkanDevice.Create();
-        using var device = new ValidationDevice(raw);
-        await CheckRetainedTransferPixelsAsync(device);
-        ArgumentTableBindingLimits admitted = device.Caps.ArgumentTableBindingLimits;
-        var limited = new PartitionDevice(device, device.Caps with
-        {
-            MaxStorageBufferBindingSize = 256,
-            ArgumentTableBindingLimits = admitted with { MaximumBufferRangeBytes = 256 },
-        });
-        await CheckRetainedTransferPixelsAsync(limited);
-    }
-
     /// <summary>Checks Wgpu unchanged, local edit, reallocation, reset and image/sampler replacement pixels.</summary>
     /// <returns>The completed retained pixel checks.</returns>
     [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Wgpu")]
+    [Trait("GpuContract", "Common")]
     [GpuFact]
-    public async Task WgpuRetainedTransferPixelsAsync()
+    public async Task ContractRetainedTransferPixelsAsync()
     {
-        using var raw = WgpuDevice.Create();
+        using IDisposable rawOwner = GpuContractDevice.Create(out IGraphicDevice raw);
         using var device = new ValidationDevice(raw);
         await CheckRetainedTransferPixelsAsync(device);
         ArgumentTableBindingLimits admitted = device.Caps.ArgumentTableBindingLimits;

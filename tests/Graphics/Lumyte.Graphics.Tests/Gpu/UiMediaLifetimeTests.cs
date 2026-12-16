@@ -1,5 +1,4 @@
-using Lumyte.Graphics.Vulkan;
-using Lumyte.Graphics.Wgpu;
+using Lumyte.Graphics.Abstractions;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -7,25 +6,14 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Checks borrowed media lifetime and actual pixels on explicitly enabled native backends.</summary>
 public sealed partial class UiMediaLifetimeTests
 {
-    /// <summary>Runs media ownership, preparation and snapshot equivalence on Vulkan.</summary>
+    /// <summary>Runs media ownership, preparation and snapshot equivalence on every contract backend.</summary>
     /// <returns>The asynchronous verification.</returns>
     [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Vulkan")]
+    [Trait("GpuContract", "Common")]
     [GpuFact]
-    public async Task VulkanBorrowedMediaSurvivesUntilGpuCompletionAsync()
+    public async Task ContractBorrowedMediaSurvivesUntilGpuCompletionAsync()
     {
-        using var device = VulkanDevice.Create();
-        await CheckAsync(device);
-    }
-
-    /// <summary>Runs media ownership, preparation and snapshot equivalence on wgpu.</summary>
-    /// <returns>The asynchronous verification.</returns>
-    [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Wgpu")]
-    [GpuFact]
-    public async Task WgpuBorrowedMediaSurvivesUntilGpuCompletionAsync()
-    {
-        using var device = WgpuDevice.Create();
+        using IDisposable deviceOwner = GpuContractDevice.Create(out IGraphicDevice device);
         await CheckAsync(device);
     }
 }

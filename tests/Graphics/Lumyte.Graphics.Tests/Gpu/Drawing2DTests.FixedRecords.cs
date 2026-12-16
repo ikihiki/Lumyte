@@ -9,27 +9,15 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Checks fixed records through public rendering and independent pixel expectations.</summary>
 public sealed partial class Drawing2DTests
 {
-    /// <summary>Exercises every built-in command and compact paint family on the Vulkan backend.</summary>
-    /// <returns>The completed hardware readbacks.</returns>
-    [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Vulkan")]
-    [GpuFact]
-    public async Task VulkanFixedRecordsAsync()
-    {
-        IGraphicDevice device = _pixelDevices.Vulkan.Device;
-        using IDisposable pixelScope = _pixelDevices.Vulkan.Enter();
-        await CheckFixedRecordsAsync(device);
-    }
-
     /// <summary>Exercises the identical format with ordered fallback draws on the WGSL backend.</summary>
     /// <returns>The completed hardware readbacks.</returns>
     [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Wgpu")]
+    [Trait("GpuContract", "Common")]
     [GpuFact]
-    public async Task WgpuFixedRecordsAsync()
+    public async Task ContractFixedRecordsAsync()
     {
-        IGraphicDevice device = _pixelDevices.Wgpu.Device;
-        using IDisposable pixelScope = _pixelDevices.Wgpu.Enter();
+        IGraphicDevice device = _pixelDevices.Backend.Device;
+        using IDisposable pixelScope = _pixelDevices.Backend.Enter();
         await CheckFixedRecordsAsync(device);
     }
 

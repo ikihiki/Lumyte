@@ -27,3 +27,23 @@ remain. Linux x64 keeps CPU tests and package source roots. Other native
 producers keep Integration, Parley, the documentation/window runner, and Windows
 package roots. The independent Quality jobs intentionally retain their complete
 host scope to preserve analyzer/format coverage.
+
+
+## Shared public contracts
+
+The common GPU suite has 51 backend-neutral contract entry points, tagged
+GpuContract=Common. Each entry point selects its IGraphicDevice through
+GpuContractDevice and uses the same assertions for Vulkan, wgpu and Direct3D12.
+The shader target follows the selected backend (SPIR-V, WGSL or DXIL).
+Direct3D12 always requests WARP with the debug layer, not a physical adapter.
+
+Both Linux lanes include GpuContract=Common alongside their implementation
+traits. The Windows lane publishes the common test assembly and the Direct3D12
+implementation assembly, then runs the common contract filter and the
+implementation filter independently. The optional end-to-end GPU gate is
+explicitly enabled on all three lanes.
+
+This is a shared suite, not a claim that all three backends already pass it.
+Unsupported public contract behavior must be exposed by the same assertion,
+not hidden through a backend-specific skip. Hardware-only mesh/preview features
+remain separate from these software GPU contracts.

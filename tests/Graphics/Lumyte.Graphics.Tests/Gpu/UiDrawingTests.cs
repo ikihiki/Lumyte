@@ -1,5 +1,4 @@
-using Lumyte.Graphics.Vulkan;
-using Lumyte.Graphics.Wgpu;
+using Lumyte.Graphics.Abstractions;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -7,25 +6,14 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Checks UI clips, hosted surfaces and complete frame redraw using actual backend pixels.</summary>
 public sealed partial class UiDrawingTests
 {
-    /// <summary>Checks direct UI rendering and successive fixed-content frames on Vulkan.</summary>
+    /// <summary>Checks direct UI rendering and successive fixed-content frames on every contract backend.</summary>
     /// <returns>The asynchronous pixel verification.</returns>
     [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Vulkan")]
+    [Trait("GpuContract", "Common")]
     [IntegrationGpuFact]
-    public async Task VulkanUiClippingAndRedrawAsync()
+    public async Task ContractUiClippingAndRedrawAsync()
     {
-        using var device = VulkanDevice.Create();
-        await CheckFramesAsync(device);
-    }
-
-    /// <summary>Checks direct UI rendering and successive fixed-content frames on wgpu.</summary>
-    /// <returns>The asynchronous pixel verification.</returns>
-    [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Wgpu")]
-    [IntegrationGpuFact]
-    public async Task WgpuUiClippingAndRedrawAsync()
-    {
-        using var device = WgpuDevice.Create();
+        using IDisposable deviceOwner = GpuContractDevice.Create(out IGraphicDevice device);
         await CheckFramesAsync(device);
     }
 }

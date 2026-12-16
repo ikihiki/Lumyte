@@ -52,7 +52,7 @@
   <ItemGroup Condition="'$(TestCategory)' == 'Gpu' And '$(GpuBackend)' != ''">
     <_TestProject Remove="@(_TestProject)" />
     <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Tests/Lumyte.Graphics.Tests.Gpu.csproj"
-                  Condition="'$(GpuBackend)' == 'Vulkan' Or '$(GpuBackend)' == 'Wgpu'" />
+                  Condition="'$(GpuBackend)' == 'Vulkan' Or '$(GpuBackend)' == 'Wgpu' Or '$(GpuBackend)' == 'Direct3D12'" />
     <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Direct3D12.Tests/Lumyte.Graphics.Direct3D12.Tests.Gpu.csproj"
                   Condition="'$(GpuBackend)' == 'Direct3D12'" />
     <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Drawing.Tests/Lumyte.Graphics.Drawing.Tests.Gpu.csproj" Condition="'$(GpuBackend)' == 'Vulkan'" />

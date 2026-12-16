@@ -25,9 +25,17 @@ class GpuLaneTests(unittest.TestCase):
         for path in (ROOT / 'tests/Graphics/Lumyte.Graphics.Tests/Gpu').glob('*.cs'):
             source = path.read_text()
             gpu = re.findall(r'\[(?:GpuFact|GpuTheory|IntegrationGpuFact)[^\]]*\]', source)
-            traits = re.findall(r'\[Trait\("GpuBackend", "(?:Vulkan|Wgpu)"\)\]', source)
+            traits = re.findall(r'\[Trait\("(?:GpuBackend|GpuContract)", "(?:Vulkan|Wgpu|Common)"\)\]', source)
             with self.subTest(file=path.name):
                 self.assertEqual(len(gpu), len(traits))
+
+    def test_common_contracts_run_in_all_three_lanes(self):
+        workflow = (ROOT / '.github/workflows/composition.yml').read_text()
+        self.assertIn('GpuBackend=${{ matrix.backend }}|GpuContract=Common', workflow)
+        self.assertIn("'-p:TestFilter=GpuContract=Common'", workflow)
+        self.assertIn('LUMYTE_GPU_BACKEND: Direct3D12', workflow)
+        common = list((ROOT / 'tests/Graphics/Lumyte.Graphics.Tests/Gpu').glob('*.cs'))
+        self.assertEqual(51, sum(p.read_text().count('[Trait("GpuContract", "Common")]') for p in common))
 
     def test_gpu_roots_exclude_hardware_benchmark_suites(self):
         source = (ROOT / 'tests/Categories/TestCategory.targets').read_text()

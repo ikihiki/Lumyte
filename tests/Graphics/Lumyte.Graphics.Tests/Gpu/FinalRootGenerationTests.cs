@@ -2,7 +2,6 @@ using System.Reflection;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Validation;
 using Lumyte.Graphics.Vulkan;
-using Lumyte.Graphics.Wgpu;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -10,24 +9,6 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Real native execution checks selection-time ownership of final root generations.</summary>
 public sealed partial class FinalRootGenerationTests
 {
-    /// <summary>Vulkan preserves independent roots, rejected selections, and explicit snapshots.</summary>
-    /// <returns>The completed native readback checks in both validation modes.</returns>
-    [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Vulkan")]
-    [GpuFact]
-    public async Task VulkanFinalRootGenerationsAsync()
-    {
-        ShaderArtifact artifact = await CompileAsync(ShaderTarget.SpirV);
-        foreach (bool validation in new[] { false, true })
-        {
-            using var raw = VulkanDevice.Create();
-            using ValidationDevice? layer = validation ? new(raw) : null;
-            IGraphicDevice device = layer ?? (IGraphicDevice)raw;
-
-            await CheckAsync(device, artifact, validation);
-        }
-    }
-
     /// <summary>Vulkan skips repeated binds without losing distinct roots or A/B/A ownership.</summary>
     /// <returns>The completed compute readback oracle.</returns>
     [Trait("Execution", "Gpu")]
@@ -89,14 +70,14 @@ public sealed partial class FinalRootGenerationTests
     /// <summary>Wgpu preserves independent roots, rejected selections, and explicit snapshots.</summary>
     /// <returns>The completed native readback checks in both validation modes.</returns>
     [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Wgpu")]
+    [Trait("GpuContract", "Common")]
     [GpuFact]
-    public async Task WgpuFinalRootGenerationsAsync()
+    public async Task ContractFinalRootGenerationsAsync()
     {
-        ShaderArtifact artifact = await CompileAsync(ShaderTarget.Wgsl);
+        ShaderArtifact artifact = await CompileAsync(GpuContractDevice.ShaderTarget);
         foreach (bool validation in new[] { false, true })
         {
-            using var raw = WgpuDevice.Create();
+            using IDisposable rawOwner = GpuContractDevice.Create(out IGraphicDevice raw);
             using ValidationDevice? layer = validation ? new(raw) : null;
             IGraphicDevice device = layer ?? (IGraphicDevice)raw;
 

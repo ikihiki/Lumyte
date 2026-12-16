@@ -16,6 +16,9 @@ public sealed partial class Drawing2DTests(Drawing2DTests.PixelDeviceFixture pix
     {
         private PixelDeviceContext? _vulkan;
         private PixelDeviceContext? _wgpu;
+        private PixelDeviceContext? _backend;
+
+        internal PixelDeviceContext Backend => _backend ??= new(GpuContractDevice.Create());
 
         internal PixelDeviceContext Vulkan => _vulkan ??= new(VulkanDevice.Create());
 
@@ -30,7 +33,14 @@ public sealed partial class Drawing2DTests(Drawing2DTests.PixelDeviceFixture pix
             }
             finally
             {
-                _wgpu?.Dispose();
+                try
+                {
+                    _wgpu?.Dispose();
+                }
+                finally
+                {
+                    _backend?.Dispose();
+                }
             }
         }
     }

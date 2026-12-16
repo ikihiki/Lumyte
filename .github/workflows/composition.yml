@@ -449,7 +449,7 @@ jobs:
         source tools/ci/activate-gpu-runtime.sh
         # A unique empty driver cache prevents a previous shader binary from hiding the regression.
         export MESA_SHADER_CACHE_DIR="$(mktemp -d "$RUNNER_TEMP/lumyte-capacity-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-XXXXXX")"
-        dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:Test -p:TestProjectName=Lumyte.Graphics.Tests.Gpu -p:TestFilter=FullyQualifiedName~VulkanProgramCapacitiesAsync -p:TestResultsRoot=artifacts/test-results/gpu/cold-capacity'
+        dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:Test -p:TestProjectName=Lumyte.Graphics.Tests.Gpu -p:TestFilter=FullyQualifiedName~ContractProgramCapacitiesAsync -p:TestResultsRoot=artifacts/test-results/gpu/cold-capacity'
       if: matrix.backend == 'Vulkan'
     - name: Fingerprint software GPU compiler and driver
       id: gpu-cache
@@ -501,7 +501,9 @@ jobs:
       GPU_TEST_SHARD: ${{ matrix.backend }}
       GPU_TEST_PROJECT: ''
       GPU_TEST_EXCLUDE: ''
-      GPU_TEST_FILTER: GpuBackend=${{ matrix.backend }}
+      GPU_TEST_FILTER: GpuBackend=${{ matrix.backend }}|GpuContract=Common
+      LUMYTE_GPU_BACKEND: ${{ matrix.backend }}
+      LUMYTE_GRAPHICS_INTEGRATION_TESTS: '1'
     strategy:
       fail-fast: false
       matrix:
@@ -531,7 +533,8 @@ jobs:
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('msbuild', 'artifacts/test-publish/Gpu/_runner/TestGpu.proj', '-target:Test', '-p:Configuration=Release', '-p:TestFilter=FullyQualifiedName!~HardwareMeshTriangleAsync', '-p:TestResultsRoot=artifacts/test-results/Gpu/Direct3D12')
+        Invoke-LumyteCommand dotnet @('msbuild', 'artifacts/test-publish/Gpu/_runner/TestGpu.proj', '-target:Test', '-p:Configuration=Release', '-p:TestProjectName=Lumyte.Graphics.Tests.Gpu', '-p:TestFilter=GpuContract=Common', '-p:TestResultsRoot=artifacts/test-results/Gpu/Direct3D12/common')
+        Invoke-LumyteCommand dotnet @('msbuild', 'artifacts/test-publish/Gpu/_runner/TestGpu.proj', '-target:Test', '-p:Configuration=Release', '-p:TestProjectName=Lumyte.Graphics.Direct3D12.Tests.Gpu', '-p:TestFilter=FullyQualifiedName!~HardwareMeshTriangleAsync', '-p:TestResultsRoot=artifacts/test-results/Gpu/Direct3D12/implementation')
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       if: always()
       with:
@@ -540,6 +543,8 @@ jobs:
         if-no-files-found: ignore
     env:
       LUMYTE_GRAPHICS_GPU_TESTS: '1'
+      LUMYTE_GRAPHICS_INTEGRATION_TESTS: '1'
+      LUMYTE_GPU_BACKEND: Direct3D12
   quality-linux-x64:
     name: Quality (linux-x64)
     needs:

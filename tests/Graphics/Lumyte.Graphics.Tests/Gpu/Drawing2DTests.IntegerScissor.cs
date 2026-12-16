@@ -1,5 +1,4 @@
-using Lumyte.Graphics.Vulkan;
-using Lumyte.Graphics.Wgpu;
+using Lumyte.Graphics.Abstractions;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -7,25 +6,14 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Verifies the exact integer-scissor subset against winding and expected pixels.</summary>
 public sealed partial class Drawing2DTests
 {
-    /// <summary>Vulkan integer scissors preserve exact public-API pixels.</summary>
-    /// <returns>The asynchronous checks.</returns>
-    [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Vulkan")]
-    [GpuFact]
-    public async Task VulkanIntegerScissorPixelsAsync()
-    {
-        using var device = VulkanDevice.Create();
-        await CheckIntegerScissorAsync(device);
-    }
-
     /// <summary>Wgpu integer scissors preserve exact public-API pixels.</summary>
     /// <returns>The asynchronous checks.</returns>
     [Trait("Execution", "Gpu")]
-    [Trait("GpuBackend", "Wgpu")]
+    [Trait("GpuContract", "Common")]
     [GpuFact]
-    public async Task WgpuIntegerScissorPixelsAsync()
+    public async Task ContractIntegerScissorPixelsAsync()
     {
-        using var device = WgpuDevice.Create();
+        using IDisposable deviceOwner = GpuContractDevice.Create(out IGraphicDevice device);
         await CheckIntegerScissorAsync(device);
     }
 }
