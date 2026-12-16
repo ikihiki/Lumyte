@@ -1,5 +1,42 @@
 # Pipelines
 
+## 処理をつないで段数を数える
+
+入力と変換の2段を一組にします。「もう一組つなぐ」を押すと、実行計画の段数が2、4、6と増えます。
+
+<!-- lumyte:example id=plan kind=signals -->
+```csharp
+using Lumyte.Pipelines;
+
+var pair = new PipelineTemplate(
+    [new PipelineStageDefinition(new LogicalStageKey("Input")),
+     new PipelineStageDefinition(new LogicalStageKey("Convert"))],
+    [new PipelineDependency(0, 1)]);
+var template = pair;
+int count = 2;
+preview.Text("段数", () => count);
+preview.Button("もう一組つなぐ", () =>
+{
+    if (count == 10) return;
+    template = template.Concat(pair, [new PipelineDependency(count - 1, count)]);
+    using var plan = new CompiledPipelinePlan(template);
+    count = plan.StageCount;
+});
+```
+
+<!-- lumyte:verify -->
+```csharp
+preview.Invoke("もう一組つなぐ");
+if (count != 4)
+{
+    throw new InvalidOperationException("Unexpected preview state.");
+}
+```
+
+依存関係は前の組の末尾から次の組の先頭へ張ります。例は10段で止まります。ここで試すのは計画の構築で、ワーカースレッドの起動ではありません。
+
+## 手元での実行と検証
+
 段階・分岐・fork/join・外部完了通知を組み合わせます。managed executorで、GPUやAudioなしに実行順序と完了を検証します。
 
 ## 実行環境と操作

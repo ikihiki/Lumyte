@@ -1,5 +1,42 @@
 # Composition
 
+## 親と子を組み合わせる
+
+上の青いボタンを押すと、下のオレンジの帯が左右の列を移動します。
+親の `Grid` に列幅を、子の `Rectangle` にどの列へ置くかを指定します。
+
+<!-- lumyte:example id=cell kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.Signals;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
+
+var column = Signal.Create(0);
+return UiPreview.Show(() => Stack(spacing: 12)[
+    Button(width: 100, height: 40, onClick: () => column.Value = 1 - column.Value)[
+        Rectangle(width: 100, height: 40, fill: SRgba<float>.Blue)],
+    Grid(columns: new UiGridTrack[] { new(140), new(140) }, height: 60)[
+        Rectangle(width: 100, height: 40, fill: SRgba<float>.Orange,
+            with: [Grid.Cell(column: column.Value)])]
+]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+example.MovePointer(new(26, 28));
+example.Click();
+if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
+{
+    throw new InvalidOperationException("The widget must receive the click and draw its result.");
+}
+```
+
+丸括弧は部品の設定、角括弧は子の並びです。`with` では親に向けた配置指定などを追加できます。
+ほかの配置方法は[レイアウト](../ui/layout.md)で試せます。
+
+## 手元での実行と検証
+
 宣言を組み立て、型付きの子・プロパティ・テンプレートを設定します。属性付きの定義もこのページのコードから生成されます。
 
 ## 実行環境と操作

@@ -1,4 +1,37 @@
-# State machines
+# 状態機械
+
+## 接続と切断を切り替える
+
+最初は `Idle` です。「切断」を先に押しても変わりません。「接続」を押すと `Online` になり、「切断」で戻ります。
+
+<!-- lumyte:example id=connect kind=signals -->
+```csharp
+using Lumyte.StateMachines;
+using static Lumyte.StateMachines.ComposeStateMachines;
+
+var idle = new State<object>("Idle");
+var online = new State<object>("Online");
+var machine = Machine<object, bool>(idle)[
+    new Transition<object, bool>(idle, online, true),
+    new Transition<object, bool>(online, idle, false)
+].Build(new object());
+
+preview.Text("状態", () => machine.CurrentState.Name);
+preview.Button("接続", () => machine.Fire(true));
+preview.Button("切断", () => machine.Fire(false));
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (machine.Fire(false) || !machine.Fire(true) || machine.CurrentState != online)
+{
+    throw new InvalidOperationException("Unexpected preview state.");
+}
+```
+
+遷移は「どの状態で、何を受けると、どこへ進むか」の組です。許可していない組み合わせは `Fire` が `false` を返します。
+
+## 手元での実行と検証
 
 状態、ガード付き遷移、遷移時の処理を組み合わせます。Connect後にReadyを設定すると接続完了へ進みます。
 

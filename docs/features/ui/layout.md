@@ -1,5 +1,49 @@
 # UI：レイアウト
 
+ボタンを縦に並べるには `Stack` を使います。外側の余白は `Padding`、隣り合う子の間隔は `spacing` です。
+
+## 余白と間隔を見分ける
+
+青いボタンを押すと、下のオレンジの帯だけが動きます。枠の左上からの距離は16のまま、部品の間隔が8と36で切り替わります。
+
+<!-- lumyte:example id=columns kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.Signals;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
+
+var wide = Signal.Create(false);
+
+return UiPreview.Show(() =>
+    Stack(spacing: wide.Value ? 36 : 8, with: [Padding.All(16)])[
+        Button(width: 144, height: 44, onClick: () => wide.Value = !wide.Value)[
+            Rectangle(width: 144, height: 44, fill: SRgba<float>.Blue)],
+        Rectangle(width: 220, height: 24, fill: SRgba<float>.Orange)
+    ]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+example.MovePointer(new(36, 36));
+example.Click();
+if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
+{
+    throw new InvalidOperationException("The widget must receive the click and draw its result.");
+}
+```
+
+## どの配置を使うか
+
+- 順番に並べるだけなら `Stack`。残り幅を分けたいときは `Flex` と `Flex.Expanded()`。
+- タグのように入らない項目を次の行へ送るなら `Wrap`。行どうしの間隔は `runSpacing`。
+- 見出しと値を行ごとに揃えるなら `Grid`。親に列幅を、子の `Grid.Cell` に列番号を指定します。
+
+部品の大きさと入力範囲を揃えるため、この例ではボタンと矩形を同じサイズにしました。
+次は[関数コンポーネント](functions.md)で同じ形のボタンを再利用します。
+
+## 手元での実行と検証
+
 Flex・Wrap・Gridで配置し、通常入力とAutomationの座標が一致することを確認します。GPU・フォントは不要です。
 
 <!-- lumyte:example id=workflow lane=integration -->

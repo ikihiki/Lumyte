@@ -15,6 +15,9 @@
     <IsPackable>false</IsPackable>
     <LumyteDocumentationMode>Programs</LumyteDocumentationMode>
   </PropertyGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="LumyteSamplePlatform" />
+  </ItemGroup>
   <Import Project="Native.targets" Condition="'$(LumyteSamplePlatform)' == 'Native'" />
   <Import Project="Aot.targets" Condition="'$(LumyteSamplePlatform)' == 'Aot'" />
   <Import Project="Helper.targets" Condition="'$(LumyteSamplePlatform)' == 'Helper'" />

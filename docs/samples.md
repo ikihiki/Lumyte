@@ -1,82 +1,139 @@
 # サンプル一覧
 
-すべてのサンプルのC#は機能ページのコードブロックが正本です。実行IDは `文書パス#実行例ID` です。
+例はどれも単独で始められます。ガイドの「実行」はその場で動くプレビュー、「ブラウザーで実行」はサンプル専用の画面です。
+前の例の状態を引き継ぎません。やり直すときはプレビューの「再起動」、専用画面では再読み込みを使います。
 
-[実行方法](../samples/README.md)／[機能ドキュメント](README.md)
+## 最初の5分：ボタンから画面へ
 
-## animation
+1. [色を切り替える](features/ui/getting-started.md)：ひとつの値でボタンの見た目を変えます。
+2. [余白を変える](features/ui/layout.md)：親の設定が子の位置にどう影響するかを見ます。
+3. [同じ部品を2つ置く](features/ui/functions.md)：押した方だけを更新します。
+
+## UIの部品を試す（WebGPU）
+
+- 設定画面：[スイッチ](features/ui/controls.md) ／ [スライダー](features/ui/numeric.md) ／ [進捗バー](features/ui/media.md)
+- 一覧：[色を選ぶ](features/ui/collections.md) ／ [スクロール](features/ui/scroll.md) ／ [1万行の仮想化](features/ui/virtualization.md)
+- データ表示：[階層を開く](features/ui/tree-view.md) ／ [列を揃える](features/ui/data-grid.md) ／ [折れ線チャート](features/ui/charts/line-chart.md)
+- 表示の切り替え：[タブ](features/ui/tabs.md) ／ [メニュー](features/ui/menus.md) ／ [通知](features/ui/dialogs.md)
+- 描画と配置：[矩形と円](features/graphics/drawing2d/shapes.md) ／ [グリッドの列を変える](features/composition/README.md)
+
+## 値の変化を試す（WebGPU不要）
+
+このグループはページ内の `preview` がC#の値とボタンをつなぎます。コード中の `preview.Text` は値の表示、`preview.Button` は押したときの処理です。
+
+- [画面を描かずにクリックをテストする](features/ui/headless.md) ／ [WebViewの送信タイミングを調べる（開発用）](features/ui/webview.md)
+- [Signalsの5例](features/signals/README.md) ／ [購読だけを止める](features/signals/async.md)
+- [透明度を変える](features/animation/README.md) ／ [再生後に待機へ戻る](features/animation/state-machine.md) ／ [接続・切断](features/state-machines/README.md)
+- [キーの割り当て](features/input/README.md) ／ [色の正規化](features/mathematics/README.md) ／ [画像の用途を区別する](features/resources/README.md)
+- [実行の準備](features/execution/README.md) ／ [パイプラインをつなぐ](features/pipelines/README.md) ／ [診断引数](features/diagnostics/README.md)
+
+## ブラウザーで直接開く
+
+Wasmに対応したブラウザーを使います。WebGPUにはHTTPSまたはlocalhost、音声の開始には画面内のボタン操作が必要です。
+
+- [標準ホストを実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/application-browser/index.html)：灰色のボタンで終了（[説明とコード](features/ui/application-browser.md)）
+- [入力とフォーカスを実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/browser/index.html)：クリックとTabを比較（[説明とコード](features/ui/browser.md)）
+- [ポップアップを実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/browser/index.html?popups)：青い部分を右クリック（[説明とコード](features/ui/popup.md)）
+- [ページ移動を実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/navigation-browser/index.html)：ホームから詳細へ移動（[説明とコード](features/ui/navigation-browser.md)）
+- [ページとDIを実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/pages-browser/index.html)：共有する値と画面の寿命（[説明とコード](features/ui/pages-browser.md)）
+- [画面遷移を実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html)：0.5秒ずつ進めて比較（[説明とコード](features/ui/transitions-browser.md)）
+- [地図を実行](../samples/Lumyte.Documentation.Runner/wwwroot/maps/browser/index.html)：同梱データを表示（[説明とコード](features/maps/browser.md)）
+- [GPUの機能を実行](../samples/Lumyte.Documentation.Runner/wwwroot/graphics/browser/index.html)：対応機能と制限値を確認（[説明とコード](features/graphics/browser.md)）
+- [文字の配置を実行](../samples/Lumyte.Documentation.Runner/wwwroot/graphics/text-browser/index.html)：付属フォントを使って描画（[説明とコード](features/graphics/text-browser.md)）
+- [音声を実行](../samples/Lumyte.Documentation.Runner/wwwroot/audio/browser/index.html)：再生・停止を試す（[説明とコード](features/audio/browser.md)）
+- [音声と実行基盤を実行](../samples/Lumyte.Documentation.Runner/wwwroot/audio/execution-browser/index.html)：処理の完了を確認（[説明とコード](features/audio/execution-browser.md)）
+
+## 手元の環境が必要な例
+
+- OSのウィンドウと文字入力：[Windows](features/platform/windows.md) ／ [Desktop](features/ui/desktop.md) ／ [IME](features/ui/text-editing.md)
+- ネイティブの描画・音声：[Vulkanとwgpu](features/graphics/native.md) ／ [Direct3D 12](features/graphics/direct3d12.md) ／ [OpenAL](features/audio/openal.md)
+- 外部プロセスと連携：[CEF](features/ui/webview-cef.md) ／ [リモート診断](features/diagnostics/remote.md) ／ [ゲーム側](features/diagnostics/ui-game.md) ／ [操作側](features/diagnostics/ui-operator.md)
+- アプリ全体の[ヘッドレス検証](features/ui/headless.md)やネイティブ依存・フォントが必要な検証は、各ガイド末尾の手順に従ってください。
+
+## 手元での実行と検証
+
+[Runnerの実行方法](../samples/README.md)に従い、文書パスと例名を `#` でつないだIDを指定します。
+たとえば最初のボタンを手元で検証するには次のコマンドを使います。
+
+```sh
+dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/getting-started.md#light --verify
+```
+
+以下は既存のアプリとローカル検証の実行IDです。プレビューを含む全IDはRunnerの `--list` で確認できます。
+
+### animation
 
 - [Animation](features/animation/README.md) — `features/animation/README.md#timeline`
 - [Animationと状態遷移](features/animation/state-machine.md) — `features/animation/state-machine.md#state-machine`
 
-## audio
+### audio
 
 - [AudioとExecution](features/audio/execution.md) — `features/audio/execution.md#workflow`
 - [Audio：Browser](features/audio/browser.md) — `features/audio/browser.md#workflow`
 - [Audio：Execution：Browser](features/audio/execution-browser.md) — `features/audio/execution-browser.md#workflow`
 - [Audio：OpenAL](features/audio/openal.md) — `features/audio/openal.md#workflow`
 
-## composition
+### composition
 
 - [Composition](features/composition/README.md) — `features/composition/README.md#workflow`
 
-## development
+### development
 
 - [CEF native選定probe（開発用）](features/development/cef-probe.md) — `features/development/cef-probe.md#workflow`
 - [CEFのengine-free IPC fixture（開発用）](features/development/cef-helper.md) — `features/development/cef-helper.md#workflow`
 
-## diagnostics
+### diagnostics
 
 - [Diagnostics](features/diagnostics/README.md) — `features/diagnostics/README.md#workflow`
 - [UI診断：Operator](features/diagnostics/ui-operator.md) — `features/diagnostics/ui-operator.md#workflow`
 - [UI診断：ゲームAgent](features/diagnostics/ui-game.md) — `features/diagnostics/ui-game.md#workflow`
 - [リモート診断](features/diagnostics/remote.md) — `features/diagnostics/remote.md#workflow`
 
-## execution
+### execution
 
 - [Execution](features/execution/README.md) — `features/execution/README.md#workflow`
 
-## graphics
+### graphics
 
 - [Direct3D 12とWARP](features/graphics/direct3d12.md) — `features/graphics/direct3d12.md#workflow`
 - [Graphics：Browser](features/graphics/browser.md) — `features/graphics/browser.md#workflow`
 - [Graphics：Text：Parley：Browser](features/graphics/text-browser.md) — `features/graphics/text-browser.md#workflow`
 - [Graphics：Vulkanとwgpu](features/graphics/native.md) — `features/graphics/native.md#workflow`
 
-## input
+### input
 
 - [Input](features/input/README.md) — `features/input/README.md#workflow`
 
-## maps
+### maps
 
 - [Maps](features/maps/README.md) — `features/maps/README.md#workflow`
 - [Maps：Browser](features/maps/browser.md) — `features/maps/browser.md#workflow`
 
-## mathematics
+### mathematics
 
 - [Mathematics](features/mathematics/README.md) — `features/mathematics/README.md#public-api`
 
-## pipelines
+### pipelines
 
 - [Pipelines](features/pipelines/README.md) — `features/pipelines/README.md#workflow`
 
-## platform
+### platform
 
 - [Windowsウィンドウ](features/platform/windows.md) — `features/platform/windows.md#workflow`
 
-## resources
+### resources
 
 - [Resources](features/resources/README.md) — `features/resources/README.md#public-api`
 
-## signals
+### signals
 
 - [Signals：非同期処理と購読の寿命](features/signals/async.md) — `features/signals/async.md#async-lifetime`
 
-## state-machines
+### state-machines
 
 - [State machines](features/state-machines/README.md) — `features/state-machines/README.md#connection`
 
-## ui
+### ui
 
 - [UI：Application：Browser](features/ui/application-browser.md) — `features/ui/application-browser.md#workflow`
 - [UI：Browser](features/ui/browser.md) — `features/ui/browser.md#workflow`

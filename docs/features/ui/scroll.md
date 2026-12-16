@@ -1,6 +1,46 @@
 # UI：スクロール
 
-説明に続くコードそのものを、単一サンプルプロジェクトのID指定で実行します。
+中身の方が表示枠より大きいときは `ScrollView` で見える部分を切り取ります。
+外のボタンから位置を指定するには `ScrollController` を共有します。
+
+## 1画面ずつ送る
+
+上の緑のボタンを押すと、下の枠が青からオレンジへ切り替わります。もう一度押すと先頭に戻ります。
+
+<!-- lumyte:example id=scroll-page kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+
+var scroll = new ScrollController();
+return UiPreview.Show(() =>
+    Stack(spacing: 8)[
+        Button(width: 96, height: 40,
+            onClick: () => scroll.ScrollTo(scroll.Offset == 0 ? 80 : 0))[
+            Rectangle(width: 96, height: 40, fill: SRgba<float>.Green)],
+        ScrollView(controller: scroll, width: 200, height: 80)[
+            Stack()[
+                Rectangle(width: 200, height: 80, fill: SRgba<float>.Blue),
+                Rectangle(width: 200, height: 80, fill: SRgba<float>.Orange)]]
+    ], resource: scroll);
+```
+
+<!-- lumyte:verify -->
+```csharp
+example.MovePointer(new(32, 24));
+example.Click();
+if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
+{
+    throw new InvalidOperationException("The widget must receive the click and draw its result.");
+}
+```
+
+ここでは高さ80の枠に高さ160の内容を入れました。末尾での移動量は80です。
+コントローラーは部品に貸しているだけなので、この例ではプレビュー終了時に破棄しています。
+
+## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。
 

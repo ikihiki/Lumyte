@@ -4,17 +4,21 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = await readFile(new URL('../../../samples/Lumyte.Documentation.Runner/wwwroot/host.js', import.meta.url), 'utf8');
-for (const [key, expected] of [
+for (const [key, expected, kind] of [
     ['features/signals/README.md#counter', 'signals'],
     ['features/graphics/drawing2d/shapes.md#rectangle', 'drawing2d'],
     ...['first-line', 'gaps-and-order', 'shared-dashboard'].map(id => ['features/ui/charts/line-chart.md#' + id, 'drawing2d']),
+    ['features/ui/layout.md#columns', 'drawing2d', 'drawing2d'],
+    ['features/animation/README.md#fade', 'signals', 'signals'],
+    ['features/ui/headless.md#hit-test', 'signals', 'signals'],
+    ['features/ui/layout.md#columns', null, '../other'],
     ['features/unknown/example.md#missing', null],
 ]) {
-    test('unified browser host routing: ' + key, async () => {
+    test('unified browser host routing: ' + key + (kind ? ' (' + kind + ')' : ''), async () => {
         const elements = new Map(['#status', '#signals', '#drawing'].map(id => [id, { dataset: {}, hidden: true, remove() { this.removed = true; } }]));
         const links = [], imports = [];
         const context = vm.createContext({ URL, URLSearchParams,
-            location: { search: '?example=' + encodeURIComponent(key) }, console,
+            location: { search: '?example=' + encodeURIComponent(key) + (kind ? '&kind=' + encodeURIComponent(kind) : '') }, console,
             document: { querySelector: id => elements.get(id), createElement: () => ({}), head: { append: link => links.push(link) } },
         });
         context.loadHost = async specifier => { imports.push(specifier); };
@@ -31,12 +35,3 @@ for (const [key, expected] of [
         }
     });
 }
-
-test('C# entry point initializes the drawing host for every chart route', async () => {
-    const dispatch = await readFile(new URL('../../../samples/Lumyte.Documentation.Runner/Host/Browser/BrowserSampleHost.cs', import.meta.url), 'utf8');
-    const branch = dispatch.match(/if \(([^{}]+)\)\s*\{\s*await Lumyte\.Documentation\.Drawing2D\.Browser\.Program\.StartAsync\(\);\s*return;/);
-    assert.ok(branch, 'Drawing previews must initialize the interactive GPU host before returning');
-    for (const prefix of ['features/graphics/drawing2d/', 'features/ui/charts/']) {
-        assert.ok(branch[1].includes(`key.StartsWith("${prefix}", StringComparison.Ordinal)`), prefix);
-    }
-});

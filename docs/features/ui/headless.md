@@ -1,12 +1,66 @@
-# UI：Headlessアプリケーション
+# UI：ウィンドウなしで入力をテストする
 
-ウィンドウの寿命・入力・Signal・AnimationをHeadless hostで接続します。実ウィンドウやGPUは作成しません。
+クリックに反応するかを調べるだけなら、OSのウィンドウやGPUを使わずに、`UiSurface` に直接入力を渡せます。
+実際の画面と見比べるには[最初のボタン](getting-started.md)を開いてください。
 
-## 実行環境と操作
+## ボタンの内側と外側を押す
 
-Standard host sample. Input, layout, drawing and cleanup are owned by `UiApplication`.
+「内側を押す」でクリック数が増え、幅が80と160の間で切り替わります。「外側を押す」ではどちらも変わりません。
+このプレビューはWebGPUを使いません。
 
-The sample injects a borrowed `ManualClock` through `UiApplicationOptions.AnimationClock`. A normal automated click changes the model width from 80 to 160; the standard host applies widths 120 and 160 after clock advances, then delivers completion once. A typed Timeline channel simultaneously changes height from 48 to 64 and delivers its midpoint marker once. The sample never calls `AdvanceAnimations` or constructs a signal scope/runtime. Its existing NativeAOT smoke target exercises this path too.
+<!-- lumyte:example id=hit-test kind=signals -->
+```csharp
+using System.Numerics;
+using Lumyte.Signals;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
+
+var clicks = Signal.Create(0);
+var surface = new UiSurface(() =>
+    Stack(orientation: UiOrientation.Horizontal)[
+        Button(width: clicks.Value % 2 == 0 ? 80 : 160, height: 48,
+            onClick: () => clicks.Value++)
+    ]);
+preview.Own(surface);
+surface.SetViewport(new(240, 100));
+surface.UpdateLayout();
+
+void Press(float x)
+{
+    var point = new Vector2(x, 24);
+    surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, point));
+    surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Up, point));
+    surface.UpdateTree();
+    surface.UpdateLayout();
+}
+
+preview.Text("クリック数", () => clicks.Value);
+preview.Text("ボタンの幅", () => surface.RootElement.Children[0].Bounds.Width);
+preview.Button("内側を押す", () => Press(20));
+preview.Button("外側を押す", () => Press(200));
+```
+
+<!-- lumyte:verify -->
+```csharp
+preview.Invoke("内側を押す");
+preview.Invoke("外側を押す");
+if (clicks.Value != 1 || surface.RootElement.Children[0].Bounds.Width != 160)
+{
+    throw new InvalidOperationException("Only the press inside the button should resize it.");
+}
+```
+
+入力の前に配置を計算し、同じ座標に押下と解放を送ります。座標20はどちらの幅でも内側、200は常に外側です。
+画面の描画に頼らず、処理が呼ばれた回数と更新後の寸法を別々に確かめられます。
+
+## 手元での実行と検証
+
+アプリの起動・終了や時間の経過まで含めるときは `UseHeadless()` を使います。
+下の例では自動クリックの後に `ManualClock` を0.5秒ずつ進めます。幅は80 → 120 → 160、高さは48 → 56 → 64と変化し、中間の通知と完了がそれぞれ1回発生します。
+
+```sh
+dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/headless.md#workflow
+```
 
 ## 実行コード
 

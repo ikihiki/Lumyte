@@ -1,6 +1,44 @@
 # UI：階層一覧
 
-説明に続くコードそのものを、単一サンプルプロジェクトのID指定で実行します。
+フォルダーのように親子関係がある場合は `TreeView` を使います。親に子があるかどうかと、実際の子の取得は分けて指定できます。
+
+## 1段だけ展開する
+
+青い親行の左端にある開閉部分を押してみましょう。オレンジと緑の子が1行ずつ現れます。
+
+<!-- lumyte:example id=branches kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.UI.Collections;
+using static Lumyte.UI.Collections.Compose;
+using static Lumyte.UI.Compose;
+
+return UiPreview.Show(() =>
+    TreeView<string>(roots: new[] { "root" }, keySelector: key => key,
+        hasChildren: key => key == "root",
+        childrenSelector: _ => new[] { "a", "b" }, height: 144)[
+        TreeViewFactory<string>().Item()[
+            (key, _) => Rectangle(width: 144, height: 32,
+                fill: key switch {
+                    "root" => SRgba<float>.Blue,
+                    "a" => SRgba<float>.Orange,
+                    _ => SRgba<float>.Green
+                })]
+    ]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("The preview must draw its initial state.");
+}
+```
+
+子を持たない行には `hasChildren` で `false` を返します。
+閉じた枝の奥の項目まで直接移動したい場合は、下の例のように `keyPathSelector` で根からの経路も渡します。
+
+## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。
 

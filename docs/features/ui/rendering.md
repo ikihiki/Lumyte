@@ -1,4 +1,14 @@
-# UI：入力と描画
+# UI：ネイティブの入力と描画
+
+既存の描画ループにUIを追加するときは、画面の大きさを決めてから入力を渡します。
+
+**[ブラウザーで実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/ui/browser/index.html)**（WebGPU対応）
+
+ブラウザー版で青とオレンジの部品を押して入力を試せます。下のネイティブ版はVulkanなどのローカル環境用です。
+
+`SetViewport` で論理サイズを伝え、`UpdateLayout` で配置を確定し、`Dispatch` で入力を配送します。状態が変われば再び配置してから `Record` で描画を記録します。
+
+## 手元での実行と検証
 
 引数なしでは描画命令の記録だけを行います。実GPUを使う場合は`vulkan`または`wgpu`を明示してください。
 

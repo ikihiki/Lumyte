@@ -30,7 +30,7 @@ function render(json) {
     for (const line of state.Log) { const item = document.createElement('li'); item.textContent = line; log.append(item); }
     document.querySelector('#history').hidden = !state.Log.length;
     globalThis.signalDocumentationState = state;
-    status.dataset.result = 'ready'; status.textContent = 'C# Signals · WebGPU不要';
+    status.dataset.result = 'ready'; status.textContent = 'C# · WebGPU不要';
 }
 const ready = (async () => {
     globalThis.lumyteDocumentationKey = parameters.get('example');

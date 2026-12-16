@@ -1,6 +1,51 @@
 # UI：表と列の操作
 
-説明に続くコードそのものを、単一サンプルプロジェクトのID指定で実行します。
+同じ項目の違う値を横に並べ、行をまたいで比較するには `DataGrid` を使います。単一列なら[一覧](collections.md)の方が簡単です。
+
+## 左右の列で色を変える
+
+グレーの見出しの下で、左列は青、右列はオレンジになります。2行目は1行目の2倍の長さです。行を押すと、選んだ行の棒が緑に変わります。
+
+<!-- lumyte:example id=bars kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.Signals;
+using Lumyte.UI.Collections;
+using Lumyte.UI;
+using static Lumyte.UI.Collections.Compose;
+using static Lumyte.UI.Compose;
+
+var selected = Signal.Create<string?>(null);
+var columns = new[] {
+    new DataGridColumn<int>("a", "A", 120),
+    new DataGridColumn<int>("b", "B", 140)
+};
+
+return UiPreview.Show(() =>
+    DataGrid<int>(items: new[] { 1, 2 }, keySelector: n => n.ToString(),
+        columns: columns, height: 144, selectedKey: selected.Value,
+        onSelectionChanged: key => selected.Value = key)[
+        DataGridFactory<int>().Header()[
+            (_, _) => Rectangle(with: [Padding.All(2)], fill: SRgba<float>.Gray)],
+        DataGridFactory<int>().Cell()[
+            (cell, _) => Rectangle(width: cell.Row * 42, height: 20, with: [Align.At(0, 0.5f)],
+                fill: selected.Value == cell.Row.ToString() ? SRgba<float>.Green :
+                    cell.Column.Key == "a" ? SRgba<float>.Blue : SRgba<float>.Orange)]
+    ]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("The preview must draw its initial state.");
+}
+```
+
+列のキーは見出しの文字列と別にします。表示名を変えても `cell.Column.Key` による描き分けが崩れません。
+下の例では列幅の変更・ソート・大量行の仮想化も扱います。
+
+## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。
 

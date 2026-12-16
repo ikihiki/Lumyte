@@ -1,6 +1,10 @@
-const key = new URLSearchParams(location.search).get('example');
-const kind = key?.startsWith('features/signals/') ? 'signals'
+const parameters = new URLSearchParams(location.search);
+const key = parameters.get('example');
+// Older links predate explicit host selection. Never import a path from the query string.
+const legacy = key?.startsWith('features/signals/') ? 'signals'
     : key?.startsWith('features/graphics/drawing2d/') || key?.startsWith('features/ui/charts/') ? 'drawing2d' : null;
+const requested = parameters.get('kind') ?? legacy;
+const kind = key && (requested === 'drawing2d' || requested === 'signals') ? requested : null;
 const status = document.querySelector('#status');
 if (kind === null) {
     status.dataset.result = 'failed';

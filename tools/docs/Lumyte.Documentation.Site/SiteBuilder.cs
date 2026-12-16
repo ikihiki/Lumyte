@@ -202,6 +202,20 @@ public static class SiteBuilder
             return target;
         }
 
+        // Source links remain usable on GitHub. Only published Runner entry pages are executable.
+        const string Runner = "samples/Lumyte.Documentation.Runner/wwwroot/";
+        string[] app = target.Split('?', 2);
+        if (app[0].EndsWith("/index.html", StringComparison.Ordinal))
+        {
+            string entry = Path.GetRelativePath(root, Path.GetFullPath(Path.Combine(root, Path.GetDirectoryName(source)!, app[0]))).Replace('\\', '/');
+            if (entry.StartsWith(Runner, StringComparison.Ordinal) && File.Exists(Path.Combine(root, entry))
+                && Regex.IsMatch(entry[Runner.Length..], "^[a-z-]+/[a-z-]+/index[.]html$", RegexOptions.CultureInvariant)
+                && (app.Length == 1 || app[1] is "popups" or "sequential" or "same-content"))
+            {
+                return "/interactive/" + entry[Runner.Length..] + (app.Length == 2 ? "?" + app[1] : string.Empty);
+            }
+        }
+
         string[] parts = target.Split('#', 2);
         string path = Path.GetFullPath(Path.Combine(root, Path.GetDirectoryName(source)!, Uri.UnescapeDataString(parts[0])));
         string key = Path.GetRelativePath(root, path).Replace('\\', '/');
@@ -269,6 +283,16 @@ public static class SiteBuilder
             {
                 edits.Add((link.UrlSpan.Start, link.UrlSpan.Length, RewriteLink(link.Url, source, root, commit)));
             }
+        }
+
+        // Fold the final local appendix, never text that merely looks like a heading in a code fence.
+        HeadingBlock? appendix = document.OfType<HeadingBlock>().FirstOrDefault(heading =>
+            heading.Level == 2 && heading.Inline?.FirstChild is LiteralInline { NextSibling: null } title
+            && title.Content.ToString() == "手元での実行と検証");
+        if (appendix is not null)
+        {
+            edits.Add((appendix.Span.End + 1, 0, "\n\n<details class=\"example-verification\" id=\"local-example\"><summary>起動手順とソース一式を開く</summary>\n\n"));
+            markdown += "\n\n</details>\n";
         }
 
         foreach ((int Start, int Length, string Value) edit in edits.OrderByDescending(edit => edit.Start))
@@ -388,9 +412,9 @@ public static class SiteBuilder
             {
                 string key = source.Substring("docs/".Length) + "#" + marker.Groups[1].Value;
                 bool signals = marker.Groups[2].Value == "signals";
-                string url = (signals && !unifiedBrowser ? "/signals-preview/" : "/interactive/") + "index.html?example=" + Uri.EscapeDataString(key);
-                string hint = signals ? "独立したC# Signalsの実行例です。WebGPUは不要です。" : "独立したC#／WebGPUの実行例です。WebGPU対応ブラウザーが必要です。";
-                renderer.Write("<section class=\"example\" data-example-kind=\"").Write(signals ? "signals" : "drawing2d").Write("\"><button type=\"button\" data-example-src=\"").WriteEscape(url)
+                string url = (signals && !unifiedBrowser ? "/signals-preview/" : "/interactive/") + "index.html?example=" + Uri.EscapeDataString(key) + "&kind=" + marker.Groups[2].Value;
+                string hint = signals ? "独立したC#の実行例です。WebGPUは不要です。" : "独立したC#／WebGPUの実行例です。WebGPU対応ブラウザーが必要です。";
+                renderer.Write("<section class=\"example\" id=\"example-").Write(marker.Groups[1].Value).Write("\" data-example-kind=\"").Write(signals ? "signals" : "drawing2d").Write("\"><button type=\"button\" data-example-src=\"").WriteEscape(url)
                     .Write("\">実行</button><p>").WriteEscape(hint).Write("</p></section>");
             }
         }

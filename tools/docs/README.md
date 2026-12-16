@@ -1,7 +1,7 @@
 # .NETドキュメントサイト
 
 サイト生成は`Lumyte.Documentation.Site`をdotnetで実行する。DocFX 2.82.0のmodernテンプレートで、目次・検索・構文強調・テーマ切替を生成する。
-Markdigは実行例のマーカー変換と安全なリンク変換にだけ使う。旧npm／markdown-it／highlight.jsの生成処理は使用しない。
+Markdigで実行例のマーカーとリンクを変換し、手元での検証用の節を識別する。旧npm／markdown-it／highlight.jsの生成処理は使用しない。
 Markdownの正本と実行例はdocs/features以下に維持する。
 
 ```sh
@@ -11,17 +11,18 @@ dotnet run --project tools/docs/Lumyte.Documentation.Site -c Release -- --publis
 必要な.NET SDK、Wasm workload、Slang、DXCは[開発環境](../../docs/development-environment.md)で準備する。
 サイト生成だけならNode/npmは不要。Wasm SDK内部のツールはdotnet publishが管理する。
 --publish-browserは既存の固定publish先を空にしてから生成し、古いhash付きruntimeファイルを混在させない。
+Nativeのテスト後にWasmを再生成する場合も、依存プロジェクトのビルドを省略しない。Parleyのライブラリ名など、ブラウザー向けのコンパイル設定が異なるため。
 出力はartifacts/documentation-siteで、生成物はコミットしない。
 --commitの指定がなければgitのHEADを使い、CIでは対象SHAを明示する。
 
 ## 対話実行
 
-`kind=drawing2d`の明示ブロックだけに実行ボタンを追加する。
+`kind=drawing2d`（WebGPU）と `kind=signals`（テキストと操作ボタン）の明示ブロックに実行ボタンを追加する。
 ボタンを押すと、その例専用のiframeと.NET Wasm runtimeを起動する。
 親ページの再起動は停止完了の応答を確認してからiframeを作り直す。
 Browser hostはSource Generatorが生成したfactoryを直接呼び、反射で探索しない。
 
-例の入力と状態はC#で処理し、Lumyte Renderer2D／WebGPUでsRGBターゲットへ描画する。
+描画プレビューの入力と状態はC#で処理し、Lumyte Renderer2D／WebGPUでsRGBターゲットへ描画する。
 Browser hostはGPUCanvasContextからsurface／swapchainを作り、取得したCanvas textureへGPU描画パスで提示する。
 Renderer2DのsRGBターゲットはGPU上で保持し、表示パスで一度だけsRGBへencodeする。
 CPU readback・GetPixels・ImageData・Canvas2Dへの転送は行わない。
@@ -35,7 +36,8 @@ C#フェンスの本文はリンク変換の対象にせず、コード文字列
 ## 検証
 
 ```sh
-dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj -c Release
 npm ci --ignore-scripts --prefix tools/docs/browser-tests
 node tools/docs/deploy/validate.mjs artifacts/documentation-site
 xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site
@@ -88,10 +90,11 @@ kind=signalsのコードをSource Generatorで独立したfactoryへ変換し、
 単一RunnerのBrowser構成にSignalsと描画の両方を収録する。Signals例の実行自体にはGPUが不要。
 サイトの--publish-browserは同じcsprojを一度publishする。既存の成果物を渡す場合は--browser-rootに共有wwwrootを指定する。
 --signals-browser-rootは以前の成果物との互換入力に限り、新しい独立Wasmプロジェクトは作らない。
-Documentationのテストは1プロジェクトへ統合しており、テストをビルドする際はDrawing2DのSlang依存も必要。
+DocumentationのテストはCPUと統合の2プロジェクトで、テストをビルドする際はDrawing2DのSlang依存も必要。
 
 ```sh
-dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj -c Release
 dotnet publish samples/Lumyte.Documentation.Runner -c Release -m:1 -p:LumyteSamplePlatform=Browser
 ```
 
@@ -100,8 +103,7 @@ Browser検証はnavigator.gpuを利用できないiframeで5つのSignalシナ�
 
 ## プロジェクトの境界
 
-Documentationの.NETテストはtests/Tools/Lumyte.Documentation.Testsの一つにまとめる。
-内部はGenerators／Site／Signals／Drawing2Dのフォルダーで分類し、CIも一度のdotnet testで実行する。
+Documentationの.NETテストはtests/Tools/Lumyte.Documentation.TestsのCPUと統合の2プロジェクトで実行する。
 サンプル用csprojはLumyte.Documentation.Runnerだけにする。Native／Browser／Aot／検証用Helper・Probeを構成プロパティで選び、入力文書と生成catalogを共有する。
 Wasmも単一publishで作り、各ページが同じ_frameworkを使う。プレビューはiframeで状態を分離する。
 
@@ -115,10 +117,11 @@ Signalsの例はSignalをローカル変数で使い、`preview.Text`／`preview
 `preview`は生成器が用意する表示接続先です。モデルクラスや戻り値のラッパーは不要です。
 検証コードは同じスコープのSignalを直接更新・検証し、人が操作したプレビューとは状態を共有しません。
 
-Signalsを含む文書の検証は、次の統合プロジェクトで実行します。Drawing2DのビルドにはSlangが必要です。
+Signalsを含む文書の検証は、次の2プロジェクトで実行します。Drawing2DのビルドにはSlangが必要です。
 
 ```sh
-dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj -c Release
 ```
 
 ## X/Yチャートの利用ガイド
@@ -136,11 +139,11 @@ CPUの検証は `dotnet run --project samples/Lumyte.Documentation.Runner -- --i
 - `/guides/<機能>/`：機能別の目次。検出したページから生成する。
 - `/guides/<機能>/overview/`：既存の機能READMEの本文。
 - `/guides/<機能>/<トピック>/`：個別の利用ガイド。サブフォルダーも維持する。
-- `/samples/`：実行IDから探すサンプル一覧。
+- `/samples/`：操作と実行環境から探すサンプル一覧。末尾にローカルの実行IDも掲載する。
 - `/development/`と`/design/`：開発手順と設計記録への入口。詳細文書はコミット固定のGitHubへ案内する。
 
 分類名・順序・各ページの区分は`SiteNavigation`で定義する。
-機能の目次では「概要・基本」「機能・使い方」「実行環境・連携」を分ける。
+UIの目次は `SiteNavigation._uiSections` にページ、目的、読む順を記載し、未分類のページも末尾に表示する。ほかの機能では「概要・基本」「機能・使い方」「実行環境・連携」を分ける。
 未知の機能フォルダーも末尾に自動掲載し、文書追加だけで目次から漏れないようにする。
 Signalsへ統合済みの旧入門ページは目次に重複掲載しないが、既存リンクからは引き続き読める。
 
@@ -153,3 +156,12 @@ Cloudflareの`_redirects`やWorkerは追加せず、既存の公開検査とCSP�
 Markdownの配置と対話例ID（`features/...md#example`）は変更しない。
 URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作ったりしない。
 `functions`は公開先で予約されるため、UIの関数コンポーネントは`function-components`を使う。
+
+## 単独で動く例を追加する
+
+1. 最初に目的・操作・結果を書く。前の例の変数、外部の設定、非公開の補助型に依存させない。
+2. WebGPU不要なら `kind=signals` の `preview.Text` と `preview.Button` を使う。UIなら `kind=drawing2d` で `UiPreview.Show(() => ...)` にUIツリーを返す。[最初のボタン](../../docs/features/ui/getting-started.md)を最小例にする。クリックは論理座標の `UiPointerInput` として配送する。長押しやIMEの実行環境ではない。
+3. 各カードの直後に独立した `lumyte:verify` を置く。ローカルの既存例がある場合は `## 手元での実行と検証` 以降に残す。サイト上ではこの見出しから末尾までを折りたたむ。
+4. 追加したMarkdownをRunnerのNative.targets、Browser.targets、テストの共通propsに登録する。ローカル専用の宣言や通常の実行例が同居する場合、Browser.targetsでは `LumyteDocumentationPreviewsOnly="true"` にしてカードだけをコンパイルする。Aot／Probe／Helperにはカードを含めない。
+5. 専用画面が必要な例はRunnerの `wwwroot/<分野>/<例>/index.html` へMarkdownの相対リンクを張る。サイトでは `/interactive/` 配下に解決する。音声開始のように利用者の操作が必要なら明記する。
+6. [サンプル一覧](../../docs/samples.md)から案内し、Runnerの `--list` と `--verify`、生成サイトの操作結果を確認する。実行IDはソースのパスとマーカーの組で、プレビューの種類は生成カタログで決まる。既存のSignals・2D・チャートの単独URLは `kind` がなくても開ける。

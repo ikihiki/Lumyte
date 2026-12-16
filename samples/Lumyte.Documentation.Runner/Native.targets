@@ -12,7 +12,7 @@
     <AdditionalFiles Include="../../docs/features/audio/contracts.md" />
     <AdditionalFiles Include="../../docs/features/ui/headless.md" />
     <AdditionalFiles Include="../../docs/features/ui/functions.md" />
-    <AdditionalFiles Include="../../docs/features/ui/layout.md" />
+    <AdditionalFiles Include="../../docs/features/ui/getting-started.md;../../docs/features/ui/layout.md" />
     <AdditionalFiles Include="../../docs/features/diagnostics/README.md" />
     <AdditionalFiles Include="../../docs/features/execution/README.md" />
     <AdditionalFiles Include="../../docs/features/composition/README.md" />
