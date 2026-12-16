@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Xml.Linq;
 
 namespace Lumyte.Build;
 
@@ -128,6 +129,29 @@ internal static partial class ComponentScreening
 
         File.Delete(archive);
         string target = Path.Combine(destination, Harness);
+        string projectPath = Path.Combine(target, "Lumyte.Signals.Benchmark.csproj");
+        string centralPackages = Path.Combine(destination, "Directory.Packages.props");
+        bool legacyPackages = !File.Exists(centralPackages);
+        // A historical checkout under artifacts must not inherit the live
+        // checkout's central package policy through MSBuild's parent search.
+        var legacyVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (legacyPackages)
+        {
+            await File.WriteAllTextAsync(centralPackages, "<Project />\n").ConfigureAwait(false);
+            if (File.Exists(projectPath))
+            {
+                foreach (XElement package in XDocument.Load(projectPath).Descendants("PackageReference"))
+                {
+                    string? name = package.Attribute("Include")?.Value;
+                    string? version = package.Attribute("Version")?.Value ?? package.Element("Version")?.Value;
+                    if (name is not null && version is not null)
+                    {
+                        legacyVersions[name] = version;
+                    }
+                }
+            }
+        }
+
         if (Directory.Exists(target))
         {
             Directory.Delete(target, recursive: true);
@@ -138,6 +162,29 @@ internal static partial class ComponentScreening
             string copy = Path.Combine(target, Path.GetRelativePath(harnessSource, file));
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
             File.Copy(file, copy);
+        }
+
+        // The frozen harness may use CPM while the historical source does not.
+        // Retain that revision's explicit versions for the harness references.
+        if (legacyPackages && File.Exists(projectPath))
+        {
+            XDocument project = XDocument.Load(projectPath, LoadOptions.PreserveWhitespace);
+            bool changed = false;
+            foreach (XElement package in project.Descendants("PackageReference"))
+            {
+                string? name = package.Attribute("Include")?.Value;
+                if (name is not null && package.Attribute("Version") is null && package.Element("Version") is null
+                    && legacyVersions.TryGetValue(name, out string? version))
+                {
+                    package.SetAttributeValue("Version", version);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                project.Save(projectPath, SaveOptions.DisableFormatting);
+            }
         }
 
         string sharedTarget = Path.Combine(destination, SharedHarness);

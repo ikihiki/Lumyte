@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory(prefix='lumyte-central-nuget-') as directory:
         ET.SubElement(properties, 'NuGetAudit').text = 'false'
         items = ET.SubElement(project, 'ItemGroup')
         ET.SubElement(items, 'PackageReference', Include=name)
-        path = root / name / 'Inventory.csproj'
+        path = root / name / (name + '.csproj')
         path.parent.mkdir()
         ET.ElementTree(project).write(path, encoding='utf-8')
         ET.SubElement(solution, 'Project', Path=path.relative_to(root).as_posix())
