@@ -132,6 +132,7 @@ internal static partial class ComponentScreening
         string projectPath = Path.Combine(target, "Lumyte.Signals.Benchmark.csproj");
         string centralPackages = Path.Combine(destination, "Directory.Packages.props");
         bool legacyPackages = !File.Exists(centralPackages);
+
         // A historical checkout under artifacts must not inherit the live
         // checkout's central package policy through MSBuild's parent search.
         var legacyVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
