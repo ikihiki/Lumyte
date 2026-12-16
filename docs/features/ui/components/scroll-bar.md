@@ -2,9 +2,9 @@
 
 表示領域の位置を別の部品から変更します。
 
-## 基本の使い方
+## スクロール位置
 
-右のバーで上端と下端の間を移動します。
+`controller` で表示位置を共有します。
 
 <!-- lumyte:example id=try-scroll-bar kind=drawing2d -->
 ```csharp
@@ -31,7 +31,9 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
+
+右のバーで上端と下端の間を移動します。
 
 [ボタンから直接移動する](../components/scroll-view.md) — 同じスクロール位置をプログラムから変更できます。
 
@@ -55,7 +57,7 @@ if (example.Record().Count == 0)
 
 表示枠とバーで移動方向を一致させます。
 
-## 関連項目
+## 関連部品
 
 [ScrollView](scroll-view.md) ／ [Grid](grid.md) ／ [使い方を組み合わせる](../scroll.md) ／ [部品一覧](../components.md)
 

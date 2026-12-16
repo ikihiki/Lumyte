@@ -2,9 +2,9 @@
 
 項目名と値を複数行で揃えます。
 
-## 基本の使い方
+## セルの位置
 
-左を120、右を残り幅にしています。行と列は0から数えます。
+`Grid.Cell()` で行と列を指定します。
 
 <!-- lumyte:example id=try-grid kind=drawing2d -->
 ```csharp
@@ -30,7 +30,9 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
+
+左を120、右を残り幅にしています。行と列は0から数えます。
 
 [表に行選択を足す](../components/data-grid.md) — レイアウトだけでなく、ヘッダーや行の選択が必要なときの例です。
 
@@ -53,7 +55,7 @@ if (example.Record().Count == 0)
 
 表の並べ替えや行の選択が必要な場合は DataGrid を使います。
 
-## 関連項目
+## 関連部品
 
 [DataGrid](data-grid.md) ／ [Flex](flex.md) ／ [Stack](stack.md) ／ [使い方を組み合わせる](../layout.md) ／ [部品一覧](../components.md)
 

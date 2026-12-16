@@ -39,6 +39,8 @@ if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
 整数どうしで割ると完了するまで0のままです。ここでは `4f` で割り、0から1の間の値にします。
 下のローカル例では画像の読み込みと表示もまとめて確認できます。
 
+<!-- docs:from-component progress-bar -->
+
 ## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。

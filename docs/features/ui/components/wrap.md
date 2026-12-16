@@ -2,9 +2,9 @@
 
 タグなどを幅に収まるだけ一行に並べます。
 
-## 基本の使い方
+## 折り返し
 
-幅を超えた名前は次の行へ送ります。行の間隔は `runSpacing` です。
+`runSpacing` で行の間隔を変えます。
 
 <!-- lumyte:example id=try-wrap kind=drawing2d -->
 ```csharp
@@ -29,7 +29,9 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
+
+幅を超えた名前は次の行へ送ります。行の間隔は `runSpacing` です。
 
 [折り返しと値の共有を組み合わせる](../charts/line-chart.md) — 二つのチャートを並べ、範囲を共有したまま配置を変えます。
 
@@ -53,7 +55,7 @@ if (example.Record().Count == 0)
 
 各行の列位置は揃いません。列幅を合わせるには Grid を使います。
 
-## 関連項目
+## 関連部品
 
 [Stack](stack.md) ／ [Grid](grid.md) ／ [使い方を組み合わせる](../layout.md) ／ [部品一覧](../components.md)
 

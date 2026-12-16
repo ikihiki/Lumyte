@@ -42,6 +42,8 @@ if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
 ここでは高さ80の枠に高さ160の内容を入れました。末尾での移動量は80です。
 コントローラーは部品に貸しているだけなので、この例ではプレビュー終了時に破棄しています。
 
+<!-- docs:from-component scroll-view -->
+
 ## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。

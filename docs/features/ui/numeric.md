@@ -2,7 +2,7 @@
 
 音量のような値を選ぶには `Slider` を使います。下限・上限・刻みを先に決めると、表示側でも同じ単位を使えます。
 
-部品別の使い方：[Slider](components/slider.md) ／ [RangeSlider](components/range-slider.md) ／ [NumericBox](components/numeric-box.md)
+部品の見本：[Slider](components/slider.md) ／ [RangeSlider](components/range-slider.md) ／ [NumericBox](components/numeric-box.md)
 
 ## 4段階の長さを選ぶ
 
@@ -38,6 +38,10 @@ if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
 
 `onChanged` は操作中のプレビューに使います。保存のように最後に一度だけ行いたい処理は `onCommitted` に分けます。
 値を選ばせずに進み具合だけを見せるなら[進捗バー](media.md)を使います。
+
+<!-- docs:from-component slider -->
+
+<!-- docs:from-component range-slider -->
 
 ## 手元での実行と検証
 

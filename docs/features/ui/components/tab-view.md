@@ -2,9 +2,9 @@
 
 同じ領域で複数の内容を切り替えます。
 
-## 基本の使い方
+## 見出し
 
-左の二つの見出しを押します。表示名と本文は別のスロットです。
+`headerWidth` で見出しの幅を揃えます。
 
 <!-- lumyte:example id=try-tab-view kind=drawing2d -->
 ```csharp
@@ -32,7 +32,9 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
+
+左の二つの見出しを押します。表示名と本文は別のスロットです。
 
 [色だけで切り替え先を確認する](../tabs.md) — 見出しと内容のスロットがどう対応するかを比較します。
 
@@ -56,7 +58,7 @@ if (example.Record().Count == 0)
 
 プレビューでは見出しは左側に縦並びです。右側は操作先ではなく内容です。
 
-## 関連項目
+## 関連部品
 
 [TabItem](tab-item.md) ／ [Expander](expander.md) ／ [使い方を組み合わせる](../tabs.md) ／ [部品一覧](../components.md)
 

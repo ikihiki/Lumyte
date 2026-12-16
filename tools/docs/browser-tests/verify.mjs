@@ -400,7 +400,51 @@ try {
     await wait(`${frame(0)}.contentWindow.documentationState.Revision===1`, 'UI pointer input');
     const after = (await capture(0, 'button-after'))(40, 30);
     assert.ok(after[0]>240 && Math.abs(after[1]-165)<=3 && after[2]<10, 'Button turns orange: ' + after);
-    await call('Page.navigate', {url:origin+'/guides/ui/components/button/'});
+    for (const component of ['button', 'switch', 'check-box', 'slider']) {
+        await call('Page.navigate', {url:origin+'/guides/ui/components/'+component+'/'});
+        await wait("document.querySelectorAll('.swatch').length===5 && document.readyState==='complete'", component + ' swatches');
+        assert.ok(await evaluate(`[...document.querySelectorAll('.swatch')].every((card, i) =>
+            !card.querySelector('pre').checkVisibility() && !card.querySelector('iframe, .example-preview-header')
+            && (i === 0 || card.previousElementSibling.querySelector('code')))`), 'Code hidden and property captions visible');
+        assert.equal(await evaluate("document.querySelector('article').textContent.includes('Signal.Create')"), false);
+        await evaluate("document.querySelector('.swatch-code').click()");
+        assert.ok(await evaluate("document.querySelector('.swatch pre').checkVisibility()"));
+        await evaluate("document.querySelector('.swatch-code').click()");
+        if (process.argv.includes('--capture-previews')) {
+            await wait("document.querySelectorAll('.swatch img').length===5 && [...document.querySelectorAll('.swatch img')].every(i=>i.naturalWidth===320)", component + ' posters');
+            const swatches = await evaluate(`[...document.querySelectorAll('.swatch img')].map(image => {
+                const clip = image.closest('.example-preview').getBoundingClientRect();
+                const rect = image.getBoundingClientRect();
+                return { id: image.closest('.example').id, src: image.src,
+                    top: (clip.top - rect.top) * 180 / rect.height, bottom: (clip.bottom - rect.top) * 180 / rect.height };
+            })`);
+            for (const { id, src, top, bottom } of swatches) {
+                const poster = PNG.sync.read(Buffer.from(src.split(',')[1], 'base64'));
+                let first = poster.height, last = -1;
+                for (let y = 0; y < poster.height; y++) {
+                    const start = y * poster.width * 4;
+                    if (poster.data.subarray(start, start + poster.width * 4).some(channel => channel < 245)) {
+                        first = Math.min(y, first);
+                        last = y;
+                    }
+                }
+                assert.ok(last >= first && first > top && last < bottom - 1, component + ' ' + id + ' must fit the visible row');
+            }
+            assert.equal(await evaluate('globalThis.documentationDeviceCount || 0'), 0);
+        }
+        if (component === 'switch') {
+            await evaluate("document.querySelector('#example-look-basic button[data-example-src]').click()");
+            await ready(0);
+            assert.equal((await state(0)).Revision, 1, 'First activation reaches the C# switch');
+            await evaluate("document.querySelector('.swatch-code').click()");
+            await click(0, 'canvas', 160, 90);
+            await wait(`${frame(0)}.contentWindow.documentationState.Revision===2`, 'second switch click');
+            await evaluate("document.querySelector('#example-look-basic .example-stop').click()");
+            await wait("!document.querySelector('#example-look-basic iframe')", 'restore swatch');
+            assert.equal(await evaluate("document.querySelector('#example-look-basic .example-placeholder').hidden"), false);
+        }
+    }
+    await call('Page.navigate', {url:origin+'/guides/ui/concepts/state/'});
     await wait(`document.querySelector('#example-save .example-header')`, 'labelled button');
     if (process.argv.includes('--capture-previews')) {
         await wait("document.querySelector('#example-save .example-poster')?.naturalWidth===320", 'initial Button image');

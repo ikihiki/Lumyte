@@ -41,6 +41,8 @@ if (example.Record().Count == 0)
 選択は行番号ではなく `keySelector` が返すキーで覚えます。並べ替えても同じ項目を指せるよう、一意で変化しない値を使います。
 行が多い場合は[固定長の仮想化](virtualization.md)も参照してください。
 
+<!-- docs:from-component list-box -->
+
 ## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。

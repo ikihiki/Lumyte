@@ -2,9 +2,9 @@
 
 設定の項目を順番に並べます。
 
-## 基本の使い方
+## 間隔
 
-既定は縦です。`orientation: UiOrientation.Horizontal` で横一列に変わります。
+`spacing` で項目の間隔を指定します。
 
 <!-- lumyte:example id=try-stack kind=drawing2d -->
 ```csharp
@@ -28,7 +28,9 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
+
+既定は縦です。`orientation: UiOrientation.Horizontal` で横一列に変わります。
 
 [間隔だけを操作で変える](../layout.md) — 外周の余白と要素どうしの間隔を別々に調整します。
 
@@ -51,7 +53,7 @@ if (example.Record().Count == 0)
 
 幅の分配は Flex、折り返しは Wrap を使います。
 
-## 関連項目
+## 関連部品
 
 [Flex](flex.md) ／ [Wrap](wrap.md) ／ [Grid](grid.md) ／ [使い方を組み合わせる](../layout.md) ／ [部品一覧](../components.md)
 

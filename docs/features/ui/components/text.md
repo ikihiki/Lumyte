@@ -2,9 +2,9 @@
 
 編集しない文字を表示します。
 
-## 基本の使い方
+## 折り返し
 
-同じ文でも、幅を狭くすると折り返し位置が変わります。
+`width` で文の折り返し位置が変わります。
 
 <!-- lumyte:example id=try-text kind=drawing2d -->
 ```csharp
@@ -27,7 +27,9 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
+
+同じ文でも、幅を狭くすると折り返し位置が変わります。
 
 [文字と状態を同期する](../components/slider.md) — 数値が変わるたびにラベルの文字列を組み立て直します。
 
@@ -50,7 +52,7 @@ if (example.Record().Count == 0)
 
 表示用と編集用のプロバイダーは別です。幅が0のときは文字が表示されません。
 
-## 関連項目
+## 関連部品
 
 [TextBox](text-box.md) ／ [Icon](icon.md) ／ [使い方を組み合わせる](../media.md) ／ [部品一覧](../components.md)
 

@@ -47,6 +47,8 @@ if (example.Record().Count == 0)
 列のキーは見出しの文字列と別にします。表示名を変えても `cell.Column.Key` による描き分けが崩れません。
 下の例では列幅の変更・ソート・大量行の仮想化も扱います。
 
+<!-- docs:from-component data-grid -->
+
 ## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。

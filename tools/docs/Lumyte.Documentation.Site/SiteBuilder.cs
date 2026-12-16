@@ -78,6 +78,8 @@ public static class SiteBuilder
         }
 
         Directory.CreateDirectory(staging);
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal);
+        var guideExamples = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (KeyValuePair<string, string> page in pages)
         {
             string input = Path.Combine(root, page.Key);
@@ -98,9 +100,34 @@ public static class SiteBuilder
                 throw new InvalidDataException("Signal examples require --signals-browser-root with a published .NET Signals host.");
             }
 
+            // Move only the published section. Keep the Markdown path used by
+            // the compiler, standalone links and existing Runner example IDs.
+            if (page.Key.StartsWith("docs/features/ui/components/", StringComparison.Ordinal))
+            {
+                HtmlBlock? split = Markdown.Parse(markdown, _pipeline).OfType<HtmlBlock>()
+                    .SingleOrDefault(block => block.Lines.ToString().Trim() == "<!-- docs:guide-examples -->");
+                if (split is not null)
+                {
+                    guideExamples.Add(
+                        Path.GetFileNameWithoutExtension(page.Key),
+                        PrepareMarkdown(markdown[(split.Span.End + 1)..], page.Key, root, commit, unifiedBrowser));
+                    markdown = markdown[..split.Span.Start];
+                }
+            }
+
+            sources.Add(page.Key, markdown);
+        }
+
+        foreach (KeyValuePair<string, string> page in pages)
+        {
             string target = Path.Combine(staging, Path.ChangeExtension(page.Value, ".md"));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.WriteAllText(target, PrepareMarkdown(markdown, page.Key, root, commit, unifiedBrowser));
+            File.WriteAllText(target, PreparePage(sources[page.Key], page.Key, root, commit, unifiedBrowser, guideExamples));
+        }
+
+        if (guideExamples.Count != 0)
+        {
+            throw new InvalidDataException("Unpublished component examples: " + string.Join(", ", guideExamples.Keys));
         }
 
         SiteNavigation.Write(staging, pages, titles);
@@ -140,7 +167,7 @@ public static class SiteBuilder
         // Modern's early theme initializer is inline. Externalize it instead of relaxing CSP.
         foreach (string html in Directory.EnumerateFiles(output, "*.html", SearchOption.AllDirectories))
         {
-            string content = File.ReadAllText(html);
+            string content = Assets.Localize(File.ReadAllText(html));
             content = Regex.Replace(
                 content,
                 @"<script>(.*?)</script>",
@@ -166,6 +193,7 @@ public static class SiteBuilder
 
         File.WriteAllText(Path.Combine(output, "examples.js"), Assets.Examples);
         File.WriteAllText(Path.Combine(output, "catalog.js"), Assets.Catalog);
+        File.WriteAllText(Path.Combine(output, "logo.svg"), Assets.Logo);
 
         // Keep the modern theme's search controls and pagination, replace its tokenizer and ranking.
         File.WriteAllText(Path.Combine(output, "public", "search-worker.min.js"), Assets.Search);
@@ -258,13 +286,28 @@ public static class SiteBuilder
     /// <param name="commit">Source SHA.</param>
     /// <param name="unifiedBrowser">Whether interactive kinds share one published runtime.</param>
     /// <returns>DocFX-ready Markdown, never written back to the source.</returns>
-    public static string PrepareMarkdown(string markdown, string source, string root, string commit, bool unifiedBrowser = false)
+    public static string PrepareMarkdown(string markdown, string source, string root, string commit, bool unifiedBrowser = false) =>
+        PreparePage(markdown, source, root, commit, unifiedBrowser, new(StringComparer.Ordinal));
+
+    private static string PreparePage(string markdown, string source, string root, string commit, bool unifiedBrowser, Dictionary<string, string> guideExamples)
     {
         ValidateCommit(commit);
         MarkdownDocument document = Markdown.Parse(markdown, _pipeline);
         var edits = new List<(int Start, int Length, string Value)>();
         foreach (HtmlBlock block in document.Descendants<HtmlBlock>())
         {
+            Match include = Regex.Match(block.Lines.ToString().Trim(), "^<!-- docs:from-component ([a-z-]+) -->$", RegexOptions.CultureInvariant);
+            if (include.Success)
+            {
+                if (!guideExamples.Remove(include.Groups[1].Value, out string? section))
+                {
+                    throw new InvalidDataException("Missing or duplicate component examples in " + source);
+                }
+
+                edits.Add((block.Span.Start, block.Span.Length, "\n\n" + section + "\n\n"));
+                continue;
+            }
+
             using var writer = new StringWriter();
             var renderer = new HtmlRenderer(writer);
             new ExampleHtmlRenderer(source, unifiedBrowser).Write(renderer, block);

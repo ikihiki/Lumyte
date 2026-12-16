@@ -2,9 +2,9 @@
 
 余白や固定寸法の領域を確保します。
 
-## 基本の使い方
+## 余白
 
-セクションの途中だけに高さ24の空きを入れます。
+`height` で縦の余白を取ります。
 
 <!-- lumyte:example id=try-sized-box kind=drawing2d -->
 ```csharp
@@ -28,7 +28,9 @@ if (example.Record().Count == 0)
 }
 ```
 
-## バリエーションを試す
+## 見本の補足
+
+セクションの途中だけに高さ24の空きを入れます。
 
 [空の領域を入れずに間隔を取る](../layout.md) — 同じ距離を繰り返す場合は親でまとめて間隔を指定します。
 
@@ -51,7 +53,7 @@ if (example.Record().Count == 0)
 
 すべての間隔が同じなら、空の子を増やさず Stack の spacing を使います。
 
-## 関連項目
+## 関連部品
 
 [Stack](stack.md) ／ [Separator](separator.md) ／ [使い方を組み合わせる](../layout.md) ／ [部品一覧](../components.md)
 

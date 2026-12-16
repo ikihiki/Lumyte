@@ -48,6 +48,10 @@ if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
 `TimeSpan.Zero` は自動で閉じない指定です。表示した通知のIDを覚えておくと、ほかの通知に影響せず閉じられます。
 ダイアログでは表示の切り替えに加え、閉じたときにフォーカスを戻す先も決めておきます。
 
+<!-- docs:from-component dialog -->
+
+<!-- docs:from-component toast -->
+
 ## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。

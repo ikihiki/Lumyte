@@ -80,3 +80,43 @@ function enhanceCatalog() {
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enhanceCatalog);
 else enhanceCatalog();
+
+// Retain the original title for indexing and no-script navigation.
+const article = document.querySelector('article');
+if (article && /^\/(index\.html)?$/.test(location.pathname)) {
+    document.body.classList.add('docs-home');
+}
+if (article && /^\/guides\/ui\/components\/[^/]+\/(index\.html)?$/.test(location.pathname)) {
+    article.classList.add('component-doc');
+    const guide = document.createElement('a');
+    guide.className = 'state-guide';
+    guide.href = '/guides/ui/concepts/state/';
+    guide.textContent = '状態とイベント →';
+    document.querySelector('#affix')?.after(guide);
+    const title = article.querySelector('h1');
+    const parts = title?.textContent.trim().match(/^UI：(.+)（([^（）]+)）$/);
+    if (parts) {
+        const localName = document.createElement('small');
+        localName.textContent = parts[1];
+        title.replaceChildren(parts[2], localName);
+    }
+}
+
+if (article && location.pathname.startsWith('/guides/ui/')) {
+    const title = article.querySelector('h1');
+    if (title?.firstChild?.nodeType === Node.TEXT_NODE) {
+        title.firstChild.textContent = title.firstChild.textContent.replace(/^UI：/, '');
+    }
+}
+
+// Shared links used to point to application examples on the component page.
+// Only follow the local guide link for an example no longer present here.
+function followMovedExample() {
+    if (!article?.classList.contains('component-doc') || !/^#example-[a-z0-9-]+$/.test(location.hash)
+        || document.getElementById(location.hash.slice(1))) return;
+    const link = article.querySelector('a[href^="/guides/ui/"][href*="#example-"]');
+    if (!link || link.origin !== location.origin || link.pathname === location.pathname) return;
+    location.replace(link.pathname + location.search + location.hash);
+}
+followMovedExample();
+window.addEventListener('hashchange', followMovedExample);

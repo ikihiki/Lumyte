@@ -37,6 +37,8 @@ if (example.Record().Count == 0)
 最初に選ぶタブは `selectedKey` で指定します。キーは各タブに一つずつ付け、見出しと内容を同じ `TabItem` に入れます。
 画面の履歴を残したい場合は[ページ遷移](navigation.md)を使います。
 
+<!-- docs:from-component expander -->
+
 ## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。

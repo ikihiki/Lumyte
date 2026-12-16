@@ -1,16 +1,16 @@
 # UI：ラジオボタンの選択肢（RadioButton）
 
-RadioGroup の中で一つの候補を表します。
+択一式のグループで候補を一つ表します。
 
 ## 基本の使い方
 
 `RadioButton(key: "high", automationName: "高画質")[label]` のように親の選択キーと一致させます。
 
-[RadioGroup と一緒に試す](radio-group.md)。
+[RadioGroup と一緒に試す](../controls.md#example-try-radio-group)。
 
 ## バリエーションを試す
 
-[画質の例](radio-group.md)で「標準」から「高画質」へ切り替えます。選択の印が移動し、下の通信量も「多め」に変わります。
+[画質の例](../controls.md#example-try-radio-group)で「標準」から「高画質」へ切り替えます。選択の印が移動し、下の通信量も「多め」に変わります。
 
 ## 状態とイベント
 

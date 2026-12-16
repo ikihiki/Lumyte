@@ -11,7 +11,7 @@ out = root / "samples/Lumyte.Documentation.Runner/Assets/ui-preview/Labels.otf"
 characters = set(map(chr, range(32, 127)))
 for guide in (root / "docs/features/ui").rglob("*.md"):
     for code in re.findall(r"(?:kind=drawing2d|lumyte:declarations) -->\s*```csharp(.*?)```", guide.read_text(encoding="utf-8"), re.S):
-        if "WithText(" in code or "UiPreview.CreateLabelFont(" in code:
+        if "WithText(" in code or "WithLabels(" in code or "UiPreview.CreateLabelFont(" in code:
             characters.update("".join(code.splitlines()).replace("\t", ""))
 
 font = TTFont(sys.argv[1], fontNumber=0, recalcTimestamp=False)

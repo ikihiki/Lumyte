@@ -2,7 +2,7 @@
 
 設定がすぐに有効になるなら `Switch`、複数選べる項目には `CheckBox`、候補から一つだけ選ぶときは `RadioGroup` を使います。
 
-部品別の使い方：[Switch](components/switch.md) ／ [CheckBox](components/check-box.md) ／ [ToggleButton](components/toggle-button.md) ／ [RadioGroup](components/radio-group.md) ／ [RadioButton](components/radio-button.md)
+部品の見本：[Switch](components/switch.md) ／ [CheckBox](components/check-box.md) ／ [ToggleButton](components/toggle-button.md) ／ [RadioGroup](components/radio-group.md) ／ [RadioButton](components/radio-button.md)
 
 ## スイッチで表示を変える
 
@@ -41,6 +41,14 @@ if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
 `isOn` には現在の値の供給元、`onChanged` には新しい値の保存先を指定します。
 通知を受けたときにもう一度反転せず、渡された値をそのまま保存します。
 連続した値を選ぶ場合は[数値と範囲](numeric.md)に進んでください。
+
+<!-- docs:from-component switch -->
+
+<!-- docs:from-component check-box -->
+
+<!-- docs:from-component toggle-button -->
+
+<!-- docs:from-component radio-group -->
 
 ## 手元での実行と検証
 
