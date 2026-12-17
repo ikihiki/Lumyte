@@ -35,3 +35,129 @@ schemaVersion 5のscroll計画を通常wheel入力leaseで実行し、Observe pa
 既存snapshotのフィールドは変えず、scroll部品のroleはnoneへ投影するため旧読取器でも処理できます。
 
 Schema 6のSetValueAsync/SetRangeAsyncは対応catalogを確認してから、通常のOverrideInput/control leaseで一回だけ操作する。Observe pageは数値入力も拒否する。数値snapshotは本文取得ではなく、NumericBoxのFillと本文検査の許可は既存の別契約を維持する。
+
+## 操作側での動画作成
+
+Operatorを実行するマシンに、`libvpx`エンコーダーを含むFFmpegを用意します。
+FFmpegはこのパッケージに同梱せず、ゲーム側への導入も不要です。
+`FfmpegPath`で操作側の実行ファイルを指定できます。
+
+```csharp
+// clientとtargetは上記の接続・対象発見で取得済み。
+await using var recording = await client.Page(target.Id).StartRecordingAsync(
+    "settings-demo.webm",
+    new UiVideoRecordingOptions
+    {
+        FfmpegPath = "ffmpeg",
+        FramesPerSecond = 30,
+        SampleInterval = TimeSpan.FromMilliseconds(250),
+        MaximumDuration = TimeSpan.FromSeconds(60),
+        Width = 1280,
+        Height = 720
+    });
+
+await control.Page.GetByTestId("save").ClickAsync();
+await control.Page.Expect(control.Page.GetByTestId("saved-indicator")).ToBeVisibleAsync();
+UiVideoRecordingResult video = await recording.StopAsync();
+Console.WriteLine($"{video.Path}: samples={video.CapturedFrames}, frames={video.EncodedFrames}");
+```
+
+開始は最初のPNGを取得してエンコーダーへ渡すまで待ちます。
+操作は従来のcontrol leaseを使い、録画だけでは入力権を取得しません。
+録画は既存の`ScreenshotAsync`を逐次呼び出すため、Observe権限・対象の
+`AllowScreenshots`・所有者検証・チャンク上限・SHA-256検証をそのまま適用します。
+注釈なしの録画では新しいOperationを要求せず、ゲーム側の動画artifactも追加しません。
+
+**これはスクリーンショットをサンプリングする初期実装です。**
+出力30fpsは毎秒30枚の実画面取得を保証しません。
+実際の取得頻度はSampleIntervalに加え、ジョブpoll・PNG転送・エンコード時間に依存します。
+操作側の受信時刻に基づいて前の画像を繰り返し、待ち時間を短縮せず動画化します。
+短いアニメーションや取得間隔内の操作は映らないことがあります。
+GPUフレーム単位の連続ストリーム、決定的な固定時間刻み出力、音声には対応しません。
+
+`StopAsync`は進行中の観測を取り消し、最後の状態を再取得して1フレーム追加します。
+通信の取消後処理・最終取得・エンコードの待ち時間は録画時間へ加えません。
+停止直前のサンプルと終端フレームによるフレーム単位の端数は残ります。
+最大時間での自動終了は再取得せず最後の取得済み画像で補完します。
+途中の取得・エンコード失敗は`Completion`と`StopAsync`から取得できます。
+停止の待機だけを取り消しても録画の終了処理は継続します。
+開始に渡したCancellationTokenの取消、または停止前の`DisposeAsync`は録画を中断し、
+プロセスと一時出力を回収します。Disposeだけでは完成動画を保存しません。
+
+出力は無音のWebM/VP8で、サイズの異なる画像は指定サイズにレターボックスで収めます。
+保存先は操作側のパスです。既存ファイルは上書きしません。
+同じ親ディレクトリの一時領域へ書き、正常終了後にだけ完成ファイルへ移動します。
+既定の出力上限は64MiBで、書き込み前と公開前に検査します。
+エンコーダー内のバッファにより一時ファイルは上限を超える場合がありますが、
+上限超過の動画を完成ファイルとして公開しません。
+エンコーダーの各書き込みと終了処理には既定10秒の期限を適用します。
+録画中のメモリはフレーム数に比例して蓄積せず、PNG数枚分と通信・エンコーダーのバッファに限定します。
+
+対象範囲は既存Screenshotの描画対象と同じです。
+別ウィンドウのPopup合成、ブラウザーのbackground制限の解除、未対応hostの画像取得は追加しません。
+Browser上のゲームでも既存DiagnosticsからPNGを取得できる構成なら、デスクトップ側Operatorが
+同じAPIでエンコードできます。ブラウザー内のOperatorからFFmpegを起動する機能ではありません。
+
+## 操作・実行結果の動画注釈
+
+`UiVideoRecordingOptions.Annotations`を指定すると、同じclient・TargetIdで行った高水準の
+操作と検証を自動で動画へ合成します。注釈は既定で無効です。
+操作用Pageと観測用Pageが別インスタンスでも、同じTargetIdなら関連付けます。
+
+```csharp
+var editor = control.Page.GetByTestId("editor").WithVideoLabel("入力欄");
+var options = new UiVideoRecordingOptions
+{
+    Annotations = new UiVideoAnnotationOptions
+    {
+        Show = UiVideoAnnotationFeatures.ActionText
+             | UiVideoAnnotationFeatures.AssertionText
+             | UiVideoAnnotationFeatures.TargetOutline
+             | UiVideoAnnotationFeatures.ClickIndicator
+    }
+};
+await using var video = await client.Page(target.Id).StartRecordingAsync("annotated.webm", options);
+await video.StepAsync("編集を確認する", async token =>
+{
+    await editor.FillAsync("demo", token);
+    await editor.PressAsync("Backspace", cancellationToken: token);
+    await control.Page.Expect(editor).ToHaveValueAsync("dem", token);
+});
+await video.StopAsync();
+```
+
+`WithVideoLabel`は不変のLocatorを返し、検索・通常入力・計画JSONを変えません。
+ラベルとStep名は公開動画の文言です。秘密値を指定しないでください。
+ラベル未指定時は操作の一般名だけを使い、検索値・対象名・入力本文・期待する本文を字幕へ流しません。
+通常文字キーはRedactedとして記録し、字幕でも非表示にします。
+Enter・Tab・Backspace・Deleteなどの制御キーと修飾キーは、実際の配送情報から表示します。
+**元画面に表示された文字を自動でぼかす機能ではありません。**
+
+`StepAsync`は処理を一度だけ呼び、例外・取消をそのまま返します。
+同じ録画での並列・入れ子のStepは拒否します。読みやすくするための入力待機や再送は追加しません。
+短い操作も判別できるよう、直近三件の実行結果を設定期間だけ残します。
+低水準のStartAsync呼出は自動字幕の対象外で、`UiRemoteJob.GetExecutionAsync`から情報を取得できます。
+
+ゲーム側の追加Operation `execution-get`はObserve権限と元JobのActor/Session所有者を検証します。
+ジョブごとに最大32イベント、描画メタデータは最大64対象、JSONは32768文字に制限します。
+上限超過分はDroppedEventsで明示し、不完全な実行情報から座標表示を作りません。
+既存の入力結果・failure trace・plan schemaは変更しません。
+古いゲームや権限の異なるcatalogでは、注釈開始をFFmpeg起動前に拒否します。
+
+クリック・キー配送は共通の通常入力送信点、Fillは実際の編集呼出点、検証は条件成立後に記録します。
+字幕の「要求送信」と「実行結果」を区別し、実行結果の表示開始は操作側が結果を受け取った時点です。
+ゲームの入力瞬間と動画フレームの完全な時刻同期を保証するものではありません。
+枠・マークには実行時の対象矩形・実クリック座標を使い、描画時メタデータと
+surface ID・element ID・viewport・矩形が一致する出力フレームだけへ描きます。
+レターボックスと非等方のpixel scaleも変換します。推測の中心座標は使いません。
+
+`IUiAutomationFrameScreenshotHost`は、PNGと同じ同期的なRecordで取得したsnapshotを返す任意契約です。
+通常アプリのnative readbackと診断用offscreenサンプルに対応し、切り抜き・未対応ホスト・
+遷移中の対象・メタデータ取得失敗・位置変更では字幕だけに落とします。
+この情報取得はUIの通常入力経路を置き換えません。
+
+合成には操作側FFmpegのlibass字幕filterと、日本語を表示できるフォントが必要です。
+字幕はデータファイルへ安全に符号化し、ユーザー文言をFFmpegの引数やfilter式へ埋め込みません。
+停止時に操作側で二回目のエンコードを行うため、一時ディスクは動画二本分を使う場合があります。
+完成出力の上限・上書き禁止・取消時回収は注釈ありでも継続します。
+注釈取得・合成に失敗した場合は完成動画を公開しませんが、UI操作の自動再実行もしません。

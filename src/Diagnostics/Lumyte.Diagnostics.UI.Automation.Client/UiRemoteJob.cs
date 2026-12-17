@@ -46,6 +46,15 @@ public sealed class UiRemoteJob
         return new(Id, state, UiAutomationDiagnosticsClient.Text(values, "code"), input, OptionalId(values, "result-artifact-id"), OptionalId(values, "trace-artifact-id"), UiAutomationDiagnosticsClient.Number(values, "revision"));
     }
 
+    /// <summary>Reads bounded sanitized actual input/verification information, requiring Observe and job ownership.</summary>
+    /// <param name="cancellationToken">Cancels metadata retrieval, without resubmitting input.</param>
+    /// <returns>Versioned execution details; printable key values and text are never returned.</returns>
+    public async Task<UiRemoteExecutionInfo> GetExecutionAsync(CancellationToken cancellationToken = default)
+    {
+        await _client.RequireExecutionAsync(cancellationToken);
+        return await _client.ReadExecutionAsync(Id, null, cancellationToken);
+    }
+
     /// <summary>Polls at most four times a second until terminal host cleanup; does not resend input.</summary>
     /// <param name="cancellationToken">Cancels waiting and attempts bounded cancellation of this same job.</param>
     /// <returns>The terminal status.</returns>

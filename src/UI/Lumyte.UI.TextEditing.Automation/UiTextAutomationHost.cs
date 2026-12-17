@@ -5,7 +5,7 @@ using Lumyte.UI.Windowing.TextInput;
 namespace Lumyte.UI.TextEditing.Automation;
 
 /// <summary>Adds exclusive text and candidate automation to a borrowed surface host.</summary>
-public sealed class UiTextAutomationHost : IUiAutomationHost, IUiAutomationTextHost, IUiAutomationImeHost, IUiAutomationRoutingHost, IUiAutomationScreenshotHost
+public sealed class UiTextAutomationHost : IUiAutomationHost, IUiAutomationTextHost, IUiAutomationImeHost, IUiAutomationRoutingHost, IUiAutomationFrameScreenshotHost
 {
     private readonly IUiAutomationHost _host;
     private readonly UiTextInputConnection _connection;
@@ -51,6 +51,11 @@ public sealed class UiTextAutomationHost : IUiAutomationHost, IUiAutomationTextH
     /// <param name = "cancellationToken">The cancellation token.</param>
     /// <returns>The operation result.</returns>
     public ValueTask<byte[]> CapturePngAsync(CancellationToken cancellationToken = default) => _host is IUiAutomationScreenshotHost screenshot ? screenshot.CapturePngAsync(cancellationToken) : throw new NotSupportedException("The host does not provide screenshots.");
+
+    /// <summary>Forwards actual drawing metadata when supported by the borrowed screenshot host.</summary>
+    /// <param name="cancellationToken">Cancels capture without releasing GPU resources early.</param>
+    /// <returns>Pixels and optional metadata.</returns>
+    public async ValueTask<UiAutomationCapturedFrame> CaptureFrameAsync(CancellationToken cancellationToken = default) => _host is IUiAutomationFrameScreenshotHost frames ? await frames.CaptureFrameAsync(cancellationToken) : new(await CapturePngAsync(cancellationToken), null);
 
     /// <summary>Run On Ui Thread Async.</summary>
     /// <typeparam name = "T">The t type.</typeparam>

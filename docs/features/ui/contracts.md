@@ -1829,7 +1829,9 @@ namespace Lumyte.UI.SampleSupport;
 
 internal static class UiSampleScreenshot
 {
-    internal static async ValueTask<byte[]> CaptureAsync(IGraphicDevice device, UiSurface surface, Vector2 scale, CancellationToken cancellationToken)
+    internal static async ValueTask<byte[]> CaptureAsync(IGraphicDevice device, UiSurface surface, Vector2 scale, CancellationToken cancellationToken) => (await CaptureFrameAsync(device, surface, scale, cancellationToken)).Png;
+
+    internal static async ValueTask<Lumyte.UI.Automation.UiAutomationCapturedFrame> CaptureFrameAsync(IGraphicDevice device, UiSurface surface, Vector2 scale, CancellationToken cancellationToken, Lumyte.Mathematics.Colors.SRgba<float>? clearColor = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         surface.UpdateLayout();
@@ -1844,12 +1846,28 @@ internal static class UiSampleScreenshot
         var canvas = new Canvas2D();
         canvas.Begin();
         canvas.Scale(scale);
+        UiAutomationSnapshot? metadata;
+        try
+        {
+            metadata = surface.CaptureAutomationSnapshot();
+            UiAutomationNode? root = metadata.Nodes.FirstOrDefault();
+            if (root is null || root.Bounds.X != 0 || root.Bounds.Y != 0 || root.Bounds.Width != metadata.ViewportSize.X || root.Bounds.Height != metadata.ViewportSize.Y)
+            {
+                metadata = null;
+            }
+        }
+        catch (Exception)
+        {
+            // Optional geometry must not invalidate an otherwise drawable screenshot.
+            metadata = null;
+        }
+
         surface.Record(canvas);
 
         // Once GPU use begins, finish its uncancellable wait before observing request cancellation.
-        byte[] pixels = await UiGraphExercise.DrawAsync(device, target, description, false, canvas.End(), null, null, false, new(0.04f, 0.04f, 0.06f, 1));
+        byte[] pixels = await UiGraphExercise.DrawAsync(device, target, description, false, canvas.End(), null, null, false, clearColor ?? new(0.04f, 0.04f, 0.06f, 1));
         cancellationToken.ThrowIfCancellationRequested();
-        return Encode(description.Width, description.Height, pixels);
+        return new(Encode(description.Width, description.Height, pixels), metadata);
     }
 
     internal static byte[] Encode(uint width, uint height, byte[] pixels)
@@ -1915,7 +1933,7 @@ using Lumyte.UI.Automation;
 
 namespace Lumyte.UI.SampleSupport;
 
-internal sealed class UiSampleScreenshotHost(IUiAutomationHost host, Func<CancellationToken, ValueTask<byte[]>> capture) : IUiAutomationHost, IUiAutomationScreenshotHost
+internal sealed class UiSampleScreenshotHost(IUiAutomationHost host, Func<CancellationToken, ValueTask<byte[]>> capture, Func<CancellationToken, ValueTask<UiAutomationCapturedFrame>>? captureFrame = null) : IUiAutomationHost, IUiAutomationFrameScreenshotHost
 {
     public TimeProvider TimeProvider => host.TimeProvider;
 
@@ -1926,6 +1944,8 @@ internal sealed class UiSampleScreenshotHost(IUiAutomationHost host, Func<Cancel
     public ValueTask<IUiAutomationInputLease> AcquireInputAsync(CancellationToken cancellationToken = default) => host.AcquireInputAsync(cancellationToken);
 
     public ValueTask<byte[]> CapturePngAsync(CancellationToken cancellationToken = default) => capture(cancellationToken);
+
+    public async ValueTask<UiAutomationCapturedFrame> CaptureFrameAsync(CancellationToken cancellationToken = default) => captureFrame is null ? new(await capture(cancellationToken), null) : await captureFrame(cancellationToken);
 }
 ```
 

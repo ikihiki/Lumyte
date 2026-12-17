@@ -42,6 +42,9 @@ public sealed partial class UiAutomationDiagnostics(UiAutomationDiagnosticsRunti
     [DiagnosticOperation(DiagnosticPermission.Observe, Id = "observe-forget", Traffic = DiagnosticOperationTraffic.Control)]
     private DiagnosticResult<UiAutomationJobReceipt> ObserveForget(DiagnosticOperationContext context, string jobId) => runtime.ReadJob(context, jobId, false, "forget");
 
+    [DiagnosticOperation(DiagnosticPermission.Observe, Id = "execution-get", Traffic = DiagnosticOperationTraffic.Stream)]
+    private DiagnosticResult<UiAutomationTargetsReceipt> ExecutionGet(DiagnosticOperationContext context, string jobId) => runtime.ReadExecution(context, jobId);
+
     [DiagnosticOperation(DiagnosticPermission.Observe, Id = "artifact-read", Traffic = DiagnosticOperationTraffic.Standard)]
     private DiagnosticResult<UiAutomationArtifactReceipt> ReadArtifact(DiagnosticOperationContext context, string jobId, string artifactId, [DiagnosticArgument(Minimum = 0)] long offset, [DiagnosticArgument(Minimum = 1, Maximum = 65536)] long count) => runtime.ReadArtifact(context, jobId, artifactId, offset, count);
 }
