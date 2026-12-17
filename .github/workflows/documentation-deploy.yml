@@ -68,14 +68,17 @@ jobs:
           CF_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
           SOURCE_SHA: ${{ steps.plan.outputs.sha }}
           PR_NUMBER: ${{ steps.plan.outputs.pr }}
+          SOURCE_BRANCH: ${{ steps.plan.outputs.branch }}
         with:
           script: |
             const fs = require('node:fs');
             const output = fs.readFileSync(`${process.env.RUNNER_TEMP}/documentation-deploy.log`, 'utf8');
-            const urls = output.match(/https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.pages\.dev/g) || [];
-            const url = urls.find(value => new URL(value).hostname.endsWith(`.${process.env.CF_PROJECT}.pages.dev`));
-            if (!url) throw new Error('No verified deployment URL returned.');
-            await core.summary.addLink('Documentation preview', url).write();
+            const {pathToFileURL} = require('node:url');
+            const {resolve} = require('node:path');
+            const {deploymentLinks} = await import(pathToFileURL(resolve('tools/docs/deploy/plan.mjs')).href);
+            const {url, deploymentUrl} = deploymentLinks(output, process.env.CF_PROJECT, process.env.SOURCE_BRANCH);
+            await core.summary.addLink('Documentation preview (latest)', url)
+              .addBreak().addLink('This deployment', deploymentUrl).write();
             const number = Number(process.env.PR_NUMBER);
             if (number) {
               const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: number});
