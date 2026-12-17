@@ -1,4 +1,5 @@
 const owners = new WeakMap();
+let nextTouchContact = 0;
 
 export function attach(canvas, title, width, height, preserveFocus, ownWheelDefaults = false) {
     if (!(canvas instanceof HTMLCanvasElement) || !canvas.isConnected) {
@@ -120,6 +121,55 @@ export function attach(canvas, title, width, height, preserveFocus, ownWheelDefa
             if (canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
         }
     };
+    // DOM pointer IDs may be reused; logical contact IDs must not be.
+    const touches = new Map();
+    const publishTouch = (contact, phase, event) => {
+        record({ type: 7, contact: contact.id, phase, x: contact.x, y: contact.y,
+            pressure: phase >= 2 ? 0 : (Number.isFinite(event?.pressure) ? event.pressure : null),
+            capture: ++handle.captureSequence });
+    };
+    const endTouch = (pointerId, phase, event) => {
+        const contact = touches.get(pointerId);
+        if (!contact) return;
+        touches.delete(pointerId);
+        publishTouch(contact, phase, event);
+        if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
+    };
+    const cancelTouches = () => {
+        for (const pointerId of [...touches.keys()]) endTouch(pointerId, 3);
+    };
+    const cancelPointers = handle.cancelMouse;
+    handle.cancelMouse = () => { cancelPointers(); cancelTouches(); };
+    const touch = event => {
+        if (event.pointerType !== "touch") return;
+        if (!handle.inputEnabled || handle.inputFault || handle.detached || document.hidden || !canvas.isConnected) {
+            cancelTouches();
+            return;
+        }
+        if (event.type === "pointercancel") { endTouch(event.pointerId, 3, event); return; }
+        const rect = canvas.getBoundingClientRect();
+        if (!(rect.width > 0 && rect.height > 0)) { cancelTouches(); return; }
+        let contact = touches.get(event.pointerId);
+        if (event.type === "pointerdown") {
+            if (contact) return;
+            try {
+                canvas.setPointerCapture(event.pointerId);
+                if (!canvas.hasPointerCapture(event.pointerId)) return;
+            } catch { return; }
+            // Focus before publishing Down, so focus transitions cannot cancel this new series.
+            if (!handle.preserveFocus && ![...handle.proxies.values()].includes(document.activeElement)) canvas.focus({ preventScroll: true });
+            contact = { id: ++nextTouchContact };
+            touches.set(event.pointerId, contact);
+        }
+        if (!contact) return;
+        contact.x = (event.clientX - rect.left) * canvas.clientWidth / rect.width;
+        contact.y = (event.clientY - rect.top) * canvas.clientHeight / rect.height;
+        event.preventDefault();
+        if (event.type === "pointerup") endTouch(event.pointerId, 2, event);
+        else publishTouch(contact, event.type === "pointerdown" ? 0 : 1, event);
+    };
+    for (const name of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) listen(name, touch, { passive: false });
+    listen("lostpointercapture", event => endTouch(event.pointerId, 3));
     handle.captureSequence = 0;
     for (const name of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) listen(name, mouse);
     listen("lostpointercapture", event => { if (event.pointerId === mousePointer) cancelMouse(); });
@@ -129,7 +179,7 @@ export function attach(canvas, title, width, height, preserveFocus, ownWheelDefa
             if (!physicalButtons) blocked = false;
         }
     });
-    const visibility = () => { if (document.hidden || !canvas.isConnected) cancelMouse(); };
+    const visibility = () => { if (document.hidden || !canvas.isConnected) handle.cancelMouse(); };
     document.addEventListener("visibilitychange", visibility);
     handle.visibility = visibility;
     handle.connectionObserver = new MutationObserver(visibility);
@@ -147,7 +197,7 @@ export function attach(canvas, title, width, height, preserveFocus, ownWheelDefa
     handle.setLogicalFocus = focused => {
         if (handle.logicalFocus !== focused) {
             handle.logicalFocus = focused;
-            if (!focused) cancelMouse();
+            if (!focused) handle.cancelMouse();
             record({ type: 4, down: focused });
         }
         handle.capture();
@@ -159,6 +209,7 @@ export function attach(canvas, title, width, height, preserveFocus, ownWheelDefa
     canvas.title = title;
     if (preserveFocus) canvas.tabIndex = -1;
     else if (canvas.tabIndex < 0) canvas.tabIndex = 0;
+    canvas.style.touchAction = "none";
     canvas.style.display = "none";
     canvas.style.width = `${width}px`;
     canvas.style.height = `${height}px`;

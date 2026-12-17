@@ -12,10 +12,11 @@ class Canvas {
         this.isConnected = true;
         this.listeners = new Map();
         this.gpu = {};
+        this.capturedPointers = new Set();
     }
-    setPointerCapture(id) { if (this.failCapture) throw new Error("capture failed"); this.captured = id; }
-    hasPointerCapture(id) { return this.captured === id; }
-    releasePointerCapture(id) { if (this.captured === id) { this.captured = null; this.dispatch("lostpointercapture", { pointerId: id }); } }
+    setPointerCapture(id) { if (this.failCapture) throw new Error("capture failed"); this.captured = id; this.capturedPointers.add(id); }
+    hasPointerCapture(id) { return this.capturedPointers.has(id); }
+    releasePointerCapture(id) { if (this.capturedPointers.delete(id)) { if (this.captured === id) this.captured = null; this.dispatch("lostpointercapture", { pointerId: id }); } }
     get clientWidth() { return Number.parseFloat(this.style.width) || 300; }
     get clientHeight() { return Number.parseFloat(this.style.height) || 150; }
     getContext(name) { return name === "webgpu" ? this.gpu : null; }
@@ -242,4 +243,108 @@ test("wheel defaults are opt-in, canvas-scoped and released with input ownership
         assert.equal(wheel(true), false);
         assert.deepEqual(JSON.parse(api.drainInput(handle)), []);
     }
+});
+
+function touchEvent(canvas, type, pointerId, x = 30, y = 40) {
+    canvas.dispatch(type, { type, pointerType: "touch", pointerId, clientX: x, clientY: y, pressure: 0.6, preventDefault() {} });
+}
+
+test("touch drag preserves contact, pressure, logical positions and terminal coordinates", () => {
+    const canvas = new Canvas();
+    const handle = api.attach(canvas, "touch", 100, 50, false);
+    assert.equal(canvas.style.touchAction, "none");
+    canvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 200, height: 100 });
+    touchEvent(canvas, "pointerdown", 7);
+    touchEvent(canvas, "pointermove", 7, 50, 60);
+    touchEvent(canvas, "pointerup", 7, 250, 140);
+    const events = JSON.parse(api.drainInput(handle)).filter(e => e.type === 7);
+    assert.deepEqual(events.map(e => e.phase), [0, 1, 2]);
+    assert.equal(new Set(events.map(e => e.contact)).size, 1);
+    assert.deepEqual(events.map(e => [e.x, e.y]), [[10, 10], [20, 20], [120, 60]]);
+    assert.equal(events[0].pressure, 0.6);
+    assert.equal(events[2].pressure, 0);
+    assert.ok(events[0].capture < events[1].capture && events[1].capture < events[2].capture);
+    assert.equal(canvas.hasPointerCapture(7), false);
+    touchEvent(canvas, "pointerdown", 7);
+    const next = JSON.parse(api.drainInput(handle)).find(e => e.type === 7);
+    assert.notEqual(next.contact, events[0].contact);
+    api.detach(handle);
+});
+
+test("multiple touches remain independent and capture loss cancels only its contact", () => {
+    const canvas = new Canvas();
+    const handle = api.attach(canvas, "touch", 100, 50, true);
+    touchEvent(canvas, "pointerdown", 1);
+    touchEvent(canvas, "pointerdown", 2);
+    assert.equal(canvas.hasPointerCapture(1), true);
+    assert.equal(canvas.hasPointerCapture(2), true);
+    canvas.releasePointerCapture(1);
+    touchEvent(canvas, "pointermove", 1);
+    touchEvent(canvas, "pointermove", 2);
+    touchEvent(canvas, "pointerup", 2);
+    const events = JSON.parse(api.drainInput(handle)).filter(e => e.type === 7);
+    assert.deepEqual(events.map(e => e.phase), [0, 0, 3, 1, 2]);
+    assert.notEqual(events[0].contact, events[1].contact);
+    assert.equal(events[2].contact, events[0].contact);
+    assert.equal(events[3].contact, events[1].contact);
+    api.detach(handle);
+});
+
+test("touch cancellation covers browser cancel, blur, hiding and removal", () => {
+    for (const cancel of [
+        (c, h) => touchEvent(c, "pointercancel", 1),
+        (c, h) => c.dispatch("blur", { relatedTarget: null }),
+        (c, h) => api.show(h, false),
+        (c, h) => { document.hidden = true; document.dispatch("visibilitychange"); },
+        (c, h) => { c.isConnected = false; document.dispatch("visibilitychange"); },
+    ]) {
+        const canvas = new Canvas();
+        const handle = api.attach(canvas, "touch", 100, 50, false);
+        touchEvent(canvas, "pointerdown", 1);
+        cancel(canvas, handle);
+        const events = JSON.parse(api.drainInput(handle)).filter(e => e.type === 7);
+        assert.deepEqual(events.map(e => e.phase), [0, 3]);
+        assert.equal(canvas.hasPointerCapture(1), false);
+        document.hidden = false;
+        api.detach(handle);
+    }
+});
+
+test("failed touch capture and orphan motion cannot start a logical contact", () => {
+    const canvas = new Canvas();
+    const handle = api.attach(canvas, "touch", 100, 50, true);
+    canvas.failCapture = true;
+    touchEvent(canvas, "pointerdown", 1);
+    touchEvent(canvas, "pointermove", 1);
+    touchEvent(canvas, "pointerup", 1);
+    assert.deepEqual(JSON.parse(api.drainInput(handle)), []);
+    api.detach(handle);
+});
+
+test("disabling acquisition clears contacts and stale moves cannot revive them", () => {
+    const canvas = new Canvas();
+    const handle = api.attach(canvas, "touch", 100, 50, true);
+    touchEvent(canvas, "pointerdown", 1);
+    api.setInputEnabled(handle, false);
+    assert.equal(canvas.hasPointerCapture(1), false);
+    assert.deepEqual(JSON.parse(api.drainInput(handle)), []);
+    api.setInputEnabled(handle, true);
+    api.drainInput(handle);
+    touchEvent(canvas, "pointermove", 1);
+    touchEvent(canvas, "pointerup", 1);
+    assert.deepEqual(JSON.parse(api.drainInput(handle)), []);
+    touchEvent(canvas, "pointerdown", 1);
+    assert.equal(JSON.parse(api.drainInput(handle)).filter(e => e.type === 7).length, 1);
+    api.detach(handle);
+});
+
+test("detach releases every touch capture and clears the retired input queue", () => {
+    const canvas = new Canvas();
+    const handle = api.attach(canvas, "touch", 100, 50, true);
+    touchEvent(canvas, "pointerdown", 1);
+    touchEvent(canvas, "pointerdown", 2);
+    api.detach(handle);
+    assert.equal(canvas.hasPointerCapture(1), false);
+    assert.equal(canvas.hasPointerCapture(2), false);
+    assert.deepEqual(JSON.parse(api.drainInput(handle)), []);
 });
