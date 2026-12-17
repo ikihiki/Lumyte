@@ -63,4 +63,36 @@ public sealed class BufferedAcquisitionTests
         Assert.True(source.TryGetInputWindowId(replacement.Id, out InputWindowId next));
         Assert.NotEqual(original, next);
     }
+
+    /// <summary>Checks browser touch registration, ordering, focus cancellation, and closure.</summary>
+    [Fact]
+    public void TouchAcquisitionPreservesContactAndWindowLifetime()
+    {
+        using var platform = new TestPlatform();
+        var window = (TestWindow)platform.CreateWindow(new());
+        using var source = new BufferedInputSource(() => { }, _ => { }, () => platform.Windows, "test", enableTouch: true);
+        using var input = new InputSystem([source]);
+        var records = new List<InputRecord>();
+        input.Recorded += records.Add;
+        source.Focus(window.Id, true);
+        source.Touch(window.Id, new TouchData(new(1), TouchPhase.Began, new(10, 20), 0.5f));
+        source.Touch(window.Id, new TouchData(new(1), TouchPhase.Moved, new(30, 40), 0.6f));
+        source.Touch(window.Id, new TouchData(new(1), TouchPhase.Ended, new(50, 60), 0));
+        input.Update();
+        InputRecord[] touches = records.Where(item => item.Data is TouchData).ToArray();
+        Assert.Equal(3, touches.Length);
+        Assert.Equal(new(50, 60), Assert.IsType<TouchData>(touches[2].Data).Position);
+        Assert.All(touches, item => Assert.Equal(touches[0].DeviceId, item.DeviceId));
+        Assert.All(touches, item => Assert.Equal(touches[0].WindowId, item.WindowId));
+        records.Clear();
+        source.Touch(window.Id, new TouchData(new(2), TouchPhase.Began, new(1, 2), null));
+        source.Focus(window.Id, false);
+        input.Update();
+        Assert.Contains(records, item => item.DeviceId == touches[0].DeviceId && item.Data is FocusData { IsFocused: false });
+        Assert.Empty(input.GetState(touches[0].DeviceId, touches[0].WindowId).TouchContacts);
+        records.Clear();
+        source.Close(window.Id);
+        input.Update();
+        Assert.Equal(3, records.Count(item => item.Data is WindowInputClosedData));
+    }
 }
