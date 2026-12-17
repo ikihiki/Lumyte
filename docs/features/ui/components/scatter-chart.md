@@ -1,0 +1,66 @@
+# UI：散布図（ScatterChart）
+
+観測したX/Yの組を独立した点として表示します。
+
+## 点の大きさ
+
+`markerSize` で点の直径を変えます。点同士は線でつなぎません。
+
+<!-- lumyte:example id=look-scatter-chart kind=drawing2d -->
+```csharp
+using Lumyte.UI;
+using Lumyte.UI.Charts;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Charts.Compose;
+
+var values = new ChartSeries("samples", "Samples", new ChartPoint[] {
+    new(0, 20), new(1, 50), new(2, 35), new(3, 80)
+}, new(0.15f, 0.45f, 0.85f, 1));
+
+return UiPreview.Show(() =>
+    ScatterChart(viewport: new ChartViewport(0, 3, 0, 100),
+        series: new[] { values }, markerSize: 8, width: 280, height: 140,
+        automationName: "Four observations", with: [Align.Center()]));
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("Expected a visible chart component.");
+}
+```
+
+## 状態とイベント
+
+表示範囲と選択はScatterChartが管理します。系列・範囲を更新するときは新しい値またはSignalを渡します。
+
+## Playground
+
+`markerSize` で点の直径を変えます。点同士は線でつなぎません。
+
+## 主なプロパティ
+
+| 引数 | 既定値 | 役割 |
+| --- | --- | --- |
+| `viewport` | 要指定 | 有限なX/Yの表示範囲 |
+| `series` | 空 | 観測点の系列 |
+| `markerSize` | 6 | 正の有限な直径。論理単位 |
+| `axes / legend / inspection` | null | 軸・凡例・観測値の操作 |
+
+## キーボードとアクセシビリティ
+
+`inspection`を指定した場合に限り、Tabでフォーカスし、矢印・Home・Endで観測点を参照できます。Escapeで解除します。
+値の一覧が必要な場合はTextやDataGridも併置してください。
+
+## 注意点
+
+欠測（Yがnull）の点は描きません。直径は範囲を変えても一定です。日時の数値化と書式は利用側で扱います。
+
+## 関連部品
+
+[LineChart](line-chart.md) ／ [ChartScale](chart-scale.md) ／ [LinePlot](line-plot.md) ／ [ScatterPlot](scatter-plot.md) ／ [ChartLegend](chart-legend.md)
+
+[チャートAPIの詳細](../charts/reference.md) ／ [使い方ガイド](../charts/line-chart.md) ／ [部品一覧](../components.md)
+
+[宣言](../../../../src/UI/Lumyte.UI.Charts/Compose.ScatterChart.cs)

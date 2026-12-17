@@ -41,7 +41,7 @@
 - 状態と操作：[保存と二重送信の防止](features/ui/concepts/state.md) ／ [通知と選択](features/ui/controls.md) ／ [音量と値の確定](features/ui/numeric.md)
 - 設定画面：[スイッチ](features/ui/controls.md) ／ [スライダー](features/ui/numeric.md) ／ [進捗バー](features/ui/media.md)
 - 一覧：[色を選ぶ](features/ui/collections.md) ／ [スクロール](features/ui/scroll.md) ／ [1万行の仮想化](features/ui/virtualization.md)
-- データ表示：[階層を開く](features/ui/tree-view.md) ／ [列を揃える](features/ui/data-grid.md) ／ [折れ線チャート](features/ui/charts/line-chart.md)
+- データ表示：[階層を開く](features/ui/tree-view.md) ／ [列を揃える](features/ui/data-grid.md) ／ [チャートの欠測と範囲共有](features/ui/charts/line-chart.md) ／ [軸と凡例](features/ui/components/line-chart.md#example-axes-and-legend) ／ [観測点の値表示](features/ui/components/line-chart.md#example-inspect-point)
 - 表示の切り替え：[タブ](features/ui/tabs.md) ／ [メニュー](features/ui/menus.md) ／ [通知](features/ui/dialogs.md)
 - 描画と配置：[矩形と円](features/graphics/drawing2d/shapes.md) ／ [グリッドの列を変える](features/composition/README.md)
 
@@ -196,3 +196,11 @@ dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/get
 - [UI：階層一覧](features/ui/tree-view.md) — `features/ui/tree-view.md#workflow`
 - [UI：項目と単一選択](features/ui/collections.md) — `features/ui/collections.md#workflow`
 - [WebViewの内部契約（開発用）](features/ui/webview.md) — `features/ui/webview.md#workflow`
+
+## チャートの部品見本
+
+- [ScatterChart](features/ui/components/scatter-chart.md)：観測したX/Yの組を独立した点として表示します。
+- [ChartScale](features/ui/components/chart-scale.md)：複数のPlotへ共通のX/Y座標と描画領域を渡します。
+- [LinePlot](features/ui/components/line-plot.md)：ChartScale内に、観測点を入力順に結ぶ線を描きます。
+- [ScatterPlot](features/ui/components/scatter-plot.md)：ChartScale内に、観測した位置の点マーカーを描きます。
+- [ChartLegend](features/ui/components/chart-legend.md)：系列の色・名前と、線や点の記号を表示します。

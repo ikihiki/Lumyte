@@ -143,3 +143,82 @@ Scaleはラベルのadvance幅・高さを測定して余白を求め、同じ�
 
 ラベルの回転・改行・最適な配置探索、凡例の系列切替、hover・zoom操作は追加していない。
 Browser実表示、実フォントの見た目、全solution CIと他OSは今回再検証していない。
+
+## 観測点のInspectionとポインター在席
+
+main `15ff7896a`を基点に、通常の`LineChart`／`ScatterChart`へ任意の
+`ChartInspection`を追加した。具体的Chartが選択状態を管理する。
+指定した論理距離内の観測点にクロスヘア・マーカー・書式付きTooltipを表示する。
+線分上の補間値ではない。同距離では後から重なる系列・点を優先する。
+focus中は矢印・Home・Endで入力順の点を移動し、Escapeで解除する。
+欠測・範囲外の点は対象にしない。
+
+mouseの在席通知は明示的opt-inで通常の入力配送から分離した。
+ネイティブ対象間の移動・対象外への移動・デバイス切断でも退出を通知し、
+押下系列・captureを在席解除だけで取り消さない。
+オーバーレイの再記録を系列のgeometryから分離し、hoverで系列を再構築しない。
+
+- UI CPU：508件成功。既存profiling契約を含む。
+- Charts CPU：64件成功。複数ポインターの退出順も含む。
+- Application CPU：132件成功。Hosted retained CPU17件を含む。
+- Documentation CPU：67件成功。
+- Documentation Integration：32件成功。
+- Hosted retained／通常描画のWgpu画素比較：1件成功、skipなし。
+  Inspection表示と選択の維持を比較した。
+- 実フォント（DejaVu Sans）を使ったGPUプレビューも生成し、
+  クロスヘアと観測値Tooltipの表示を目視確認した。
+
+点探索はO(n)で、空間索引・大量データ性能の保証は追加していない。
+高度なScale／Plot合成のInspection公開API、補間、zoom／pan、範囲選択、
+チャート間カーソル同期は今回の対象外。Browser実表示・他OS・NativeAOT・
+全solution CIは再検証していない。
+
+今回の独立したテスト群は合計804件成功、失敗・skipなし。
+Markdown lintは508ファイルで指摘なし。
+
+## 新しい文書構成への対応
+
+main `a368aa139`の文書再編を取り込んだ。
+部品見本を`components/line-chart.md`、欠測・範囲共有・Scale合成の説明を
+`charts/line-chart.md`へ分け、既存の実行IDを維持した。
+軸と凡例、観測点の値表示の独立したカードを追加し、一覧から案内する。
+古い未実装一覧とキーボード非対応の説明を実装に合わせて修正した。
+
+- Documentation CPU：165件成功。新しいカードの生成コードとクリック後の描画増加を含む。
+- Documentation Integration：32件成功。全172実行IDと追加カードの種類を検査した。
+- Markdown lint：574ファイル、指摘なし。
+- DocFX：153ページ生成、警告・エラーなし。追加カードとAPIのHTML出力も確認した。
+
+サイト生成は既存の公開済みWasm成果物を参照したHTML生成の検証であり、
+新しいカードのBrowser実表示・入力・画像取得は今回再検証していない。
+
+## UIリファレンスへのチャート掲載
+
+main `bc3748197`のリファレンス構成を取り込み、`charts/reference.md`を追加した。
+API索引とリファレンス目次、既存の見本・ガイドから案内する。
+LineChart／ScatterChart、Scale／Plot、凡例、データ・範囲・軸・選択状態について、
+実装と照合した型・既定値・入力制約・所有関係・キー操作と定義へのリンクを記載した。
+
+- Documentation CPU：186件成功、失敗・skipなし。
+- Documentation Integration：32件成功、失敗・skipなし。mainの追加例と既存のチャート例のIDを維持した全193件を照合した。
+- Markdown lint：584ファイル、指摘なし。
+- DocFX：162ページ生成、警告・エラーなし。新ページ・索引のHTMLと、参照先ファイルの存在を確認した。
+
+HTML生成は既存Wasm成果物を参照した。今回はリファレンスの文章・導線の追加であり、
+Browserの実表示・新しい操作の録画は再実施していない。
+
+## 部品別リファレンスの統一
+
+「部品：チャート」にLineChart、ScatterChart、ChartScale、LinePlot、ScatterPlot、
+ChartLegendをまとめた。既存LineChartの実行IDを維持し、残り5部品には個別ページ・
+独立した実行例・Playground・既定値と制約・操作と関連リンクを追加した。
+Plotの例は直接の親としてScaleを含み、単独動作するという誤解を避ける。
+カタログの模式図、API索引、共通の実行例登録とサンプル一覧も更新した。
+
+- Documentation CPU：197件成功、失敗・skipなし。
+- Documentation Integration：33件成功、失敗・skipなし。205実行IDと追加5例を照合した。
+- 公開契約のNodeテスト：33件成功。チャート6部品の分類・索引・カタログ登録も検査する。
+- DocFX：179ページ生成、警告・エラーなし。
+- 実Wasmを再publishし、CSP有効のChrome／SwiftShaderで全Browser検証が成功した。
+  49部品のPlayground、128初期プレビューの取得、入力・再起動・資源解放を含む。
+  新しい5部品の初期画像も目視確認した。

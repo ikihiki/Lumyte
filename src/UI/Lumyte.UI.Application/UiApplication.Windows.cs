@@ -119,7 +119,11 @@ public sealed partial class UiApplication
         TextLayoutProvider = _textFactory?.Invoke(_services) ?? (_textFactory is not null ? throw new UiApplicationException("invalid-editor") : null);
         if (Driver.InputSource is { } source)
         {
-            _router = new(source, source, (origin, device, input) => !HasInputLease && Popups.Dispatch(new(origin, input, device)));
+            _router = new(
+                source,
+                source,
+                (surface, origin, device, input) => !HasInputLease
+                    && (input is UiPointerPresenceLostInput ? surface.Dispatch(input) : Popups.Dispatch(new(origin, input, device))));
             Driver.DispatchInput = DispatchPhysicalInput;
         }
 
