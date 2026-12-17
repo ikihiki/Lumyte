@@ -1,5 +1,15 @@
 # Pipelines
 
+同じ原画から大小の画像を作るとき、読み込みは 1 回で済みます。縮小はどちらから始めてもよく、一覧に出すのは両方ができてからです。Pipelines では、処理の間に必要な待ち合わせを矢印で表します。
+
+```text
+              ┌→ 大きい画像 ─┐
+原画を読む ───┤              ├→ 一覧に出す
+              └→ 小さい画像 ─┘
+```
+
+順序を決めてもスレッドは増えません。特定のスレッドで仕事を動かすなら[Execution](../execution/README.md)、型付きの CPU 処理をつなぐなら両者を組み合わせた `Lumyte.Pipelines.Execution` を使います。画像そのものの扱いは[画像の読み込み](../resources/images.md)、描画パスの依存関係は [RenderGraph](../graphics/gpu.md) を参照してください。
+
 ## 処理をつないで段数を数える
 
 入力と変換の2段を一組にします。「もう一組つなぐ」を押すと、実行計画の段数が2、4、6と増えます。
@@ -33,155 +43,86 @@ if (count != 4)
 }
 ```
 
-依存関係は前の組の末尾から次の組の先頭へ張ります。例は10段で止まります。ここで試すのは計画の構築で、ワーカースレッドの起動ではありません。
+`PipelineDependency(0, 1)` は「0 番が成功したら 1 番へ」です。番号は名前ではなく配列の位置です。最初の追加では `Concat` で 1 番から 2 番へつなぎます。例は 10 段で止まり、実際の変換は行いません。
 
-例えば画像を読む処理と縮小する処理は直列、同じ原画から異なるサイズを作る処理は分岐です。[画像の読み込み](../resources/images.md)で題材を、[実行基盤](../execution/README.md)で仕事を進める側を確認します。描画パスをつなぐ場合は [RenderGraph](../graphics/gpu.md) と比較してください。
+```text
+0 Input → 1 Convert → 2 Input → 3 Convert
+```
+
+繰り返し使うのは設計図の `PipelineTemplate` です。`CompiledPipelinePlan` は 1 回分の実行状態を持つため、実行ごとに作ります。`ExecuteAsync` に渡す実行役（`IPipelineStageExecutor<TContext>`）が、各段の名前と番号を受け取って実際の処理を始めます。
+
+## 全部を待つか、片方を選ぶか
+
+- **両方が必要**：冒頭の画像のように二つとも成功してほしい場合は、既定の `PipelineJoin.All` を使います。
+- **どちらかを選ぶ**：手元の例の `Choose` は `TryComplete(true)` で `Yes`、`TryComplete(false)` で `No` を選びます。選ばれなかった側はスキップされるので、合流する `Merge` は `PipelineJoin.Any` にします。`All` のままだと合流先もスキップされます。
+
+**よくある間違い：** `Any` は「先に終わった方で進む」という意味ではありません。どちらの方式でも、すべての前段が終了またはスキップされてから、条件に合うものが全部か、一つ以上かを判定します。
+
+## 送信と完了を分ける
+
+手元の `ExternalCompletionAsync` では、デバイスの代わりに `TaskCompletionSource` で完了を知らせます。実機の GPU には送信しません。
+
+```text
+PrepareResources ─┐
+                  ├→ Record → Submit ── Always ─→ Wait → Publish
+Payload ──────────┘                                ↑
+                                      外部処理の終了通知
+```
+
+1. `PrepareResources` と `Payload` が始まります。片方だけに完了を通知しても `Record` は始まりません。
+2. 両方が成功すると `Record`、`Submit` へ進みます。送信しても、まだ結果は公開できません。
+3. `Wait` は完了通知用の `PipelineStageCompletionToken` を保存し、`Start` からすぐに戻ります。実行役が外部処理の終了を確認してから `TryComplete()` を呼ぶと、通常は `Publish` に進みます。二度目の通知は受理されず、戻り値が `false` になります。
+
+実行役は各段の終了を一度だけ知らせます。成功は `TryComplete`、失敗は `TryFail`、キャンセルは `TryCancel` です。`TryComplete(false)` はキャンセルではなく、偽の分岐を選ぶ成功通知です。
+
+**送信後にキャンセルしたら？** 未開始の通常処理を止めても、送信済みの仕事が入力を読み終えたとは限りません。例では終了通知まで `ExecuteAsync` は完了せず、最後に `Publish` を実行せず、待っていた側が `OperationCanceledException` を受け取ります。[入力バッファをいつ返すか](../execution/ownership.md)も、この区別で決まります。
+
+`Wait` には二つの指定があります。`PipelineCondition.Always` は失敗・キャンセル・スキップでも前段の条件を満たし、`cleanup: true` は失敗・キャンセル後もこの段を実行できるようにします。そもそも送信していない場合は、来るはずのない通知を待たずに `Wait` を終えます。
+
+## CPU の計算をつなぐ
+
+数値や文字列を次の段へ渡すだけなら、自分で完了通知を管理する必要はありません。`CpuPipelineModule` のビルダーで、同期処理を `Stage`、待ちを含む処理を `StageAsync` にします。一度作った `CpuValue<T>` を二つの段に渡しても、元の計算は 1 回です。
+
+```text
+入力 4 ─┬→ delayed     : 通知の値 3 を待って 4 + 3 = 7 ─┐
+        └→ independent : 4 × 2 = 8 ────────────────────┴→ join = 15
+```
+
+**チャレンジ：** CPU の同時実行数が 1 なら、`delayed` が通知を待つ間に `independent` は終われるでしょうか。手元の `CpuPipelineDemo` で `release.SetResult(3)` の直前を見てください。`await` 中は実行枠を使わないため、`independent` は 1 回実行済み、`join` はまだ 0 回です。
+
+### 繰り返し実行するとき
+
+1. `ExecutionRuntime` を作る前に、繰り返す定義を `CpuPipelineModule` の `RegisterTemplate` で登録します。単発の処理ならビルダーの `Build` で直接プログラムを作れます。
+2. 起動後、登録から `CreateInstance()` で 1 回分を作ります。`ExecuteAsync` の結果を一度受け取ってから `Dispose` します。完了しただけでは登録の `MaxInstances` の枠は戻りません。
+3. 前回の値を次へ渡すなら、実行済みのインスタンスではなく `PipelineSession` を使います。例では 2、3 の順に渡すと合計は 5。同じ定義でも別のセッションに 7 を渡すと 7 です。最初のセッションを `ResetAsync` して 1 を渡すと 1 に戻ります。
 
 ## 手元での実行と検証
 
-段階・分岐・fork/join・外部完了通知を組み合わせます。managed executorで、GPUやAudioなしに実行順序と完了を検証します。
+`plan` のプレビューと違い、こちらは処理を実行します。実行順序や値が想定と違うと例外で止まります。GPU や音声デバイスは不要です。
 
 ## 実行環境と操作
 
-Run directly or through the sample launcher:
-
 ```sh
-dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/pipelines/README.md#workflow
 dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/pipelines/README.md#workflow
 ```
 
-The executable throws if any assertion fails. It exercises a straight typed
-input/increment template, two flattened invocations with distinct call sites,
-and two independent one-shot plans (10 -> 11 and 20 -> 21). It also checks both
-branch ports and an explicit OR merge. Resource preparation and payload start
-independently; their AND join gates recording, submission and publication.
-Publication waits for a manually signaled TaskCompletionSource representing
-external completion, not merely submission. Wait is a cleanup stage reached by
-an Always edge, so fault/cancellation cannot suppress an already-submitted
-operation’s drain. The external adapter retains ownership until callback
-quiescence; if submission never happened, Wait completes without a callback.
-Ordinary Publish remains suppressed after fault/cancellation. No GPU, audio device or actual
-hardware completion is claimed.
+最後に `Pipelines: templates, both branch ports, fork/join and external completion passed (managed; no GPU).` と表示されます。読みたい動作から、以下の実行コードを探してください。
 
-Only ManagedExecutor maps logical keys to execution targets and typed callbacks.
-Compiled metadata contains no application delegate or target. Reuse immutable
-PipelineTemplate metadata through its direct constructor and pure Concat;
-construct each CompiledPipelinePlan directly and never rerun it. Array positions
-identify call sites; dependencies point from Before to After. Metadata snapshots
-caller arrays, demonstrated by mutating the original arrays before execution.
+- `TemplatesAsync`：元の配列を変更しても定義は変わりません。二組をつないでも後半の `Input` で元の入力を読み直すので、10 は 11、20 は 21 になります。
+- `BranchAsync` と `ExternalCompletionAsync`：真偽両方の分岐、送信後の成功とキャンセル、完了の二重通知を比べます。
+- `BoundaryEnvironmentDemo`：子では子の実行環境、出口と続きでは親の実行環境を使います。
+- `CpuPipelineDemo`：ホストが起動・停止と CPU ジョブを進めます。ネイティブでは `Cooperative` と `ThreadPool` の両方を試します。`Templates` は別々の呼び出しと値の共有、`Sessions` は状態の引き継ぎを比べます。
+- `SubPipelines`：子が返す値は 6 でも、別の非同期処理が残っている間は親の `after` は始まりません。子全体が終わると 1 を足して 7 になります。これは CPU の完了で、GPU の完了ではありません。
+- `HighArity` は異なる型の 10 入力、`SingleCommand` は同期処理だけの子を一つのコマンドにまとめる例です。後者では論理上の段を残しつつ、実際に配送する段を減らします。
 
-Strict NativeAOT validation uses the same executable and assertions:
+Native AOT でも同じ ID を使えます。
 
 ```sh
-dotnet publish samples/Lumyte.Documentation.Runner -c Release -p:PublishAot=true -p:ILLinkTreatWarningsAsErrors=true -p:IlcTreatWarningsAsErrors=true -o artifacts/pipelines-aot
-./artifacts/pipelines-aot/Lumyte.Pipelines.Sample
+dotnet publish samples/Lumyte.Documentation.Runner -c Release -p:LumyteSamplePlatform=Aot -p:PublishAot=true -p:ILLinkTreatWarningsAsErrors=true -p:IlcTreatWarningsAsErrors=true -o artifacts/pipelines-aot
+artifacts/pipelines-aot/Lumyte.Documentation.Runner --id features/pipelines/README.md#workflow
 ```
 
-### CPU integration
-
-The same executable also runs CpuPipelineDemo using Lumyte.Pipelines.Execution.
-This separate integration library provides CpuPipelineModule and typed CPU
-construction scopes; the neutral graph examples above still use direct plans.
-No additional executable, launcher ID or AOT producer is needed.
-
-Five programs are built under one module before ExecutionRuntime construction
-freezes declarations. Assertions cover heterogeneous unary/binary values with a
-shared producer executed once, an actually suspended StageAsync with an
-independent sibling and gated consumer, both boolean branch ports with Merge,
-identity without a CPU transform, and rejection of a second ExecuteAsync.
-The async callback checks that Execution supplies a SynchronizationContext both
-before and after its await. No detached Task.Run, automatic pumping or fake
-scheduler is used.
-
-Each case runs with Host placement and one worker in Cooperative and ThreadPool
-modes on native platforms. Browsers run only Cooperative, selected at runtime
-with OperatingSystem.IsBrowser(). The caller synchronously pumps host lifecycle
-and jobs with a finite timeout, preserving the fixed host thread, and awaits
-each completed source-backed result exactly once. StopAsync is likewise pumped
-and observed in finally. Programs are disposed only after their result has
-been observed; they do not own the borrowed runtime or managed input. The
-runtime exposes StopAsync for teardown, not IDisposable.
-
-The managed samples lane and balanced-2 AOT group both register this consumer.
-The existing strict NativeAOT invocation above exercises both the neutral graph
-and CPU integration assertions; no GPU or hardware execution is claimed.
-
-### Typed CPU template execution
-
-CpuPipelineDemo.Templates uses the public template API in this separate sample
-assembly, without friend access or reflection factories. It runs with one
-worker in Cooperative and ThreadPool modes on native platforms, and selects
-Cooperative on browser targets. The existing managed launcher and NativeAOT
-consumer include these calls; no executable or AOT publication is added.
-
-Assertions cover nested invocation, two independent calls versus sharing one
-returned value, a skipped invocation with an ungated outer producer, and typed
-reference-backed request inputs. Fixed registrations create fresh instances
-after runtime start, keep capacity until successful Dispose, and preserve an
-already created instance after binding closure. An actually suspended branch
-in one instance does not block or select the other instance's branch. Templates
-are closed before runtime construction to verify retained definition pins.
-
-The strict NativeAOT command above exercises both old and new CPU consumers.
-Browser-target trimmed publication establishes build compatibility, not actual
-browser execution or GPU validation.
-
-### CPU subpipeline boundaries
-
-CpuPipelineDemo.SubPipelines uses the public SubPipeline API from this separate
-sample assembly. It checks that an early selected result cannot start its
-parent consumer while an unused asynchronous child remains suspended. After
-releasing that child, the parent runs exactly once. It also checks immutable
-entry/exit/member metadata, nested ParentId relationships and two independently
-executed registered template instances after the original template closes.
-
-The existing managed launch and strict NativeAOT consumer include these cases.
-Native runs cover Cooperative and ThreadPool with one worker; browser builds
-select Cooperative. No new sample ID or executable registration is required.
-The boundary is CPU completion, not a GPU submission or hardware fence.
-
-### Direct ten-input CPU operations
-
-CpuPipelineDemo.HighArity directly calls synchronous and asynchronous ten-input
-operations using heterogeneous value and reference types. It exercises normal,
-template and subpipeline builders, two independent registered template instances,
-and a real asynchronous yield through Execution's workflow context. Cooperative
-and native ThreadPool modes use one worker; browser builds select Cooperative.
-The same public sample remains the NativeAOT consumer, without friend access,
-reflection, a new executable or a new catalog entry.
-
-### SingleCommand child execution
-
-CpuPipelineDemo.SingleCommand runs synchronous child work, a repeated-input
-10-argument operation, an unused side effect and a nested PerStage child in a
-SingleCommand ancestor. It checks the retained logical group metadata, smaller
-dispatch plan, same handler-thread execution and publication after all child
-work, plus two independent registered template instances. Native ThreadPool
-coverage uses four workers, while Cooperative and browser use one. These public
-consumer assertions complement the library tests of actual Command invocation;
-thread identity alone is not a unique Command identity. The existing managed
-and NativeAOT sample consumer includes the new path without another executable.
-
-### Environment isolation
-
-The SingleCommand consumer also declares an asynchronous sibling in both the
-normal parent and template definitions. It checks completion for all three inputs
-while the synchronous child retains one handler-thread body. This verifies that a
-child's command-scoped Environment does not change parent async dispatch or leak
-across the two registered template instances. Internal tests separately check the
-original node references, environment parent chains and actual Command identity.
-
-The typed boundary example also verifies that ExitBoundary observes the incoming
-environment after the derived child plan completes and before the parent successor.
-It uses public common APIs in this existing sample executable, including NativeAOT.
-
-### 実行間の状態保持
-
-CpuPipelineDemo.Sessionsは公開APIだけで型付き状態スロットを宣言し、同じ
-CpuTemplateBindingから作る一回実行の結果をPipelineSessionで引き継ぐ。
-同じレイアウトを使う別セッションの独立性とResetAsyncも確認する。
-CooperativeとThreadPoolの両モードを実行し、既存のNativeAOT公開にも含める。
-GPUの同期や資産保持はこのCPU用の例では検証しない。
+[共通ランチャー](../../../samples/README.md)の公開手順、[依存関係の API](../../../src/Core/Lumyte.Pipelines/README.md)、[CPU 実行の API](../../../src/Core/Lumyte.Pipelines.Execution/README.md)も参照してください。
 
 ## 実行コード
 

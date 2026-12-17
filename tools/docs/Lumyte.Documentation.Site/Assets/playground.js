@@ -1,4 +1,4 @@
-// Loaded only on component pages which opt in with a Playground heading.
+// Loaded only on component and drawing pages with a Playground heading.
 // All labels are text, and the only inputs to .NET are data and pointer positions.
 const palette = [
     ['ティール', 0.03, 0.49, 0.45],
@@ -41,6 +41,19 @@ function showSnippet(code, source) {
 // The generator supplies field names, types, actual constructor defaults, example values,
 // enum members and the source template. These labels and limits are presentation hints only.
 const hints = {
+    cornerRadius:'角の半径', endX:'終点 X', endY:'終点 Y', union:'和集合',
+    spriteSize:'表示サイズ', secondFrame:'右の絵', maskLevel:'中央の濃度', fieldSize:'拡大後の幅',
+    tipX:'頂点 X', tipCoverage:'頂点の被覆率', fadeLeft:'左を薄く', iconGap:'中心の間隔', stagger:'上下にずらす',
+    sunY:'太陽の高さ', deferCloud:'雲を保留', message:'文字列', fontSize:'文字サイズ', textColor:'文字色',
+    latinFirst:'欧文を優先', mixedSize:'文字サイズ', alignment:'行揃え', boxWidth:'段落の幅', wrapWidth:'折り返し幅',
+    letterSpacing:'字間', lineHeight:'行の高さの倍率', useInk:'輪郭を囲む', spaces:'先頭の空白',
+    direction:'段落の方向', accentSize:'強調サイズ', accent:'強調色', decoration:'装飾', haloWidth:'縁の幅', haloColor:'縁の色',
+    caretIndex:'キャレット位置', highlight:'選択を表示', magnify:'倍率', ligatures:'合字', kerning:'字詰め',
+    gradient:'グラデーション',
+    lineWidth:'線の太さ', cap:'線端', join:'接合', ink:'線の色', radius:'半径', warm:'暖色', rule:'塗り規則',
+    reverse:'内側を反転', holeSize:'穴の半幅', controlX:'制御点 X', controlY:'制御点 Y', guides:'補助線',
+    midpoint:'中間色の位置', opacity:'不透明度', extend:'端の外', radial:'放射状', degrees:'回転角度',
+    zoom:'拡大率', mirror:'左右反転', clipWidth:'クリップ幅', diamond:'ひし形', offsetX:'横移動', mode:'合成方法', swap:'前後交換',
     selectedKey:'選択キー', expandedKeys:'展開', indentation:'字下げ', headerHeight:'見出しの高さ', headerWidth:'見出しの幅',
     isOpen:'開閉', title:'タイトル', isModal:'モーダル', text:'文字', isReadOnly:'読み取り専用', placement:'位置',
     strokeWidth:'線の太さ', popupSize:'ポップアップの大きさ', initialClientSize:'初期サイズ', anchor:'起点',
@@ -74,7 +87,7 @@ function snippet(story, values, full) {
         if (readOnly(field)) continue;
         const value = values[field.Name];
         const formatted = literal(field, value);
-        if (field.Owner === 'Story') extras.set(field.Name, formatted);
+        if (field.Owner === 'Story' || field.Owner === 'Drawing') extras.set(field.Name, formatted);
         else if (field.Explicit || value !== field.Default) args.push(`${field.Name}: ${formatted}`);
     }
     args.push(...story.Fixed);
@@ -89,6 +102,14 @@ function snippet(story, values, full) {
 
 function limits(field, values) {
     const bounds = {
+        cornerRadius:[0,48], endX:[64,292], endY:[28,152], spriteSize:[48,144,6],
+        fieldSize:[32,176], maskLevel:[0,255], tipX:[68,252], tipCoverage:[0,1,0.05], iconGap:[50,80], sunY:[-28,28],
+        fontSize:[12,54], mixedSize:[14,36], boxWidth:[170,280], wrapWidth:[120,288], letterSpacing:[-2,12,0.5],
+        lineHeight:[0.8,2.2,0.05], spaces:[0,6], accentSize:[18,54], haloWidth:[0,12,0.5], caretIndex:[0,7],
+        magnify:[0.5,2.5,0.1],
+        lineWidth:[2,36], radius:[8,52], holeSize:[6,48], controlX:[24,296], controlY:[8,172],
+        midpoint:[0.05,0.95,0.05], opacity:[0,1,0.05], degrees:[-180,180], zoom:[0.5,1.5,0.05],
+        clipWidth:[12,248], offsetX:[-100,100],
         width:[1,320], height:[1,180], size:[1,144], markSize:[1,96], thickness:[1,64],
         padding:[0,16], min:[-100,100], max:[-100,100], step:[0.01,10,0.01],
         strokeWidth:[0.5,16,0.5], lineStep:[1,144], headerWidth:[0,280], headerHeight:[1,90],
@@ -129,7 +150,7 @@ function editor(field, cell, values, change) {
     const input = element(kind === 'enum' || kind === 'choice' || (kind === 'boolean' && nullable) ? 'select' : 'input');
     input.name = name;
     input.id = 'pg-' + name;
-    input.setAttribute('aria-label', name);
+    input.setAttribute('aria-label', field.Owner === 'Drawing' && hints[name] ? hints[name] + ' ' + name : name);
     const set = value => change(name, value);
     let refresh = () => {};
     if (input.tagName === 'SELECT') {
@@ -261,7 +282,9 @@ function createControls(panel, bar, story, values, update) {
     const rows = [];
     const groups = new Map();
     const header = element('div','pg-columns');
-    for (const label of ['引数 / 型','API 既定値','コントロール']) header.append(element('span','',label));
+    const drawing = story.Fields.some(field => field.Owner === 'Drawing');
+    const defaults = drawing ? '初期値' : 'API 既定値';
+    for (const label of [drawing ? '変数 / 型' : '引数 / 型', defaults, 'コントロール']) header.append(element('span','',label));
     panel.append(header);
     function change(key,next) {
         const previous = values[key];
@@ -285,12 +308,13 @@ function createControls(panel, bar, story, values, update) {
         const name = field.Name;
         const row = element('div','pg-row');
         row.dataset.name = name;
-        const label = element('label','pg-label',name);
+        const label = element('label','pg-label',drawing ? hints[name] || name : name);
         if (!readOnly(field)) label.htmlFor = 'pg-' + name;
-        label.append(element('span','pg-prop',field.Type));
+        label.append(element('span','pg-prop',drawing ? name + ' : ' + field.Type : field.Type));
+        const initial = drawing ? field.Initial : field.Default;
         const api = element('span','pg-default',field.Required ? '必須' : field.Owner === 'Story' || readOnly(field) ? '—'
-            : field.Kind === 'color' ? hex(field.Default) : field.Default === '' ? '""' : field.Default ?? 'null');
-        api.title = 'API 既定値: ' + api.textContent;
+            : field.Kind === 'color' ? hex(initial) : initial === '' ? '""' : initial ?? 'null');
+        api.title = defaults + ': ' + api.textContent;
         const cell = element('div','pg-editor');
         const undo = button('', 'arrow-counterclockwise');
         undo.title = name + ' を見本の初期値に戻す';
@@ -330,7 +354,10 @@ function createControls(panel, bar, story, values, update) {
 }
 
 export async function mount(heading) {
-    const kind = new URL('.', location.href).pathname.split('/').at(-2);
+    const path = new URL('.', location.href).pathname;
+    const fallback = document.querySelector('article .drawing-story');
+    const drawing = Boolean(fallback);
+    const kind = (drawing ? 'drawing2d/' : '') + path.split('/').at(-2);
     const jump = element('a', 'pg-jump');
     jump.href = '#playground';
     jump.setAttribute('aria-label', 'Playground でプロパティを試す');
@@ -340,7 +367,8 @@ export async function mount(heading) {
     caption.classList.add('swatch-caption');
     const root = element('section', 'playground');
     root.setAttribute('aria-labelledby', heading.id);
-    caption.after(root);
+    if (drawing) fallback.prepend(root);
+    else caption.after(root);
     let story;
     try {
         const response = await fetch('./controls.json');
@@ -368,7 +396,7 @@ export async function mount(heading) {
     canvas.width = 320 * scale;
     canvas.height = 180 * scale;
     canvas.hidden = true;
-    canvas.setAttribute('aria-label', '編集した部品のプレビュー');
+    canvas.setAttribute('aria-label', drawing ? '編集した描画のプレビュー' : '編集した部品のプレビュー');
     const start = element('button', 'pg-start', 'プレビューを開始');
     start.type = 'button';
     start.setAttribute('aria-label', 'WebGPU プレビューを開始');
@@ -386,12 +414,13 @@ export async function mount(heading) {
     area.append(stage);
     const source = element('div', 'pg-source');
     const toolbar = element('div', 'pg-toolbar');
-    const short = button('部品のみ');
+    const short = button(drawing ? '描画のみ' : '部品のみ');
     const complete = button('プレビュー全体');
     const copy = button('コピー', 'copy');
     copy.setAttribute('aria-live', 'polite');
     const pre = element('pre');
-    const code = element('code');
+    // This snippet has its own token styling. Do not re-highlight its spans in DocFX.
+    const code = element('code', 'nohighlight');
     toolbar.append(element('strong', '', 'C#'), short, complete, copy);
     pre.append(code);
     source.append(toolbar, pre);
@@ -401,7 +430,26 @@ export async function mount(heading) {
         source.hidden = !source.hidden;
         seeCode.setAttribute('aria-expanded', String(!source.hidden));
     };
-    root.append(area, bar, source, panel);
+    if (drawing) {
+        // Keep the static C# accessible until the editor is ready, also without JS.
+        fallback.querySelector(':scope > pre')?.remove();
+        root.classList.add('pg-drawing');
+        source.hidden = false;
+        seeCode.setAttribute('aria-expanded','true');
+        let context = '';
+        if (story.Source.includes('new ParleyTextEngine2D(')) {
+            const families = story.Source.includes('var japanese =') ? 'family と japanese' : 'family';
+            context = '記録中の canvas、文字エンジン engine、登録済みのフォント名 ' + families + ' を使います。';
+        } else if (story.Source.includes('new PreviewTexture2D(')) {
+            context = '記録中の canvas と転送済みの texture を使います。';
+        } else if (story.Source.includes('new DrawingPacketStore2D(')) {
+            context = '記録中の canvas、登録先の store、太陽の描画 ID sun を使います。';
+        }
+        if (context) toolbar.after(element('p', 'pg-context', context + '準備手順は「プレビュー全体」で確認できます。'));
+        root.append(area, bar, panel, source);
+    } else {
+        root.append(area, bar, source, panel);
+    }
     const initial = Object.fromEntries(story.Fields.filter(f => !readOnly(f)).map(f => [f.Name, f.Initial]));
     const values = { ...initial };
     const sync = createControls(panel, bar, story, values, update);
@@ -409,6 +457,8 @@ export async function mount(heading) {
     function showCode() {
         short.setAttribute('aria-pressed', String(!full));
         complete.setAttribute('aria-pressed', String(full));
+        const note = toolbar.nextElementSibling;
+        if (note?.classList.contains('pg-context')) note.hidden = full;
         const source = snippet(story, values, full);
         if (source !== code.textContent) showSnippet(code, source);
         canvas.setAttribute('aria-disabled', String(values.isEnabled === 'false' || values.hitTestVisible === 'false'));
@@ -435,11 +485,12 @@ export async function mount(heading) {
         start.replaceChildren(poster);
     }
     const unsupported = 'WebGPU 非対応のため、コードのみ更新します。';
-    if (!navigator.gpu) {
+    function useCodeOnly() {
         start.disabled = true;
         if (!start.querySelector('img')) start.textContent = '';
         status.textContent = unsupported;
     }
+    if (!navigator.gpu) useCodeOnly();
     sync();
     showCode();
     reset.classList.add('pg-reset');
@@ -457,15 +508,19 @@ export async function mount(heading) {
         draw();
     }
     async function draw() {
-        if (!navigator.gpu || busy || disposed) return;
+        if (start.disabled || busy || disposed) return;
         busy = true;
         stage.setAttribute('aria-busy', 'true');
         try {
             if (!session) {
                 status.textContent = 'プレビューを準備しています…';
-                const runtime = await globalThis.lumytePreviewRuntime();
+                // Some browsers expose navigator.gpu without a usable adapter.
+                // Probe on first interaction, before downloading the Wasm runtime.
+                if (!await navigator.gpu.requestAdapter()) return useCodeOnly();
+                if (disposed) return;
                 const context = canvas.getContext('webgpu');
-                if (!context) throw new Error('WebGPU');
+                if (!context) return useCodeOnly();
+                const runtime = await globalThis.lumytePreviewRuntime();
                 session = await runtime.drawing('playground:' + kind, context);
             }
             while (!disposed && (dirty || gestures.length)) {
@@ -479,9 +534,15 @@ export async function mount(heading) {
                 if (!json && values.step != null && values.value != null) normalize(values, 'value', values.value);
                 sync();
                 showCode();
+                const firstFrame = canvas.hidden;
                 start.hidden = true;
                 canvas.hidden = false;
                 status.textContent = '';
+                // On a cold tap, reveal the first frame before submitting the
+                // gesture. Numeric edits already render without a queued click.
+                if (firstFrame && gestures.length) {
+                    await new Promise(resolve => requestAnimationFrame(resolve));
+                }
             }
         } catch (error) {
             console.error(error);
@@ -510,7 +571,12 @@ export async function mount(heading) {
         gestures.push(point);
         draw();
     }
-    start.onclick = event => start.querySelector('img') ? activate(event) : draw();
+    start.onclick = event => {
+        event.preventDefault();
+        if (busy || disposed) return;
+        if (start.querySelector('img')) activate(event);
+        else draw();
+    };
     canvas.onclick = activate;
     if ('step' in values && 'value' in values) {
         canvas.style.touchAction = 'none';
