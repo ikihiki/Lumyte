@@ -15,10 +15,13 @@
 
 ## 描画 Playground とアニメーション
 
-見本で設定を動かすと、その値を使った C# をコピーできます。「描画のみ」は記録中の `canvas` 用、「プレビュー全体」は教材 Runner 用です。WebGPU で動かすにはプレビューをクリックします。下の「コードと操作例」は編集とは独立した初期値で起動します。
+[2D 描画の一覧](features/graphics/drawing2d/shapes.md#描画-playground)や[文字システム](features/graphics/text-browser.md)から、見本の画像を比べて選べます。Playground で値を変えると、表示とコピーできる C# の両方に反映されます。「描画のみ」は記録中の `canvas` 用、「プレビュー全体」にはフォント・画像の準備と入力処理も含まれます。
 
-- 図形：[色と大きさ](features/graphics/drawing2d/paint.md) ／ [線の太さ・端・角](features/graphics/drawing2d/strokes.md) ／ [ベジェ曲線](features/graphics/drawing2d/curves.md) ／ [塗り規則](features/graphics/drawing2d/paths.md)
-- 表現：[グラデーション](features/graphics/drawing2d/gradients.md) ／ [回転と拡大](features/graphics/drawing2d/transform.md) ／ [クリップ範囲](features/graphics/drawing2d/clip.md) ／ [レイヤー合成](features/graphics/drawing2d/layers.md)
+- 基本図形とパス：[FillRect](features/graphics/drawing2d/rect.md) ／ [FillRoundedRect](features/graphics/drawing2d/rounded-rect.md) ／ [FillCircle](features/graphics/drawing2d/paint.md) ／ [DrawLine](features/graphics/drawing2d/line.md) ／ [StrokePath](features/graphics/drawing2d/strokes.md) ／ [QuadraticTo・CubicTo](features/graphics/drawing2d/curves.md) ／ [FillPath](features/graphics/drawing2d/paths.md) ／ [DrawMesh](features/graphics/drawing2d/mesh.md)
+- 変換と塗り：[Translate・Rotate・Scale](features/graphics/drawing2d/transform.md) ／ [ClipRect](features/graphics/drawing2d/clip.md) ／ [ClipPath・ClipPathUnion](features/graphics/drawing2d/clip-path.md) ／ [LinearGradient・RadialGradient](features/graphics/drawing2d/gradients.md) ／ [DrawPaintGraph](features/graphics/drawing2d/layers.md)
+- 画像と描画の再利用：[DrawImage](features/graphics/drawing2d/image.md) ／ [DrawCoverageMask](features/graphics/drawing2d/mask.md) ／ [DrawDistanceField](features/graphics/drawing2d/distance-field.md) ／ [Replay・DrawContent](features/graphics/drawing2d/content.md) ／ [DrawPacket](features/graphics/drawing2d/packets.md)
+- 文字を配置する：[DrawText](features/graphics/drawing2d/text.md) ／ [AddFont](features/graphics/drawing2d/text-fonts.md) ／ [WrappingLength](features/graphics/drawing2d/text-wrap.md) ／ [Alignment](features/graphics/drawing2d/text-align.md) ／ [LetterSpacing・LineHeight](features/graphics/drawing2d/text-spacing.md) ／ [Bounds・AdvanceBounds](features/graphics/drawing2d/text-bounds.md)
+- 文字を装飾・解析する：[TextRuns](features/graphics/drawing2d/text-style.md) ／ [DrawTextRun](features/graphics/drawing2d/text-run.md) ／ [DrawGlyphRun](features/graphics/drawing2d/text-glyphs.md) ／ [BaseDirection](features/graphics/drawing2d/text-bidi.md) ／ [FontFeatures](features/graphics/drawing2d/text-features.md) ／ [COLR](features/graphics/drawing2d/text-color.md) ／ [CreateDetailedLayout](features/graphics/drawing2d/text-selection.md)
 - 時間：[イージングを比較](features/animation/easing.md) ／ [移動と拡大を同期・シーク](features/animation/player.md)
 - WebGPU 不要：[バッファを順に返す](features/execution/README.md#example-buffer-return) ／ [処理の順番を組む](features/pipelines/README.md)
 

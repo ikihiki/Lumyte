@@ -6,9 +6,9 @@
 
 [基本図形](drawing2d/shapes.md)の円は **中心と半径**、矩形は **左上と幅・高さ** で位置を決めます。中心 (80, 60)、半径 8 のコインにスプライトを重ねる場合、描画先は (72, 52) を左上とした 16 × 16 の矩形です。画像の余白まで当たり判定に含める必要はありません。
 
-- **単色の円や矩形**：[描画 Playground](drawing2d/paint.md)で大きさと色を決めます。`Canvas2D` は命令を記録し、`End` で `DrawList2D` を返します。
-- **画像**：[デコードとテクスチャの準備](../resources/images.md)を済ませて、描画中は画像を生かします。ファイルを毎フレーム開きません。
-- **文字**：[同梱フォントでの描画例](text-browser.md)で同じ文の折り返しを比べます。文字列の長さと表示幅は一致しません。
+- **単色の円や矩形**：[FillCircle](drawing2d/paint.md) や [FillRect](drawing2d/rect.md) の Playground で大きさと色を決めます。`Canvas2D` は命令を記録し、`End` で `DrawList2D` を返します。
+- **画像**：[デコードとテクスチャの準備](../resources/images.md)を済ませて、[DrawImage](drawing2d/image.md) で画像のどの部分をコインの位置に置くか指定します。ファイルを毎フレーム開きません。
+- **文字**：[文字システム](text-browser.md)でスコアを組み、[幅を測って](drawing2d/text-bounds.md)から [DrawText](drawing2d/text.md) で描きます。文字数と表示幅は一致しません。
 
 ## 静的なベクター画像を使う
 

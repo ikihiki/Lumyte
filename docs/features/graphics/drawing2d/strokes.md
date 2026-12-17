@@ -1,12 +1,10 @@
-# 線の太さ・線端・接合
+# 線の太さ・線端・接合（StrokePath）
 
-地図の道を太くすると、終点からどれだけ線がはみ出すでしょうか。折れ線の両端と曲がり角を別々に設定します。
+`StrokePath` はパスに沿って線を引きます。地図の道やグラフのように、途中で方向が変わっても線を途切れさせたくないときに使います。
 
 ## Playground
 
-`lineWidth` を 32 にし、`cap` を Butt → Square → Round と切り替えます。次に `join` を変えて中央の山を見ます。白い点は元の端点です。クリックでも太さを変えられます。
-
-## コードと操作例
+`lineWidth` を 32 にし、`cap` を Butt → Square → Round と切り替えて、白い点と線の先端を比べます。`join` で中央の山の形、`ink` で線の色を変えられます。プレビューの右側をクリックするほど線が太くなります。
 
 <!-- lumyte:example id=strokes kind=drawing2d -->
 ```csharp
@@ -48,9 +46,27 @@ example.MovePointer(new Vector2(256, 90));
 if (example.Snapshot.Position.Y != 32 || example.Record().Count != 4) throw new InvalidOperationException("Stroke width");
 ```
 
-## 折れ線と独立した線の違い
+## 引数
 
-`Butt` は端点で止まり、`Square` は幅の半分だけ直線を伸ばします。`Round` も同じだけ先まで届きますが、外側は半円です。角は `Miter` で延長線の交点まで、`Bevel` で斜めに切り、`Round` で丸くつなぎます。鋭い角では `MiterLimit` も確認します。
+`StrokePath(path, color, style)` の `path` は `PathBuilder2D.Build()` で作った `Path2D` です。`color` には `SRgba<float>` を、`style` には `StrokeStyle2D` を渡します。線に色の変化を付けるなら、`color` を [PaintGraph2D](gradients.md) に置き換えます。
+
+## 線の太さ（Width）
+
+`Width` は 0 より大きい有限値で、既定値は 1 です。幅 32 なら中心線から両側へ 16 ずつ広がります。既定ではパスと同じ座標系で幅を測るので、図形全体を 2 倍に拡大すれば線も 2 倍に太くなります。
+
+## 線端（Cap）
+
+白い点が示すのは、線の端ではなくパスの始点と終点です。`Butt`（既定）は点の位置で止まり、`Square` は幅の半分だけ先まで伸びます。`Round` も同じだけ先まで届きますが、外側は半円です。
+
+閉じた輪郭を描くときは `Close()` を使います。始点と終点もつなぎ目になるので、`Cap` ではなく `Join` が効きます。
+
+## 曲がり角（Join）
+
+- `Miter`（既定）：両側の線を延ばし、交点まで角をとがらせます。
+- `Bevel`：角の先を直線で切り落とします。
+- `Round`：外側を円弧でつなぎます。
+
+`Miter` で角度が鋭いと、先端が遠くまで伸びます。中心線の頂点から先端までの距離が半幅の `MiterLimit` 倍を超えると、`Bevel` に切り替わります。既定値は 4 で、1 以上を指定します。
 
 ## チャレンジ：角に隙間ができる
 
@@ -66,4 +82,4 @@ if (example.Snapshot.Position.Y != 32 || example.Record().Count != 4) throw new 
 
 <!-- docs:end -->
 
-次へ：[曲線の制御点](curves.md) ／ [地図を動かす](../../maps/browser.md)
+次へ：[1 本の線分を引く](line.md) ／ [曲線の制御点](curves.md) ／ [地図を動かす](../../maps/browser.md)

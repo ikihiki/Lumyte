@@ -41,6 +41,15 @@ function showSnippet(code, source) {
 // The generator supplies field names, types, actual constructor defaults, example values,
 // enum members and the source template. These labels and limits are presentation hints only.
 const hints = {
+    cornerRadius:'角の半径', endX:'終点 X', endY:'終点 Y', union:'和集合',
+    spriteSize:'表示サイズ', secondFrame:'右の絵', maskLevel:'中央の濃度', fieldSize:'拡大後の幅',
+    tipX:'頂点 X', tipCoverage:'頂点の被覆率', fadeLeft:'左を薄く', iconGap:'中心の間隔', stagger:'上下にずらす',
+    sunY:'太陽の高さ', deferCloud:'雲を保留', message:'文字列', fontSize:'文字サイズ', textColor:'文字色',
+    latinFirst:'欧文を優先', mixedSize:'文字サイズ', alignment:'行揃え', boxWidth:'段落の幅', wrapWidth:'折り返し幅',
+    letterSpacing:'字間', lineHeight:'行の高さの倍率', useInk:'輪郭を囲む', spaces:'先頭の空白',
+    direction:'段落の方向', accentSize:'強調サイズ', accent:'強調色', decoration:'装飾', haloWidth:'縁の幅', haloColor:'縁の色',
+    caretIndex:'キャレット位置', highlight:'選択を表示', magnify:'倍率', ligatures:'合字', kerning:'字詰め',
+    gradient:'グラデーション',
     lineWidth:'線の太さ', cap:'線端', join:'接合', ink:'線の色', radius:'半径', warm:'暖色', rule:'塗り規則',
     reverse:'内側を反転', holeSize:'穴の半幅', controlX:'制御点 X', controlY:'制御点 Y', guides:'補助線',
     midpoint:'中間色の位置', opacity:'不透明度', extend:'端の外', radial:'放射状', degrees:'回転角度',
@@ -93,6 +102,11 @@ function snippet(story, values, full) {
 
 function limits(field, values) {
     const bounds = {
+        cornerRadius:[0,48], endX:[64,292], endY:[28,152], spriteSize:[48,144,6],
+        fieldSize:[32,176], maskLevel:[0,255], tipX:[68,252], tipCoverage:[0,1,0.05], iconGap:[50,80], sunY:[-28,28],
+        fontSize:[12,54], mixedSize:[14,36], boxWidth:[170,280], wrapWidth:[120,288], letterSpacing:[-2,12,0.5],
+        lineHeight:[0.8,2.2,0.05], spaces:[0,6], accentSize:[18,54], haloWidth:[0,12,0.5], caretIndex:[0,7],
+        magnify:[0.5,2.5,0.1],
         lineWidth:[2,36], radius:[8,52], holeSize:[6,48], controlX:[24,296], controlY:[8,172],
         midpoint:[0.05,0.95,0.05], opacity:[0,1,0.05], degrees:[-180,180], zoom:[0.5,1.5,0.05],
         clipWidth:[12,248], offsetX:[-100,100],
@@ -136,7 +150,7 @@ function editor(field, cell, values, change) {
     const input = element(kind === 'enum' || kind === 'choice' || (kind === 'boolean' && nullable) ? 'select' : 'input');
     input.name = name;
     input.id = 'pg-' + name;
-    input.setAttribute('aria-label', name);
+    input.setAttribute('aria-label', field.Owner === 'Drawing' && hints[name] ? hints[name] + ' ' + name : name);
     const set = value => change(name, value);
     let refresh = () => {};
     if (input.tagName === 'SELECT') {
@@ -341,7 +355,8 @@ function createControls(panel, bar, story, values, update) {
 
 export async function mount(heading) {
     const path = new URL('.', location.href).pathname;
-    const drawing = path.startsWith('/guides/graphics/drawing2d/');
+    const fallback = document.querySelector('article .drawing-story');
+    const drawing = Boolean(fallback);
     const kind = (drawing ? 'drawing2d/' : '') + path.split('/').at(-2);
     const jump = element('a', 'pg-jump');
     jump.href = '#playground';
@@ -352,7 +367,8 @@ export async function mount(heading) {
     caption.classList.add('swatch-caption');
     const root = element('section', 'playground');
     root.setAttribute('aria-labelledby', heading.id);
-    caption.after(root);
+    if (drawing) fallback.prepend(root);
+    else caption.after(root);
     let story;
     try {
         const response = await fetch('./controls.json');
@@ -415,9 +431,21 @@ export async function mount(heading) {
         seeCode.setAttribute('aria-expanded', String(!source.hidden));
     };
     if (drawing) {
+        // Keep the static C# accessible until the editor is ready, also without JS.
+        fallback.querySelector(':scope > pre')?.remove();
         root.classList.add('pg-drawing');
         source.hidden = false;
         seeCode.setAttribute('aria-expanded','true');
+        let context = '';
+        if (story.Source.includes('new ParleyTextEngine2D(')) {
+            const families = story.Source.includes('var japanese =') ? 'family と japanese' : 'family';
+            context = '記録中の canvas、文字エンジン engine、登録済みのフォント名 ' + families + ' を使います。';
+        } else if (story.Source.includes('new PreviewTexture2D(')) {
+            context = '記録中の canvas と転送済みの texture を使います。';
+        } else if (story.Source.includes('new DrawingPacketStore2D(')) {
+            context = '記録中の canvas、登録先の store、太陽の描画 ID sun を使います。';
+        }
+        if (context) toolbar.after(element('p', 'pg-context', context + '準備手順は「プレビュー全体」で確認できます。'));
         root.append(area, bar, panel, source);
     } else {
         root.append(area, bar, source, panel);
@@ -429,6 +457,8 @@ export async function mount(heading) {
     function showCode() {
         short.setAttribute('aria-pressed', String(!full));
         complete.setAttribute('aria-pressed', String(full));
+        const note = toolbar.nextElementSibling;
+        if (note?.classList.contains('pg-context')) note.hidden = full;
         const source = snippet(story, values, full);
         if (source !== code.textContent) showSnippet(code, source);
         canvas.setAttribute('aria-disabled', String(values.isEnabled === 'false' || values.hitTestVisible === 'false'));

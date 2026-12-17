@@ -220,6 +220,11 @@ internal sealed partial class Program : IDisposable
 
     private async Task DrawAsync(float scale)
     {
+        if (_example.Texture is { } texture)
+        {
+            await texture.PrepareAsync(_device!);
+        }
+
         // Renderer2D owns a display-linear/sRGB attachment contract. Keep its target
         // on the GPU, then encode once into the browser's unorm canvas attachment.
         // Finish all asynchronous preparation before acquiring the turn-local canvas image.

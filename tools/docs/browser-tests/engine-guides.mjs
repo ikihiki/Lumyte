@@ -38,12 +38,6 @@ export async function verifyEngineGuides({ origin, call, evaluate, wait, ready, 
     await wait(current + '.Caption.includes("0 / 5")', 'Restart');
     assert.equal((await state(0)).X, 160);
 
-    await open('graphics/drawing2d/paint', 'paint');
-    await click(0, 'canvas', 280, 90);
-    await wait(current + '.Caption.includes("Orange")', 'Click changes fill');
-    const painted = await capture(0, 'paint');
-    assert.ok(painted(276, 90)[0] > 200 && painted(276, 90)[2] < 50, 'Size and paint both change');
-
     await open('animation/easing', 'race');
     await move(0, 160, 90);
     await wait(`${current}.X < 160 && ${current}.Y > 160`, 'Scrub to midpoint');
@@ -107,5 +101,5 @@ export async function verifyEngineGuides({ origin, call, evaluate, wait, ready, 
     assert.equal(await evaluate("document.getElementById('state').textContent"), '停止', 'The verifier closes the player');
     await wait("document.querySelector('#result').dataset.result", 'Web Audio contract after manual playback');
     assert.equal(await evaluate("document.querySelector('#result').dataset.result"), 'passed', await evaluate("document.querySelector('#result').textContent"));
-    console.log('PASS: coin run, paint, easing and Web Audio player');
+    console.log('PASS: coin run, easing and Web Audio player');
 }

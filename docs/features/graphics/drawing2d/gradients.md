@@ -1,12 +1,10 @@
-# グラデーションと透明度
+# グラデーションを作る（LinearGradient・RadialGradient）
 
-夕焼けの空に光を重ねます。下半分の青い帯が透けるかどうかで、色の変化と透明度の変化を区別できます。
+`PaintGraph2D` で位置に応じて色が変わる塗りを作ります。夕焼けの空には直線に沿って色が変わる塗りを、光のにじみには中心から広がる塗りを使えます。
 
 ## Playground
 
-`midpoint` で黄色の位置、`opacity` で塗り全体の不透明度を変えます。`radial` で線形と放射状を切り替え、`extend` で範囲外の色を比べます。クリックでも切り替えられます。
-
-## コードと操作例
+`midpoint` で黄色の位置、`opacity` で塗り全体の不透明度を変えます。下半分の青い帯が透ける様子を確認してください。`radial` またはプレビューのクリックで線形と放射状を切り替え、`extend` で両端の色の外側を比べます。
 
 <!-- lumyte:example id=gradients kind=drawing2d -->
 ```csharp
@@ -49,14 +47,32 @@ example.Click();
 if (example.Caption?.StartsWith("放射状", StringComparison.Ordinal) != true || example.Record().Count != 3) throw new InvalidOperationException("Radial gradient");
 ```
 
-## 端の色を予測する
+## 色と位置を組にする（ColorStop2D）
 
-線形の場合、0 が X = 80、1 が X = 240 です。`midpoint` を 0.25 にすると、黄色は矩形の左から 25% ではなく、グラデーションの始点から 40 進んだ X = 120 に来ます。
+`ColorStop2D(Offset, Color)` で「この位置ではこの色」と指定します。`Offset` の小さい順に並べると、隣り合う色の間が補間されます。同じ位置に二つの色を置けば、そこで色を急に切り替えられます。
 
-- `Pad`：始点の左と終点の右は、その端の色を保ちます。
+見本の赤・黄・紫の位置は 0、`midpoint`、1 です。`midpoint` を動かしても両端の色や位置は変わりません。
+
+## 直線に沿って変える（LinearGradient）
+
+`PaintGraph2D.LinearGradient(start, end, stops, extend)` では、異なる 2 点 `start` と `end` で色の変化する向きと距離を決めます。上下に変化させるなら 2 点の X をそろえます。
+
+見本では 0 が X = 80、1 が X = 240 です。`midpoint` を 0.25 にすると、黄色は矩形の左端から 25% ではなく、グラデーションの始点から 40 進んだ X = 120 に来ます。
+
+## 中心から広げる（RadialGradient）
+
+`PaintGraph2D.RadialGradient(center, radius, stops, extend)` は中心が 0、半径の位置が 1 です。この形式の `radius` は 0 より大きい有限値です。見本の半径は 70 なので、`midpoint` が 0.5 なら中心から距離 35 の円周が黄色になります。
+
+## 端の外まで塗る（ExtendMode2D）
+
+- `Pad`（既定）：最初と最後の色をそれぞれ外側まで保ちます。
 - `Repeat`：終点の直後で始点に戻ります。両端が違う色なら境目が見えます。
 - `Reflect`：終点から逆順にたどります。折り返しても色が連続します。
 
-透明度を上げたいときは **不透明度を下げます**。`Opacity(0, paint)` は完全に透明です。複数の塗りを合成する場合は [どの段階で不透明度を掛けるか](layers.md) も見比べてください。
+## 下地を透かす（Opacity）
 
-次へ：[座標変換で向きを変える](transform.md)
+`PaintGraph2D.Opacity(opacity, paint)` は塗り全体の不透明度に 0〜1 を掛けます。0 なら青い帯だけが背景に残り、1 なら元の塗りと同じです。端だけを透かしたいときは、代わりにその位置の色のアルファを下げます。
+
+ここまでで作ったのは塗りの指定です。見本では [FillRoundedRect](rounded-rect.md) に渡して角丸の範囲に描きます。同じ塗りを [FillCircle](paint.md) に渡しても、色の中心や半径は自動で円に合わせ直されません。
+
+次へ：[複数の塗りを合成する](layers.md) ／ [座標変換で向きを変える](transform.md)

@@ -1,14 +1,92 @@
-# Graphics：ブラウザーで文字を描く
+# 2D の文字システム
 
-Parleyで文字をレイアウトし、ブラウザーに結果を表示します。
+ゲーム中のスコアや地図のラベルのように、**描く場所を自分で決めたい**なら `Canvas2D` に文字を記録します。ボタンにラベルを付けたり、入力を受け付けたりするなら、レイアウトやフォーカスも扱う [UI の Text](../ui/components/text.md) や [TextBox](../ui/components/text-box.md) を使います。
 
-**[ブラウザーで実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/graphics/text-browser/index.html)**（WebGPU対応）
+まずは [DrawText の Playground](drawing2d/text.md) で「スタート」を「クリア！」に変えてみましょう。**文字列を変える**操作と、**組んだ文字を動かす**操作では、必要な処理が違います。
 
-起動後に文字の並びと描画レポートを確認します。フォントはサンプルに含まれています。
+## 文字列が絵になるまで
 
-幅や文字の種類が変わったときの配置を見比べてください。
+```text
+文字列「東京 12」＋ 書体・サイズ・幅
+  ↓  ParleyTextEngine2D.CreateLayout
+字形を選ぶ → 文字の間隔を決める → 行に分けて揃える
+  ↓  TextLayout2D（配置済みの字形と塗り）
+Canvas2D.DrawText(layout, origin) → 図形と同じ描画記録
+  ↓  Renderer2D
+画面に表示
+```
 
-図形も重ねるときは[記録する順番](rendering.md)、アプリで文章を配置するなら [UI の Text](../ui/components/text.md) を参照してください。
+**フォント**は文字の形と寸法を持つデータです。そこから実際に描く字形（グリフ）を選び、並びや間隔を決める段階をシェーピングと呼びます。たとえば英語の ffi は[合字](drawing2d/text-features.md)で一つの字形になることがあります。文字数と描く図形の数は同じではありません。
+
+- **Lumyte.Graphics.Text.Parley** は文字列を受け取ります。Parley が段落を組み、Skrifa が輪郭やカラーグリフの塗りを読み出します。
+- **Lumyte.Graphics.Text** は配置結果を `TextLayout2D` として保持し、`DrawText` などの拡張メソッドで 2D の描画命令に変換します。文字を描くたびにフォントを読み直す必要はありません。
+
+## 自分のフォントで始める
+
+手元のアプリで、`fontStream` は開いた日本語フォント、`canvas` は `Begin()` 済みとします。`Lumyte.Graphics.Text` は拡張メソッドのために必要です。
+
+```csharp
+using System.Numerics;
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Text;
+using Lumyte.Graphics.Text.Parley;
+using Lumyte.Mathematics.Colors;
+
+using var engine = new ParleyTextEngine2D();
+string family = engine.AddFont(fontStream);
+var options = new ParleyTextOptions2D
+{
+    FontFamily = family, FontSize = 24, Locale = "ja",
+};
+var layout = engine.CreateLayout("東京 12", options, PaintGraph2D.Solid(SRgba<float>.White));
+canvas.DrawText(layout, new Vector2(16, 20));
+```
+
+`AddFont` にはストリームの現在位置からフォントを読み込ませます。読み込み後にストリームは呼び出し側で閉じられます。Web ではフォントの取得を先に終えてから、取得したバイト列を渡せます。
+
+## 何が変わったら作り直すか
+
+- **位置だけ**：同じ `layout` のまま `origin` を変えます。描く位置は最初の文字の左下ではなく、レイアウト全体を移す量です。
+- **文章・文字サイズ・折り返し幅**：行や文字の位置が変わるので `CreateLayout` で組み直します。組み直す予定があれば `engine` と登録済みフォントを使い回します。
+- **色や下線**：塗りもレイアウトに含まれます。`TextRuns` や塗りを変えて新しいレイアウトを作ります。
+
+完成した `TextLayout2D` はエンジンを破棄しても使える CPU 上の記録です。ただし塗りが外部テクスチャを参照している場合、その画像は GPU の処理完了まで保持します。
+
+## 文字を配置する
+
+- [DrawText](drawing2d/text.md) — 文字を指定位置に置く
+- [AddFont](drawing2d/text-fonts.md) — 日本語と英数字で書体を使い分ける
+- [WrappingLength](drawing2d/text-wrap.md) — 行の幅を決めて自動改行する
+- [Alignment](drawing2d/text-align.md) — 見出しや数値を左右・中央に揃える
+- [LetterSpacing・LineHeight](drawing2d/text-spacing.md) — 文字と行の間隔を調整する
+- [Bounds・AdvanceBounds](drawing2d/text-bounds.md) — 輪郭と空白を含む範囲を測る
+
+## 文字を装飾・解析する
+
+- [TextRuns](drawing2d/text-style.md) — 一部だけ色やサイズを変える
+- [DrawTextRun](drawing2d/text-run.md) — 背景から浮き上がる縁を付ける
+- [DrawGlyphRun](drawing2d/text-glyphs.md) — 同じ字形の列を別の倍率で使う
+- [BaseDirection](drawing2d/text-bidi.md) — 右から左へ読む文章を並べる
+- [FontFeatures](drawing2d/text-features.md) — 合字と字詰めを切り替える
+- [COLR](drawing2d/text-color.md) — カラーグリフの色を変える
+- [CreateDetailedLayout](drawing2d/text-selection.md) — キャレットと選択範囲を描く
+
+## 何度も描くとき
+
+固定のラベル、頻繁に変わる数字、拡大縮小する地名では再利用できるものが違います。[文字の準備と距離場](drawing2d/text-quality.md)で、通常の輪郭描画から切り替える目安を説明します。
+
+## 文字が出ない・揃わないとき
+
+- **四角い記号になる**：[登録したフォント](drawing2d/text-fonts.md)にその文字があるか確認します。見本の日本語は軽量化したフォントで、すべての漢字や絵文字を含みません。
+- **暗い背景で見えない**：塗りを省略した場合の既定色は黒です。まず白を明示して、原点とクリップ範囲を確認します。
+- **右端からはみ出す**：[折り返し幅](drawing2d/text-wrap.md)は組版に使う値で、切り抜きではありません。必要なら [ClipRect](drawing2d/clip.md) と組み合わせます。
+- **位置が少しずれる**：空白を含む配置と輪郭の大きさを [Bounds と AdvanceBounds](drawing2d/text-bounds.md) で比較します。
+
+## 複数の言語と描画方式を一度に見る
+
+**[ブラウザーで実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/graphics/text-browser/index.html)**（WebGPU 対応）
+
+こちらは個別の Playground とは別の総合サンプルです。複数の書体、カラーグリフ、輪郭と距離場の表示を同じ画面で確認できます。内部実装は [Parley](../../../src/Graphics/Lumyte.Graphics.Text.Parley/README.md) と [共通の文字描画](../../../src/Graphics/Lumyte.Graphics.Text/README.md) を参照してください。
 
 ## 手元での実行と検証
 

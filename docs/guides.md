@@ -10,7 +10,8 @@
 
 ## 描いて動かす
 
-- 形を決める：[基本図形](features/graphics/drawing2d/shapes.md) → [色と大きさ](features/graphics/drawing2d/paint.md) → [線端と接合](features/graphics/drawing2d/strokes.md) → [曲線](features/graphics/drawing2d/curves.md)
+- 文字を描く：[仕組みとフォント](features/graphics/text-browser.md) → [DrawText](features/graphics/drawing2d/text.md) → [段落の折り返し](features/graphics/drawing2d/text-wrap.md) → [部分装飾](features/graphics/drawing2d/text-style.md)
+- 形を決める：[基本図形](features/graphics/drawing2d/shapes.md) → [円を塗る](features/graphics/drawing2d/paint.md) → [線端と接合](features/graphics/drawing2d/strokes.md) → [曲線](features/graphics/drawing2d/curves.md)
 - 塗りを選ぶ：[穴の開け方](features/graphics/drawing2d/paths.md) → [グラデーション](features/graphics/drawing2d/gradients.md) → [レイヤーの合成](features/graphics/drawing2d/layers.md)
 - 画面を動かす：[回転・拡大](features/graphics/drawing2d/transform.md) → [クリッピング](features/graphics/drawing2d/clip.md) → [時間と速度](features/animation/player.md)
 
