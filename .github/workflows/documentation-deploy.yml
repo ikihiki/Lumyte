@@ -35,6 +35,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        if: steps.plan.outputs.publish == 'true'
         with:
           github-token: ${{ github.token }}
           run-id: ${{ steps.plan.outputs.run_id }}
@@ -42,14 +43,19 @@ jobs:
           merge-multiple: true
           path: artifacts/cloudflare-upload
       - name: Validate static artifact and apply trusted security headers
+        if: steps.plan.outputs.publish == 'true'
         run: node tools/docs/deploy/validate.mjs artifacts/cloudflare-upload
       - name: Install pinned publishing tool from main
+        if: steps.plan.outputs.publish == 'true'
         run: npm ci --ignore-scripts --prefix tools/docs/deploy
       - name: Recheck freshness immediately before publishing
+        id: freshness
+        if: steps.plan.outputs.publish == 'true'
         run: node tools/docs/deploy/plan.mjs
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Publish prebuilt assets only
+        if: steps.plan.outputs.publish == 'true' && steps.freshness.outputs.publish == 'true'
         shell: bash
         working-directory: ${{ runner.temp }}
         env:
@@ -63,19 +69,23 @@ jobs:
           [[ "$CF_PROJECT" =~ ^[a-z0-9][a-z0-9-]*$ ]] || exit 1
           "$GITHUB_WORKSPACE/tools/docs/deploy/node_modules/.bin/wrangler" pages deploy "$GITHUB_WORKSPACE/artifacts/cloudflare-upload" --project-name "$CF_PROJECT" --branch "$SOURCE_BRANCH" --commit-hash "$SOURCE_SHA" --commit-dirty=false | tee "$RUNNER_TEMP/documentation-deploy.log"
       - name: Link verified deployment
+        if: steps.plan.outputs.publish == 'true' && steps.freshness.outputs.publish == 'true'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           CF_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
           SOURCE_SHA: ${{ steps.plan.outputs.sha }}
           PR_NUMBER: ${{ steps.plan.outputs.pr }}
+          SOURCE_BRANCH: ${{ steps.plan.outputs.branch }}
         with:
           script: |
             const fs = require('node:fs');
             const output = fs.readFileSync(`${process.env.RUNNER_TEMP}/documentation-deploy.log`, 'utf8');
-            const urls = output.match(/https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.pages\.dev/g) || [];
-            const url = urls.find(value => new URL(value).hostname.endsWith(`.${process.env.CF_PROJECT}.pages.dev`));
-            if (!url) throw new Error('No verified deployment URL returned.');
-            await core.summary.addLink('Documentation preview', url).write();
+            const {pathToFileURL} = require('node:url');
+            const {resolve} = require('node:path');
+            const {deploymentLinks} = await import(pathToFileURL(resolve('tools/docs/deploy/plan.mjs')).href);
+            const {url, deploymentUrl} = deploymentLinks(output, process.env.CF_PROJECT, process.env.SOURCE_BRANCH);
+            await core.summary.addLink('Documentation preview (latest)', url)
+              .addBreak().addLink('This deployment', deploymentUrl).write();
             const number = Number(process.env.PR_NUMBER);
             if (number) {
               const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: number});

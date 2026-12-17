@@ -8,7 +8,7 @@ public static partial class Compose
     /// <summary>Contains passive chart declarations.</summary>
     public static partial class Definitions
     {
-        /// <summary>A read-only Cartesian X/Y line plot; labels and controls compose outside its body.</summary>
+        /// <summary>A Cartesian line chart with optional axes, legend, point inspection and range navigation.</summary>
         [Composable]
         public partial class LineChart : Lumyte.UI.Compose.Definitions.Widget
         {
@@ -19,6 +19,14 @@ public static partial class Compose
             {
                 ClipToBounds = true;
             }
+
+            /// <summary>Gets or sets optional mouse/touch pan, wheel zoom and pinch settings.</summary>
+            [ComposeParameter]
+            public ChartNavigation? Navigation { get; set; }
+
+            /// <summary>Gets or sets a callback after a user gesture changes the owned viewport.</summary>
+            [ComposeParameter]
+            public Action<ChartViewport>? OnViewportChanged { get; set; }
 
             /// <summary>Gets or sets optional hover and keyboard point inspection.</summary>
             [ComposeParameter]

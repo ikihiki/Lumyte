@@ -4,7 +4,7 @@ using Lumyte.Windowing.Abstractions;
 
 namespace Lumyte.Platform.Internal;
 
-internal sealed class BufferedInputSource(Action check, Action<BufferedInputSource> release, Func<IEnumerable<IWindow>> windows, string platformName, Action? stopAcquisition = null, Action? startAcquisition = null) : IWindowInputSource
+internal sealed class BufferedInputSource(Action check, Action<BufferedInputSource> release, Func<IEnumerable<IWindow>> windows, string platformName, Action? stopAcquisition = null, Action? startAcquisition = null, bool enableTouch = false) : IWindowInputSource
 {
     private readonly Dictionary<WindowId, InputWindowId> _windows = [];
     private readonly HashSet<WindowId> _closed = [];
@@ -12,6 +12,7 @@ internal sealed class BufferedInputSource(Action check, Action<BufferedInputSour
     private readonly List<InputSourceEvent> _pending = [];
     private InputDeviceId _keyboard;
     private InputDeviceId _mouse;
+    private InputDeviceId _touch;
     private ulong _capture;
     private ulong _batch;
     private ulong _committed;
@@ -41,6 +42,20 @@ internal sealed class BufferedInputSource(Action check, Action<BufferedInputSour
         {
             registry.UnregisterDevice(_keyboard);
             throw;
+        }
+
+        if (enableTouch)
+        {
+            try
+            {
+                _touch = registry.RegisterDevice(new Device(new(InputDeviceKind.Touch, platformName + " touch", InputDeviceIdentityKind.Logical)));
+            }
+            catch
+            {
+                registry.UnregisterDevice(_mouse);
+                registry.UnregisterDevice(_keyboard);
+                throw;
+            }
         }
 
         startAcquisition?.Invoke();
@@ -175,11 +190,17 @@ internal sealed class BufferedInputSource(Action check, Action<BufferedInputSour
 
     internal void Mouse(WindowId window, InputData data, ulong? capture = null) => Add(_mouse, window, data, capture ?? BeginAcquisition());
 
+    internal void Touch(WindowId window, TouchData data, ulong? capture = null) => Add(_touch, window, data, capture ?? BeginAcquisition());
+
     internal void Focus(WindowId window, bool focused)
     {
         ulong capture = BeginAcquisition();
         Keyboard(window, new FocusData(focused), capture);
         Mouse(window, new FocusData(focused), capture);
+        if (enableTouch)
+        {
+            Add(_touch, window, new FocusData(focused), capture);
+        }
     }
 
     internal void Close(WindowId window)
@@ -189,6 +210,10 @@ internal sealed class BufferedInputSource(Action check, Action<BufferedInputSour
             ulong capture = BeginAcquisition();
             Enqueue(new(_keyboard, id, capture, new WindowInputClosedData()));
             Enqueue(new(_mouse, id, capture, new WindowInputClosedData()));
+            if (enableTouch)
+            {
+                Enqueue(new(_touch, id, capture, new WindowInputClosedData()));
+            }
         }
 
         _windows.Remove(window);
