@@ -332,3 +332,5 @@ retained sceneの画面外除外やGPU転送量のデモではありません。
 - [Chart.js: Line Chart](https://www.chartjs.org/docs/latest/charts/line.html)：系列のデータ、見た目、欠測の扱いを分けて説明する構成。
 
 説明構成の参考であり、これらのライブラリへの依存・互換API・機能の同等性を意味しません。
+
+[チャートAPIリファレンス](reference.md) — 散布図、Scale／Plot、軸・凡例・Inspectionの既定値と制約。

@@ -111,6 +111,7 @@ public static class SiteNavigation
         ("リファレンス", [
             ("components", "見た目と名前で選ぶ"),
             ("api", "引数と宣言を名前から引く"),
+            ("charts/reference", "チャートの引数・座標・選択状態を調べる"),
         ]),
         ("部品：基本と表示", [
             ("components/button", "保存や送信などの操作を実行します"),
