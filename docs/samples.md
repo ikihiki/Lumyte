@@ -46,6 +46,7 @@
 - 中級・[商品管理](features/ui/tutorial/products.md)：文具を絞り込み、並べ替えて詳細を開く。
 - 応用・[ゲームメニュー](features/ui/tutorial/game.md)：HUD とポーズ画面をつなぐ。
 - 構造：[子とスロット](features/ui/concepts/declarative.md) ／ [条件とリスト](features/ui/concepts/structure.md) ／ [関数](features/ui/functions.md)
+- 見た目：[テーマとStyleの継承](features/ui/styling.md) — 標準Buttonと文字設定を部分木で上書きする。
 - 配置：[余白を変える](features/ui/layout.md) ／ [入力範囲](features/ui/concepts/layout.md)
 - 状態：[保存と二重送信の防止](features/ui/concepts/state.md) ／ [共有と導出](features/ui/concepts/sharing.md) ／ [保持とリセット](features/ui/concepts/lifecycle.md)
 
