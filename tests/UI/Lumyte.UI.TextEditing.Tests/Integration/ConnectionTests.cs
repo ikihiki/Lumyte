@@ -178,7 +178,7 @@ public sealed partial class ConnectionTests
         TextEditingCommands.ReplaceAll(fixture.Document, "2", TextEditOrigin.Keyboard);
         fixture.Pump();
         Assert.Equal(2, ((NumericBoxElement)fixture.Editor).Value);
-        fixture.Surface.Rebuild(remove ? Lumyte.UI.Compose.Rectangle() : Compose.NumericBox(value: 9, isEnabled: false, layoutProvider: fixture.Provider, testId: "editor", onCommitted: _ => commits++));
+        fixture.Surface.Rebuild(remove ? Lumyte.UI.CoreCompose.Rectangle() : Compose.NumericBox(value: 9, isEnabled: false, layoutProvider: fixture.Provider, testId: "editor", onCommitted: _ => commits++));
         fixture.Surface.UpdateTree();
         Assert.Equal(0, commits);
         if (!remove)
@@ -285,8 +285,8 @@ public sealed partial class ConnectionTests
         TextInputGeometry geometry = fixture.Connection.Geometry!;
         ulong revision = fixture.Document.CaptureSnapshot().Revision;
         var next = new Compose.Definitions.TextBox { LayoutProvider = fixture.Provider, Text = string.Empty, TestId = "editor" };
-        Lumyte.UI.Compose.Padding.Sides(13, 7, 2, 3)(next);
-        Lumyte.UI.Compose.Border.Stroke(new(0, 1, 0, 1), 0)(next);
+        Lumyte.UI.CoreCompose.Padding.Sides(13, 7, 2, 3)(next);
+        Lumyte.UI.CoreCompose.Border.Stroke(new(0, 1, 0, 1), 0)(next);
         fixture.Surface.Rebuild(next);
         fixture.Pump();
         Assert.Equal(revision, fixture.Document.CaptureSnapshot().Revision);
@@ -640,7 +640,7 @@ public sealed partial class ConnectionTests
         using var fixture = new Fixture();
         Compose.Definitions.TextBox a = Compose.TextBox(key: "a", text: "first", layoutProvider: fixture.Provider);
         Compose.Definitions.TextBox b = Compose.TextBox(key: "b", text: "second", layoutProvider: fixture.Provider);
-        fixture.Surface.Rebuild(Lumyte.UI.Compose.Stack()[a, b]);
+        fixture.Surface.Rebuild(Lumyte.UI.CoreCompose.Stack()[a, b]);
         fixture.Pump();
         Assert.True(fixture.Surface.TryFocus(Element(fixture.Surface, a)));
         fixture.Pump();
@@ -649,7 +649,7 @@ public sealed partial class ConnectionTests
         TextDocument documentB = Element(fixture.Surface, b).Document;
         Compose.Definitions.TextBox nextB = Compose.TextBox(key: "b", text: "second", layoutProvider: fixture.Provider);
         Compose.Definitions.TextBox nextA = Compose.TextBox(key: "a", text: "first", layoutProvider: fixture.Provider);
-        fixture.Surface.Rebuild(Lumyte.UI.Compose.Stack()[nextB, nextA]);
+        fixture.Surface.Rebuild(Lumyte.UI.CoreCompose.Stack()[nextB, nextA]);
         fixture.Pump();
         Assert.Same(documentA, Element(fixture.Surface, nextA).Document);
         Assert.Same(documentB, Element(fixture.Surface, nextB).Document);
@@ -821,7 +821,7 @@ public sealed partial class ConnectionTests
         session.DelayRelease = true;
         try
         {
-            fixture.Surface.Rebuild(Collections.Compose.ListBox<int>(items: new[] { 5, 6, 7 }, keySelector: item => item.ToString(CultureInfo.InvariantCulture), itemTemplate: _ => Lumyte.UI.Compose.SizedBox(height: 20), height: 60, virtualization: new Collections.UiItemVirtualization(20, 0)));
+            fixture.Surface.Rebuild(Collections.Compose.ListBox<int>(items: new[] { 5, 6, 7 }, keySelector: item => item.ToString(CultureInfo.InvariantCulture), itemTemplate: _ => Lumyte.UI.CoreCompose.SizedBox(height: 20), height: 60, virtualization: new Collections.UiItemVirtualization(20, 0)));
             fixture.Pump();
             Assert.False(session.IsReleased);
             Assert.True(fixture.Editor.IsMounted);

@@ -1,7 +1,7 @@
 using Lumyte.Composition;
 using Xunit;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -13,8 +13,8 @@ public sealed partial class WidgetTreeTests
     public void ComponentDefinedGroupsUseTheSameOwnershipRules()
     {
         var root = new DecoratedPanel();
-        Definitions.Panel content = Panel();
-        Definitions.Panel foreground = Panel();
+        CoreCompose.Definitions.Panel content = Panel();
+        CoreCompose.Definitions.Panel foreground = Panel();
         root.Children.Initialize(content);
         Assert.Throws<ArgumentException>(() => root.Foreground.Initialize(content));
         Assert.Throws<ArgumentException>(() => root.Foreground.Initialize(root));
@@ -32,8 +32,8 @@ public sealed partial class WidgetTreeTests
     public void ComponentDefinedGroupsHaveIndependentCapacities()
     {
         var root = new DecoratedPanel();
-        Definitions.Panel first = Panel();
-        Definitions.Panel second = Panel();
+        CoreCompose.Definitions.Panel first = Panel();
+        CoreCompose.Definitions.Panel second = Panel();
         Assert.Throws<ArgumentException>(() => root.Foreground.Initialize(first, second));
         Assert.False(first.HasDeclarationParent);
         Assert.False(second.HasDeclarationParent);
@@ -48,10 +48,10 @@ public sealed partial class WidgetTreeTests
     public void SurfaceLifetimeIncludesAllRegisteredGroups()
     {
         var root = new DecoratedPanel();
-        Definitions.Panel foreground = Panel();
+        CoreCompose.Definitions.Panel foreground = Panel();
         root.Foreground.Initialize(foreground);
         using var surface = new UiSurface(root);
-        Definitions.Panel embedded = Panel();
+        CoreCompose.Definitions.Panel embedded = Panel();
         root.Embeddeds.Initialize(embedded);
         Assert.Throws<ArgumentException>(() => foreground.Children.Initialize(root));
         surface.Dispose();
@@ -65,10 +65,10 @@ public sealed partial class WidgetTreeTests
     [Fact]
     public void GeneratedCompositionInitializesNormalAndBackgroundContent()
     {
-        Definitions.Panel content = Panel();
-        Definitions.Panel background = Panel();
-        Definitions.Button button = Button()[content, Button.Background()[background]];
-        Definitions.Panel root = Panel()[button];
+        CoreCompose.Definitions.Panel content = Panel();
+        CoreCompose.Definitions.Panel background = Panel();
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button()[content, Button.Background()[background]];
+        CoreCompose.Definitions.Panel root = Panel()[button];
         Assert.True(button.HasDeclarationParent);
         Assert.True(content.HasDeclarationParent);
         Assert.True(background.HasDeclarationParent);
@@ -83,8 +83,8 @@ public sealed partial class WidgetTreeTests
     {
         Assert.True(typeof(WidgetChildren).IsSealed);
         Assert.Empty(typeof(WidgetChildren).GetConstructors());
-        Assert.Null(typeof(Definitions.Panel).GetProperty(nameof(Definitions.Panel.Children))!.SetMethod);
-        Assert.Null(typeof(Definitions.Button).GetProperty(nameof(Definitions.Button.BackgroundChildren))!.SetMethod);
+        Assert.Null(typeof(CoreCompose.Definitions.Panel).GetProperty(nameof(CoreCompose.Definitions.Panel.Children))!.SetMethod);
+        Assert.Null(typeof(Lumyte.UI.Controls.Compose.Definitions.Button).GetProperty(nameof(Lumyte.UI.Controls.Compose.Definitions.Button.BackgroundChildren))!.SetMethod);
         Assert.IsAssignableFrom<ICompositionContent<Widget>>(Panel().Children);
         Assert.False((object)Panel().Children is IList<Widget>);
     }
@@ -93,8 +93,8 @@ public sealed partial class WidgetTreeTests
     [Fact]
     public void ActionsAndCustomPanelsCanInitializeContentOnce()
     {
-        Definitions.Panel child = Panel();
-        Definitions.Panel root = Panel(with: [panel => panel.Children.Initialize(child)]);
+        CoreCompose.Definitions.Panel child = Panel();
+        CoreCompose.Definitions.Panel root = Panel(with: [panel => panel.Children.Initialize(child)]);
         Assert.True(child.HasDeclarationParent);
         Assert.Throws<InvalidOperationException>(() => root.Children.Initialize());
         var custom = new CustomPanel();
@@ -106,10 +106,10 @@ public sealed partial class WidgetTreeTests
     [Fact]
     public void InputArraysAreCopiedAndOrderingIsFixed()
     {
-        Definitions.Panel first = Panel();
-        Definitions.Panel second = Panel();
+        CoreCompose.Definitions.Panel first = Panel();
+        CoreCompose.Definitions.Panel second = Panel();
         Widget[] input = [first, second];
-        Definitions.Panel root = Panel()[input];
+        CoreCompose.Definitions.Panel root = Panel()[input];
         input[0] = Panel();
         Assert.Same(first, root.Children[0]);
         Assert.Equal(new Widget[] { first, second }, root.Children);
@@ -122,8 +122,8 @@ public sealed partial class WidgetTreeTests
     [Fact]
     public void EverySecondInitializationIsRejected()
     {
-        Definitions.Panel child = Panel();
-        Definitions.Panel root = Panel()[child];
+        CoreCompose.Definitions.Panel child = Panel();
+        CoreCompose.Definitions.Panel root = Panel()[child];
         Assert.Throws<InvalidOperationException>(() => root[child]);
         Assert.Throws<InvalidOperationException>(() => root.Children.Initialize());
         Assert.Throws<InvalidOperationException>(() => root.Children.Initialize(null!));
@@ -135,10 +135,10 @@ public sealed partial class WidgetTreeTests
     [Fact]
     public void EmptyInitializationIsFinal()
     {
-        Definitions.Panel root = Panel()[Array.Empty<Widget>()];
+        CoreCompose.Definitions.Panel root = Panel()[Array.Empty<Widget>()];
         Assert.Empty(root.Children);
         Assert.Throws<InvalidOperationException>(() => root.Children.Initialize(Panel()));
-        Definitions.Button button = Button()[Button.Background()[Array.Empty<Widget>()]];
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button()[Button.Background()[Array.Empty<Widget>()]];
         Assert.Throws<InvalidOperationException>(() => button[Button.Background()[Panel()]]);
     }
 
@@ -146,8 +146,8 @@ public sealed partial class WidgetTreeTests
     [Fact]
     public void FailedInitializationCanBeRetriedWithoutPartialAdoption()
     {
-        Definitions.Panel root = Panel();
-        Definitions.Panel child = Panel();
+        CoreCompose.Definitions.Panel root = Panel();
+        CoreCompose.Definitions.Panel child = Panel();
         Assert.Throws<ArgumentNullException>(() => root.Children.Initialize(null!));
         Assert.Throws<ArgumentException>(() => root.Children.Initialize(child, null!));
         Assert.Throws<ArgumentException>(() => root.Children.Initialize(child, child));
@@ -161,13 +161,13 @@ public sealed partial class WidgetTreeTests
     [Fact]
     public void OwnershipAndCyclesRemainValidated()
     {
-        Definitions.Panel child = Panel();
-        Definitions.Panel root = Panel()[child];
+        CoreCompose.Definitions.Panel child = Panel();
+        CoreCompose.Definitions.Panel root = Panel()[child];
         Assert.Throws<ArgumentException>(() => child.Children.Initialize(root));
         Assert.Throws<ArgumentException>(() => child.Children.Initialize(child));
-        Definitions.Panel other = Panel();
+        CoreCompose.Definitions.Panel other = Panel();
         other.Children.Initialize(child);
-        Definitions.Button button = Button()[Panel()];
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button()[Panel()];
         Assert.Throws<ArgumentException>(() => button[Button.Background()[button.Children[0]]]);
         Assert.Same(child, Assert.Single(other.Children));
         Assert.Empty(child.Children);
@@ -178,9 +178,9 @@ public sealed partial class WidgetTreeTests
     [Fact]
     public void ContentAndBackgroundHaveIndependentOneTimeAssignments()
     {
-        Definitions.Button button = Button();
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button();
         Assert.Throws<ArgumentException>(() => button.Children.Initialize(Panel(), Panel()));
-        Definitions.Panel content = Panel();
+        CoreCompose.Definitions.Panel content = Panel();
         _ = button[content];
         _ = button[Button.Background()[Panel(), Panel()]];
         Assert.Same(content, Assert.Single(button.Children));
@@ -193,10 +193,10 @@ public sealed partial class WidgetTreeTests
     [Fact]
     public void MixedConstructionRetainsEarlierSuccessfulAssignments()
     {
-        Definitions.Button button = Button();
-        Definitions.Panel content = Panel();
-        Definitions.Panel first = Panel();
-        Definitions.Panel later = Panel();
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button();
+        CoreCompose.Definitions.Panel content = Panel();
+        CoreCompose.Definitions.Panel first = Panel();
+        CoreCompose.Definitions.Panel later = Panel();
         Assert.Throws<InvalidOperationException>(() => button[content, Button.Background()[first], Button.Background()[later]]);
         Assert.Same(content, Assert.Single(button.Children));
         Assert.Same(first, Assert.Single(button.BackgroundChildren));
@@ -207,12 +207,12 @@ public sealed partial class WidgetTreeTests
     [Fact]
     public void SlotSnapshotsSupportIndependentTargets()
     {
-        Definitions.Panel child = Panel();
+        CoreCompose.Definitions.Panel child = Panel();
         Widget[] input = [child];
-        CompositionSlotAssignment<Definitions.Button> slot = Button.Background()[input];
+        CompositionSlotAssignment<Lumyte.UI.Controls.Compose.Definitions.Button> slot = Button.Background()[input];
         input[0] = Panel();
-        Definitions.Button first = Button()[slot];
-        Definitions.Button second = Button();
+        Lumyte.UI.Controls.Compose.Definitions.Button first = Button()[slot];
+        Lumyte.UI.Controls.Compose.Definitions.Button second = Button();
         _ = second[slot];
         Assert.True(child.HasDeclarationParent);
         Assert.Same(child, Assert.Single(second.BackgroundChildren));

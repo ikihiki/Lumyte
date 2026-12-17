@@ -8,7 +8,7 @@ using Lumyte.UI.Media;
 using Lumyte.UI.TextEditing;
 using Lumyte.UI.TextEditing.Parley;
 using Lumyte.UI.WebView;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.Documentation.Examples;
 
@@ -33,15 +33,15 @@ public static class UiPreview
     /// <remarks>The plus stays inside its view box; a fractional clip after centering would require the general shader.</remarks>
     public static Widget ButtonLabel(UiArgument<ITextLayoutProvider?> font, string label, bool icon, float padding) =>
         icon
-            ? Lumyte.UI.Compose.Flex(
+            ? Lumyte.UI.CoreCompose.Flex(
                 orientation: UiOrientation.Horizontal,
                 spacing: 6,
                 mainAxisAlignment: UiMainAxisAlignment.Center,
                 crossAxisAlignment: UiCrossAxisAlignment.Center,
-                with: [Lumyte.UI.Compose.Align.Center(), Lumyte.UI.Compose.Padding.All(padding)])[
-                Lumyte.UI.Media.Compose.Icon(source: PlusIcon, size: 14, clipToBounds: false, with: [Lumyte.UI.Compose.Align.Center()]),
-                Lumyte.UI.Media.Compose.Text(value: label, layoutProvider: font, with: [Lumyte.UI.Compose.Align.Center()])]
-            : Lumyte.UI.Media.Compose.Text(value: label, layoutProvider: font, with: [Lumyte.UI.Compose.Align.Center(), Lumyte.UI.Compose.Padding.All(padding)]);
+                with: [Lumyte.UI.CoreCompose.Align.Center(), Lumyte.UI.CoreCompose.Padding.All(padding)])[
+                Lumyte.UI.Media.Compose.Icon(source: PlusIcon, size: 14, clipToBounds: false, with: [Lumyte.UI.CoreCompose.Align.Center()]),
+                Lumyte.UI.Media.Compose.Text(value: label, layoutProvider: font, with: [Lumyte.UI.CoreCompose.Align.Center()])]
+            : Lumyte.UI.Media.Compose.Text(value: label, layoutProvider: font, with: [Lumyte.UI.CoreCompose.Align.Center(), Lumyte.UI.CoreCompose.Padding.All(padding)]);
 
     /// <summary>Provides a Japanese label font for one self-contained preview.</summary>
     /// <param name="build">Builds the widget tree with the borrowed text provider.</param>

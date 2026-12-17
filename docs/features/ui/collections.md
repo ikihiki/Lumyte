@@ -13,9 +13,7 @@
 using Lumyte.Signals;
 using Lumyte.UI.Collections;
 using Lumyte.UI;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var selected = Signal.Create<string?>("東京");
 return UiPreview.WithText(font =>
@@ -62,9 +60,7 @@ using Lumyte.UI.Controls.Windowing;
 using Lumyte.UI.Media.Parley;
 using Lumyte.UI.Windowing;
 using static Lumyte.UI.Application.Compose;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 if (args.Length != 1)
 {

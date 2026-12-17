@@ -4,7 +4,8 @@ using Lumyte.UI.Application.Diagnostics;
 using Lumyte.UI.Application.Headless;
 using Lumyte.UI.Automation;
 using Microsoft.Extensions.DependencyInjection;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Application.Benchmark;
 
@@ -38,7 +39,7 @@ public sealed class ApplicationFixture : IAsyncDisposable
         {
             _context = context;
             _ = context.Services.GetRequiredService<Marker>();
-            Definitions.Stack root = Stack();
+            Lumyte.UI.CoreCompose.Definitions.Stack root = Stack();
             root.Children.Initialize(Enumerable.Range(0, elements).Select(index => Button(testId: $"control-{index}", width: 40, height: 10)[Rectangle(width: 40, height: 10, fill: _color)]).ToArray());
             return root;
         },

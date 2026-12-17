@@ -14,8 +14,6 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var scroll = new ScrollController();
 return UiPreview.WithLabels((font, _) =>
@@ -74,7 +72,6 @@ using Lumyte.UI.Application.Headless;
 using Lumyte.UI.TextEditing.Parley;
 using static Lumyte.UI.Application.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 if (args.Length != 1)
 {

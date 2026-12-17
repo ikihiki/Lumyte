@@ -13,8 +13,6 @@
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var enabled = Signal.Create(false);
 return UiPreview.WithText(font =>
@@ -90,8 +88,6 @@ using Lumyte.UI.Controls;
 using Lumyte.UI.Media.Parley;
 using static Lumyte.UI.Application.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 if (args.Length != 1)
 {

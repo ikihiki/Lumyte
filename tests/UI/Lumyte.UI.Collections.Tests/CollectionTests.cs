@@ -1,7 +1,8 @@
 using Lumyte.Input.Abstractions;
 using Xunit;
 using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Collections.Tests;
 
@@ -79,10 +80,10 @@ public sealed class CollectionTests
     [Fact]
     public void TemplateRootsCannotBeMountedOrShared()
     {
-        Lumyte.UI.Compose.Definitions.SizedBox root = SizedBox();
+        Lumyte.UI.CoreCompose.Definitions.SizedBox root = SizedBox();
         using var mounted = new UiSurface(root);
         Assert.Throws<InvalidOperationException>(() => new UiSurface(ItemsRepeater<string>(items: new[] { "a" }, keySelector: item => item, itemTemplate: _ => root)));
-        Lumyte.UI.Compose.Definitions.SizedBox shared = SizedBox();
+        Lumyte.UI.CoreCompose.Definitions.SizedBox shared = SizedBox();
         Assert.Throws<InvalidOperationException>(() => new UiSurface(ItemsRepeater<string>(items: new[] { "a", "b" }, keySelector: item => item, itemTemplate: _ => shared)));
     }
 

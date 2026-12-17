@@ -7,7 +7,6 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(light =>
     Button(width: 86, height: 38, automationName: "保存",
@@ -33,7 +32,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithLabels((light, dark) =>
     Stack(width: 308, height: 38, orientation: UiOrientation.Horizontal, spacing: 12,
@@ -69,7 +67,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(light =>
     Stack(width: 308, height: 46, orientation: UiOrientation.Horizontal, spacing: 12,
@@ -110,7 +107,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(light =>
     Stack(width: 311, height: 38, orientation: UiOrientation.Horizontal, spacing: 9,
@@ -152,7 +148,6 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using Lumyte.UI.Media;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var path = new PathBuilder2D();
 path.MoveTo(new(0, 5));
@@ -226,7 +221,7 @@ if (example.Record().Count == 0)
 
 [状態とイベント](../concepts/state.md) ／ [操作例](../concepts/state.md#example-save) ／ [ToggleButton](toggle-button.md) ／ [Text](text.md) ／ [Stack](stack.md) ／ [使い方を組み合わせる](../getting-started.md) ／ [部品一覧](../components.md)
 
-[APIリファレンス](../api.md) · [`Lumyte.UI` の Button 定義](../../../../src/UI/Lumyte.UI/Compose.Button.cs)
+[APIリファレンス](../api.md) · [`Lumyte.UI` の Button 定義](../../../../src/UI/Lumyte.UI.Controls/Compose.Button.cs)
 
 <!-- docs:guide-examples -->
 
@@ -240,7 +235,6 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var saved = Signal.Create(false);
 
@@ -293,7 +287,6 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var sent = Signal.Create(false);
 

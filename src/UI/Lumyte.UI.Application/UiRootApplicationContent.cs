@@ -1,5 +1,3 @@
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
-
 namespace Lumyte.UI.Application;
 
 internal sealed class UiRootApplicationContent(Func<UiApplicationWindowContext, Widget> factory) : IUiApplicationContent, IUiApplicationGraphicsContent

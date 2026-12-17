@@ -1,6 +1,7 @@
 using Xunit;
 using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Collections.Tests;
 
@@ -23,7 +24,7 @@ public sealed class FocusRestorationTests
     public void NewerFocusIntentSupersedesItemRestoration(string request)
     {
         Action? gained = null;
-        Lumyte.UI.Compose.Definitions.Widget Tree() => Stack()[
+        Lumyte.UI.Widget Tree() => Stack()[
             ListBox<string>(items: new[] { "a", "b" }, keySelector: x => x, itemTemplate: _ => SizedBox(width: 100, height: 20)),
             new FocusButton(() => gained?.Invoke())];
         using var surface = new UiSurface(Tree());
@@ -92,7 +93,7 @@ public sealed class FocusRestorationTests
     public void NewerRequestDuringPreparationPreventsLateQueuePublication()
     {
         Action? preparing = null;
-        Lumyte.UI.Compose.Definitions.Widget Tree() => Stack()[
+        Lumyte.UI.Widget Tree() => Stack()[
             ListBox<string>(items: new[] { "a", "b" }, keySelector: x => x, itemTemplate: _ => SizedBox(width: 100, height: 20)),
             Button(width: 100, height: 20),
             ItemsRepeater<string>(items: new[] { "tail" }, keySelector: x => x, itemTemplate: _ =>
@@ -112,12 +113,12 @@ public sealed class FocusRestorationTests
         Assert.Same(sibling, surface.FocusedElement);
     }
 
-    private sealed class FocusButton(Action gained) : Lumyte.UI.Compose.Definitions.Button
+    private sealed class FocusButton(Action gained) : Lumyte.UI.Controls.Compose.Definitions.Button
     {
         protected override UiElement CreateElement() => new FocusButtonElement(this, gained);
     }
 
-    private sealed class FocusButtonElement(Lumyte.UI.Compose.Definitions.Button widget, Action gained) : ButtonElement(widget)
+    private sealed class FocusButtonElement(Lumyte.UI.Controls.Compose.Definitions.Button widget, Action gained) : ButtonElement(widget)
     {
         protected override UiInputResult OnInput(in UiInputContext context)
         {

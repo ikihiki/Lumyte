@@ -18,6 +18,7 @@
     </SlangShader>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Lumyte.UI.Styling.Tests" />
     <!-- The former developer probes now share one sample assembly. -->
     <InternalsVisibleTo Include="Lumyte.Documentation.Runner" />
     <InternalsVisibleTo Include="Lumyte.Maps.Session.Tests" />

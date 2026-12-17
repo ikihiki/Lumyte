@@ -1,5 +1,4 @@
 using System.Numerics;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Collections;
 
@@ -83,7 +82,7 @@ public class ItemsRepeaterElement<T> : UiElement<Compose.Definitions.ItemsRepeat
         }
 
         string generation = Guid.NewGuid().ToString("N");
-        var panel = new Lumyte.UI.Compose.Definitions.Stack { Key = generation, Orientation = declaration.Orientation };
+        var panel = new Lumyte.UI.CoreCompose.Definitions.Stack { Key = generation, Orientation = declaration.Orientation };
         panel.Children.Initialize(roots);
         Widget content = WrapContent(declaration, panel);
         return AdoptContent(declaration, items, keys, content).WithItemOwnership(roots);

@@ -7,7 +7,6 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Slider(value: 0.65, width: 210, height: 24,
@@ -32,7 +31,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 288, height: 24, orientation: UiOrientation.Horizontal, spacing: 12,
@@ -66,7 +64,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 304, height: 24, orientation: UiOrientation.Horizontal, spacing: 12,
@@ -100,7 +97,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 288, height: 24, orientation: UiOrientation.Horizontal, spacing: 12,
@@ -134,7 +130,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Slider(orientation: UiOrientation.Vertical, value: 0.65, width: 24, height: 112,
@@ -193,8 +188,6 @@ if (example.Record().Count == 0)
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var volume = Signal.Create(65d);
 
@@ -230,8 +223,6 @@ if (example.Snapshot.Revision == 0 || example.Record().Count == 0)
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var level = Signal.Create(4d);
 
@@ -267,8 +258,6 @@ if (example.Snapshot.Revision == 0 || example.Record().Count == 0)
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var volume = Signal.Create(2d);
 
@@ -304,8 +293,6 @@ if (example.Snapshot.Revision == 0 || example.Record().Count == 0)
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var commits = Signal.Create(0);
 var current = Signal.Create(0.5);
@@ -343,8 +330,6 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var volume = Signal.Create(65d);
 

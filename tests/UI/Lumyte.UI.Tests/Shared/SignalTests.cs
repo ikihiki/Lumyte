@@ -1,13 +1,12 @@
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Signals;
-using static Lumyte.UI.Compose;
 
 namespace Lumyte.UI.Tests;
 
 /// <summary>Exercises static argument sources and declaration reconciliation at real surface boundaries.</summary>
 public sealed partial class SignalTests
 {
-    private sealed class RecordNotifier(Action recorded) : Definitions.Widget
+    private sealed class RecordNotifier(Action recorded) : Lumyte.UI.Widget
     {
         internal Action Recorded { get; } = recorded;
 
@@ -26,7 +25,7 @@ public sealed partial class SignalTests
         public float? Peek() => 10;
     }
 
-    private sealed class ReentrantPanel : Definitions.Panel
+    private sealed class ReentrantPanel : CoreCompose.Definitions.Panel
     {
         internal Action? Prepared { get; init; }
 
@@ -40,6 +39,6 @@ public sealed partial class SignalTests
         {
         }
 
-        protected override Action? PrepareUpdate(Definitions.Panel next, UiElementUpdateContext context) => ((ReentrantPanel)next).Prepared;
+        protected override Action? PrepareUpdate(CoreCompose.Definitions.Panel next, UiElementUpdateContext context) => ((ReentrantPanel)next).Prepared;
     }
 }

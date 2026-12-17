@@ -13,8 +13,6 @@
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 string[] sizes = ["小", "中", "大", "特大"];
 var level = Signal.Create(2);
@@ -75,8 +73,6 @@ using Lumyte.UI.Numeric.Sample;
 using Lumyte.UI.TextEditing.Parley;
 using static Lumyte.UI.Application.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.TextEditing.Compose;
 
 if (args.Length != 1)
 {

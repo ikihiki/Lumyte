@@ -10,7 +10,6 @@
 ```csharp
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     Wrap(spacing: 12, runSpacing: 16, with: [Padding.All(16)])[
@@ -63,4 +62,4 @@ if (example.Record().Count == 0)
 
 [Stack](stack.md) ／ [Grid](grid.md) ／ [使い方を組み合わせる](../layout.md) ／ [部品一覧](../components.md)
 
-[APIリファレンス](../api.md) · [`Lumyte.UI` の Wrap 定義](../../../../src/UI/Lumyte.UI/Compose.Wrap.cs)
+[APIリファレンス](../api.md) · [`Lumyte.UI` の Wrap 定義](../../../../src/UI/Lumyte.UI.Core/Compose.Wrap.cs)

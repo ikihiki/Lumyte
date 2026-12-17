@@ -10,8 +10,8 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>Displays a copied IME candidate list without acquiring keyboard focus or exposing candidate text as ordinary UI metadata.</summary>
-        [Composable]
-        public partial class ImeCandidateView : Lumyte.UI.Compose.Definitions.Widget
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
+        public partial class ImeCandidateView : Lumyte.UI.Widget
         {
             private ImeCandidateSnapshot? _candidates;
 

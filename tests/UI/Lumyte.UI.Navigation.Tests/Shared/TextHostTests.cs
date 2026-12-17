@@ -44,11 +44,11 @@ public sealed partial class TextHostTests
 
         private sealed class Editor(UiPageActivationContext context, LayoutProvider provider) : IUiPageActivation
         {
-            private Definitions.TextBox? _root;
+            private Lumyte.UI.TextEditing.Compose.Definitions.TextBox? _root;
 
             public bool IsPrepared => _root is not null;
 
-            public Lumyte.UI.Compose.Definitions.Widget Root => _root ?? throw new InvalidOperationException();
+            public Lumyte.UI.Widget Root => _root ?? throw new InvalidOperationException();
 
             public IUiPageLeaveGuard? LeaveGuard => null;
 

@@ -14,9 +14,7 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
-using static Lumyte.UI.Controls.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 var left = Signal.Create(0);
 var right = Signal.Create(0);
@@ -72,7 +70,6 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 var count = Signal.Create(1);
 var total = Signal.Computed(() => count.Value * 120);
 return UiPreview.WithText(font =>

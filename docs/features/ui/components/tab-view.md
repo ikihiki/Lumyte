@@ -8,10 +8,9 @@
 
 <!-- lumyte:example id=try-tab-view kind=drawing2d -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.UI.Controls;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     TabView(selectedKey: "account", headerWidth: 112, headerHeight: 40)[

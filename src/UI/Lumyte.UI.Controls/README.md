@@ -1,9 +1,10 @@
 # Lumyte.UI.Controls
 
-Optional typed ToggleButton, CheckBox, RadioButton, RadioGroup and Switch controls.
+標準の表示付き Button、ToggleButton、CheckBox、RadioButton、RadioGroup、Switch などを提供する。通常のアプリは集約 `Lumyte.UI` を参照し、`Lumyte.UI.Compose` を利用する。独自外観の部品作者は `Lumyte.UI.ControlPrimitives` の共通 Element 基盤を直接利用できる。
 
 ```csharp
-using static Lumyte.UI.Controls.Compose;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
 
 var enabled = Switch(isOn: false, automationName: "Sound", onChanged: value => Save(value));
 var quality = RadioGroup(selectedKey: "balanced")[
@@ -19,7 +20,7 @@ Background is a named content slot; TrackColor and Foreground are explicit sRGB 
 
 Input uses normal surface dispatch and the same Button recognizer. CheckAsync/UncheckAsync dispatch a single desired-state input after normal capability, geometry and probe validation; SelectOptionAsync activates the radio through normal pointer input. Internal marks add no focus or semantic targets. Controls register no TextInputScope handler.
 
-See the public Headless settings sample in `samples/Lumyte.UI.Controls.Sample` and the detailed decision in [UI-0028](../../../docs/adr/ui/UI-0028-selection-controls-and-shared-activation.md).
+See the executable samples in `samples/Lumyte.Documentation.Runner` and the detailed decision in [UI-0028](../../../docs/adr/ui/UI-0028-selection-controls-and-shared-activation.md).
 
 ## ScrollBar
 
@@ -32,7 +33,7 @@ ScrollBarは既存のValueで現在位置を上限に対する0〜1の比率と�
 
 有限なMin/Max/Stepと受動的なValueを指定する。受理値はSliderElement.ValueまたはRangeSliderElement.Valueにあり、新しい宣言の採用だけが静かに置き換える。RangeSliderの値はSliderRangeで原子的に通知する。Spaceで操作するつまみを切り替え、矢印・PageUp/PageDown・Home/Endを使用する。取消は最後の受理値を維持し、正常なpointer/key終端だけOnCommittedを通知する。
 
-SetValueAsync/SetRangeAsyncは通常入力leaseと現在のprobeを使う。NumericBoxは本packageではなくTextEditingの実editorである。[詳細な判断](../../../docs/adr/ui/UI-0031-numeric-input-and-accepted-values.md)と`samples/Lumyte.UI.Numeric.Sample`を参照する。
+SetValueAsync/SetRangeAsyncは通常入力leaseと現在のprobeを使う。NumericBoxは本packageではなくTextEditingの実editorである。[詳細な判断](../../../docs/adr/ui/UI-0031-numeric-input-and-accepted-values.md)と`samples/Lumyte.Documentation.Runner`を参照する。
 
 ## 保持タブと折り畳み
 
@@ -42,7 +43,8 @@ HeaderとContentは既存の生成named slotで各0〜1個です。通常内容�
 ```csharp
 using Lumyte.UI.Controls;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
 
 var tabs = TabView(selectedKey: "a")[
     TabItem(key: "a")[
@@ -75,7 +77,8 @@ IsCheckableを指定した項目だけがboolのIsCheckedとCheck操作を公開
 
 ```csharp
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
 
 var menu = Menu(popupHost: host)[
     MenuItem(key: "save", onInvoke: Save)[Rectangle(width: 160, height: 24)],

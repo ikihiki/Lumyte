@@ -13,10 +13,8 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 using System.Linq;
-using static Lumyte.UI.Controls.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 var onlyReady = Signal.Create(false);
 var tasks = new[] { ("原稿", true), ("校正", false), ("入稿", false) };

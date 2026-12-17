@@ -1,5 +1,6 @@
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Automation.Tests;
 
@@ -65,7 +66,7 @@ public sealed class ReevaluationTests
         int clicks = 0;
         var root = new Fixture.OffsetPanel();
         var content = new MoveContent { Width = 20, Height = 20, Moved = () => root.Move(new(30, 0)) };
-        Definitions.Button button = Button(testId: "save", width: 20, height: 20, onClick: () => clicks++)[content];
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(testId: "save", width: 20, height: 20, onClick: () => clicks++)[content];
         root.Children.Initialize(button);
         await using var fixture = new Fixture(root);
         UiAutomationException failure = await Assert.ThrowsAsync<UiAutomationException>(() => fixture.Page.GetByTestId("save").ClickAsync());
@@ -81,7 +82,7 @@ public sealed class ReevaluationTests
     public async Task ModifierFocusChangeStopsBeforeTheRequestedKeyAsync()
     {
         var first = new KeyContent { TestId = "first", Width = 20, Height = 20, Focusable = true };
-        Definitions.Button other = Button(width: 20, height: 20);
+        Lumyte.UI.Controls.Compose.Definitions.Button other = Button(width: 20, height: 20);
         await using var fixture = new Fixture(Stack(orientation: UiOrientation.Horizontal)[first, other]);
         first.ControlDown = () => fixture.Surface.Dispatch(new UiPointerInput(999, UiPointerPhase.Down, new(25, 5)));
         UiAutomationException failure = await Assert.ThrowsAsync<UiAutomationException>(() => fixture.Page.GetByTestId("first").PressAsync(Lumyte.Input.Abstractions.Key.A, UiModifiers.Control));
@@ -93,7 +94,7 @@ public sealed class ReevaluationTests
         fixture.Surface.Dispatch(new UiPointerInput(999, UiPointerPhase.Cancel, default));
     }
 
-    private sealed class MoveContent : Definitions.Rectangle
+    private sealed class MoveContent : Lumyte.UI.CoreCompose.Definitions.Rectangle
     {
         internal Action? Moved { get; init; }
 
@@ -118,7 +119,7 @@ public sealed class ReevaluationTests
         }
     }
 
-    private sealed class KeyContent : Definitions.Rectangle
+    private sealed class KeyContent : Lumyte.UI.CoreCompose.Definitions.Rectangle
     {
         internal Action? ControlDown { get; set; }
 

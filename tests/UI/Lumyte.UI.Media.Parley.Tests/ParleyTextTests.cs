@@ -128,7 +128,7 @@ public sealed class ParleyTextTests
         string family = RegisterFont(engine);
         var provider = new CountingProvider(new ParleyTextLayoutProvider(engine, new() { FontFamily = family, FontSize = 20 }));
         TextWidget text = Lumyte.UI.Media.Compose.Text(value: Paragraph, layoutProvider: provider, width: 100);
-        using var surface = new UiSurface(Lumyte.UI.Compose.Stack()[text]);
+        using var surface = new UiSurface(Lumyte.UI.CoreCompose.Stack()[text]);
         surface.SetViewport(new(300, 500));
         surface.UpdateLayout();
         TextElement element = Assert.IsType<TextElement>(Assert.Single(surface.RootElement.Children));
@@ -158,7 +158,7 @@ public sealed class ParleyTextTests
         using var engine = new ParleyTextEngine2D();
         RegisterFont(engine);
         var provider = new CountingProvider(new ParleyTextLayoutProvider(engine));
-        using var surface = new UiSurface(Lumyte.UI.Compose.Stack()[Lumyte.UI.Media.Compose.Text(value: Paragraph, layoutProvider: provider)]);
+        using var surface = new UiSurface(Lumyte.UI.CoreCompose.Stack()[Lumyte.UI.Media.Compose.Text(value: Paragraph, layoutProvider: provider)]);
         surface.SetViewport(new(200, 500));
         surface.UpdateLayout();
         TextElement element = Assert.IsType<TextElement>(Assert.Single(surface.RootElement.Children));

@@ -6,7 +6,6 @@ using Lumyte.TextEditing;
 using Lumyte.UI.Automation;
 using Lumyte.UI.TextEditing;
 using Lumyte.UI.Windowing;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Application;
 
@@ -226,7 +225,7 @@ public sealed class UiApplicationWindowChrome
         _context.Windows.SetKeyboardTarget(target);
     }
 
-    private sealed class HeaderRoot : Lumyte.UI.Compose.Definitions.Panel
+    private sealed class HeaderRoot : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         internal HeaderRoot(UiApplicationWindowChrome chrome, string title, IUiTextLayoutProvider? provider)
         {
@@ -256,7 +255,7 @@ public sealed class UiApplicationWindowChrome
         }
     }
 
-    private sealed class CloseButton : Lumyte.UI.Compose.Definitions.Button
+    private sealed class CloseButton : Lumyte.UI.Controls.Compose.Definitions.Button
     {
         internal CloseButton(UiApplicationWindowChrome chrome)
         {

@@ -3,7 +3,8 @@ using Lumyte.Animation;
 using Lumyte.Core.Time;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -69,7 +70,7 @@ public sealed partial class PresenceTests
         Present(surface);
         visible.Value = false;
         surface.UpdateLayout();
-        Definitions.Stack stack = Assert.IsType<Definitions.Stack>(surface.Root);
+        CoreCompose.Definitions.Stack stack = Assert.IsType<CoreCompose.Definitions.Stack>(surface.Root);
         UiPresenceEntry entry = Assert.Single(surface.VisualEntries);
         Assert.Equal(UiPresenceState.Exiting, surface.RootElement.Children[0].PresenceState);
         Assert.True(stack.Children[0].IsVisible);
@@ -157,7 +158,7 @@ public sealed partial class PresenceTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new UiVisualTransition(new() { Opacity = float.NaN }, new(), Duration.Zero));
         Assert.Throws<ArgumentException>(() => new UiSharedElementKey("bad\nkey"));
         var key = new UiSharedElementKey("photo");
-        Definitions.Panel duplicate = Panel()[Rectangle(sharedElementKey: key), Rectangle(sharedElementKey: key)];
+        CoreCompose.Definitions.Panel duplicate = Panel()[Rectangle(sharedElementKey: key), Rectangle(sharedElementKey: key)];
         Assert.Throws<ArgumentException>(() => new UiSurface(duplicate));
         Assert.False(duplicate.HasDeclarationParent);
         Assert.Throws<ArgumentException>(() => new UiSurface(Rectangle(sharedElementKey: default(UiSharedElementKey))));

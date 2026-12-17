@@ -15,7 +15,7 @@ internal sealed partial class UiHostedDrawingSource(Func<UiWindowSourceSnapshot>
 
     public Guid SourceId { get; } = Guid.NewGuid();
 
-    internal Action<Lumyte.UI.Compose.Definitions.Widget>? ValidateRoot { get; set; }
+    internal Action<Lumyte.UI.Widget>? ValidateRoot { get; set; }
 
     internal Action<UiSurface>? ValidateSurface { get; set; }
 
@@ -242,7 +242,7 @@ internal sealed partial class UiHostedDrawingSource(Func<UiWindowSourceSnapshot>
         private UiSignalRevision _signalRevision;
         private bool _committed;
         private bool _discarded;
-        private Lumyte.UI.Compose.Definitions.Widget? _root;
+        private Lumyte.UI.Widget? _root;
         private UiWindowSourceSnapshot? _state;
 
         public async ValueTask PrepareAsync(CancellationToken cancellationToken)

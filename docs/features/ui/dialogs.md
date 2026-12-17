@@ -15,8 +15,6 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.UI.Controls;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var notices = new ToastController(new ManualClock());
 ToastId id = default;
@@ -102,11 +100,8 @@ using Lumyte.UI.TextEditing.Parley;
 using Lumyte.UI.Windowing;
 using static Lumyte.UI.Application.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 using static Lumyte.UI.Controls.Windowing.DialogCompose;
-using static Lumyte.UI.Media.Compose;
-using static Lumyte.UI.TextEditing.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 if (args.Length != 1)
 {

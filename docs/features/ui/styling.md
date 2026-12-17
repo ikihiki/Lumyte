@@ -18,9 +18,10 @@
 実アプリでの準備は次のとおりです。これは白い背景に標準の黒い文字を置く場合の抜粋です。`args[0]` にフォントのパスを渡し、`engine` のスコープ内でアプリを実行します。
 
 ```csharp
+using Lumyte.UI;
 using Lumyte.Graphics.Text.Parley;
 using Lumyte.UI.Media.Parley;
-using static Lumyte.UI.Media.Compose;
+using static Lumyte.UI.Compose;
 
 using var engine = new ParleyTextEngine2D();
 using var file = File.OpenRead(args[0]);

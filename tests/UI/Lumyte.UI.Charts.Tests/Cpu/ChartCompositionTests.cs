@@ -84,7 +84,7 @@ public sealed class ChartCompositionTests
     {
         Assert.Throws<ArgumentException>(() => new UiSurface(LinePlot()));
         Assert.Throws<ArgumentException>(() => new UiSurface(ScatterPlot()));
-        Assert.Throws<ArgumentException>(() => new UiSurface(ChartScale(viewport: _bounds)[Lumyte.UI.Compose.Panel()]));
+        Assert.Throws<ArgumentException>(() => new UiSurface(ChartScale(viewport: _bounds)[Lumyte.UI.CoreCompose.Panel()]));
     }
 
     /// <summary>Invalid marker dimensions fail during preparation.</summary>

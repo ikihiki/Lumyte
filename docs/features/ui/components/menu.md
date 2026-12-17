@@ -10,8 +10,6 @@
 ```csharp
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithLabels((light, dark) =>
     Menu(with: [Align.Center()])[
@@ -64,8 +62,6 @@ if (example.Record().Count == 0)
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var result = Signal.Create("操作を選択");
 

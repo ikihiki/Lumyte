@@ -10,9 +10,7 @@
 ```csharp
 using Lumyte.UI;
 using Lumyte.UI.Collections;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithLabels((light, dark) =>
     ListBox<string>(items: new[] { "東京", "大阪", "福岡" }, height: 96, width: 120,
@@ -67,9 +65,7 @@ if (example.Record().Count == 0)
 ```csharp
 using Lumyte.Signals;
 using Lumyte.UI;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var city = Signal.Create<string?>("東京");
 

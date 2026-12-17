@@ -10,10 +10,9 @@
 
 <!-- lumyte:example id=branches kind=drawing2d -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.UI.Collections;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     TreeView<string>(roots: new[] { "注文書" }, keySelector: key => key,
@@ -55,8 +54,7 @@ using Lumyte.UI.Automation;
 using Lumyte.UI.Collections;
 using Lumyte.UI.Media.Parley;
 using static Lumyte.UI.Application.Compose;
-using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Media.Compose;
+using static Lumyte.UI.Compose;
 
 if (args.Length != 1)
 {
@@ -91,7 +89,7 @@ builder.UseWindows(_ => [Window(
     root: value =>
     {
         context = value;
-        Lumyte.UI.Compose.Definitions.Widget Render(string key, Lumyte.UI.Collections.Compose.Definitions.TreeView<string> owner)
+        Lumyte.UI.Widget Render(string key, Lumyte.UI.Collections.Compose.Definitions.TreeView<string> owner)
         {
             templates++;
             return Text(value: key, layoutProvider: provider, height: 24);

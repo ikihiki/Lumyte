@@ -28,7 +28,7 @@ public class IconElement : UiElement<IconWidget>
 
     /// <inheritdoc/>
     /// <remarks>Placement depends on the final body size, which may differ between shared-flight endpoints.</remarks>
-    protected override bool CanReuseTransitionCapture(Lumyte.UI.Compose.Definitions.Widget other) => false;
+    protected override bool CanReuseTransitionCapture(Lumyte.UI.Widget other) => false;
 
     /// <inheritdoc/>
     protected override UiInvalidation CompareConfiguration(IconWidget previous, IconWidget next) => previous.Size != next.Size ? UiInvalidation.Layout : !ReferenceEquals(previous.Source, next.Source) ? UiInvalidation.Visual : UiInvalidation.None;

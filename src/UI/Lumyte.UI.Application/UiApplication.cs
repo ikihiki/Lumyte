@@ -234,7 +234,7 @@ public sealed partial class UiApplication : IAsyncDisposable
     internal UiUseEnvironment? CreateRootEnvironment(UiApplicationWindowContext context)
     {
         Owner.CheckOwner();
-        Lumyte.UI.Compose.Definitions.Widget carrier = Lumyte.UI.Compose.Panel();
+        Lumyte.UI.Widget carrier = Lumyte.UI.CoreCompose.Panel();
         foreach (IUiApplicationParticipant participant in _participants)
         {
             carrier = participant.ProvideRootContext(context, carrier);

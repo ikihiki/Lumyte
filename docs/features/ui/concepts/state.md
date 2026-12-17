@@ -28,7 +28,6 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var kept = Signal.Create(0);
 return UiPreview.WithText(font =>

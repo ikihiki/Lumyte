@@ -7,7 +7,6 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     CheckBox(isChecked: true, markSize: 22, gap: 0,
@@ -33,7 +32,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 114, height: 22, orientation: UiOrientation.Horizontal, spacing: 24,
@@ -70,7 +68,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 160, height: 28, orientation: UiOrientation.Horizontal, spacing: 24,
@@ -111,7 +108,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 160, height: 22, orientation: UiOrientation.Horizontal, spacing: 24,
@@ -152,7 +148,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 68, height: 22, orientation: UiOrientation.Horizontal, spacing: 24,
@@ -217,8 +212,6 @@ Space で切り替えます。どの項目への同意かをラベルに書き�
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var agreed = Signal.Create<bool?>(false);
 
@@ -254,8 +247,6 @@ if (example.Snapshot.Revision == 0 || example.Record().Count == 0)
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var all = Signal.Create<bool?>(false);
 

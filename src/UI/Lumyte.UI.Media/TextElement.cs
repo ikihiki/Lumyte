@@ -2,7 +2,6 @@ using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
 using TextWidget = Lumyte.UI.Media.Compose.Definitions.Text;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Media;
 

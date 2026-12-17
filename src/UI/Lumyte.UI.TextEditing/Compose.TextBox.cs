@@ -10,8 +10,8 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>A controlled single-line editor declaration.</summary>
-        [Composable]
-        public partial class TextBox : Lumyte.UI.Compose.Definitions.Widget
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
+        public partial class TextBox : Lumyte.UI.Widget
         {
             /// <summary>Initializes a new instance of the <see cref="TextBox"/> class.</summary>
             public TextBox()
@@ -49,7 +49,7 @@ public static partial class Compose
             protected override UiElement CreateElement() => new TextBoxElement(this);
 
             [ComposeSlot]
-            private static void Background(TextBox target, Lumyte.UI.Compose.Definitions.Widget[] children) => target.BackgroundChildren.Initialize(children);
+            private static void Background(TextBox target, Lumyte.UI.Widget[] children) => target.BackgroundChildren.Initialize(children);
         }
     }
 }

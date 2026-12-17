@@ -13,9 +13,7 @@
 using Lumyte.Signals;
 using Lumyte.UI.Collections;
 using Lumyte.UI;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var selected = Signal.Create<string?>(null);
 var columns = new[] {
@@ -84,8 +82,7 @@ using Lumyte.UI.Collections;
 using Lumyte.UI.DataGrid.Sample;
 using Lumyte.UI.Media.Parley;
 using static Lumyte.UI.Application.Compose;
-using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Media.Compose;
+using static Lumyte.UI.Compose;
 
 if (args.Length != 1)
 {
@@ -123,7 +120,7 @@ builder.UseWindows(_ => [Window(
     root: value =>
 {
     context = value;
-    Lumyte.UI.Compose.Definitions.Widget Cell(DataGridCellContext<Person> cell, Lumyte.UI.Collections.Compose.Definitions.DataGrid<Person> owner)
+    Lumyte.UI.Widget Cell(DataGridCellContext<Person> cell, Lumyte.UI.Collections.Compose.Definitions.DataGrid<Person> owner)
     {
         cells++;
         if (!ReferenceEquals(owner.Items, people))

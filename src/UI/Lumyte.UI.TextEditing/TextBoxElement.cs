@@ -190,7 +190,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     }
 
     /// <inheritdoc/>
-    protected override bool HostServicesChanged(Lumyte.UI.Compose.Definitions.Widget previous, Lumyte.UI.Compose.Definitions.Widget next)
+    protected override bool HostServicesChanged(Lumyte.UI.Widget previous, Lumyte.UI.Widget next)
     {
         var before = (Compose.Definitions.TextBox)previous;
         var after = (Compose.Definitions.TextBox)next;

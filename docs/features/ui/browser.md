@@ -110,6 +110,7 @@ await global::Lumyte.UI.Browser.Sample.Program.InitializeDocumentedSampleAsync()
 
 <!-- lumyte:declarations -->
 ```csharp
+using Lumyte.UI;
 using System.Runtime.InteropServices.JavaScript;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Browser;
@@ -391,7 +392,7 @@ internal static partial class Program
             Console.WriteLine($"Main clicks: {++_clicks}");
         }
 
-        Definitions.Button hostedButton = Button(onClick: () => Console.WriteLine($"Hosted clicks: {++_clicks}"))[Rectangle(width: 180, height: 120, fill: new SRgba<float>(0.7f, 0.3f, 0.1f, 1))];
+        Lumyte.UI.Controls.Compose.Definitions.Button hostedButton = Button(onClick: () => Console.WriteLine($"Hosted clicks: {++_clicks}"))[Rectangle(width: 180, height: 120, fill: new SRgba<float>(0.7f, 0.3f, 0.1f, 1))];
         _hostedUi = new(Panel()[hostedButton]);
         _hostedButton = (ButtonElement)_hostedUi.RootElement.Children[0];
         _router.Attach(_root, _mainUi);

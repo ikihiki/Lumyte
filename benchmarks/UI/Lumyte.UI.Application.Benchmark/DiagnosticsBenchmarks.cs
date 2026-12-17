@@ -2,7 +2,8 @@ using BenchmarkDotNet.Attributes;
 using Lumyte.Diagnostics;
 using Lumyte.Diagnostics.UI.Automation;
 using Lumyte.UI.Automation;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Application.Benchmark;
 
@@ -76,7 +77,7 @@ public class DiagnosticsBenchmarks
         _surface.Dispose();
     }
 
-    private sealed class RedactedPanel : Definitions.Panel
+    private sealed class RedactedPanel : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         protected override UiElement CreateElement() => new RedactedElement(this);
     }

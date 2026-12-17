@@ -69,7 +69,7 @@ builder.UseWindows(_ => [Window(
     root: value =>
 {
     context = value;
-    Lumyte.UI.Compose.Definitions.Grid grid = Grid(with: [Flex.Expanded()], columnSpacing: 10, columns: new UiGridTrack[] { new(80), new(1, true) })[
+    Lumyte.UI.CoreCompose.Definitions.Grid grid = Grid(with: [Flex.Expanded()], columnSpacing: 10, columns: new UiGridTrack[] { new(80), new(1, true) })[
         Button(testId: "action", automationName: "Action", onClick: () => clicks++, with: [Grid.Cell(), Align.Center()], width: 40, height: 30)[Rectangle(fill: new SRgba<float>(0.2f, 0.6f, 0.9f, 1))],
         Wrap(spacing: 4, runSpacing: 6, mainAxisAlignment: UiMainAxisAlignment.Center, runAlignment: UiMainAxisAlignment.SpaceEvenly, crossAxisAlignment: UiCrossAxisAlignment.Center, with: [Grid.Cell(column: 1)])[Rectangle(width: 30, height: 20, fill: new SRgba<float>(0.2f, 0.6f, 0.9f, 1)), Rectangle(width: 30, height: 20, fill: new SRgba<float>(0.2f, 0.6f, 0.9f, 1))]];
     return Flex(orientation: UiOrientation.Horizontal, spacing: 10, mainAxisAlignment: UiMainAxisAlignment.SpaceBetween, crossAxisAlignment: UiCrossAxisAlignment.Stretch, with: [Padding.All(8)])[SizedBox(width: 80, with: [Flex.Flexible()])[Rectangle(fill: new SRgba<float>(0.2f, 0.6f, 0.9f, 1))], grid];

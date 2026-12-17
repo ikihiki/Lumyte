@@ -1,12 +1,11 @@
 using System.Numerics;
-using static Lumyte.UI.Compose;
 
 namespace Lumyte.UI.Tests;
 
 /// <summary>Verifies viewport geometry, nested residuals and controller lifetime.</summary>
 public sealed partial class C5ScrollTests
 {
-    private sealed class Probe(Func<UiBoxConstraints, Vector2> layout) : Definitions.Widget
+    private sealed class Probe(Func<UiBoxConstraints, Vector2> layout) : Lumyte.UI.Widget
     {
         protected override UiElement CreateElement() => new ProbeElement(this, layout);
     }
@@ -16,7 +15,7 @@ public sealed partial class C5ScrollTests
         protected override Vector2 LayoutOverride(UiBoxConstraints constraints) => layout(constraints);
     }
 
-    private sealed class ReentryWidget(Action callback) : Definitions.Widget
+    private sealed class ReentryWidget(Action callback) : Lumyte.UI.Widget
     {
         internal Action Callback { get; } = callback;
 
@@ -30,7 +29,7 @@ public sealed partial class C5ScrollTests
         protected override void OnWidgetUpdated(ReentryWidget previous) => Widget.Callback();
     }
 
-    private sealed class RejectPreparationWidget : Definitions.Widget
+    private sealed class RejectPreparationWidget : Lumyte.UI.Widget
     {
         protected override UiElement CreateElement() => new RejectPreparationElement(this);
     }

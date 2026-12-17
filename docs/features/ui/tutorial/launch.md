@@ -48,9 +48,7 @@ using Lumyte.UI;
 using Lumyte.UI.Application;
 using Lumyte.UI.Media;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.Documentation.Examples;
 

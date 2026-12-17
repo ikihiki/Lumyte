@@ -13,9 +13,7 @@
 using Lumyte.Signals;
 using Lumyte.UI.Collections;
 using Lumyte.UI;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var rows = Enumerable.Range(1, 10000).Select(i => $"注文 {i:00000}").ToArray();
 var selected = Signal.Create<string?>(null);
@@ -81,8 +79,7 @@ using Lumyte.UI.Automation;
 using Lumyte.UI.Collections;
 using Lumyte.UI.Media.Parley;
 using static Lumyte.UI.Application.Compose;
-using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Media.Compose;
+using static Lumyte.UI.Compose;
 
 if (args.Length is not (1 or 5))
 {

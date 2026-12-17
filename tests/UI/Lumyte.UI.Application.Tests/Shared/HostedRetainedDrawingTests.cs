@@ -4,8 +4,6 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.Windowing;
 using Xunit;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Application.Tests;
 
@@ -38,7 +36,7 @@ public sealed partial class HostedRetainedDrawingTests
         return frame;
     }
 
-    private sealed class ImagePanel(object key) : Definitions.Panel
+    private sealed class ImagePanel(object key) : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         protected override UiElement CreateElement() => new ImageElement(this, key);
     }
@@ -73,7 +71,7 @@ public sealed partial class HostedRetainedDrawingTests
         }
     }
 
-    private sealed class ValidationPanel(Action validate) : Definitions.Panel
+    private sealed class ValidationPanel(Action validate) : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         protected override UiElement CreateElement() => new ValidationElement(this, validate);
     }
@@ -83,7 +81,7 @@ public sealed partial class HostedRetainedDrawingTests
         protected override void ValidateRetainedDrawing() => validate();
     }
 
-    private sealed class CustomPanel(Action record) : Definitions.Panel
+    private sealed class CustomPanel(Action record) : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         protected override UiElement CreateElement() => new CustomElement(this, record);
     }

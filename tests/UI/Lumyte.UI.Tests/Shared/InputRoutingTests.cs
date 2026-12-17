@@ -1,5 +1,4 @@
 using System.Numerics;
-using static Lumyte.UI.Compose;
 
 namespace Lumyte.UI.Tests;
 
@@ -9,7 +8,7 @@ public sealed partial class InputRoutingTests : UiElementTestBase
     private static bool Send(UiSurface surface, UiPointerPhase phase, Vector2 position, long id = 0) =>
         surface.Dispatch(new UiPointerInput(id, phase, position));
 
-    private UiSurface Surface(Definitions.Widget root)
+    private UiSurface Surface(Lumyte.UI.Widget root)
     {
         UiSurface surface = Mount(root);
         surface.SetViewport(new(100, 100));
@@ -19,7 +18,7 @@ public sealed partial class InputRoutingTests : UiElementTestBase
 
     private sealed record CommitText(string Text) : UiInput;
 
-    private sealed class Control : Definitions.Panel
+    private sealed class Control : CoreCompose.Definitions.Panel
     {
         public Func<UiInputContext, UiInputResult>? Handle { get; set; }
 

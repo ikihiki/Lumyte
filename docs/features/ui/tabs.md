@@ -10,10 +10,9 @@
 
 <!-- lumyte:example id=panels kind=drawing2d -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.UI.Controls;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
 {
@@ -81,9 +80,7 @@ using Lumyte.UI.TextEditing;
 using Lumyte.UI.TextEditing.Parley;
 using static Lumyte.UI.Application.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.TextEditing.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 if (args.Length != 1)
 {
@@ -185,6 +182,7 @@ return 0;
 
 <!-- lumyte:declarations -->
 ```csharp
+using Lumyte.UI;
 using System.Diagnostics;
 using System.Text.Json;
 using Lumyte.Diagnostics;
@@ -192,7 +190,7 @@ using Lumyte.Diagnostics.UI.Automation;
 using Lumyte.Diagnostics.UI.Automation.Contracts;
 using Lumyte.UI.Controls;
 using Lumyte.UI.SampleSupport;
-using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.Compose;
 
 namespace Lumyte.UI.Tabs.Sample;
 

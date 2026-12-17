@@ -67,6 +67,7 @@ return 0;
 
 <!-- lumyte:declarations -->
 ```csharp
+using Lumyte.UI;
 using System.Runtime.Versioning;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
@@ -84,7 +85,7 @@ using Lumyte.UI.TextEditing.Parley;
 using Lumyte.UI.Windowing;
 using Lumyte.UI.Windowing.TextInput;
 using Lumyte.Windowing.Abstractions;
-using static Lumyte.UI.TextEditing.Compose;
+using static Lumyte.UI.Compose;
 
 namespace Lumyte.UI.TextEditing.Sample;
 
@@ -105,12 +106,12 @@ internal static class TextInputHost
         var layout = new ParleyUiTextLayoutProvider(engine, new() { FontFamily = family, FontSize = 24, });
         string textValue = string.Empty;
         UiSurface? surface = null;
-        Compose.Definitions.TextBox BuildEditor() => TextBox(text: textValue, layoutProvider: layout, onTextChanged: change =>
+        Lumyte.UI.TextEditing.Compose.Definitions.TextBox BuildEditor() => TextBox(text: textValue, layoutProvider: layout, onTextChanged: change =>
         {
             textValue = change.Text;
             surface!.Rebuild(BuildEditor());
         });
-        Compose.Definitions.TextBox editor = BuildEditor();
+        Lumyte.UI.TextEditing.Compose.Definitions.TextBox editor = BuildEditor();
         using var ownedSurface = new UiSurface(editor);
         surface = ownedSurface;
         var windows = new HostedUiWindowManager();

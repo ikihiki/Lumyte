@@ -1,5 +1,5 @@
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -10,18 +10,18 @@ public sealed partial class RebuildLayoutTests
     [Fact]
     public void LayoutAppliesTheQueuedTreeAndComputesNewGeometry()
     {
-        Definitions.Panel child = Panel(width: 20, height: 20);
+        CoreCompose.Definitions.Panel child = Panel(width: 20, height: 20);
         using var surface = new UiSurface(Panel()[child]);
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();
         Assert.Equal(20, surface.RootElement.Children[0].Size.X);
-        Definitions.Panel next = Panel(width: 40, height: 30);
+        CoreCompose.Definitions.Panel next = Panel(width: 40, height: 30);
         surface.Rebuild(Panel()[next]);
         surface.UpdateTree();
         surface.UpdateLayout();
         Assert.Equal(40, surface.RootElement.Children[0].Size.X);
         Assert.Equal(30, surface.RootElement.Children[0].Size.Y);
-        Definitions.Panel last = Panel(width: 60, height: 50);
+        CoreCompose.Definitions.Panel last = Panel(width: 60, height: 50);
         surface.Rebuild(Panel()[last]);
         surface.UpdateLayout();
         Assert.Equal(60, surface.RootElement.Children[0].Size.X);

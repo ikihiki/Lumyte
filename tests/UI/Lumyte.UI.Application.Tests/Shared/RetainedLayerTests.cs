@@ -1,7 +1,6 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
-using static Lumyte.UI.Compose;
 
 namespace Lumyte.UI.Application.Tests;
 
@@ -16,7 +15,7 @@ public sealed partial class RetainedLayerTests
         _ = canvas.End();
     }
 
-    private sealed class CountingDrawing(Action record, bool green) : Definitions.Widget
+    private sealed class CountingDrawing(Action record, bool green) : Lumyte.UI.Widget
     {
         internal Action Record { get; } = record;
 
@@ -36,7 +35,7 @@ public sealed partial class RetainedLayerTests
         }
     }
 
-    private sealed class LiveDrawing(Action record) : Definitions.Widget
+    private sealed class LiveDrawing(Action record) : Lumyte.UI.Widget
     {
         internal Action Record { get; } = record;
 

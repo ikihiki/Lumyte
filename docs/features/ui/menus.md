@@ -10,10 +10,9 @@
 
 <!-- lumyte:example id=commands kind=drawing2d -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Signals;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var zoom = Signal.Create(100);
 return UiPreview.WithText(font => Stack(spacing: 8)[
@@ -85,11 +84,8 @@ using Lumyte.UI.TextEditing.Parley;
 using Lumyte.UI.Windowing;
 using static Lumyte.UI.Application.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
-using static Lumyte.UI.TextEditing.Compose;
 using static Lumyte.UI.Windowing.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 if (args.Length != 1)
 {
@@ -291,6 +287,7 @@ async Task Keys(IUiAutomationHost host, params Key[] keys)
 
 <!-- lumyte:declarations -->
 ```csharp
+using Lumyte.UI;
 using System.Diagnostics;
 using System.Text.Json;
 using Lumyte.Diagnostics;
@@ -299,7 +296,6 @@ using Lumyte.Diagnostics.UI.Automation.Contracts;
 using Lumyte.UI.Controls;
 using Lumyte.UI.SampleSupport;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 namespace Lumyte.UI.Menus.Sample;
 

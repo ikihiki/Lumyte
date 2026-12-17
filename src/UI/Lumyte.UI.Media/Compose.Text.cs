@@ -9,8 +9,8 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>Displays immutable, width-dependent text without an editing document.</summary>
-        [Composable]
-        public partial class Text : Lumyte.UI.Compose.Definitions.Widget
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
+        public partial class Text : Lumyte.UI.Widget
         {
             /// <summary>Initializes a new instance of the <see cref="Text"/> class.</summary>
             public Text()

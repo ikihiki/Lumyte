@@ -10,9 +10,7 @@
 ```csharp
 using Lumyte.UI;
 using Lumyte.UI.Collections;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var columns = new[] {
     new DataGridColumn<string>("name", "商品名", 116),
@@ -78,11 +76,10 @@ if (example.Record().Count == 0)
 
 <!-- lumyte:example id=try-data-grid kind=drawing2d -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Signals;
 using Lumyte.UI.Collections;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var selected = Signal.Create<string?>(null);
 var columns = new[] {

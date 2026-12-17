@@ -11,7 +11,6 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     Panel(width: 220, height: 72, with: [Align.Center()])[
@@ -61,4 +60,4 @@ if (example.Record().Count == 0)
 
 [Rectangle](rectangle.md) ／ [Stack](stack.md) ／ [使い方を組み合わせる](../layout.md) ／ [部品一覧](../components.md)
 
-[APIリファレンス](../api.md) · [`Lumyte.UI` の Panel 定義](../../../../src/UI/Lumyte.UI/Compose.Panel.cs)
+[APIリファレンス](../api.md) · [`Lumyte.UI` の Panel 定義](../../../../src/UI/Lumyte.UI.Core/Compose.Panel.cs)

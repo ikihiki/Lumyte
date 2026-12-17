@@ -3,8 +3,8 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Signals;
 using Lumyte.UI;
 using Lumyte.UI.TextEditing;
-using Stack = Lumyte.UI.Compose.Definitions.Stack;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Stack = Lumyte.UI.CoreCompose.Definitions.Stack;
+using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.Graphics.UiScenarios;
 
@@ -279,7 +279,7 @@ internal sealed class UiScenario : IDisposable
         if (Profile.Id == "U01")
         {
             Lumyte.UI.TextEditing.Compose.Definitions.TextBox score = Lumyte.UI.TextEditing.Compose.TextBox(text: _score, layoutProvider: _text, isReadOnly: true, width: 300, height: 28, key: "score");
-            Lumyte.UI.Compose.Definitions.Rectangle health = Lumyte.UI.Compose.Rectangle(fill: new Color2D(0.2f, 0.85f, 0.35f, 1), width: _health, height: 14, key: "health");
+            Lumyte.UI.CoreCompose.Definitions.Rectangle health = Lumyte.UI.CoreCompose.Rectangle(fill: new Color2D(0.2f, 0.85f, 0.35f, 1), width: _health, height: 14, key: "health");
             return UiWorkloadText.Backed("hud", UiWorkloadText.Column("hud-column", 600, _text.Label("PILOT / HEALTH", "pilot"), health, score), 600, 120);
         }
 

@@ -3,7 +3,8 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -34,14 +35,14 @@ public sealed partial class SignalTests
     public void SourcesReconstructFreshDeclarations()
     {
         var width = Signal.Create<float?>(20);
-        Definitions.Rectangle original = Rectangle(width: width, height: 10);
+        CoreCompose.Definitions.Rectangle original = Rectangle(width: width, height: 10);
         using var surface = new UiSurface(Panel()[Button()[Button.Background()[original]]]);
         surface.SetViewport(new(200, 100));
         surface.UpdateLayout();
         width.Value = 40;
         surface.UpdateLayout();
         UiElement rectangleElement = surface.RootElement.Children[0].Children[0];
-        Definitions.Rectangle rectangle = Assert.IsType<Definitions.Rectangle>(rectangleElement.Widget);
+        CoreCompose.Definitions.Rectangle rectangle = Assert.IsType<CoreCompose.Definitions.Rectangle>(rectangleElement.Widget);
         Assert.NotSame(original, rectangle);
         Assert.Equal(40, rectangle.Width);
         Assert.Equal(Vector2.Zero, rectangleElement.Size);
@@ -59,10 +60,10 @@ public sealed partial class SignalTests
             builds++;
             return show.Value ? Panel()[Rectangle(width: 12)] : Panel();
         });
-        Assert.Empty(Assert.IsType<Definitions.Panel>(surface.Root).Children);
+        Assert.Empty(Assert.IsType<CoreCompose.Definitions.Panel>(surface.Root).Children);
         show.Value = true;
         surface.UpdateTree();
-        Assert.Single(Assert.IsType<Definitions.Panel>(surface.Root).Children);
+        Assert.Single(Assert.IsType<CoreCompose.Definitions.Panel>(surface.Root).Children);
         Assert.Equal(2, builds);
         surface.Dispose();
         show.Value = false;
@@ -112,7 +113,7 @@ public sealed partial class SignalTests
     public void DeepSignalTreesRebuildOnlyTheLeafWithoutRecursion()
     {
         var width = Signal.Create<float?>(20);
-        Definitions.Widget root = Rectangle(width: width);
+        Lumyte.UI.Widget root = Rectangle(width: width);
         for (int depth = 0; depth < 5000; depth++)
         {
             root = Panel()[root];
@@ -127,7 +128,7 @@ public sealed partial class SignalTests
             leaf = Assert.Single(leaf.Children);
         }
 
-        Assert.Equal(40, Assert.IsType<Definitions.Rectangle>(leaf.Widget).Width);
+        Assert.Equal(40, Assert.IsType<CoreCompose.Definitions.Rectangle>(leaf.Widget).Width);
         Assert.Same(root, surface.Root);
     }
 

@@ -4,7 +4,7 @@ using Lumyte.UI.Application.Diagnostics;
 using Lumyte.UI.Application.Headless;
 using Lumyte.UI.Application.Navigation.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Application.Benchmark;
 

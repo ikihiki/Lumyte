@@ -1,6 +1,5 @@
 using System.Numerics;
 using Popup = Lumyte.UI.Windowing.Compose.Definitions.Popup;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Windowing;
 
@@ -183,7 +182,7 @@ public sealed class UiPopupPortalCoordinator : IDisposable
     {
         UiDeclarationRecipe[] recipes = declaration.Content.Select(child => UiDeclarationRecipe.Capture(child)
             ?? throw new InvalidOperationException("Declarative popup content requires generated composition factories.")).ToArray();
-        return Lumyte.UI.Compose.Panel()[recipes.Select(recipe => recipe.Build()).ToArray()];
+        return Lumyte.UI.CoreCompose.Panel()[recipes.Select(recipe => recipe.Build()).ToArray()];
     }
 
     private static UiWindowPolicy Policy(PopupPresentation presentation) => presentation switch

@@ -13,7 +13,6 @@ using Lumyte.UI.Charts;
 using static Lumyte.UI.Charts.Compose;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var orders = new ChartSeries("orders", "注文数", new ChartPoint[] {
     new(1, 20), new(2, 8), new(3, 24)

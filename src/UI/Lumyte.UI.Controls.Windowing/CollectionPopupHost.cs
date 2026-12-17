@@ -1,7 +1,6 @@
 using System.Numerics;
 using Lumyte.UI.Collections;
 using Lumyte.UI.Windowing;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Controls.Windowing;
 

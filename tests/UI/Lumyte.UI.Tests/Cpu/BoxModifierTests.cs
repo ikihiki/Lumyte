@@ -3,8 +3,9 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Signals;
 using Lumyte.UI;
 using Xunit;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
+using Widget = Lumyte.UI.Widget;
 
 namespace C1.PublicConsumer.Tests;
 
@@ -69,7 +70,7 @@ public sealed partial class BoxModifierTests
     [Fact]
     public void BasicWidgetValidationAndActionRangesAreEnforced()
     {
-        Definitions.SizedBox box = SizedBox()[Rectangle()];
+        CoreCompose.Definitions.SizedBox box = SizedBox()[Rectangle()];
         Assert.Throws<InvalidOperationException>(() => box.Children.Initialize(Rectangle()));
         Assert.Throws<ArgumentException>(() => SizedBox()[Rectangle(), Rectangle()]);
         Assert.Throws<ArgumentOutOfRangeException>(() => SizedBox(with: [Align.At(-1, 0)]));
@@ -184,7 +185,7 @@ public sealed partial class BoxModifierTests
     [Fact]
     public void GeneratedActionsPreserveTypedFactoryAndSlots()
     {
-        Definitions.Button button = Button(width: 120, height: 32, with: [Padding.All(12), Padding.Sides(1, 2, 3, 4), Border.Stroke(new(1, 0, 0, 1), 1)])[Rectangle(width: 16, height: 16), Button.Background()[Rectangle(hitTestVisible: false)]];
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(width: 120, height: 32, with: [Padding.All(12), Padding.Sides(1, 2, 3, 4), Border.Stroke(new(1, 0, 0, 1), 1)])[Rectangle(width: 16, height: 16), Button.Background()[Rectangle(hitTestVisible: false)]];
         using var surface = new UiSurface(Panel()[button]);
         surface.SetViewport(new(400, 200));
         surface.UpdateLayout();
@@ -192,7 +193,7 @@ public sealed partial class BoxModifierTests
         Assert.Equal(new Vector2(150, 64), body.Size);
         Assert.Equal(new Rect2D(14, 15, 120, 32), body.ContentBounds);
         Assert.Equal(2, body.Children.Count);
-        Assert.IsNotAssignableFrom<Widget>(new Definitions.Padding());
+        Assert.IsNotAssignableFrom<Widget>(new CoreCompose.Definitions.Padding());
     }
 
     /// <summary>Checks first-outermost alignment and inherited tight constraints.</summary>
@@ -241,7 +242,7 @@ public sealed partial class BoxModifierTests
     public void InsetsValidateWhenApplied(float value)
     {
         Action<Widget> action = Padding.All(value);
-        var widget = new Definitions.SizedBox();
+        var widget = new CoreCompose.Definitions.SizedBox();
         Assert.Throws<ArgumentOutOfRangeException>(() => action(widget));
     }
 
@@ -258,7 +259,7 @@ public sealed partial class BoxModifierTests
     [Fact]
     public void RebuildAndSharedDeclarationsKeepGeometryOwnedByElements()
     {
-        Definitions.SizedBox declaration = SizedBox(width: 10, height: 20, with: [Align.At(1, 0), Padding.All(3)]);
+        CoreCompose.Definitions.SizedBox declaration = SizedBox(width: 10, height: 20, with: [Align.At(1, 0), Padding.All(3)]);
         using var first = new UiSurface(declaration);
         using var second = new UiSurface(declaration);
         first.SetViewport(new(100, 100));
@@ -293,7 +294,7 @@ public sealed partial class BoxModifierTests
     [Fact]
     public void BodyOriginOverflowFailsGeometryPreparation()
     {
-        Definitions.SizedBox child = SizedBox(with: [Padding.Sides(float.MaxValue, 0, 0, 0)]);
+        CoreCompose.Definitions.SizedBox child = SizedBox(with: [Padding.Sides(float.MaxValue, 0, 0, 0)]);
         using var surface = new UiSurface(new OffsetParent(child));
         surface.SetViewport(new(100, 100));
         Assert.Throws<InvalidOperationException>(surface.UpdateLayout);
@@ -307,7 +308,7 @@ public sealed partial class BoxModifierTests
     [Fact]
     public void InputExcludedBodyOriginOverflowCannotEscapeInSnapshot()
     {
-        Definitions.SizedBox child = SizedBox(hitTestVisible: false, with: [Padding.Sides(float.MaxValue, 0, 0, 0)]);
+        CoreCompose.Definitions.SizedBox child = SizedBox(hitTestVisible: false, with: [Padding.Sides(float.MaxValue, 0, 0, 0)]);
         using var surface = new UiSurface(new OffsetParent(child));
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();

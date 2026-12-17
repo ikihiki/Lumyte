@@ -10,8 +10,6 @@
 ```csharp
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithLabels((light, dark) =>
     Stack(width: 240, height: 36, orientation: UiOrientation.Horizontal, spacing: 16,
@@ -68,8 +66,6 @@ Enter または Space で切り替えます。選択状態は色だけに頼ら�
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var pinned = Signal.Create(false);
 

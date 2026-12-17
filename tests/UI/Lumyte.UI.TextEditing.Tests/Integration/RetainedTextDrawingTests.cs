@@ -18,7 +18,7 @@ public sealed partial class RetainedTextDrawingTests
         var provider = new ParleyUiTextLayoutProvider(engine, new() { FontFamily = family, FontSize = 20 });
         var first = new Compose.Definitions.TextBox { Text = "first", LayoutProvider = provider, Width = 100, Height = 30 };
         var second = new Compose.Definitions.TextBox { Text = "second", LayoutProvider = provider, Width = 100, Height = 30 };
-        using var surface = new UiSurface(Lumyte.UI.Compose.Panel()[first, second]);
+        using var surface = new UiSurface(Lumyte.UI.CoreCompose.Panel()[first, second]);
         surface.SetViewport(new(200, 60));
         using UiDrawingScene2D drawing = surface.CreateDrawingScene();
         drawing.Update();

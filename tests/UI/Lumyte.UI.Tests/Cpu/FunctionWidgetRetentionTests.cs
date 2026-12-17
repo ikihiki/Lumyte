@@ -1,9 +1,8 @@
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.Tests.FunctionTestUi;
-using PanelWidget = Lumyte.UI.Compose.Definitions.Panel;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using PanelWidget = Lumyte.UI.CoreCompose.Definitions.Panel;
 
 namespace Lumyte.UI.Tests;
 
@@ -29,7 +28,7 @@ public sealed partial class FunctionWidgetRetentionTests
         Assert.Same(children[1], parentElement.Children[1]);
         Assert.Same(parentElement, children[0].Parent);
         Assert.Equal(1, builds);
-        Lumyte.UI.Compose.Definitions.Button button = Assert.IsType<Lumyte.UI.Compose.Definitions.Button>(Assert.IsAssignableFrom<UiFunctionElement>(parentElement.Children[1]).Content.Widget);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Assert.IsType<Lumyte.UI.Controls.Compose.Definitions.Button>(Assert.IsAssignableFrom<UiFunctionElement>(parentElement.Children[1]).Content.Widget);
         button.OnClick!();
         surface.UpdateTree();
         Assert.Equal("state:3", Assert.IsAssignableFrom<UiFunctionElement>(parentElement.Children[1]).Content.Widget.AutomationName);

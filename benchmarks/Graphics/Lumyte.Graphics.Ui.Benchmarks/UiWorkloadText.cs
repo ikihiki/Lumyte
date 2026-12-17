@@ -5,10 +5,10 @@ using Lumyte.TextEditing;
 using Lumyte.UI;
 using Lumyte.UI.TextEditing;
 using Lumyte.UI.TextEditing.Parley;
-using Panel = Lumyte.UI.Compose.Definitions.Panel;
-using Stack = Lumyte.UI.Compose.Definitions.Stack;
+using Panel = Lumyte.UI.CoreCompose.Definitions.Panel;
+using Stack = Lumyte.UI.CoreCompose.Definitions.Stack;
 using TextBox = Lumyte.UI.TextEditing.Compose.Definitions.TextBox;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.Graphics.UiScenarios;
 
@@ -111,7 +111,7 @@ internal sealed class UiWorkloadText : IUiTextLayoutProvider, IDisposable
         // The surface root receives tight viewport constraints. Its requested panel size is
         // clamped up to that viewport, so an unbounded background child would fill the target.
         // Size the actual painted child explicitly; do not move or weaken the analytic probes.
-        panel.Children.Initialize(new Lumyte.UI.Compose.Definitions.Rectangle { Fill = new(0.18f, 0.21f, 0.27f, 0.95f), Width = width, Height = height, }, content);
+        panel.Children.Initialize(new Lumyte.UI.CoreCompose.Definitions.Rectangle { Fill = new(0.18f, 0.21f, 0.27f, 0.95f), Width = width, Height = height, }, content);
         return panel;
     }
 

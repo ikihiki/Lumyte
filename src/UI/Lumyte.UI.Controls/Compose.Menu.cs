@@ -1,5 +1,4 @@
 using Lumyte.Composition;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Controls;
 
@@ -10,7 +9,7 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>A vertical menu of directly owned items and separators.</summary>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class Menu : Widget
         {
             /// <summary>Initializes a new instance of the <see cref="Menu"/> class.</summary>
@@ -37,7 +36,7 @@ public static partial class Compose
                 var keys = new HashSet<string>(StringComparer.Ordinal);
                 foreach (Widget child in context.GetSlotChildren(Children))
                 {
-                    if (child is Lumyte.UI.Compose.Definitions.Separator)
+                    if (child is Lumyte.UI.CoreCompose.Definitions.Separator)
                     {
                         if (child.Focusable)
                         {

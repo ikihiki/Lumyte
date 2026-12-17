@@ -1,6 +1,7 @@
 using System.Numerics;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.Windowing.Tests.TestTasks;
 
 namespace Lumyte.UI.Windowing.Tests;

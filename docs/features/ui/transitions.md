@@ -17,6 +17,7 @@
 `TransitionScene.cs`はBrowser sampleと共有します。重なった子を持つPanelのenter/exit、Hosted Popupのexit、ページ間の半透明な共有要素を定義します。`ManualClock`と長い準備期限はGPU検証で時間を固定するための設定です。通常アプリは既定clockと既定の期限を使えます。利用者がruntimeやframe更新を管理する必要はありません。
 
 ```csharp
+using Lumyte.UI;
 using static Lumyte.UI.Compose;
 
 var shown = Signal.Create(true);
@@ -97,6 +98,7 @@ async Task WaitAsync(Func<bool> condition)
 
 <!-- lumyte:declarations -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Animation;
 using Lumyte.Core.Time;
 using Lumyte.Mathematics.Colors;

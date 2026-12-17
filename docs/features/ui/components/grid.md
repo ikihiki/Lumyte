@@ -10,7 +10,6 @@
 ```csharp
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     Grid(columns: new UiGridTrack[] { new(120), new(1, true) },
@@ -63,4 +62,4 @@ if (example.Record().Count == 0)
 
 [DataGrid](data-grid.md) ／ [Flex](flex.md) ／ [Stack](stack.md) ／ [使い方を組み合わせる](../layout.md) ／ [部品一覧](../components.md)
 
-[APIリファレンス](../api.md) · [`Lumyte.UI` の Grid 定義](../../../../src/UI/Lumyte.UI/Compose.Grid.cs)
+[APIリファレンス](../api.md) · [`Lumyte.UI` の Grid 定義](../../../../src/UI/Lumyte.UI.Core/Compose.Grid.cs)

@@ -12,8 +12,6 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using Lumyte.UI.Controls;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithLabels((light, dark) =>
     DialogContent(width: 230, height: 84, with: [Align.Center()])[
@@ -78,8 +76,6 @@ using Lumyte.Signals;
 using Lumyte.UI.Controls;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var answer = Signal.Create("");
 

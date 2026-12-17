@@ -2,10 +2,10 @@ using Lumyte.Composition;
 using Lumyte.Graphics.Text;
 using Lumyte.Signals;
 using Lumyte.UI.Media;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.WebView.UiWebViewHooks;
 using WebCompose = Lumyte.UI.WebView.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.WebView.Tests;
 

@@ -36,16 +36,16 @@ public sealed partial class UiApplication
         return _popupHosts.TryGetValue(id, out PopupSite? site) ? site.GetAutomation(allowInspection) : throw new InvalidOperationException("popup-unavailable");
     }
 
-    internal void ValidateEditors(Lumyte.UI.Compose.Definitions.Widget root)
+    internal void ValidateEditors(Lumyte.UI.Widget root)
     {
-        var pending = new Stack<Lumyte.UI.Compose.Definitions.Widget>();
+        var pending = new Stack<Lumyte.UI.Widget>();
         pending.Push(root);
-        while (pending.TryPop(out Lumyte.UI.Compose.Definitions.Widget? declaration))
+        while (pending.TryPop(out Lumyte.UI.Widget? declaration))
         {
             ValidateEditor(declaration);
             foreach (WidgetChildren slot in declaration.ChildCollections)
             {
-                foreach (Lumyte.UI.Compose.Definitions.Widget child in slot)
+                foreach (Lumyte.UI.Widget child in slot)
                 {
                     pending.Push(child);
                 }
@@ -69,7 +69,7 @@ public sealed partial class UiApplication
         validation.Revision = surface.HostValidationRevision;
     }
 
-    private void ValidateEditor(Lumyte.UI.Compose.Definitions.Widget declaration)
+    private void ValidateEditor(Lumyte.UI.Widget declaration)
     {
         if (declaration is not Lumyte.UI.TextEditing.Compose.Definitions.TextBox editor)
         {

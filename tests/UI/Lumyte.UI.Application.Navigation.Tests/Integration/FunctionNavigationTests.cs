@@ -1,7 +1,7 @@
 using Lumyte.UI.Application.Headless;
 using Lumyte.UI.Navigation;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.Navigation.UiNavigationHooks;
 
 namespace Lumyte.UI.Application.Navigation.Tests;

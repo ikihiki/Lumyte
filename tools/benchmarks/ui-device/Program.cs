@@ -9,8 +9,8 @@ using Lumyte.Platform.Windows;
 using Lumyte.Signals;
 using Lumyte.UI;
 using Lumyte.UI.Application;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.CoreCompose;
+using Widget = Lumyte.UI.Widget;
 
 if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("This native-window harness requires Windows.");
 string output = Path.GetFullPath(Option("output", "artifacts/ui-device/results.jsonl"));

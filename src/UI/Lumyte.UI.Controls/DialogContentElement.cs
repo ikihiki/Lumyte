@@ -1,5 +1,3 @@
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
-
 namespace Lumyte.UI.Controls;
 
 /// <summary>Builds an optional ordinary close button that routes to the enclosing presentation owner.</summary>
@@ -22,7 +20,7 @@ public class DialogContentElement : ContentSectionsElement
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(declaration.CloseName);
-        Lumyte.UI.Compose.Definitions.Button close = Lumyte.UI.Compose.Button(
+        Lumyte.UI.Controls.Compose.Definitions.Button close = Lumyte.UI.Controls.Compose.Button(
             width: 24,
             height: 24,
             automationName: declaration.CloseName,

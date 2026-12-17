@@ -16,7 +16,6 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var coins = Signal.Create(2);
 
@@ -63,7 +62,6 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var coins = Signal.Create(2);
 var paused = Signal.Create(false);
@@ -80,7 +78,7 @@ void Menu() => paused.Value = !paused.Value;
 
 return UiPreview.WithText(font =>
 {
-    Lumyte.UI.Compose.Definitions.Widget Choice(string label, Action command) =>
+    Lumyte.UI.Widget Choice(string label, Action command) =>
         Button(width: 132, height: 40, automationName: label, onClick: command)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.43f, 0.4f, 1))],
             Text(value: label, layoutProvider: font, with: [Align.Center()])];
@@ -142,7 +140,6 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 const string playing = "プレイ中", paused = "ポーズ中", settings = "設定";
 var coins = Signal.Create(2);
@@ -161,7 +158,7 @@ void Menu() => screen.Value = screen.Value == paused ? playing : paused;
 
 return UiPreview.WithText(font =>
 {
-    Lumyte.UI.Compose.Definitions.Widget Choice(string label, Action command) =>
+    Lumyte.UI.Widget Choice(string label, Action command) =>
         Button(width: 132, height: 40, automationName: label, onClick: command)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.43f, 0.4f, 1))],
             Text(value: label, layoutProvider: font, with: [Align.Center()])];
@@ -223,9 +220,7 @@ using Lumyte.Signals;
 using Lumyte.UI;
 using Lumyte.UI.Controls;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 const string title = "コインラン", playing = "プレイ中", confirm = "確認";
 var screen = Signal.Create(title);

@@ -1,5 +1,5 @@
 using Lumyte.UI;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.Diagnostics.UI.Automation.Tests;
 

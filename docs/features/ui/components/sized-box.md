@@ -10,7 +10,6 @@
 ```csharp
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
@@ -61,4 +60,4 @@ if (example.Record().Count == 0)
 
 [Stack](stack.md) ／ [Separator](separator.md) ／ [使い方を組み合わせる](../layout.md) ／ [部品一覧](../components.md)
 
-[APIリファレンス](../api.md) · [`Lumyte.UI` の SizedBox 定義](../../../../src/UI/Lumyte.UI/Compose.SizedBox.cs)
+[APIリファレンス](../api.md) · [`Lumyte.UI` の SizedBox 定義](../../../../src/UI/Lumyte.UI.Core/Compose.SizedBox.cs)

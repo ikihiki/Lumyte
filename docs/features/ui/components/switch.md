@@ -7,7 +7,6 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Switch(isOn: true, markSize: 40, gap: 0,
@@ -33,7 +32,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 104, height: 40, orientation: UiOrientation.Horizontal, spacing: 24,
@@ -66,7 +64,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 216, height: 48, orientation: UiOrientation.Horizontal, spacing: 24,
@@ -107,7 +104,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 232, height: 40, orientation: UiOrientation.Horizontal, spacing: 24,
@@ -148,7 +144,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 104, height: 40, orientation: UiOrientation.Horizontal, spacing: 24,
@@ -213,8 +208,6 @@ if (example.Record().Count == 0)
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var notify = Signal.Create(false);
 
@@ -249,8 +242,6 @@ if (example.Snapshot.Revision == 0 || example.Record().Count == 0)
 ```csharp
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
