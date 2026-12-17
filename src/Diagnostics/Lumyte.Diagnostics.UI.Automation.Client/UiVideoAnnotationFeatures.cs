@@ -18,4 +18,7 @@ public enum UiVideoAnnotationFeatures
 
     /// <summary>Actual pointer down position, never a guessed target center.</summary>
     ClickIndicator = 8,
+
+    /// <summary>Observed pointer position, pressed state, and a bounded drag trail.</summary>
+    PointerTrail = 16,
 }

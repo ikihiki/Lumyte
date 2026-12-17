@@ -3,6 +3,8 @@
   <ItemGroup>
     <EmbeddedResource Include="Assets/logo.svg" LogicalName="Lumyte.Docs.logo.svg" />
     <EmbeddedResource Include="Assets/examples.css" LogicalName="Lumyte.Docs.examples.css" />
+    <EmbeddedResource Include="Assets/animation-terms.js" LogicalName="Lumyte.Docs.animation-terms.js" />
+    <EmbeddedResource Include="Assets/drawing-terms.js" LogicalName="Lumyte.Docs.drawing-terms.js" />
     <EmbeddedResource Include="Assets/search-worker.js" LogicalName="Lumyte.Docs.search-worker.js" />
     <EmbeddedResource Include="Assets/catalog.js" LogicalName="Lumyte.Docs.catalog.js" />
     <EmbeddedResource Include="Assets/playground.js" LogicalName="Lumyte.Docs.playground.js" />

@@ -19,6 +19,8 @@
     <CompilerVisibleProperty Include="LumyteSamplePlatform" />
   </ItemGroup>
   <ItemGroup Condition="'$(LumyteSamplePlatform)' == 'Native' or '$(LumyteSamplePlatform)' == 'Browser'">
+    <EmbeddedResource Include="Assets/text-browser/Fonts/DejaVuSans.ttf" LogicalName="Lumyte.Parley.Sample.DejaVuSans.ttf" />
+    <EmbeddedResource Include="Assets/text-browser/Fonts/ColorFontTest.ttf" LogicalName="Lumyte.Parley.Sample.ColorFontTest.ttf" />
     <EmbeddedResource Include="Assets/ui-preview/Labels.otf" LogicalName="Lumyte.Docs.Labels.otf" />
   </ItemGroup>
   <Import Project="../../tools/markdown/Documentation.UiExamples.props" Condition="'$(LumyteSamplePlatform)' == 'Native' or '$(LumyteSamplePlatform)' == 'Browser'" />

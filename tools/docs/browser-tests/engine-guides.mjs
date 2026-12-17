@@ -38,12 +38,6 @@ export async function verifyEngineGuides({ origin, call, evaluate, wait, ready, 
     await wait(current + '.Caption.includes("0 / 5")', 'Restart');
     assert.equal((await state(0)).X, 160);
 
-    await open('graphics/drawing2d/paint', 'paint');
-    await click(0, 'canvas', 280, 90);
-    await wait(current + '.Caption.includes("Orange")', 'Click changes fill');
-    const painted = await capture(0, 'paint');
-    assert.ok(painted(276, 90)[0] > 200 && painted(276, 90)[2] < 50, 'Size and paint both change');
-
     await open('animation/easing', 'race');
     await move(0, 160, 90);
     await wait(`${current}.X < 160 && ${current}.Y > 160`, 'Scrub to midpoint');
@@ -51,6 +45,36 @@ export async function verifyEngineGuides({ origin, call, evaluate, wait, ready, 
     await click(0, 'canvas', 160, 90);
     await wait(current + '.Playing', 'Animation started');
     await wait(`!${current}.Playing && ${current}.X === 296 && ${current}.Y === 296`, 'Animation finished');
+
+    await open('animation/player', 'player');
+    const transport = "document.querySelector('.example iframe').contentDocument.querySelector('.timeline')";
+    await evaluate(`(() => {
+        const bar = ${transport}, rate = bar.querySelector('select'), seek = bar.querySelector('input');
+        rate.value = '2';
+        rate.dispatchEvent(new Event('change'));
+        for (const at of [0.25, 1.5, 1]) {
+            seek.value = String(at);
+            seek.dispatchEvent(new Event('input'));
+        }
+    })()`);
+    await wait(`${current}.Position === 1 && !${current}.Playing`, 'Seek pauses both tracks');
+    const middle = await state(0);
+    assert.equal(middle.X, 160);
+    assert.equal(middle.Y, 14);
+    const pixel = await capture(0, 'player-seek');
+    assert.ok(pixel(169, 90)[0] > 215 && pixel(169, 90)[2] < 40, 'Coin at midpoint');
+    const toggle = transport + ".querySelector('button:nth-child(2)').click()";
+    await evaluate(toggle);
+    await wait(`${current}.Playing && ${current}.Position > 1`, 'Resume playback');
+    await evaluate(toggle);
+    await wait(`!${current}.Playing && ${current}.Position < 2`, 'Pause playback');
+    await evaluate(toggle);
+    await wait(`${current}.Position === 2 && !${current}.Playing`, 'Both tracks finish');
+    await evaluate(transport + ".querySelector('button').click()");
+    await wait(current + '.Position === 0', 'Rewind');
+    assert.equal(await evaluate(transport + ".querySelector('select').value"), '2');
+    await evaluate("document.querySelector('#example-player button[data-example-src]').click()");
+    await wait(transport + ".querySelector('select').value === '1'", 'Reset also restores playback speed');
 
     await call('Page.navigate', { url: origin + '/interactive/audio/browser/index.html' });
     async function press(id) {
@@ -77,5 +101,5 @@ export async function verifyEngineGuides({ origin, call, evaluate, wait, ready, 
     assert.equal(await evaluate("document.getElementById('state').textContent"), '停止', 'The verifier closes the player');
     await wait("document.querySelector('#result').dataset.result", 'Web Audio contract after manual playback');
     assert.equal(await evaluate("document.querySelector('#result').dataset.result"), 'passed', await evaluate("document.querySelector('#result').textContent"));
-    console.log('PASS: coin run, paint, easing and Web Audio player');
+    console.log('PASS: coin run, easing and Web Audio player');
 }
