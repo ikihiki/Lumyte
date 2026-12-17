@@ -210,6 +210,8 @@ if (example.Snapshot.Position.Y != 0 || example.Snapshot.Revision != 3)
 
 ## 表示範囲をzoom／panする
 
+[Navigationの設定と状態管理](navigation.md)では、操作の種類・軸指定・Signal同期とリセットを説明しています。
+
 通常の `LineChart`／`ScatterChart` に `navigation: new ChartNavigation()` を指定すると、
 プロット内のマウスドラッグでpan、ホイールでポインター位置を中心にzoomできます。
 `panAxes` と `zoomAxes` はそれぞれ `X`・`Y`・`Both`・`None` を選べます。既定は両軸です。

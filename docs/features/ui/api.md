@@ -87,3 +87,5 @@
 [チャートAPIリファレンス](charts/reference.md)で、Factoryの既定値と制約、
 `ChartPoint`・`ChartSeries`・`ChartViewport`、`ChartAxes`・`ChartTicks`、
 `ChartLegendOptions`・`ChartInspection`・`ChartSelection`をまとめて確認できます。
+
+[ChartNavigationの使い方](charts/navigation.md) — zoom／pan／Touch pinchと、範囲の所有・共有・リセット。

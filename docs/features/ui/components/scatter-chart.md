@@ -31,6 +31,14 @@ if (example.Record().Count == 0)
 }
 ```
 
+## 範囲の操作
+
+`navigation: new ChartNavigation()` でマウスドラッグのpanとホイールzoomを有効にします。
+`panAxes`／`zoomAxes`でX/Yを独立指定し、`onViewportChanged`で現在範囲を受け取れます。
+[Navigationの使い方と状態管理](../charts/navigation.md) ／ [引数の詳細](../charts/reference.md#chartnavigationと範囲変更)
+
+Touchでは1本指でpan、2本指でpinchできます。片方を離すと残った指でpanを続け、Cancelで全接点を解除します。
+
 ## 状態とイベント
 
 表示範囲と選択はScatterChartが管理します。系列・範囲を更新するときは新しい値またはSignalを渡します。
@@ -47,10 +55,12 @@ if (example.Record().Count == 0)
 | `series` | 空 | 観測点の系列 |
 | `markerSize` | 6 | 正の有限な直径。論理単位 |
 | `axes / legend / inspection` | null | 軸・凡例・観測値の操作 |
+| `navigation` | null | ChartNavigationで範囲操作を有効化 |
+| `onViewportChanged` | null | 操作後のChartViewportを通知 |
 
 ## キーボードとアクセシビリティ
 
-`inspection`を指定した場合に限り、Tabでフォーカスし、矢印・Home・Endで観測点を参照できます。Escapeで解除します。
+InspectionまたはNavigationの指定でフォーカスできます。観測点の矢印・Home・End・Escape操作には `inspection` が必要です。Navigationだけでは範囲のキー操作は提供しません。
 値の一覧が必要な場合はTextやDataGridも併置してください。
 
 ## 注意点
@@ -64,11 +74,3 @@ if (example.Record().Count == 0)
 [チャートAPIの詳細](../charts/reference.md) ／ [使い方ガイド](../charts/line-chart.md) ／ [部品一覧](../components.md)
 
 [宣言](../../../../src/UI/Lumyte.UI.Charts/Compose.ScatterChart.cs)
-
-## 範囲の操作
-
-`navigation: new ChartNavigation()` でマウスドラッグのpanとホイールzoomを有効にします。
-`panAxes`／`zoomAxes`でX/Yを独立指定し、`onViewportChanged`で現在範囲を受け取れます。
-[範囲操作のガイド](../charts/line-chart.md#表示範囲をzoompanする) ／ [引数の詳細](../charts/reference.md#chartnavigationと範囲変更)
-
-Touchでは1本指でpan、2本指でpinchできます。片方を離すと残った指でpanを続け、Cancelで全接点を解除します。

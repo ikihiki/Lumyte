@@ -122,6 +122,8 @@ interface型のprovider変数をFactoryへ渡す場合は、
 
 ## ChartNavigationと範囲変更
 
+[設定・Touch操作・Signal同期の詳しいガイド](navigation.md)を参照してください。
+
 通常Chartの `navigation` は `ChartNavigation?`、既定nullです。指定しない場合は入力を取り込みません。
 `new ChartNavigation(panAxes: ChartNavigationAxes.Both, zoomAxes: ChartNavigationAxes.Both, zoomSensitivity: 0.0025)` で有効にします。
 
