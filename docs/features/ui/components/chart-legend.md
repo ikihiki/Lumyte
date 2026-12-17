@@ -31,13 +31,13 @@ if (example.Record().Count == 0)
 }
 ```
 
-## Playground
-
-`showLines` と `showMarkers` で記号を選びます。項目は幅に応じて折り返します。
-
 ## 状態とイベント
 
 データを変更するイベントは持ちません。表示したい系列をseriesへ渡します。
+
+## Playground
+
+`showLines` と `showMarkers` で記号を選びます。項目は幅に応じて折り返します。
 
 ## 主なプロパティ
 

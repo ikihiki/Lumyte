@@ -32,13 +32,13 @@ if (example.Record().Count == 0)
 }
 ```
 
-## Playground
-
-`markerSize` で点の直径を変えます。ChartScaleの内側領域に描画します。
-
 ## 状態とイベント
 
 X/Y範囲は親ChartScaleが渡します。LinePlotと重ねても同じ座標になります。
+
+## Playground
+
+`markerSize` で点の直径を変えます。ChartScaleの内側領域に描画します。
 
 ## 主なプロパティ
 
