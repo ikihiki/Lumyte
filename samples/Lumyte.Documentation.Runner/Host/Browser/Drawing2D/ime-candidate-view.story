@@ -1,7 +1,7 @@
 using System;
 using Lumyte.UI;
 using Lumyte.TextEditing;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.TextEditing.Compose;
 
 var list = new ImeCandidateListId(Guid.NewGuid(), 1, 1);

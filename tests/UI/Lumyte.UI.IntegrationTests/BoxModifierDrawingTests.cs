@@ -64,7 +64,7 @@ public sealed class BoxModifierDrawingTests
     public void RuntimeMeasurementInvalidatesAllModifierRectangles()
     {
         var child = new RuntimeMeasureWidget();
-        Compose.Definitions.SizedBox box = Compose.SizedBox(with: [Compose.Align.Center(), Compose.Border.Stroke(new(1, 0, 0, 1), 2)])[child];
+        CoreCompose.Definitions.SizedBox box = Compose.SizedBox(with: [Compose.Align.Center(), Compose.Border.Stroke(new(1, 0, 0, 1), 2)])[child];
         using var surface = new UiSurface(box);
         surface.SetViewport(new(100, 80));
         using UiDrawingScene2D scene = surface.CreateDrawingScene();
@@ -126,7 +126,7 @@ public sealed class BoxModifierDrawingTests
         return canvas.End();
     }
 
-    private sealed class RuntimeMeasureWidget : Compose.Definitions.Widget
+    private sealed class RuntimeMeasureWidget : Widget
     {
         internal RuntimeMeasureElement? Element { get; private set; }
 

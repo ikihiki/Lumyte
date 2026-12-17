@@ -1,7 +1,7 @@
 using Lumyte.UI;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.TextEditing;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.TextEditing.Compose;
 
 return UiPreview.WithEditor(editor =>

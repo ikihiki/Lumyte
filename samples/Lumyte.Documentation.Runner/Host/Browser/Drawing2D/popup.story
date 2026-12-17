@@ -1,7 +1,7 @@
 using Lumyte.UI;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.Windowing;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.Media.Compose;
 using static Lumyte.UI.Windowing.Compose;
 

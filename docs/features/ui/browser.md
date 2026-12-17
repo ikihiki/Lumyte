@@ -384,7 +384,7 @@ internal static partial class Program
         bool saved = false;
         _mainUi = new(BuildMain());
         _mainButton = (ButtonElement)_mainUi.RootElement.Children[0].Children[0];
-        Definitions.Widget BuildMain() => Panel()[Stack()[Button(testId: "save", automationName: "保存", onClick: Save)[Rectangle(width: 160, height: 80, fill: new SRgba<float>(0.2f, 0.5f, 0.9f, 1))], new UiSavedIndicator { IsVisible = saved }]];
+        Widget BuildMain() => Panel()[Stack()[Button(testId: "save", automationName: "保存", onClick: Save)[Rectangle(width: 160, height: 80, fill: new SRgba<float>(0.2f, 0.5f, 0.9f, 1))], new UiSavedIndicator { IsVisible = saved }]];
         void Save()
         {
             saved = true;

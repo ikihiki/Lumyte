@@ -1,6 +1,6 @@
 using Lumyte.UI;
 using Lumyte.Mathematics.Colors;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.Media.Compose;
 using static Lumyte.UI.WebView.Compose;
 

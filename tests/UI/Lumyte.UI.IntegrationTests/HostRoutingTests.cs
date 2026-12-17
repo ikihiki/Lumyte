@@ -7,7 +7,6 @@ using Lumyte.Platform.Tests;
 using Lumyte.UI.SampleSupport;
 using Lumyte.Windowing;
 using Xunit;
-using static Lumyte.UI.Controls.Compose;
 using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.IntegrationTests;

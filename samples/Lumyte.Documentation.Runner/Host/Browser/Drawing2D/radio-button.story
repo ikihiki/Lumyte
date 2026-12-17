@@ -1,5 +1,5 @@
 using Lumyte.UI;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.Controls.Compose;
 using static Lumyte.UI.Media.Compose;
 

@@ -86,13 +86,24 @@ public sealed class ControlsGenerator : IIncrementalGenerator
             ?? throw new InvalidOperationException($"No {name}(...) in the first drawing example.");
         var factory = (SimpleNameSyntax)call.Expression;
         string metadata = name + (factory.Arity == 0 ? string.Empty : "`" + factory.Arity);
-        INamedTypeSymbol type = root.Usings.Select(u => compilation.GetTypeByMetadataName(u.Name + "+Definitions+" + metadata))
+        INamedTypeSymbol type = root.Usings.Where(u => u.StaticKeyword.IsKind(SyntaxKind.StaticKeyword))
+            .SelectMany(u =>
+            {
+                INamedTypeSymbol? owner = compilation.GetTypeByMetadataName(u.Name!.ToString());
+                IEnumerable<INamedTypeSymbol?> results = owner?.GetMembers(name).Select(member => member switch
+                {
+                    IMethodSymbol method when method.Arity == factory.Arity => method.ReturnType as INamedTypeSymbol,
+                    IPropertySymbol property when factory.Arity == 0 => (property.Type as INamedTypeSymbol)?.DelegateInvokeMethod?.ReturnType as INamedTypeSymbol,
+                    _ => null,
+                }) ?? Enumerable.Empty<INamedTypeSymbol?>();
+                return results.Prepend(compilation.GetTypeByMetadataName(u.Name + "+Definitions+" + metadata));
+            })
             .FirstOrDefault(t => t is not null && Has(t, "Lumyte.Composition.ComposableAttribute"))
             ?? throw new InvalidOperationException($"No [Composable] declaration for {name} in the static imports.");
         if (factory is GenericNameSyntax generic)
         {
             SemanticModel model = compilation.AddSyntaxTrees(tree).GetSemanticModel(tree);
-            type = type.Construct(generic.TypeArgumentList.Arguments.Select(argument =>
+            type = type.OriginalDefinition.Construct(generic.TypeArgumentList.Arguments.Select(argument =>
                 model.GetTypeInfo(argument).Type is { TypeKind: not TypeKind.Error } resolved
                     ? resolved : throw new InvalidOperationException($"Cannot resolve type argument {argument}.")).ToArray());
         }

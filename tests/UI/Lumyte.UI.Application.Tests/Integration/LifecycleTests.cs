@@ -1,7 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Application.Tests;
 
