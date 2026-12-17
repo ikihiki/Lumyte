@@ -100,6 +100,14 @@ if (example.Record().Count <= initial)
 }
 ```
 
+## 範囲の操作
+
+`navigation: new ChartNavigation()` でマウスドラッグのpanとホイールzoomを有効にします。
+`panAxes`／`zoomAxes`でX/Yを独立指定し、`onViewportChanged`で現在範囲を受け取れます。
+[Navigationの使い方と状態管理](../charts/navigation.md) ／ [引数の詳細](../charts/reference.md#chartnavigationと範囲変更)
+
+Touchでは1本指でpan、2本指でpinchできます。片方を離すと残った指でpanを続け、Cancelで全接点を解除します。
+
 ## 状態とイベント
 
 `viewport` はX/Yの表示範囲です。通常は `LineChart` が状態と内側のPlotを管理します。
@@ -119,12 +127,14 @@ Controlsで変更した値は見本とC#コードへ反映されます。
 - `strokeWidth`：既定は1。正の有限値で、論理単位の線幅です。
 - `axes`／`legend`：既定はnull。フォントのレイアウトproviderを渡して有効にします。
 - `inspection`：既定はnull。`ChartInspection`の選択距離は既定12論理単位です。
+- `navigation`：`ChartNavigation?`、既定null。pan・zoom・Touch pinchの軸を選びます。
+- `onViewportChanged`：`Action<ChartViewport>?`、既定null。操作後の範囲を通知します。
 
 ## キーボードとアクセシビリティ
 
 `inspection`を指定したChartにはTabやクリックでフォーカスできます。
 右／下矢印で次の点、左／上矢印で前の点、Home／Endで先頭／末尾、Escapeで解除します。
-移動順は系列順・入力順で、欠測と範囲外を飛ばします。未指定ならフォーカスを受けません。
+移動順は系列順・入力順で、欠測と範囲外を飛ばします。InspectionもNavigationも未指定ならフォーカスを受けません。
 `automationName`には内容の要約を付けます。全観測値の読み上げ機能ではないため、
 正確な数値の比較が必要なら外側へTextやDataGridを併置してください。
 
@@ -146,11 +156,3 @@ Controlsで変更した値は見本とC#コードへ反映されます。
 [チャートAPIリファレンス](../charts/reference.md) — 散布図、Scale／Plot、軸・凡例・Inspectionの既定値と制約。
 
 [ScatterChart](scatter-chart.md) ／ [ChartScale](chart-scale.md) ／ [LinePlot](line-plot.md) ／ [ScatterPlot](scatter-plot.md) ／ [ChartLegend](chart-legend.md)
-
-## 範囲の操作
-
-`navigation: new ChartNavigation()` でマウスドラッグのpanとホイールzoomを有効にします。
-`panAxes`／`zoomAxes`でX/Yを独立指定し、`onViewportChanged`で現在範囲を受け取れます。
-[範囲操作のガイド](../charts/line-chart.md#表示範囲をzoompanする) ／ [引数の詳細](../charts/reference.md#chartnavigationと範囲変更)
-
-Touchでは1本指でpan、2本指でpinchできます。片方を離すと残った指でpanを続け、Cancelで全接点を解除します。
