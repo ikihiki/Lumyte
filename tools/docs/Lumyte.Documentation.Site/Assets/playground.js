@@ -534,9 +534,15 @@ export async function mount(heading) {
                 if (!json && values.step != null && values.value != null) normalize(values, 'value', values.value);
                 sync();
                 showCode();
+                const firstFrame = canvas.hidden;
                 start.hidden = true;
                 canvas.hidden = false;
                 status.textContent = '';
+                // On a cold tap, reveal the first frame before submitting the
+                // gesture. Numeric edits already render without a queued click.
+                if (firstFrame && gestures.length) {
+                    await new Promise(resolve => requestAnimationFrame(resolve));
+                }
             }
         } catch (error) {
             console.error(error);
@@ -565,7 +571,12 @@ export async function mount(heading) {
         gestures.push(point);
         draw();
     }
-    start.onclick = event => start.querySelector('img') ? activate(event) : draw();
+    start.onclick = event => {
+        event.preventDefault();
+        if (busy || disposed) return;
+        if (start.querySelector('img')) activate(event);
+        else draw();
+    };
     canvas.onclick = activate;
     if ('step' in values && 'value' in values) {
         canvas.style.touchAction = 'none';

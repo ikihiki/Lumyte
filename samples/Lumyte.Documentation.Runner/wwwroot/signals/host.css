@@ -1,8 +1,8 @@
-:root { color-scheme: light; --bg: #fff; --fg: #26313d; --line: #d9dbe3; --muted: #667085; --accent: #087ea4; }
-:root[data-theme="dark"] { color-scheme: dark; --bg: #23272f; --fg: #e2e8f0; --line: #424854; --muted: #a8b0bf; --accent: #58c4dc; }
+:root, :host { color-scheme: light; --bg: #fff; --fg: #26313d; --line: #d9dbe3; --muted: #667085; --accent: #087ea4; }
+:root[data-theme="dark"], :host([data-theme="dark"]) { color-scheme: dark; --bg: #23272f; --fg: #e2e8f0; --line: #424854; --muted: #a8b0bf; --accent: #58c4dc; }
 @media(prefers-color-scheme:dark) { :root:not([data-theme="light"]) { color-scheme:dark; --bg:#23272f; --fg:#e2e8f0; --line:#424854; --muted:#a8b0bf; --accent:#58c4dc; } }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui,sans-serif; }
+body, .preview-body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui,sans-serif; }
 main { max-width: 640px; margin: auto; padding: 16px; }
 #actions { display: flex; flex-wrap: wrap; gap: 8px; }
 button { min-height: 36px; padding: .4rem .8rem; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--accent); font: inherit; cursor: pointer; }

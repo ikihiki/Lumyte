@@ -223,15 +223,23 @@ function revealTarget() {
 revealTarget();
 window.addEventListener('hashchange', revealTarget);
 new MutationObserver(() => {
+    for (const inline of document.querySelectorAll('.example-inline')) {
+        inline.dataset.theme = document.documentElement.dataset.bsTheme || 'light';
+    }
     for (const frame of document.querySelectorAll('.example iframe')) {
         frame.contentWindow.postMessage({ type: 'lumyte-docs-theme', theme: document.documentElement.dataset.bsTheme }, location.origin);
     }
 }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme'] });
 
-async function stopFrame(frame) {
+const previewSelector = 'iframe, .example-inline';
+const controller = view => view.contentWindow ?? view;
+const content = view => view.contentDocument ?? view.shadowRoot;
+const resultOf = view => view && content(view)?.querySelector('#status')?.dataset.result;
+
+async function stopPreview(frame) {
     // Like reset, use the same-origin function directly. A hidden WebKit
     // frame can finish stopping without delivering a postMessage reply.
-    const child = frame.contentWindow;
+    const child = controller(frame);
     let timer;
     try {
         await Promise.race([
@@ -244,6 +252,28 @@ async function stopFrame(frame) {
         clearTimeout(timer);
     }
 }
+// Touch browsers use the guide's own window and runtime, just like the
+// numeric Playground controls. No cross-window Wasm/graphics objects.
+async function launchInline(view, preview, url, kind) {
+    view.className = 'example-inline';
+    view.setAttribute('role', 'group');
+    view.setAttribute('aria-label', view.title);
+    preview.append(view);
+    let timer;
+    try {
+        const startup = import('/interactive/inline.js').then(({ mountInline }) =>
+            mountInline(view, kind, url.searchParams, globalThis.lumytePreviewRuntime));
+        await Promise.race([
+            startup,
+            new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error('起動が完了しませんでした。別画面でもお試しください。')), 90000);
+            }),
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 // Observe the host status rather than iframe.load: the module and first GPU
 // submission can finish well after load, including on the standalone hosts.
 function launch(frame, preview) {
@@ -274,6 +304,7 @@ function launch(frame, preview) {
 document.addEventListener('click', async event => {
     const action = event.target.closest('button[data-example-src], button.example-stop');
     if (!action || action.disabled) return;
+    event.preventDefault();
     const section = action.closest('.example');
     const button = section.querySelector('button[data-example-src]');
     const stop = section.querySelector('.example-stop');
@@ -281,7 +312,7 @@ document.addEventListener('click', async event => {
     const placeholder = preview.querySelector('.example-placeholder');
     const output = section.querySelector('output');
     const swatch = section.classList.contains('swatch');
-    const previous = preview.querySelector('iframe');
+    const previous = preview.querySelector(previewSelector);
     // Save the original point: launching Wasm must not swallow the first tap.
     const bounds = swatch && button.querySelector('img')?.getBoundingClientRect();
     const point = bounds && event.detail
@@ -291,47 +322,50 @@ document.addEventListener('click', async event => {
     output.textContent = '';
     try {
         if (previous) {
-            const child = previous.contentWindow;
-            const result = previous.contentDocument?.querySelector('#status')?.dataset.result;
+            const child = controller(previous);
+            const result = resultOf(previous);
             if (action === button && result === 'ready' && child.resetDocumentationExample) {
                 await child.resetDocumentationExample();
                 return;
             }
-            if (result !== 'stopped' && child.documentationReady) await stopFrame(previous);
+            if (result !== 'stopped' && child.documentationReady) await stopPreview(previous);
             previous.remove();
             if (action === stop) return;
         }
-        const frame = document.createElement('iframe');
-        frame.title = 'Lumyte interactive example';
         const url = new URL(button.dataset.exampleSrc, location.href);
+        const inline = url.pathname === '/interactive/index.html'
+            && (navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches);
+        const frame = document.createElement(inline ? 'div' : 'iframe');
+        frame.title = 'Lumyte interactive example';
         url.searchParams.set('theme', document.documentElement.dataset.bsTheme || 'light');
         if (swatch) {
             url.searchParams.set('swatch', '1');
             frame.title = section.getAttribute('aria-label');
         }
-        frame.src = url.href;
+        if (!inline) frame.src = url.href;
         preview.setAttribute('aria-busy', 'true');
         if (!swatch) button.textContent = '起動中…';
         output.textContent = 'C# を起動しています…';
-        await launch(frame, preview);
+        if (inline) await launchInline(frame, preview, url, section.dataset.exampleKind);
+        else await launch(frame, preview);
         if (swatch) {
-            const host = frame.contentWindow;
-            await host.activateSwatch(...point);
-            if (!event.detail) host.document.querySelector('canvas').focus({ preventScroll: true });
+            if (inline) await new Promise(resolve => requestAnimationFrame(resolve));
+            await controller(frame).activateSwatch(...point);
+            if (!event.detail) content(frame).querySelector('canvas').focus({ preventScroll: true });
         }
         output.textContent = '';
     } catch (error) {
         output.textContent = error.message;
     } finally {
-        const frame = preview.querySelector('iframe');
-        const running = frame?.contentDocument?.querySelector('#status')?.dataset.result === 'ready';
+        const frame = preview.querySelector(previewSelector);
+        const running = resultOf(frame) === 'ready';
         placeholder.hidden = running;
         if (frame && !running) {
             // A failed launch may already own a surface. Release it even
             // when the reader leaves the card without pressing Retry.
             preview.setAttribute('aria-busy', 'true');
-            if (frame.contentWindow.documentationReady) {
-                try { await stopFrame(frame); } catch { /* pagehide also requests cleanup */ }
+            if (controller(frame).documentationReady) {
+                try { await stopPreview(frame); } catch { /* pagehide also requests cleanup */ }
             }
             frame.remove();
         }

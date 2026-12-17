@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+
+// Use actual touch dispatch (not element.click) for launch and for the
+// first gesture. A page reload would lose the sentinel, even at the same URL.
+export async function verifyTouchPreviews({ origin, call, evaluate, wait }) {
+    const viewport = await evaluate('({width: innerWidth, height: innerHeight, deviceScaleFactor: devicePixelRatio, mobile: false})');
+    const view = "document.querySelector('.example-inline')";
+    const run = "document.querySelector('button[data-example-src]')";
+    const ready = `${view}?.shadowRoot?.querySelector('#status')?.dataset.result === 'ready' && !${run}.disabled`;
+    const state = view + '.documentationState';
+    const inside = selector => view + '.shadowRoot.querySelector(' + JSON.stringify(selector) + ')';
+    async function open(path, selector) {
+        const url = origin + '/guides/' + path + '/';
+        await call('Page.navigate', { url });
+        await wait(`document.readyState === 'complete' && document.querySelector('${selector}')`, path, url);
+        assert.ok(await evaluate('navigator.maxTouchPoints > 0'));
+        await evaluate(`(() => {
+            window.pageIntact = true;
+            new MutationObserver(records => {
+                if (records.some(record => [...record.addedNodes].some(n => n.tagName === 'IFRAME'))) window.pageIntact = false;
+            }).observe(document.body, { childList: true, subtree: true });
+        })()`);
+    }
+    async function tap(target) {
+        const point = await evaluate(`(async () => {
+            const el = ${target};
+            el.scrollIntoView({block:'center', behavior:'instant'});
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const r = el.getBoundingClientRect();
+            return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        })()`);
+        await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+        await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
+    async function intact() {
+        assert.ok(await evaluate("window.pageIntact && !document.querySelector('.example iframe')"), 'No new window or reloaded page');
+    }
+    await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    try {
+        await call('Emulation.setDeviceMetricsOverride', {width:838, height:1100, deviceScaleFactor:2, mobile:true});
+        await open('animation/player', '#example-player .guide-source');
+        await evaluate(`(() => {
+            const load = window.lumytePreviewRuntime;
+            const gate = new Promise(resolve => { window.finishLoading = resolve; });
+            window.loadCount = 0;
+            window.lumytePreviewRuntime = async () => {
+                window.loadCount++;
+                await gate;
+                return load();
+            };
+        })()`);
+        await tap(run);
+        await wait(`${run}.disabled && window.loadCount === 1`, 'Tablet loading');
+        await tap(run);
+        await evaluate('window.finishLoading()');
+        await wait(ready, 'Tablet player');
+        assert.equal(await evaluate('window.loadCount'), 1);
+        assert.equal(await evaluate("document.querySelectorAll('.example-inline').length"), 1);
+        assert.equal(await evaluate('documentationCanvasAudit.webgpu'), 0);
+        await evaluate(`window.savedMotion = ${view}; true`);
+        await tap(inside('.timeline button:nth-child(2)'));
+        await wait(`${state}.Position > 0 && Number(${inside('svg circle:last-of-type')}.getAttribute('cx')) > 40`, 'Tablet play');
+        await tap(run);
+        await wait(`!${run}.disabled && ${state}.Position === 0 && !${state}.Playing`, 'Tablet reset');
+        assert.ok(await evaluate(`window.savedMotion === ${view}`));
+        assert.equal(await evaluate(inside('svg circle[r="32"]') + ".getAttribute('cx')"), '40');
+        await tap("document.querySelector('.example-stop')");
+        await wait(`!${view} && !${run}.disabled`, 'Tablet stop');
+        await tap(run);
+        await wait(ready, 'Tablet restart');
+        assert.ok(await evaluate(`window.savedMotion !== ${view}`));
+        await call('Emulation.setDeviceMetricsOverride', {width:320, height:844, deviceScaleFactor:2, mobile:true});
+        await wait(`${view}.clientWidth < 320 && ${view}.scrollWidth <= ${view}.clientWidth`, 'Narrow player');
+        await intact();
+        console.log('Tablet player: repeated tap, play, reset, stop, restart');
+
+        await call('Emulation.setDeviceMetricsOverride', {width:838, height:1100, deviceScaleFactor:2, mobile:true});
+        await open('signals/overview', '#example-counter .example-header');
+        await tap(run);
+        await wait(ready, 'Tablet counter');
+        await tap(inside('#actions button'));
+        await wait(`${view}.signalDocumentationState.Values.count === '1'`, 'Counter increments');
+        await tap(run);
+        await wait(`${view}.signalDocumentationState.Values.count === '0'`, 'Counter resets');
+        await intact();
+        console.log('Tablet counter: update and reset');
+
+        await open('graphics/drawing2d/shapes', '#example-rectangle .example-header');
+        await tap(run);
+        await wait(ready, 'Tablet rectangle');
+        await tap("document.querySelector('#example-circle button[data-example-src]')");
+        const circle = "document.querySelector('#example-circle .example-inline')";
+        await wait(`${circle}?.documentationState?.Frames > 0`, 'Tablet circle');
+        await tap(circle + ".shadowRoot.querySelector('canvas')");
+        await wait(`${circle}.documentationState.Revision === 1`, 'Tablet circle input');
+        await tap("document.querySelector('#example-rectangle .example-stop')");
+        await wait("!document.querySelector('#example-rectangle .example-inline')", 'First surface released');
+        assert.equal(await evaluate(circle + '.documentationState.Revision'), 1);
+        await intact();
+        console.log('Tablet drawing: independent graphics sessions');
+
+        if (!process.argv.includes('--capture-previews')) return;
+        await open('ui/components/switch', '#example-look-basic .example-poster');
+        const swatch = "document.querySelector('#example-look-basic button[data-example-src]')";
+        await tap(swatch);
+        await wait(`${view}?.documentationState?.Revision === 1 && !${swatch}.disabled`, 'First touch reaches switch');
+        await tap(inside('canvas'));
+        await wait(`${state}.Revision === 2`, 'Second touch reaches switch');
+        await intact();
+        console.log('Tablet swatch: initial and second taps');
+
+        await open('ui/components/switch', '.pg-start img');
+        await tap("document.querySelector('.pg-start')");
+        await wait("!document.querySelector('.pg-stage canvas').hidden && !document.querySelector('.pg-stage').hasAttribute('aria-busy')", 'Playground touch');
+        assert.equal(await evaluate(`document.querySelector('.pg-panel [name="isOn"]').checked`), false);
+        await intact();
+        await open('ui/components/slider', '.pg-start img');
+        await evaluate(`(() => {
+            const input = document.querySelector('.pg-panel input[type="number"][aria-label="value を数値で指定"]');
+            input.value = '0.25';
+            input.dispatchEvent(new Event('change', {bubbles:true}));
+        })()`);
+        await wait("!document.querySelector('.pg-stage canvas').hidden && document.querySelector('.pg-source code').textContent.includes('0.25')", 'Playground numeric edit');
+        await intact();
+        console.log('Tablet Playground: poster touch and numeric edit');
+    } finally {
+        await call('Emulation.setDeviceMetricsOverride', viewport);
+        await call('Emulation.setTouchEmulationEnabled', { enabled: false });
+    }
+}

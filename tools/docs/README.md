@@ -19,7 +19,7 @@ Nativeのテスト後にWasmを再生成する場合も、依存プロジェク�
 
 `kind=drawing2d`（通常はWebGPU）と `kind=signals`（テキストと操作ボタン）の明示ブロックに実行ボタンを追加する。
 ページ内のプレビューは1つの.NET Wasmランタイムを共有する。別画面と専用アプリはそれぞれ単独で起動する。
-例ごとにiframeとC#の状態を分離する。WebGPUの描画例はGPUデバイスとRenderer2Dを共有するが、canvas、描画先、入力は共有しない。
+各例に独立した C# の状態を持たせる。タッチ対応ブラウザーでは Playground と同じページ内で起動し、Shadow DOM で見本の HTML とスタイルを分離する。タッチ非対応ブラウザーでは従来の iframe を使う。WebGPUの描画例はGPUデバイスとRenderer2Dを共有するが、canvas、描画先、入力は共有しない。
 描画操作はページ単位で順番に実行し、最後のWebGPUの描画例の停止時にデバイスも解放する。
 Browser hostはSource Generatorが生成したfactoryを直接呼び、反射で探索しない。
 
@@ -87,10 +87,10 @@ Browser検証ではSignalsと2Dの各C#ブロックのDOM textContentを正本�
 JavaScript無効時は、通常のコードブロックと説明をそのまま読める。
 プレビューが表示領域の200px以内に入ると、空き時間にランタイムだけを先読みする。
 タッチ端末、通信節約モード、低速回線、非表示タブ、WebGPU非対応で描画例しかないページでは先読みしない。
-例の作成とGPUの初期化は「実行」まで行わない。コードの開閉でもiframeや実行中の状態を作り直さない。
+例の作成とGPUの初期化は「実行」まで行わない。コードの開閉でも見本や実行中の状態を作り直さない。
 
-カードの「リセット」はiframeを残したままその例だけ作り直す。
-「停止」は子から終了応答を受けてからiframeを取り除く。ページ離脱時も解放する（戻る・進むキャッシュへの退避を除く）。
+カードの「リセット」は表示領域を残したままその例だけ作り直す。
+「停止」は見本の終了処理を待ってから表示領域を取り除く。ページ離脱時も解放する（戻る・進むキャッシュへの退避を除く）。
 
 ### 2D 描画の Playground
 
@@ -172,6 +172,7 @@ dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.In
 dotnet publish samples/Lumyte.Documentation.Runner -c Release -m:1 -p:LumyteSamplePlatform=Browser
 ```
 
+`browser-tests/touch-previews.mjs` ではタッチ入力を送り、実行ボタン・部品の見本・Playground の画像・数値編集から、ページの再読み込みや iframe の追加なしで起動できることを確認する。
 Browser検証はnavigator.gpuを利用できないiframeで5つのSignalシナリオを実行し、本文コードの原文一致も検査する。
 型・メンバーの詳細はsrc/Core/Lumyte.SignalsのXMLコメントとREADMEに残し、利用者向けの文章を生成器の説明で埋めない。
 
@@ -179,7 +180,7 @@ Browser検証はnavigator.gpuを利用できないiframeで5つのSignalシナ�
 
 Documentationの.NETテストはtests/Tools/Lumyte.Documentation.TestsのCPUと統合の2プロジェクトで実行する。
 サンプル用csprojはLumyte.Documentation.Runnerだけにする。Native／Browser／Aot／検証用Helper・Probeを構成プロパティで選び、入力文書と生成catalogを共有する。
-Wasmも単一publishで作り、各ページが同じ_frameworkを使う。プレビューはiframeで状態を分離する。
+Wasmも単一publishで作り、各ページが同じ_frameworkを使う。各プレビューの処理は `drawing2d/preview.js` または `signals/preview.js` にまとめ、別画面・iframe・ページ内で共用する。
 
 ## 利用者向けページの書き方
 
