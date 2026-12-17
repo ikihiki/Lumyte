@@ -14,6 +14,7 @@ public sealed partial class StrokeMethodGpuTests
     /// <summary>Coverage union, painter order and retained geometry survive static and translated frames.</summary>
     /// <returns>The actual GPU rendering and pixel comparisons.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task ThreeMethodsPreserveCoverageAndReuseAsync()
     {
@@ -25,6 +26,7 @@ public sealed partial class StrokeMethodGpuTests
     /// <summary>The same three paths execute through Vulkan, including actual vertex patch expansion.</summary>
     /// <returns>The actual Vulkan pixel comparisons.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task ThreeMethodsPreserveVulkanCoverageAndReuseAsync()
     {
@@ -35,6 +37,7 @@ public sealed partial class StrokeMethodGpuTests
     /// <summary>Scanline merging preserves a covered interval beginning at viewport column zero.</summary>
     /// <returns>The hardware-rasterized and CPU-strip pixel comparison.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task StripsPreserveZeroColumnAsync()
     {
@@ -60,6 +63,7 @@ public sealed partial class StrokeMethodGpuTests
     /// <summary>Retained placements update clips and paint, cover entering regions and rebuild beyond their guard.</summary>
     /// <returns>GPU pixel comparisons across incremental updates and invalidation.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task RetainedPlacementsUpdateAndInvalidateAsync()
     {
@@ -70,6 +74,7 @@ public sealed partial class StrokeMethodGpuTests
     /// <summary>Identical path snapshots reuse placements while geometry and width changes invalidate them.</summary>
     /// <returns>Actual GPU pixels compared to rebuilding the same patches.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task EquivalentSnapshotsPreservePatchPlacementsAsync()
     {
@@ -98,6 +103,7 @@ public sealed partial class StrokeMethodGpuTests
     /// <summary>Only active patch records are uploaded after repeated growth, shrinkage and translation.</summary>
     /// <returns>Pixel and transfer-size comparisons with freshly allocated patch buffers.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task PatchBuffersTrackActiveRangesAsync()
     {
@@ -158,6 +164,7 @@ public sealed partial class StrokeMethodGpuTests
     /// <summary>A cancelled layout must not be reused as a completed frame for the same source.</summary>
     /// <returns>The resumed preparation and pixel comparison.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task CancelledPatchLayoutCanRetrySameSourceAsync()
     {

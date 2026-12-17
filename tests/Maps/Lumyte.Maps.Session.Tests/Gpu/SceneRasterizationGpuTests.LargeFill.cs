@@ -13,6 +13,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Compares oversized paths that have holes and self-intersections against equivalent compact paths.</summary>
     /// <returns>The Direct3D 12 pixel verification.</returns>
+    [Trait("GpuBackend", "Direct3D12")]
     [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task OversizedFillsPreserveWindingAcrossTilesAsync()

@@ -10,6 +10,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks shared native-address ranges against separately allocated programs.</summary>
     /// <returns>The asynchronous readback checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanSharedStorageAsync()
     {
@@ -20,6 +21,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks the portable separate-allocation fallback.</summary>
     /// <returns>The asynchronous readback checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuSharedStorageFallbackAsync()
     {

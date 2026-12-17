@@ -13,6 +13,7 @@ public sealed partial class MapVisualTests
     /// <summary>Full versus two clipped paths render matching source colors including their seam and retained transforms.</summary>
     /// <returns>Nine native readbacks at three DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task ClippedSourceGradientPixelsAsync()
     {

@@ -13,6 +13,7 @@ public sealed partial class MapVisualTests
     /// <summary>LAB/HCL imported feature-driven paints reach actual polygon pixels with reference midpoint colors.</summary>
     /// <returns>Interior, hole and outside readback assertions at both DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task PerceptualColorPixelsAsync()
     {
@@ -55,6 +56,7 @@ public sealed partial class MapVisualTests
     /// <summary>Checks dash gaps, halo/fill ordering, collision rejection, hole-aware anchors and bent glyph positions.</summary>
     /// <returns>The completed actual Vulkan pixel assertions.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task CartographicDashHaloCollisionAndCurvedGlyphPixelsAsync()
     {
@@ -127,6 +129,7 @@ public sealed partial class MapVisualTests
     /// <summary>Ink from an owner ending at viewport X=0 remains visible across that ownership edge.</summary>
     /// <returns>The completed Vulkan readback assertions.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task OffscreenOwnerLabelPixelsAsync()
     {

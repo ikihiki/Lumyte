@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Split and joined text is prepared once and selected identically during point and line rendering.</summary>
     /// <returns>Twenty-four immediate/retained readbacks across camera size/rotation and three DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task SplitJoinDemandDistanceTextPixelsAsync()
     {

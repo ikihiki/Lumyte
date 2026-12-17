@@ -1,5 +1,4 @@
-using Lumyte.Graphics.Vulkan;
-using Lumyte.Graphics.Wgpu;
+using Lumyte.Graphics.Abstractions;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -7,23 +6,14 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Compares instanced rectangles with the original per-command evaluator.</summary>
 public sealed partial class Drawing2DTests
 {
-    /// <summary>Checks ordering, coverage, clip and fallback boundaries on wgpu.</summary>
+    /// <summary>Checks ordering, coverage, clip and fallback boundaries on every contract backend.</summary>
     /// <returns>The asynchronous pixel comparisons.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuContract", "Common")]
     [GpuFact]
-    public async Task WgpuRectangleBatchPixelsAsync()
+    public async Task ContractRectangleBatchPixelsAsync()
     {
-        using var device = WgpuDevice.Create();
-        await CheckRectangleBatchAsync(device);
-    }
-
-    /// <summary>Checks ordering, coverage, clip and fallback boundaries on Vulkan.</summary>
-    /// <returns>The asynchronous pixel comparisons.</returns>
-    [Trait("Execution", "Gpu")]
-    [GpuFact]
-    public async Task VulkanRectangleBatchPixelsAsync()
-    {
-        using var device = VulkanDevice.Create();
+        using IDisposable deviceOwner = GpuContractDevice.Create(out IGraphicDevice device);
         await CheckRectangleBatchAsync(device);
     }
 }

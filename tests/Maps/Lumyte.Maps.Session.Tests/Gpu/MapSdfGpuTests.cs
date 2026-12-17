@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Alpha distance, arbitrary contour, source isolation, tint and opacity survive rotation and DPI changes.</summary>
     /// <returns>Completed software-Vulkan readback assertions with all resources retained through submission completion.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task AlphaSdfContourPixelsAsync()
     {

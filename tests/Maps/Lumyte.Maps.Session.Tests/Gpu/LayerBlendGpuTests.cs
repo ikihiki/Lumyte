@@ -14,6 +14,7 @@ public sealed partial class CartographicStyleTests
     /// <param name="mode">The layer blend mode to compare with the independent oracle.</param>
     /// <returns>Three native readbacks per mode/geometry case at DPI1/1.5/2 through the supported public drawing pipeline.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuTheory]
     [InlineData(false, "normal")]
     [InlineData(false, "multiply")]

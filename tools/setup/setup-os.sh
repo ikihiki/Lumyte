@@ -22,14 +22,12 @@ packages=(build-essential pkg-config curl ca-certificates git
     mesa-vulkan-drivers vulkan-tools)
 
 if [[ "${LUMYTE_SETUP_ROOTLESS:-0}" != 1 ]] && [[ "$EUID" == 0 ]]; then
-    apt-get "${lumyte_apt_options[@]}" update -o APT::Update::Error-Mode=any
-    DEBIAN_FRONTEND=noninteractive apt-get "${lumyte_apt_options[@]}" install -y --no-install-recommends "${packages[@]}"
+    lumyte_apt_install -- "${packages[@]}"
 elif [[ "${LUMYTE_SETUP_ROOTLESS:-0}" != 1 ]] && command -v sudo >/dev/null && sudo -n true 2>/dev/null; then
     # Preserve only proxy routing settings; sudo normally drops these, breaking
     # package retrieval in managed remote environments.
     sudo_proxy=(sudo -n --preserve-env=HTTP_PROXY,HTTPS_PROXY,NO_PROXY,http_proxy,https_proxy,no_proxy)
-    "${sudo_proxy[@]}" apt-get "${lumyte_apt_options[@]}" update -o APT::Update::Error-Mode=any
-    "${sudo_proxy[@]}" env DEBIAN_FRONTEND=noninteractive apt-get "${lumyte_apt_options[@]}" install -y --no-install-recommends "${packages[@]}"
+    lumyte_apt_install "${sudo_proxy[@]}" -- "${packages[@]}"
 else
     # Bootstrap requirements are normally present in cloud images. Fail clearly
     # rather than replacing signature or TLS verification with an unsafe route.
@@ -47,7 +45,7 @@ else
         keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg
         if [[ "$dotnet_arch" == x64 ]]; then
             mirror=https://archive.ubuntu.com/ubuntu
-            security_mirror=https://security.ubuntu.com/ubuntu
+            security_mirror="$mirror"
         else
             mirror=https://ports.ubuntu.com/ubuntu-ports
             security_mirror="$mirror"
@@ -77,8 +75,7 @@ Dir::Cache::srcpkgcache "";
 Debug::NoLocking "true";
 APT::Sandbox::User "$(id -un)";
 EOF
-    APT_CONFIG="$apt_root/apt.conf" /usr/bin/apt-get update -o APT::Update::Error-Mode=any
-    APT_CONFIG="$apt_root/apt.conf" /usr/bin/apt-get install -y --download-only --no-install-recommends "${packages[@]}"
+    APT_CONFIG="$apt_root/apt.conf" lumyte_apt_install -- --download-only "${packages[@]}"
     shopt -s nullglob
     for package in "$apt_root/archives/"*.deb; do
         dpkg-deb --extract "$package" "$LUMYTE_ENV_ROOT/sysroot"

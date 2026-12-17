@@ -13,6 +13,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Dense odd rows and sparse holes preserve sample masks through clipping and fractional transforms.</summary>
     /// <returns>Exact pixel comparisons on Direct3D12 and Wgpu.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task ScanlinePackedCoveragePreservesSparseAndOddRowsAsync()

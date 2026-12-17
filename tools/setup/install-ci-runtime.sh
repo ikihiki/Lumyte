@@ -32,5 +32,4 @@ apt_prefix=()
 if [[ "$EUID" != 0 ]]; then
     apt_prefix=(sudo -n --preserve-env=HTTP_PROXY,HTTPS_PROXY,NO_PROXY,http_proxy,https_proxy,no_proxy)
 fi
-"${apt_prefix[@]}" apt-get "${lumyte_apt_options[@]}" update -o APT::Update::Error-Mode=any
-"${apt_prefix[@]}" env DEBIAN_FRONTEND=noninteractive apt-get "${lumyte_apt_options[@]}" install -y --no-install-recommends "${packages[@]}"
+lumyte_apt_install "${apt_prefix[@]}" -- "${packages[@]}"

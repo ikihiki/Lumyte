@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Vectors, color sprites and explicit SDF sprites follow tangent/viewport rotation and local offset.</summary>
     /// <returns>Seventy-two native readbacks with completed atlas consumption and retained equivalence.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task RigidLineIconPixelsAsync()
     {

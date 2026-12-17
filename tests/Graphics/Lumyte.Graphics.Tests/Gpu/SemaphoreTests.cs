@@ -1,6 +1,5 @@
+using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Samples;
-using Lumyte.Graphics.Vulkan;
-using Lumyte.Graphics.Wgpu;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -11,20 +10,11 @@ public sealed partial class SemaphoreTests
     /// <summary>Checks ordered wgpu semaphore submissions and explicit completion.</summary>
     /// <returns>The asynchronous verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuContract", "Common")]
     [GpuFact]
-    public async Task WgpuExplicitSemaphoresAsync()
+    public async Task ContractExplicitSemaphoresAsync()
     {
-        using var device = WgpuDevice.Create();
-        Assert.Contains("Semaphore checks passed", await SemaphoreExercise.RunAsync(device));
-    }
-
-    /// <summary>Checks native Vulkan binary semaphore submissions and explicit completion.</summary>
-    /// <returns>The asynchronous verification.</returns>
-    [Trait("Execution", "Gpu")]
-    [GpuFact]
-    public async Task VulkanExplicitSemaphoresAsync()
-    {
-        using var device = VulkanDevice.Create();
+        using IDisposable deviceOwner = GpuContractDevice.Create(out IGraphicDevice device);
         Assert.Contains("Semaphore checks passed", await SemaphoreExercise.RunAsync(device));
     }
 }

@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Imported line-gradient reaches source metrics, dynamic opacity, translation and retained pixels.</summary>
     /// <returns>Six actual readbacks and completed Session stop checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task InlineGeoJsonGradientPixelsAsync()
     {

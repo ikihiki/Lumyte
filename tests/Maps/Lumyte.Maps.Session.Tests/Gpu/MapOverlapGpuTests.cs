@@ -13,6 +13,7 @@ public sealed partial class MapVisualTests
     /// <summary>Incoming camera policies check the prior symbol's stored mode rather than a single overlap flag.</summary>
     /// <returns>Real red/blue source-over pixels for the complete directed policy matrix.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task CooperativeOverlapPixelsAsync()
     {
@@ -53,6 +54,7 @@ public sealed partial class MapVisualTests
     /// <summary>Camera booleans affect actual incoming drawing and subsequent blocking independently.</summary>
     /// <returns>Allow-overlap and ignore-placement pixel transitions at three DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task CameraPlacementFlagsPixelsAsync()
     {

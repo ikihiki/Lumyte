@@ -12,6 +12,7 @@ public sealed partial class VulkanPushConstantTests
 {
     /// <summary>Checks DWORD rounding and immutable command ownership without backend API exposure.</summary>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public void RootPayloadUsesPhysicalPushLimit()
     {
@@ -33,6 +34,7 @@ public sealed partial class VulkanPushConstantTests
     /// <summary>Dispatches small roots and the actual native limit with diagnostics off and on.</summary>
     /// <returns>The completed native readback checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task DispatchPushesSelectedPayloadAsync()
     {
@@ -57,6 +59,7 @@ public sealed partial class VulkanPushConstantTests
     /// <summary>Admission cannot end or retarget recording; direct pipeline disposal is caught before emission.</summary>
     /// <returns>The completed native guard checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task AdmissionCannotInvalidateNativeSelectionAsync()
     {
@@ -121,6 +124,7 @@ public sealed partial class VulkanPushConstantTests
     /// <summary>Rejects an oversized artifact before any Set call or native pipeline creation.</summary>
     /// <returns>The completed actual-shader boundary checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task ShaderCapacityIsCheckedBeforeNativeCreationAsync()
     {
@@ -147,6 +151,7 @@ public sealed partial class VulkanPushConstantTests
 
     /// <summary>Checks all root names while excluding draw information and schema probes.</summary>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public void ArtifactValidationChecksEveryApplicationRoot()
     {

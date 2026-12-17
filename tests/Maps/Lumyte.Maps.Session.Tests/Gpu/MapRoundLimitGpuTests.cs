@@ -12,6 +12,7 @@ public sealed partial class MapVisualTests
     /// <summary>Only eligible round joins become sharp, independent of the ordinary miter limit.</summary>
     /// <returns>Software-Vulkan readback of join, straight segments and outside pixels.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task RoundLimitPixelsAsync()
     {

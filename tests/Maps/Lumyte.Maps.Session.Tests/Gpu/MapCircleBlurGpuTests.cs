@@ -12,6 +12,7 @@ public sealed partial class MapVisualTests
     /// <summary>Multiple centers, opacity and blur0.5/1/2 survive both DPI scales without offscreen filters.</summary>
     /// <returns>Interior, fade and outside pixel comparisons against ideal smoothstep.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task CircleBlurPixelsAsync()
     {

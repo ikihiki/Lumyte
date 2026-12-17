@@ -10,6 +10,7 @@ public sealed partial class MapRecordingTests
 {
     /// <summary>Two mounted maps can render independently and one can move while its old image is still borrowed.</summary>
     /// <returns>Checks per-host identity, transfer and release.</returns>
+    [Trait("GpuBackend", "Direct3D12")]
     [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task TiledMapLayersSurviveHostTransferAsync()
@@ -20,6 +21,7 @@ public sealed partial class MapRecordingTests
 
     /// <summary>Exercises the same public tiled view on Vulkan.</summary>
     /// <returns>Completion of the host transfer.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task VulkanTiledMapLayersSurviveHostTransferAsync()
@@ -30,6 +32,7 @@ public sealed partial class MapRecordingTests
 
     /// <summary>Exercises the same public tiled view on WebGPU.</summary>
     /// <returns>Completion of the host transfer.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task WgpuTiledMapLayersSurviveHostTransferAsync()

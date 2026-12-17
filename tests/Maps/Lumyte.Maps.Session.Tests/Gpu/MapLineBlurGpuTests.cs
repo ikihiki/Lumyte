@@ -13,6 +13,7 @@ public sealed partial class MapVisualTests
     /// <summary>Imported blur retains solid interiors, soft edges and finite support at three DPI scales.</summary>
     /// <returns>Native and retained complete-buffer comparisons.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task LineBlurPixelsAsync()
     {

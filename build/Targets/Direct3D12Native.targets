@@ -9,6 +9,10 @@
     <None Include="$(LumyteDirect3D12Output)/lumyte_graphics_d3d12.dll" Link="lumyte_graphics_d3d12.dll" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" Pack="true" PackagePath="runtimes/$(NETCoreSdkRuntimeIdentifier)/native" />
     <None Include="$(PkgMicrosoft_Direct3D_D3D12)/build/native/bin/$(_LumyteAgilityArch)/*.dll" Link="AgilitySDK/%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" Pack="true" PackagePath="build/native/$(NETCoreSdkRuntimeIdentifier)" />
     <None Include="$(PkgMicrosoft_Direct3D_D3D12)/LICENSE.txt" Link="AgilitySDK/LICENSE.txt" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" Pack="true" PackagePath="build/native/$(NETCoreSdkRuntimeIdentifier)" />
+    <!-- Release WARP is redistributable; symbols and Windows system DLLs are not. -->
+    <None Include="$(PkgMicrosoft_Direct3D_WARP)/build/native/bin/$(_LumyteAgilityArch)/d3d10warp.dll" Link="WARP/d3d10warp.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="build/native/$(NETCoreSdkRuntimeIdentifier)/WARP" />
+    <None Include="$(PkgMicrosoft_Direct3D_WARP)/LICENSE.TXT" Link="WARP/LICENSE.TXT" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="build/native/$(NETCoreSdkRuntimeIdentifier)/WARP" />
+    <None Include="$(PkgMicrosoft_Direct3D_WARP)/distributable files.txt" Link="WARP/distributable files.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="build/native/$(NETCoreSdkRuntimeIdentifier)/WARP" />
     <None Include="$(MSBuildThisFileDirectory)Direct3D12AgilityPackage.targets" Pack="true" PackagePath="buildTransitive/Lumyte.Graphics.Direct3D12.targets" />
   </ItemGroup>
   <Target Name="BuildLumyteDirect3D12Native" BeforeTargets="BeforeBuild" DependsOnTargets="_PrepareLumyteBuildInvocation" Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(DesignTimeBuild)' != 'true'">

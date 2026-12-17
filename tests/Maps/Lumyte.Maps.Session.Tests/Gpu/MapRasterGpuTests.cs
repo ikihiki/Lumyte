@@ -13,6 +13,7 @@ public sealed partial class MapVisualTests
     /// <summary>Uploaded atlas subregions render imported icons at both DPI scales and rotations without neighbor leakage.</summary>
     /// <returns>Completed Vulkan pixel checks; all borrowed resources remain alive until submission completion.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task RasterSpritePixelsAsync()
     {

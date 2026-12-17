@@ -15,6 +15,7 @@ public sealed partial class MapVisualTests
     /// <summary>Two packed glyph fields preserve source rectangles, tint, independent halo alpha and retained replay.</summary>
     /// <returns>Twelve readbacks at three DPI scales with actual atlas-use retirement.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task PreparedGlyphAtlasPixelsAsync()
     {

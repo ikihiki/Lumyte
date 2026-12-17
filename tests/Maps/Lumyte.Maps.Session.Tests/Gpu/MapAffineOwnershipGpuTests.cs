@@ -15,6 +15,7 @@ public sealed partial class MapVisualTests
     /// <summary>Every known interior pixel has exactly one translucent owner across nine slice regions.</summary>
     /// <returns>Twelve readbacks with independent inverse-frame interior oracle and exact retained equality.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task AffineNinePatchOwnershipPixelsAsync()
     {

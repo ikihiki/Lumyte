@@ -11,6 +11,7 @@ public sealed partial class MapVisualTests
     /// <summary>Arclength continues around a bend with encoded-sRGB colors, opacity and retained affine replay.</summary>
     /// <returns>Twelve native readbacks, including both direct and graph-nested gradient leaves.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task PolylineGradientPixelsAsync()
     {

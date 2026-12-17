@@ -1,6 +1,5 @@
+using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Samples;
-using Lumyte.Graphics.Vulkan;
-using Lumyte.Graphics.Wgpu;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -8,21 +7,13 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Checks sampler allocation and state using common APIs on actual devices.</summary>
 public sealed partial class SamplerTests
 {
-    /// <summary>Checks wgpu filtering, addressing, LOD, anisotropy and ownership.</summary>
+    /// <summary>Checks the selected backend's filtering, addressing, LOD, anisotropy and ownership.</summary>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuContract", "Common")]
     [GpuFact]
-    public void WgpuSamplersPreserveRequestedState()
+    public void ContractSamplersPreserveRequestedState()
     {
-        using var device = WgpuDevice.Create();
-        Assert.Contains("Sampler checks passed", SamplerExercise.Run(device));
-    }
-
-    /// <summary>Checks Vulkan filtering, addressing, LOD, anisotropy and ownership.</summary>
-    [Trait("Execution", "Gpu")]
-    [GpuFact]
-    public void VulkanSamplersPreserveRequestedState()
-    {
-        using var device = VulkanDevice.Create();
+        using IDisposable deviceOwner = GpuContractDevice.Create(out IGraphicDevice device);
         Assert.Contains("Sampler checks passed", SamplerExercise.Run(device));
     }
 }

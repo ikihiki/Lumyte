@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Analytic alpha fields retain tint and opacity through anisotropic and content-aware piecewise fitting.</summary>
     /// <returns>Completed actual Vulkan interior/exterior readback assertions under an atlas-use fence.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task SdfFittedPixelsAsync()
     {

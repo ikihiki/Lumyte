@@ -13,6 +13,7 @@ public sealed partial class SpatialDrawingGpuTests
 {
     /// <summary>Tiles preserve holes, self intersections, gradients, clips, alpha and view changes on both Windows backends.</summary>
     /// <returns>The reference pixel comparisons.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task TiledViewsMatchWholeTargetAsync()
@@ -55,6 +56,7 @@ public sealed partial class SpatialDrawingGpuTests
 
     /// <summary>Upload chunks survive aborted commands, converge within a byte budget and draw no uninitialized content.</summary>
     /// <returns>The partial-upload and completion checks.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task ProgressiveUploadsConvergeAfterAbortAsync()
@@ -112,6 +114,7 @@ public sealed partial class SpatialDrawingGpuTests
 
     /// <summary>Offscreen preparation remains usable after a large move and shares confirmed immutable GPU payloads.</summary>
     /// <returns>The current-transform and reuse comparisons.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task MovingInstancesReuseLocalAndGpuPayloadsAsync()

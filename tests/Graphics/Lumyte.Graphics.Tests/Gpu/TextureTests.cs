@@ -1,6 +1,5 @@
+using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Samples;
-using Lumyte.Graphics.Vulkan;
-using Lumyte.Graphics.Wgpu;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -8,21 +7,13 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Checks texture allocation and views on actual devices using common APIs.</summary>
 public sealed partial class TextureTests
 {
-    /// <summary>Checks wgpu formats, subresource ranges and resource ownership.</summary>
+    /// <summary>Checks the selected backend's formats, subresource ranges and resource ownership.</summary>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuContract", "Common")]
     [GpuFact]
-    public void WgpuTexturesRetainViewSources()
+    public void ContractTexturesRetainViewSources()
     {
-        using var device = WgpuDevice.Create();
-        Assert.Contains("Texture checks passed", TextureExercise.Run(device));
-    }
-
-    /// <summary>Checks Vulkan formats, subresource ranges and resource ownership.</summary>
-    [Trait("Execution", "Gpu")]
-    [GpuFact]
-    public void VulkanTexturesRetainViewSources()
-    {
-        using var device = VulkanDevice.Create();
+        using IDisposable deviceOwner = GpuContractDevice.Create(out IGraphicDevice device);
         Assert.Contains("Texture checks passed", TextureExercise.Run(device));
     }
 }

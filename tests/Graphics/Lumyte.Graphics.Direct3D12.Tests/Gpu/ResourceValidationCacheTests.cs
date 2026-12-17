@@ -11,7 +11,7 @@ public sealed partial class ResourceValidationCacheTests
     [Trait("Execution", "Gpu")]
     public void StableTableSkipsScanningAndReplacementsInvalidate()
     {
-        using var device = Direct3D12Device.Create();
+        using var device = Direct3D12Device.Create(new() { UseWarp = true, EnableDebugLayer = true });
         using IGraphicsBuffer<uint> first = device.CreateBuffer<uint>(new() { Count = 4, Usage = BufferUsage.ShaderRead });
         using IGraphicsBuffer<uint> second = device.CreateBuffer<uint>(new() { Count = 4, Usage = BufferUsage.ShaderRead });
         using var table = new Direct3D12ArgumentTable(device, new() { BufferCapacity = 1 });
@@ -45,7 +45,7 @@ public sealed partial class ResourceValidationCacheTests
     [Trait("Execution", "Gpu")]
     public async Task MappingInvalidatesAndUnmappingRestoresValidationAsync()
     {
-        using var device = Direct3D12Device.Create();
+        using var device = Direct3D12Device.Create(new() { UseWarp = true, EnableDebugLayer = true });
         using IGraphicsBuffer<uint> buffer = device.CreateBuffer<uint>(new() { Count = 4, Memory = MemoryPreference.Upload, Usage = BufferUsage.ShaderRead });
         using var table = new Direct3D12ArgumentTable(device, new() { BufferCapacity = 1 });
         table.WriteBuffer(0, buffer.SliceElements(0, 4));
@@ -70,7 +70,7 @@ public sealed partial class ResourceValidationCacheTests
     [Trait("Execution", "Gpu")]
     public void DisposalOfAnyReferencedResourceInvalidates(int kind)
     {
-        using var device = Direct3D12Device.Create();
+        using var device = Direct3D12Device.Create(new() { UseWarp = true, EnableDebugLayer = true });
         using IGraphicsTexture texture = device.CreateTexture(new() { Width = 4, Height = 4, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.Sampled });
         using IGraphicsTextureView view = texture.CreateView();
         using IGraphicsSampler sampler = device.CreateSampler(new());
