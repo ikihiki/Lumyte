@@ -4,7 +4,15 @@ Web Audioで再生、一時停止、ループ、終了を確認します。
 
 **[ブラウザーで実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/audio/browser/index.html)**（Web Audio対応）
 
-音量を下げてから「Play and verify audio」を押します。結果がボタンの下に表示されます。
+## 効果音を鳴らす
+
+1. 端末の音量を下げて「再生」を押します。音源は同梱の C# で生成する短いテスト音です。
+2. 「ループ」を選び、もう一度再生します。音量を変えてから「一時停止」→「再生」で続きに戻ります。「停止」は先頭に戻ります。
+3. 「自動検証」はプレイヤーとは別です。再生・停止・自然終了の契約を検査し、結果を表示します。
+
+`CreateClip` は音のデータを用意し、`CreateVoice` が再生位置や音量を持ちます。効果音を重ねるなら同じクリップから複数のボイスを作ります。BGM をループするときは毎フレーム `Play` を呼ぶのではなく、ボイスの `Loop` を設定します。終了時にはボイス、クリップ、デバイスの順に解放します。
+
+[ゲームで取得を判定する](../game/collection.md) ／ [音量を保存する](../resources/settings.md) ／ [処理を別の実行基盤へ渡す](execution-browser.md) ／ [OpenAL で鳴らす](openal.md)
 
 音声の開始には利用者の操作が必要です。ブラウザーが再生を許可するまで自動では鳴らしません。
 
@@ -51,6 +59,49 @@ internal static partial class Program
 {
     private static WebAudioDevice? _device;
     private static string _report = string.Empty;
+    private static IAudioClip? _clip;
+    private static IAudioVoice? _voice;
+
+    [JSExport]
+    internal static async Task<string> ControlAsync(string action, double gain, bool loop)
+    {
+        WebAudioDevice device = _device ??= await WebAudioDevice.CreateAsync("./lumyte-audio.js", 2);
+        if (action == "play")
+        {
+            await device.ResumeOutputAsync();
+            _clip ??= device.CreateClip(new(48000, 1), AudioExercise.Tone(24000));
+            _voice ??= device.CreateVoice(_clip);
+        }
+
+        if (_voice is null)
+        {
+            return "Stopped";
+        }
+
+        device.Update();
+        if (action != "status")
+        {
+            _voice.Gain = (float)gain;
+            _voice.Loop = loop;
+            switch (action)
+            {
+                case "play": _voice.Play(); break;
+                case "pause" when _voice.State == AudioPlaybackState.Playing: _voice.Pause(); break;
+                case "stop": _voice.Stop(); break;
+            }
+        }
+
+        device.Update();
+        return _voice.State.ToString();
+    }
+
+    private static void ClosePlayer()
+    {
+        _voice?.Dispose();
+        _voice = null;
+        _clip?.Dispose();
+        _clip = null;
+    }
 
     [JSExport]
     internal static string GetReport() => _report;
@@ -58,7 +109,8 @@ internal static partial class Program
     [JSExport]
     internal static async Task RunAsync()
     {
-        WebAudioDevice device = _device ?? throw new InvalidOperationException("Device not initialized.");
+        WebAudioDevice device = _device ??= await WebAudioDevice.CreateAsync("./lumyte-audio.js", 2);
+        ClosePlayer();
         try
         {
             await device.ResumeOutputAsync();
@@ -85,6 +137,7 @@ internal static partial class Program
         finally
         {
             device.Dispose();
+            _device = null;
         }
     }
 

@@ -30,6 +30,8 @@ if (runtime.Status != ExecutionStatus.Created)
 ここではホスト自身が処理を進める協調実行を選びます。準備だけでは仕事は実行されません。
 実際に開始・停止まで行う例は[ブラウザーの音声処理](../audio/execution-browser.md)で試せます。
 
+複数の仕事をどの順番で動かすかは[パイプライン](../pipelines/README.md)、実行中の状態を収集する方法は[診断](../diagnostics/README.md)に進みます。
+
 ## 手元での実行と検証
 
 所有スレッド上にbackendを作成し、生成されたコマンドを配送します。GPUやAudioデバイスは使用しません。

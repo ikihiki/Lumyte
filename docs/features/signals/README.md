@@ -184,6 +184,10 @@ if (total.Value != 4 || !history.SequenceEqual(["total = 0", "total = 1", "total
     throw new InvalidOperationException("Batch must notify only the final state.");
 ```
 
+## 次に試すこと
+
+[購読だけを止める](async.md) ／ [コインを取ったときだけ加点する](../game/collection.md) ／ [別々の UI 部品で状態を共有する](../ui/concepts/sharing.md)
+
 ## 関連情報
 
 [API概要](../../../src/Core/Lumyte.Signals/README.md) ／ [設計判断](../../adr/signals/SIGNALS-0001-independent-signal-runtime.md)

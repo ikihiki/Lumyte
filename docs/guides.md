@@ -1,10 +1,19 @@
 # 利用ガイド
 
-作りたい機能から読み始めてください。UIは学ぶ順と目的別に、ほかの機能は概要・使い方・実行環境に分けて案内します。
+名前が分からなくても、作りたいものから始められます。途中の例も一つずつ実行できます。
 
-初めての場合は[Signals入門](features/signals/README.md)で状態の更新を、[2D基本図形](features/graphics/drawing2d/shapes.md)で描画を試せます。
-UI は[クイックスタート](features/ui/getting-started.md)の後、[設定画面](features/ui/tutorial.md)を作ります。部品に分ける考え方は [UI の仕組み](features/ui/overview.md)で確認できます。
+## 作って学ぶ
 
-UIの[部品カタログ](features/ui/components.md) ／ [三つの完成例](features/ui/showcase.md) ／ [APIリファレンス](features/ui/api.md) ／ [症状から調べる](features/ui/troubleshooting.md)
+- **ゲーム**：[完成版を遊ぶ](features/game/README.md) → [時間と移動](features/game/movement.md) → [当たり判定と得点](features/game/collection.md) → [ポーズと再開](features/game/worlds.md)
+- **UI**：[最初のボタン](features/ui/getting-started.md) → [設定画面](features/ui/tutorial.md) → [商品管理](features/ui/tutorial/products.md) → [ゲームメニュー](features/ui/tutorial/game.md)
+- **地図**：[ブラウザーで触る](features/maps/browser.md) → [同梱データで試す](features/maps/README.md) → [東京駅周辺を表示](features/maps/openfreemap.md)
 
-例をまとめて探す場合は[サンプル一覧](samples.md)、手元で動かす準備は[開発](development.md)を参照してください。
+## 仕組みを知る
+
+- 入力から表示まで：[入力](features/input/README.md) → [状態の更新](features/signals/README.md) → [宣言的な構成](features/composition/README.md) → [UI の仕組み](features/ui/overview.md)
+- 素材から画面まで：[リソース](features/resources/README.md) → [2D 描画](features/graphics/drawing2d/shapes.md) → [GPU の役割](features/graphics/gpu.md)
+- 処理の流れ：[実行の準備](features/execution/README.md) → [パイプライン](features/pipelines/README.md) → [診断](features/diagnostics/README.md)
+
+## 実装中に調べる
+
+[サンプル一覧](samples.md) ／ [UI 部品カタログ](features/ui/components.md) ／ [UI API](features/ui/api.md) ／ [症状から調べる](features/ui/troubleshooting.md) ／ [ビルド・テスト](development.md) ／ [設計理由](design.md)

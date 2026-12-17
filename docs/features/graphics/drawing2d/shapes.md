@@ -1,10 +1,7 @@
 # 2Dの基本図形
 
 矩形と円は、それぞれ独立したC#の状態・描画・入力を持ちます。
-各「実行」ボタンから専用iframe内の.NET WasmとLumyte WebGPU rendererを起動し、GPUCanvasContextのsurfaceへGPU描画パスで提示します。
-CPU readbackやImageDataへのコピーは行いません。
-コードはこのMarkdownが正本で、Source Generatorが生成した同じ本体をBrowser hostとxUnitから使います。
-WebGPUが利用できない環境では、理由を表示して停止し、JavaScriptの図形描画へ置き換えません。
+「実行」を押し、最初の例ではポインターを動かし、次の例では円をクリックします。WebGPU 対応ブラウザーが必要です。[対応機能を調べる](../browser.md)こともできます。
 
 ## ポインターに追従する矩形
 
@@ -102,7 +99,14 @@ if (example.Snapshot.Color != SRgba<float>.Orange || example.Snapshot.Revision !
 }
 ```
 
+次へ：[色と大きさ](paint.md) ／ [プレイヤーを動かす](../../game/movement.md) ／ [GPU に送るまで](../gpu.md)
+
 ## 実行と検証の境界
+
+各「実行」ボタンから専用iframe内の.NET WasmとLumyte WebGPU rendererを起動し、GPUCanvasContextのsurfaceへGPU描画パスで提示します。
+CPU readbackやImageDataへのコピーは行いません。
+コードはこのMarkdownが正本で、Source Generatorが生成した同じ本体をBrowser hostとxUnitから使います。
+WebGPUが利用できない環境では、理由を表示して停止し、JavaScriptの図形描画へ置き換えません。
 
 ```sh
 dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release

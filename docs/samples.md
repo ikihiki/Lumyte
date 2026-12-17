@@ -3,11 +3,21 @@
 例はどれも単独で始められます。ガイドの「実行」はその場で動くプレビュー、「ブラウザーで実行」はサンプル専用の画面です。
 前の例の状態を引き継ぎません。やり直すときはプレビューの「リセット」、専用画面では再読み込みを使います。
 
-## 最初の5分：操作から表示まで
+## 最初の5分：動かして選ぶ
+
+- **ゲーム（WebGPU）**：[コインランを遊ぶ](features/game/README.md) ／ [移動を調整する](features/game/movement.md)
+- **描画（WebGPU）**：[図形](features/graphics/drawing2d/shapes.md) ／ [色とサイズを比較](features/graphics/drawing2d/paint.md) ／ [動きを比較](features/animation/easing.md)
+- **計算だけで試す（WebGPU 不要）**：[当たり判定](features/game/collection.md) ／ [ポーズの仕組み](features/game/worlds.md) ／ [スコアと通知](features/signals/README.md) ／ [キー割り当て](features/input/README.md)
+- **音と地図**：[効果音のプレイヤー](features/audio/browser.md)は Web Audio、[パンとズーム](features/maps/browser.md)は WebGPU を使います。
+- **手元で試す**：[設定の永続化](features/resources/settings.md) ／ [東京駅周辺の地図](features/maps/openfreemap.md)
+
+[専用画面の一覧](#ブラウザーで直接開く) ／ [ローカルの実行 ID](#手元での実行と検証) ／ [値とボタンの例](#値の変化を試すwebgpu不要)
+
+## UI：操作から表示まで
 
 [最初のボタン](features/ui/getting-started.md) → [設定画面の完成版](features/ui/tutorial.md) ／ [三つの完成例から選ぶ](features/ui/showcase.md)
 
-## 作って学ぶ（WebGPU）
+## UI を作って学ぶ（WebGPU）
 
 - 初級・設定画面：[1. 部品](features/ui/tutorial/screen.md) → [2. 配置](features/ui/tutorial/layout.md) → [3. イベント](features/ui/tutorial/actions.md) → [4. 状態](features/ui/tutorial/state.md) → [5. 音量](features/ui/tutorial/inputs.md) → [6. 部品化](features/ui/tutorial/reuse.md) → [7. 保存と取り消し](features/ui/tutorial/draft.md) → [8. 確認](features/ui/tutorial/navigation.md) → [9. アプリで起動](features/ui/tutorial/launch.md)
 - 中級・[商品管理](features/ui/tutorial/products.md)：文具を絞り込み、並べ替えて詳細を開く。
@@ -16,7 +26,7 @@
 - 配置：[余白を変える](features/ui/layout.md) ／ [入力範囲](features/ui/concepts/layout.md)
 - 状態：[保存と二重送信の防止](features/ui/concepts/state.md) ／ [共有と導出](features/ui/concepts/sharing.md) ／ [保持とリセット](features/ui/concepts/lifecycle.md)
 
-## 部品の外観と Playground
+## UI 部品の外観と Playground
 
 [44 部品の一覧](features/ui/components.md)から、プロパティを変えて C# を確認できます。
 
@@ -143,6 +153,8 @@ dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/get
 - [Windowsウィンドウ](features/platform/windows.md) — `features/platform/windows.md#workflow`
 
 ### resources
+
+- [音量を保存して次の起動で読み込む](features/resources/settings.md) — `features/resources/settings.md#save`
 
 - [Resources](features/resources/README.md) — `features/resources/README.md#public-api`
 

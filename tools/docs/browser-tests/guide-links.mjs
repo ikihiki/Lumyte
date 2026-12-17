@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { readFile, stat } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
+
+// Inspect the links after DocFX has rewritten Markdown paths and heading IDs.
+export async function verifyGuideLinks(root) {
+    const index = JSON.parse(await readFile(join(root, 'index.json'), 'utf8'));
+    const pages = new Map();
+    const samples = new Set();
+    const origin = 'https://docs.test';
+    const repo = resolve('.');
+    for (const path of Object.keys(index)) {
+        const html = await readFile(join(root, path), 'utf8');
+        const article = /<article\b[^>]*>([\s\S]*?)<\/article>/u.exec(html)?.[1];
+        assert.ok(article, 'Missing article: ' + path);
+        pages.set(path, { article, ids: new Set(Array.from(html.matchAll(/\bid="([^"]+)"/gu), m => m[1])) });
+    }
+    for (const [path, { article }] of pages) {
+        for (const [, href] of article.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gu)) {
+            const url = new URL(href.replaceAll('&amp;', '&'), origin + '/' + path);
+            const label = path + ' → ' + href;
+            if (url.origin === origin) {
+                const file = decodeURIComponent(url.pathname.slice(1)) + (url.pathname.endsWith('/') ? 'index.html' : '');
+                assert.ok(resolve(root, file).startsWith(root + sep), label);
+                if (!pages.has(file)) assert.ok((await stat(join(root, file)).catch(() => null))?.isFile(), label);
+                if (url.hash && pages.has(file)) assert.ok(pages.get(file).ids.has(decodeURIComponent(url.hash.slice(1))), label);
+                if (path === 'samples/index.html') samples.add(file);
+            } else if (url.origin === 'https://github.com') {
+                const source = /^\/ikihiki\/Lumyte\/(?:blob|tree)\/[^/]+\/(.+)$/u.exec(url.pathname)?.[1];
+                if (!source) continue;
+                const file = resolve(repo, decodeURIComponent(source));
+                assert.ok(file.startsWith(repo + sep) && await stat(file).catch(() => null), label);
+            }
+        }
+    }
+    for (const [path, { article }] of pages) {
+        if (article.includes('data-example-src=')) assert.ok(samples.has(path), 'Missing from samples: ' + path);
+    }
+    console.log('PASS: guide links, headings and sample index (' + pages.size + ' pages)');
+}
