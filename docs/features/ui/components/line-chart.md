@@ -144,3 +144,5 @@ if (example.Record().Count <= initial)
 [APIリファレンス](../api.md) · [`Lumyte.UI.Charts` の LineChart 定義](../../../../src/UI/Lumyte.UI.Charts/Compose.LineChart.cs)
 
 [チャートAPIリファレンス](../charts/reference.md) — 散布図、Scale／Plot、軸・凡例・Inspectionの既定値と制約。
+
+[ScatterChart](scatter-chart.md) ／ [ChartScale](chart-scale.md) ／ [LinePlot](line-plot.md) ／ [ScatterPlot](scatter-plot.md) ／ [ChartLegend](chart-legend.md)

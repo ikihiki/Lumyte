@@ -152,3 +152,7 @@ retained描画の折れ線はScene所有Viewportへチャンクで登録し、�
 数値の一覧が必要なら、TextやDataGridを外側へ併置してください。
 
 [パッケージREADME](../../../../src/UI/Lumyte.UI.Charts/README.md) ／ [部品カタログ](../components.md)
+
+## 部品ごとの見本とPlayground
+
+[LineChart](../components/line-chart.md) ／ [ScatterChart](../components/scatter-chart.md) ／ [ChartScale](../components/chart-scale.md) ／ [LinePlot](../components/line-plot.md) ／ [ScatterPlot](../components/scatter-plot.md) ／ [ChartLegend](../components/chart-legend.md)

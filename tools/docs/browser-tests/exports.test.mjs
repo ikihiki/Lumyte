@@ -35,3 +35,16 @@ test('every published component keeps its Playground generation marker', async (
         assert.match(source, /^## Playground\r?$/mu, `Missing Playground in ${file}`);
     }
 });
+
+test('chart components are grouped and linked from all reference entry points', async () => {
+    const navigation = await readFile(new URL('tools/docs/Lumyte.Documentation.Site/SiteNavigation.cs', root), 'utf8');
+    const section = navigation.split('("部品：チャート", [')[1]?.split(']),')[0];
+    assert.ok(section, 'Missing chart component section');
+    const catalog = await readFile(new URL('docs/features/ui/components.md', root), 'utf8');
+    const api = await readFile(new URL('docs/features/ui/api.md', root), 'utf8');
+    for (const slug of ['line-chart', 'scatter-chart', 'chart-scale', 'line-plot', 'scatter-plot', 'chart-legend']) {
+        assert.ok(section.includes(`components/${slug}`), slug);
+        assert.ok(catalog.includes(`components/${slug}.md`), slug);
+        assert.ok(api.includes(`components/${slug}.md`), slug);
+    }
+});
