@@ -53,12 +53,12 @@ internal sealed partial class VideoAnnotationSession
             if (_pointer?.Target != next.Target || next.Phase is UiVideoPointerPhase.Down or UiVideoPointerPhase.Cancel)
             {
                 _pointerTrail.Clear();
-                _pointerPressed = false;
             }
 
             _pointer = next;
             if (next.Phase == UiVideoPointerPhase.Cancel)
             {
+                _pointerPressed = false;
                 _pointer = null;
                 continue;
             }
