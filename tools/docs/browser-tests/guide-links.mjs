@@ -33,7 +33,12 @@ export async function verifyGuideLinks(root) {
             }
         }
     }
+    let componentReferences = 0;
     for (const [path, { article }] of pages) {
+        if (/^guides\/ui\/components\/[^/]+\/index\.html$/u.test(path)) {
+            assert.ok(article.includes('テーマ・スタイルのリファレンス'), 'Missing component theme reference: ' + path);
+            componentReferences++;
+        }
         if (article.includes('data-drawing-key=')) {
             const slug = path.split('/').at(-2);
             assert.ok(article.includes(`data-drawing-key="features/graphics/drawing2d/${slug}.md#${slug}"`), path);
@@ -42,5 +47,5 @@ export async function verifyGuideLinks(root) {
         }
         if (article.includes('data-example-src=') || article.includes('data-drawing-key=')) assert.ok(samples.has(path), 'Missing from samples: ' + path);
     }
-    console.log('PASS: guide links, headings and sample index (' + pages.size + ' pages)');
+    console.log('PASS: guide links, headings and sample index (' + pages.size + ' pages; ' + componentReferences + ' component theme references)');
 }

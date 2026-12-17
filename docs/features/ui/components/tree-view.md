@@ -45,6 +45,14 @@ if (example.Record().Count == 0)
 
 `hasChildren` で展開できる行を示し、展開時に `childrenSelector` で中身を渡します。
 
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：一覧本体の専用ThemeKeyなし。
+- **継承と適用範囲**：選択色・罫線・背景を一括指定するテーマ登録はありません。
+- **個別指定・制限**：`itemTemplate` で生成するノードの内容にText・Button等を配置し、それぞれのテーマ対応を使います。仮想化の有無でテーマキーが増えることはありません。別Surfaceの候補表示はpopup host側のContext供給も確認してください。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

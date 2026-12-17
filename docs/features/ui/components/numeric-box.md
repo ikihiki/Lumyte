@@ -22,6 +22,14 @@
 
 入力中は `onChanged`、確定時は `onCommitted` を使い分けます。
 
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：TextBoxと同じ文字設定。
+- **継承と適用範囲**：`Typography.Body` と `UiStyle.Text` の `FontFamily`・`FontSize`・`FontWeight`・`Italic`・`LineHeight`・`LetterSpacing` を継承します。
+- **個別指定・制限**：`NumericBox.Background()[...]` と `with` は個別指定です。数値の範囲・刻みではなくフォント設定を変更する場合は `Style` を使います。NumericBox専用の配色ThemeKeyはありません。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

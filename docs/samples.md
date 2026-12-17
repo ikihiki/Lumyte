@@ -46,13 +46,13 @@
 - 中級・[商品管理](features/ui/tutorial/products.md)：文具を絞り込み、並べ替えて詳細を開く。
 - 応用・[ゲームメニュー](features/ui/tutorial/game.md)：HUD とポーズ画面をつなぐ。
 - 構造：[子とスロット](features/ui/concepts/declarative.md) ／ [条件とリスト](features/ui/concepts/structure.md) ／ [関数](features/ui/functions.md)
-- 見た目：[テーマとStyleの継承](features/ui/styling.md) — 標準Buttonと文字設定を部分木で上書きする。
+- 見た目：[テーマとStyleの継承](features/ui/styling.md) ／ [上書きの優先順位を比較](features/ui/styling/scopes.md) ／ [テーマを切り替える](features/ui/styling/switching.md) ／ [部品別リファレンス](features/ui/styling/reference.md)
 - 配置：[余白を変える](features/ui/layout.md) ／ [入力範囲](features/ui/concepts/layout.md)
 - 状態：[保存と二重送信の防止](features/ui/concepts/state.md) ／ [共有と導出](features/ui/concepts/sharing.md) ／ [保持とリセット](features/ui/concepts/lifecycle.md)
 
 ## UI 部品の外観と Playground
 
-[44 部品の一覧](features/ui/components.md)から、プロパティを変えて C# を確認できます。
+[49 部品の一覧](features/ui/components.md)から、プロパティを変えて C# を確認できます。
 
 - 基本と表示：[Button](features/ui/components/button.md) ／ [Text](features/ui/components/text.md) ／ [Image](features/ui/components/image.md) ／ [Icon](features/ui/components/icon.md) ／ [Rectangle](features/ui/components/rectangle.md) ／ [Separator](features/ui/components/separator.md) ／ [BusyIndicator](features/ui/components/busy-indicator.md) ／ [ProgressBar](features/ui/components/progress-bar.md) ／ [LineChart](features/ui/components/line-chart.md)
 - 入力と選択：[Switch](features/ui/components/switch.md) ／ [CheckBox](features/ui/components/check-box.md) ／ [RadioGroup](features/ui/components/radio-group.md) ／ [ToggleButton](features/ui/components/toggle-button.md) ／ [Slider](features/ui/components/slider.md) ／ [RangeSlider](features/ui/components/range-slider.md)

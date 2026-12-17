@@ -44,6 +44,14 @@ if (example.Record().Count == 0)
 
 表示枠とバーに同一の `controller` を渡すと、片方からの移動がもう一方にも反映されます。
 
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：専用ThemeKeyなし。
+- **継承と適用範囲**：本体はテーマ色を自動参照しません。
+- **個別指定・制限**：`trackColor`・`thumbColor`・`minimumThumbSize` を直接指定します。テーマ切り替えに連動させる場合も、新しい値を引数へ渡して再構築します。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

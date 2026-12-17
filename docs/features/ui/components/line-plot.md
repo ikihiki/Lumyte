@@ -40,6 +40,14 @@ if (example.Record().Count == 0)
 
 `strokeWidth` で線幅を変えます。単独では使えないため、見本もChartScaleの中へ配置します。
 
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：チャート専用のThemeKeyなし。
+- **継承と適用範囲**：内部の軸・凡例・inspectionの文字は、明示されたラベルサービスを使用します。UIの `Typography.Body` や `Style.Text` で自動的に再設定されるText部品ではありません。
+- **個別指定・制限**：系列の `ChartSeries.Color` と `strokeWidth`を直接指定します。共通配色は、系列作成時などにテーマの色値を明示的に渡します。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

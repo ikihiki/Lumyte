@@ -40,12 +40,19 @@ if (example.Record().Count == 0)
 
 `value` に状態から作った文字列を渡します。`UiPreview.WithText` は同梱フォントを開き、プレビューの終了まで保持します。[アプリ側の準備](../styling.md)も参照してください。
 
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：文字設定のみ。
+- **継承と適用範囲**：`Typography.Body` と `UiStyle.Text` の `FontFamily`・`FontSize`・`FontWeight`・`Italic`・`LineHeight`・`LetterSpacing` を継承します。
+- **個別指定・制限**：文字色は `TextStyle` に含まれません。ホストの文字サービスが生成する描画の色を使い、`Colors.OnSurface` で自動着色しません。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |
 | --- | --- | --- |
 | `value` | 空文字 | 本文 |
-| `layoutProvider` | null | 接続時に必須の文字配置サービス |
 
 ## キーボードとアクセシビリティ
 

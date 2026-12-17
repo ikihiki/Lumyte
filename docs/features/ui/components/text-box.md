@@ -22,13 +22,20 @@
 
 確定したテキストと `onCompositionChanged` による変換中の表示を分けて管理します。
 
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：文字設定のみ。
+- **継承と適用範囲**：`Typography.Body` と `UiStyle.Text` の `FontFamily`・`FontSize`・`FontWeight`・`Italic`・`LineHeight`・`LetterSpacing` を継承します。
+- **個別指定・制限**：背景は `TextBox.Background()[...]`、余白・枠は `with` で指定します。文字・選択範囲・カーソル用の配色を一括登録する専用ThemeKeyはありません。文字設定だけの変更では、同じ編集Elementのfocus・文書・変換状態を維持します。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |
 | --- | --- | --- |
 | `text` | 空文字 | 初期文字列 |
 | `isReadOnly` | false | 読み取り専用 |
-| `layoutProvider` | null | 編集用の文字配置サービス |
 
 ## キーボードとアクセシビリティ
 

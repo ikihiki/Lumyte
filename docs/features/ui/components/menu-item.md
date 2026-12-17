@@ -20,6 +20,14 @@
 
 一度だけ動作する場合は `onInvoke`、状態を切り替える場合は `isCheckable` と `onChanged` を使います。
 
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：専用ThemeKeyなし。
+- **継承と適用範囲**：本体の `foreground` はテーマから自動解決しません。
+- **個別指定・制限**：チェック等の色は `foreground` を直接指定します。ラベル用の子Textは文字設定を継承します。サブメニューの別Surfaceは借用するpopup hostのContext供給にも依存します。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

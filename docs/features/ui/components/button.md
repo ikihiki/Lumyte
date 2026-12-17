@@ -200,6 +200,14 @@ if (example.Record().Count == 0)
 
 `width` と `fill` で幅や背景色を試せます。
 
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：あり：`ButtonStyle.ThemeKey`。
+- **継承と適用範囲**：`Background`・`HoverBackground`・`PressedBackground`・`CornerRadius` をテーマへ登録できます。無指定の背景は `Colors.Primary`、無効時は `DisabledSurface`、枠は `Outline`（無効時は `OnDisabledSurface`）を参照します。
+- **個別指定・制限**：`Button(style: ...)` が最優先です。`variant`・`size` は直接引数です。`Button.Background()[...]` を明示すると標準の背景・枠を置き換えます。子Textの文字設定は別に継承され、文字色が `OnPrimary` に自動変更されるわけではありません。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

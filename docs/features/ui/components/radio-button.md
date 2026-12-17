@@ -20,6 +20,14 @@
 
 選択状態を別々に持たせず、グループの `selectedKey` と `onChanged` で管理します。
 
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：専用ThemeKeyなし。
+- **継承と適用範囲**：マーク・トラックはテーマ色を自動参照しません。
+- **個別指定・制限**：`foreground`・`trackColor`・`markSize`・`gap` は直接引数です。Backgroundスロットで装飾し、子Textの文字設定はその子が継承します。ButtonStyleの登録では本体の色は変わりません。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

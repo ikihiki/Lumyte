@@ -32,6 +32,14 @@ if (example.Record().Count == 0)
 
 `value` で上のバーの長さを変えます。
 
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：専用ThemeKeyなし。
+- **継承と適用範囲**：本体の配色はテーマへ自動登録されません。
+- **個別指定・制限**：`foreground` と `background` を直接指定します。Track／Fillのスロットで構造を変える場合も、配置した宣言側で色を指定します。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

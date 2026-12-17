@@ -39,6 +39,14 @@ if (example.Record().Count == 0)
 
 `fill` に状態から選んだ色を渡します。色成分は0から1です。
 
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：専用ThemeKeyなし。
+- **継承と適用範囲**：`Colors.Surface` などの値は、明示的に参照した場合だけ使います。
+- **個別指定・制限**：塗りは `fill` の直接引数です。`Rectangle(fill: theme.Colors.Surface)` のように指定します。Themeスコープだけでは塗り色は変わりません。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

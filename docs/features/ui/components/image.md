@@ -43,6 +43,14 @@ if (example.Record().Count == 0)
 
 読み込み後に `source` を `PreparedImage` へ差し替えます。`stretch` は縦横比を維持する Uniform が既定です。
 
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：専用ThemeKeyなし。
+- **継承と適用範囲**：ThemeやStyleで画像の画素や色を自動変更しません。
+- **個別指定・制限**：`source`・`stretch`・寸法を直接指定します。テーマ別画像が必要なら、使用する画像sourceをアプリ側で切り替えます。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

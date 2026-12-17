@@ -111,6 +111,14 @@ if (example.Record().Count <= initial)
 `strokeWidth` で線の太さ、`width`／`height` で表示寸法を変更できます。
 Controlsで変更した値は見本とC#コードへ反映されます。
 
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：チャート専用のThemeKeyなし。
+- **継承と適用範囲**：内部の軸・凡例・inspectionの文字は、明示されたラベルサービスを使用します。UIの `Typography.Body` や `Style.Text` で自動的に再設定されるText部品ではありません。
+- **個別指定・制限**：系列の `ChartSeries.Color`、`strokeWidth`、`axes`・`legend`・`inspection` の各設定を直接指定します。共通配色は、系列作成時などにテーマの色値を明示的に渡します。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+
 ## 主なプロパティ
 
 - `viewport`：必須。有限なX/Y範囲を指定します。

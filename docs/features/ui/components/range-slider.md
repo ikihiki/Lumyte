@@ -32,6 +32,14 @@ if (example.Record().Count == 0)
 
 `value` で選択範囲の両端を調整できます。
 
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：専用ThemeKeyなし。
+- **継承と適用範囲**：本体はテーマ色を自動参照しません。
+- **個別指定・制限**：`trackColor` と `thumbColor` が直接の配色指定です。二つのつまみを含め、ButtonStyleの登録では変更されません。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

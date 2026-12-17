@@ -7,6 +7,19 @@
 - **Style**：文字設定と部品スタイルを、部分木の内側で上書きする不変の値です。
 - **UIホスト**：文字レイアウトエンジンやフォント資源の生成・供給・破棄を担当します。テーマやStyleには入れません。
 
+## 学ぶ順序とリファレンス
+
+1. [テーマを定義する](styling/theme.md)：色トークン、部品登録、全体と部分木への適用。
+2. [継承と上書きを比べる](styling/scopes.md)：ThemeとStyleの違い、null、優先順位を実行見本で確認。
+3. [文字を設定する](styling/typography.md)：全項目・単位・制約、Body／Heading／Label、hostの責務。
+4. [Buttonの状態別外観](styling/button.md)：通常・hover・pressed・disabled、variantと背景スロット。
+5. [実行中に切り替える](styling/switching.md)：Signalによるテーマ選択、状態保持、変わらない場合の調べ方。
+6. [独自部品へ拡張する](styling/custom.md)：型付きキー、合成関数、Elementでの解決と検証。
+
+[全部品の対応リファレンス](styling/reference.md)では、テーマに対応する設定と直接引数のみの設定を区別しています。各部品の説明にも「テーマ・スタイルのリファレンス」を設けています。
+
+**対応範囲**：現在、標準部品専用のThemeKeyはButton用です。Text・編集部品は共通の文字設定を継承します。ほかの部品の色・余白まで一括でテーマへ登録できるという意味ではありません。
+
 ## まずテーマとStyleを使う
 
 次の見本は、テーマで標準Buttonの角丸を決め、Styleでこの部分木の文字サイズとButtonの背景を変更します。
