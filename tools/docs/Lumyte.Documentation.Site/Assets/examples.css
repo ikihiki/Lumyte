@@ -88,11 +88,13 @@
 .example-placeholder { max-width: 28rem; text-align: center; color: var(--example-muted); font-size: .85rem; }
 .example-poster { display: block; max-width: 100%; height: auto; margin: 0 auto .5rem; border-radius: 4px; }
 .example-preview > * { grid-area: 1 / 1; }
-.example-preview[aria-busy] iframe { opacity: 0; pointer-events: none; }
+.example-inline { min-width: 0; overflow: auto; overscroll-behavior-x: contain; }
+.example.swatch .example-inline { overflow: hidden; }
+.example-preview[aria-busy] :is(iframe, .example-inline) { opacity: 0; pointer-events: none; }
 .example [hidden] { display: none; }
 .example-placeholder strong { display: block; margin-bottom: .5rem; color: var(--bs-body-color); font-size: 1rem; }
-.example iframe { display: block; width: 100%; height: 320px; border: 1px solid var(--example-border); border-radius: 10px; background: var(--example-surface); }
-.example:has(iframe) .example-preview { padding: 1rem; }
+.example :is(iframe, .example-inline) { display: block; width: 100%; height: 320px; border: 1px solid var(--example-border); border-radius: 10px; background: var(--example-surface); }
+.example:has(:is(iframe, .example-inline)) .example-preview { padding: 1rem; }
 .example[data-example-kind="drawing2d"] .example-preview { min-height: calc(320px + 2rem); }
 .example-status { display: block; min-height: 1.5em; padding: .25rem 1rem; color: var(--example-muted); font-size: .75rem; }
 .example-status:empty { display: none; }
@@ -100,13 +102,13 @@
   .example { border-radius: 12px; margin-inline: 0; }
   .example-header, .example-preview-header { padding-inline: .65rem; }
   .example-code pre { padding: 1rem; font-size: .78rem; }
-  .example-preview, .example:has(iframe) .example-preview { padding: .5rem; }
-  .example iframe { height: 340px; }
+  .example-preview, .example:has(:is(iframe, .example-inline)) .example-preview { padding: .5rem; }
+  .example :is(iframe, .example-inline) { height: 340px; }
   .example-badge { display: none; }
 }
 
-.example[data-example-kind="signals"] iframe { height: 390px; }
-@media (max-width: 575px) { .example[data-example-kind="signals"] iframe { height: 420px; } }
+.example[data-example-kind="signals"] :is(iframe, .example-inline) { height: 390px; }
+@media (max-width: 575px) { .example[data-example-kind="signals"] :is(iframe, .example-inline) { height: 420px; } }
 
 /* Component index. The links remain native keyboard targets. */
 .component-grid {
@@ -293,7 +295,7 @@ article .component-grid { padding-left: 0; }
 .swatch .example-tools { padding: .25rem .65rem; justify-content: end; border-block: 1px solid var(--docs-line); }
 .swatch .example-code details { padding: .5rem 1rem; }
 .swatch .example-code pre { max-height: 60vh; }
-/* Crop only the empty top/bottom margins. The iframe and poster share the
+/* Crop only the empty top/bottom margins. The live surface and poster share the
    same 320:180 coordinate space even when the available width shrinks. */
 .example.swatch .example-preview {
   box-sizing: content-box;
@@ -308,7 +310,7 @@ article .component-grid { padding-left: 0; }
 .example.swatch-original .example-preview > button:not([hidden]) { background: #0d121a; color: white; }
 .example.swatch-original .example-code { color: var(--docs-fg); }
 .swatch-original .example-status { color: #eaf3f4; }
-.example.swatch .example-preview > button:not([hidden]), .example.swatch iframe {
+.example.swatch .example-preview > button:not([hidden]), .example.swatch :is(iframe, .example-inline) {
   display: block; width: 100%; height: auto; min-height: 0; aspect-ratio: 16/9;
   padding: 0; border-radius: 0; border: none; background: white; color: #04685e;
 }
@@ -336,7 +338,7 @@ article .component-grid { padding-left: 0; }
 }
 .example:has(.guide-source) { margin: .7rem 0; }
 .example:has(.guide-source) .example-preview-header { border-top: 0; }
-.example:has(.guide-source):not(:has(iframe)) .example-preview { min-height: 0; padding: 1rem; }
+.example:has(.guide-source):not(:has(:is(iframe, .example-inline))) .example-preview { min-height: 0; padding: 1rem; }
 .example-verification { font-size: 13px; color: var(--docs-muted); }
 .example-verification summary { padding: .45rem 0; }
 

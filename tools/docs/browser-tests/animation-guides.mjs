@@ -138,65 +138,6 @@ export async function verifyAnimationGuides({ origin, call, evaluate, wait, read
         assertFrame(await state(0), time, x, y, slug);
     }
 
-    // A tablet may advertise WebGPU even when creating a device would fail.
-    // Keep the initial load pending through two real taps, then exercise
-    // reset and explicit stop/restart on the same button.
-    const viewport = await evaluate('({width: innerWidth, height: innerHeight, deviceScaleFactor: devicePixelRatio, mobile: false})');
-    await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    try {
-        const url = base + 'player/';
-        await call('Page.navigate', { url });
-        const button = "document.querySelector('.example button[data-example-src]')";
-        await wait("document.readyState === 'complete' && document.querySelector('#example-player .guide-source')", 'Tablet player', url);
-        const tap = async () => {
-            const point = await evaluate(`(() => {
-                const el = ${button};
-                el.scrollIntoView({block:'center', behavior:'instant'});
-                const r = el.getBoundingClientRect();
-                return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-            })()`);
-            await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-            await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        };
-        assert.ok(await evaluate('navigator.maxTouchPoints > 0'));
-        await evaluate(`(() => {
-            const load = window.lumytePreviewRuntime;
-            const gate = new Promise(resolve => { window.finishLoading = resolve; });
-            window.loadCount = 0;
-            window.lumytePreviewRuntime = async () => {
-                window.loadCount++;
-                await gate;
-                return load();
-            };
-        })()`);
-        await tap();
-        await wait(`${button}.disabled && window.loadCount === 1`, 'Tablet loading');
-        await tap();
-        await evaluate('window.finishLoading()');
-        await ready(0);
-        assert.equal(await evaluate('window.loadCount'), 1);
-        assert.equal(await evaluate("document.querySelectorAll('.example iframe').length"), 1);
-        assert.ok(await evaluate(doc + ".querySelector('svg circle') !== null"));
-        assert.equal(await evaluate(frame + '.contentWindow.documentationCanvasAudit.webgpu'), 0);
-        await evaluate(`window.savedMotion = ${frame}; ${doc}.querySelector('.timeline button:nth-child(2)').click()`);
-        await wait(`${current}.Position > 0 && Number(${doc}.querySelector('svg circle:last-of-type').getAttribute('cx')) > 40`,
-            'Play on tablet');
-        await tap();
-        await wait(`!${button}.disabled && ${current}.Position === 0 && !${current}.Playing`, 'Tablet reset');
-        assert.ok(await evaluate(`window.savedMotion === ${frame}`));
-        assert.equal(await evaluate(doc + ".querySelector('svg circle[r=\"32\"]')?.getAttribute('cx')"), '40');
-        await evaluate("document.querySelector('.example-stop').click()");
-        await wait(`!${frame} && !${button}.disabled`, 'Tablet stop');
-        await tap();
-        await ready(0);
-        assert.ok(await evaluate(`window.savedMotion !== ${frame}`));
-        await call('Emulation.setDeviceMetricsOverride', {width:320, height:844, deviceScaleFactor:2, mobile:true});
-        await wait(`${frame}.clientWidth < 320 && ${doc}.documentElement.scrollWidth <= ${frame}.clientWidth`, 'Narrow player');
-    } finally {
-        await call('Emulation.setDeviceMetricsOverride', viewport);
-        await call('Emulation.setTouchEmulationEnabled', { enabled: false });
-    }
-
     const { identifier } = await call('Page.addScriptToEvaluateOnNewDocument', {
         source: `Object.defineProperty(navigator, 'gpu', {
             value: (location.pathname === '/guides/animation/player/'

@@ -10,6 +10,7 @@ import { PNG } from 'pngjs';
 import { verifySourceCopy } from './copy-source.mjs';
 import { verifyGuideLinks } from './guide-links.mjs';
 import { verifyDrawingGuides } from './drawing-guides.mjs';
+import { verifyTouchPreviews } from './touch-previews.mjs';
 import { verifyAnimationGuides } from './animation-guides.mjs';
 import { verifyEngineGuides } from './engine-guides.mjs';
 import { capturePreviews } from './capture-previews.mjs';
@@ -415,6 +416,7 @@ try {
     await verifyDrawingGuides({ origin, call, evaluate, wait, output });
     await verifyEngineGuides({ origin, call, evaluate, wait, ready, click, move, capture, state });
     await verifyAnimationGuides({ origin, call, evaluate, wait, ready, capture, state });
+    await verifyTouchPreviews({ origin, call, evaluate, wait });
     await verifySignals();
     await evaluate(`document.querySelector('iframe').scrollIntoView({block:'center',behavior:'instant'})`);
     const signalScreenshot = await call('Page.captureScreenshot', {format:'png',fromSurface:true});
