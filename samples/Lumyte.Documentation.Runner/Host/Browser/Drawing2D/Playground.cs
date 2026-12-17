@@ -12,7 +12,8 @@ namespace Lumyte.Documentation.Drawing2D.Browser;
 internal sealed partial class Playground
 {
     private readonly Signal<Dictionary<string, string?>> _values;
-    private readonly Dictionary<string, string?> _observations = new(StringComparer.Ordinal);
+    private Action? _applyDrawing;
+    private Action? _captureDrawing;
 
     internal Playground(string key)
     {
@@ -71,36 +72,28 @@ internal sealed partial class Playground
     internal void Change(string name, object? value) =>
         _values.Value = new Dictionary<string, string?>(_values.Peek(), StringComparer.Ordinal) { [name] = Format(value) };
 
+    internal void BindDrawing(Action apply, Action capture)
+    {
+        _applyDrawing = apply;
+        _captureDrawing = capture;
+    }
+
     internal void Update(DrawingExample2D example, string settings, double x, double y)
     {
         if (settings.Length != 0)
         {
             _values.Value = JsonSerializer.Deserialize(settings, BrowserJsonContext.Default.Values)
                 ?? throw new ArgumentException("Missing properties.", nameof(settings));
+            _applyDrawing?.Invoke();
         }
 
         if (x >= 0 && y >= 0)
         {
             example.MovePointer(new Vector2((float)x, (float)y));
             example.Click();
+            _captureDrawing?.Invoke();
         }
     }
 
-    internal void Observe(string name, object? value) => _observations[name] = Format(value);
-
-    internal void ResetObservations() => _observations.Clear();
-
-    internal string Snapshot(DrawingExample2D example)
-    {
-        var state = new Dictionary<string, string?>(_values.Peek(), StringComparer.Ordinal)
-        {
-            ["_acceptsInput"] = example.AcceptsInput ? "true" : "false",
-        };
-        foreach (KeyValuePair<string, string?> observation in _observations)
-        {
-            state[observation.Key] = observation.Value;
-        }
-
-        return JsonSerializer.Serialize(state, BrowserJsonContext.Default.Values);
-    }
+    internal string Snapshot() => JsonSerializer.Serialize(_values.Peek(), BrowserJsonContext.Default.Values);
 }

@@ -294,3 +294,20 @@ JSでチャートのzoomやpanを再実装していない。「表示範囲を�
 - チャート単独Browser検証で、両チャートの自動Controls、X軸制限、マウスpan／wheel、2接点pinch、設定保持リセットと全体リセットを確認した。
 - BrowserのTouchはChromeの入力経路から注入しており、物理Touchデバイスの検証ではない。
 - 最終Wasm公開ビルドを使う全体Browser検証もCSP有効で成功し、既存部品・キー入力・独立再起動・破棄とチャートの実入力を通して確認した。
+
+## main統合と競合箇所の分離
+
+main `9ff9b9c43`の描画・文字Playgroundとアニメーション機能を保持して統合した。
+繰り返し競合する中央ファイルへの追記は、以下の形に分離した。
+
+- 実入力のDOM処理は`playground-input.js`、値とC#コードの再構成は`playground-values.js`に置く。描画用の`Owner = Drawing`の置換も維持する。
+- `playground-*.js`／`playground-*.css`を自動で埋め込み・出力し、新しいモジュールを追加するたびの中央アセット一覧編集を不要にする。
+- `DrawingExample2D`は入力機能をpartialで付加し、共有コンストラクターの末尾へ引数を追加しない。mainのtimeline／texture引数と所有権をそのまま保つ。
+- Controlsのイベント観測とBrowser入力exportは専用partialへ移し、描画の状態取得や再生処理と分ける。
+- Runnerのサンプル一覧は固定件数ではなく、生成カタログとの一致・空でないこと・重複しないことで検証する。
+- Nodeテストをワイルドカードで収集し、テスト追加時の共通CIリスト編集を不要にする。
+
+統合後の検証はCPU 254件、Runner統合33件、Node 50件、CI構成6件が成功した。
+Markdown lintは655ファイルで指摘なし。Wasm公開ビルドとDocFXの233ページ生成・リンク検査も成功した。
+CSP有効の全体Browser検証では、49件のUIと31件の描画Playground、アニメーションの再生操作、
+チャートのpan／wheel／Touch pinchとリセットを確認した。31件の描画PlaygroundはWebGPUなしのコード編集も確認した。

@@ -74,6 +74,22 @@ internal sealed class SoundOptions
 }
 ```
 
+範囲外の音量も試しましょう。手元のコピーで `edit.Value.Volume = 80;` の直前に `edit.Value.Volume = 101;` と `var rejected = await settings.SaveAsync(edit);` を順に入れます。`Console.WriteLine(rejected.Status);` で `ValidationFailed` が出ます。理由は `rejected.Errors` に入り、`settings.Current.Value.Volume` は初期値の 50 のままです。同じコピーで音量を 80 に直して保存できます。
+
+## チャレンジ：二つの画面から音量を保存する
+
+元の実行例に戻し、最初の `BeginEdit()` の直後に `var other = settings.BeginEdit();` でもう一つ編集用のコピーを作ります。80 の保存に成功した後で `other.Value.Volume = 20;` とし、`Console.WriteLine((await settings.SaveAsync(other)).Status);` を実行します。二度目の保存結果と、開き直したときの音量を予想してください。
+
+<!-- docs:hint -->
+
+`BaseRevision` は編集開始時の版です。80 の保存後に `other.BaseRevision` と `settings.Revision` を比べます。
+
+<!-- docs:answer -->
+
+`Conflict` と `80%` が出ます。20 は範囲内でも、古い版から始めた編集では上書きできません。利用者に最新の音量を示し、それでも 20 にするなら、新しく `BeginEdit()` してから値を移して保存します。[競合と書き込み失敗のテスト](../../../tests/Core/Lumyte.Settings.Tests/SettingsTests.cs)で再試行の違いを確認できます。
+
+<!-- docs:end -->
+
 ## 次の一歩
 
 デスクトップの通常ビルドを想定し、JSON の型情報はリフレクションから取得しています。AOT やトリミングを使う場合は [UseJsonTypeInfo と形式移行](../../../src/Core/Lumyte.Settings/README.md)を確認してください。保存した値は 100 で割り、[音声プレイヤー](../audio/browser.md)のゲインに変換できます。

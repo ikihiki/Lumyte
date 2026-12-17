@@ -11,9 +11,10 @@ C# でゲームやアプリを作るためのガイドです。最初はブラ�
 
 ## 目的から選ぶ
 
-- 描く：[図形](features/graphics/drawing2d/shapes.md) ／ [色と大きさ](features/graphics/drawing2d/paint.md) ／ [文字](features/graphics/text-browser.md) ／ [画像・SVG](features/graphics/rendering.md)
-- 動かす：[キー割り当て](features/input/README.md) ／ [動きの比較](features/animation/easing.md) ／ [効果音](features/audio/browser.md) ／ [ポーズ](features/game/worlds.md)
+- 描く：[図形](features/graphics/drawing2d/shapes.md) ／ [描画 Playground 一覧](features/graphics/drawing2d/shapes.md#描画-playground) ／ [文字システム](features/graphics/text-browser.md) ／ [文字を描く](features/graphics/drawing2d/text.md) ／ [画像・SVG](features/graphics/rendering.md)
+- 動かす：[キー割り当て](features/input/README.md) ／ [アニメーションのしくみ](features/animation/README.md) ／ [キーフレーム](features/animation/keyframes.md) ／ [再生とシーク](features/animation/player.md) ／ [効果音](features/audio/browser.md) ／ [ポーズ](features/game/worlds.md)
 - データを扱う：[画像の読み込み](features/resources/images.md) ／ [設定を保存](features/resources/settings.md) ／ [状態遷移](features/state-machines/README.md)
+- 描画の仕組みを知る：[GPU と画面表示](features/graphics/gpu.md) ／ [シェーダー](features/graphics/shaders.md) ／ [RenderGraph](features/graphics/render-graph.md) ／ [メモリの寿命](features/execution/ownership.md)
 - UI を作る：[クイックスタート](features/ui/getting-started.md) ／ [完成例](features/ui/showcase.md) ／ [44 部品の見本](features/ui/components.md) ／ [レシピ](features/ui/recipes.md) ／ [トラブルシューティング](features/ui/troubleshooting.md)
 
 ## もっと調べる

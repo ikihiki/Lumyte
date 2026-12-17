@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import vm from 'node:vm';
+import { snippet } from '../Lumyte.Documentation.Site/Assets/playground-values.js';
 
-const source = await readFile(new URL('../Lumyte.Documentation.Site/Assets/playground.js', import.meta.url), 'utf8');
-const context = vm.createContext({});
-vm.runInContext(source.replace(/^export /gmu, '') + '\nglobalThis.formatSnippet = snippet;', context);
 const story = {
     Source:'LineChart(__LUMYTE_ARGS__)', Component:'LineChart(__LUMYTE_ARGS__)', Fixed:['viewport: initial'],
     Fields:[
@@ -17,18 +13,18 @@ const story = {
 };
 const values = Object.fromEntries(story.Fields.map(f => [f.Name,f.Initial]));
 test('nullable settings remain absent until enabled and never emit dotted arguments', () => {
-    assert.equal(context.formatSnippet(story, values, false), 'LineChart(\n    viewport: initial)');
-    const code = context.formatSnippet(story, {...values,navigation:'true','navigation.panAxes':'X'}, false);
+    assert.equal(snippet(story, values, false), 'LineChart(\n    viewport: initial)');
+    const code = snippet(story, {...values,navigation:'true','navigation.panAxes':'X'}, false);
     assert.match(code, /navigation: new ChartNavigation\(panAxes: ChartNavigationAxes.X, zoomAxes: ChartNavigationAxes.Both, zoomSensitivity: 0.0025\)/);
     assert.ok(!code.includes('navigation.panAxes:'));
 });
 test('scalar child edits survive disabling and re-enabling an optional settings group', () => {
     const state = {...values,navigation:'true','navigation.zoomSensitivity':'0.004'};
-    assert.match(context.formatSnippet(story,state,true), /zoomSensitivity: 0.004/);
+    assert.match(snippet(story,state,true), /zoomSensitivity: 0.004/);
     state.navigation = null;
-    assert.ok(!context.formatSnippet(story,state,true).includes('ChartNavigation'));
+    assert.ok(!snippet(story,state,true).includes('ChartNavigation'));
     state.navigation = 'true';
-    assert.match(context.formatSnippet(story,state,true), /zoomSensitivity: 0.004/);
+    assert.match(snippet(story,state,true), /zoomSensitivity: 0.004/);
 });
 
 test('constructor argument and enum member keywords are escaped in copied C#', () => {
@@ -36,5 +32,12 @@ test('constructor argument and enum member keywords are escaped in copied C#', (
         {Name:'options',Type:'Options?',Kind:'object',Nullable:true,Default:null,Choices:['event']},
         {Name:'options.event',Type:'Mode',Kind:'enum',Choices:['default']},
     ]};
-    assert.match(context.formatSnippet(reserved,{options:'true','options.event':'default'},false), /new Options\(@event: Mode\.@default\)/);
+    assert.match(snippet(reserved,{options:'true','options.event':'default'},false), /new Options\(@event: Mode\.@default\)/);
+});
+
+test('drawing-owned fields remain source substitutions rather than UI component arguments', () => {
+    const drawing = {Source:'canvas.Fill(__LUMYTE_tint__);',Component:'canvas.Fill(__LUMYTE_tint__);',Fixed:[],Fields:[
+        {Name:'tint',Type:'SRgba<float>',Owner:'Drawing',Kind:'color',Default:'0,0,0,1'},
+    ]};
+    assert.equal(snippet(drawing,{tint:'0.2,0.4,0.8,1'},false),'canvas.Fill(new SRgba<float>(0.2f, 0.4f, 0.8f, 1f));');
 });

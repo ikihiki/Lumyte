@@ -31,7 +31,10 @@ async function createRuntime() {
         controls: key => JSON.parse(drawing.Controls('playground:' + key)),
         async drawing(key, context) {
             const id = ++nextId;
-            await serialize(() => drawing.OpenAsync(id, key, module, context));
+            // Only the animation host explicitly requests a surface-free session.
+            await serialize(() => context === null
+                ? drawing.OpenMotion(id, key)
+                : drawing.OpenAsync(id, key, module, context));
             return {
                 input: (...args) => serialize(() => drawing.InputAsync(id, ...args)),
                 interact: (...args) => serialize(() => drawing.InteractAsync(id, ...args)),

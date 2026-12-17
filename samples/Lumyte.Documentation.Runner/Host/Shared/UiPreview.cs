@@ -157,8 +157,7 @@ public static class UiPreview
                         clicks++;
                     }
                 },
-                dispose: Dispose,
-                input: popup is null ? Dispatch : null);
+                dispose: Dispose).WithInput(popup is null ? Dispatch : null);
         }
         catch
         {

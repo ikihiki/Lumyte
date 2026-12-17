@@ -10,6 +10,9 @@ import { PNG } from 'pngjs';
 import { verifyChartPlaygrounds } from './chart-playground.mjs';
 import { verifySourceCopy } from './copy-source.mjs';
 import { verifyGuideLinks } from './guide-links.mjs';
+import { verifyDrawingGuides } from './drawing-guides.mjs';
+import { verifyTouchPreviews } from './touch-previews.mjs';
+import { verifyAnimationGuides } from './animation-guides.mjs';
 import { verifyEngineGuides } from './engine-guides.mjs';
 import { capturePreviews } from './capture-previews.mjs';
 import { browserGpuArguments, installBrowserGpuAudit, verifySoftwareWebGpu } from '../../graphics/browser-gpu.mjs';
@@ -320,6 +323,19 @@ try {
         ['キー割り当て','input/overview'], ['画像を読み込む','resources/images'], ['設定を保存','resources/settings'],
         ['Signals','signals/overview'], ['コインラン','game/overview'], ['当たり判定','game/collection'],
         ['ゲームメニュー','ui/tutorial/game'], ['ポーズの仕組み','game/worlds'], ['更新を止める','game/worlds'],
+        ['アニメーション','animation'], ['アニメーション 繰り返し','animation/reverse'], ['アニメーション 一時停止','animation/controls'],
+        ['キーフレーム','animation/keyframes'], ['逆再生','animation/reverse'], ['ブレンド','animation/blend'],
+        ['Hermite','animation/hermite'], ['足音','animation/markers'], ['優先順位','animation/transitions'],
+        ['シーク','animation/player'], ['線の太さ','graphics/drawing2d/strokes'], ['塗り規則','graphics/drawing2d/paths'],
+        ['クリッピング','graphics/drawing2d/clip'], ['グラデーション','graphics/drawing2d/gradients'],
+        ['FillRoundedRect','graphics/drawing2d/rounded-rect'], ['DrawLine','graphics/drawing2d/line'],
+        ['DrawImage','graphics/drawing2d/image'], ['DrawPacket','graphics/drawing2d/packets'],
+        ['文字システム','graphics/text-browser'], ['DrawText','graphics/drawing2d/text'],
+        ['フォールバック','graphics/drawing2d/text-fonts'], ['折り返し','graphics/drawing2d/text-wrap'],
+        ['字間','graphics/drawing2d/text-spacing'], ['縁取り','graphics/drawing2d/text-run'],
+        ['キャレット','graphics/drawing2d/text-selection'], ['MTSDF','graphics/drawing2d/text-quality'],
+        ['RenderGraph','graphics/render-graph'], ['シェーダー','graphics/shaders'],
+        ['メモリ管理','execution/ownership'], ['完了通知','pipelines/overview'], ['バッファの返却','execution/overview'],
         ['イージング','animation/easing'], ['東京駅','maps/openfreemap'], ['スプライト','graphics/rendering'],
     ]) {
         await evaluate(`(() => {
@@ -330,7 +346,7 @@ try {
         await wait(`document.querySelector('.search-list')?.textContent.includes(${JSON.stringify(term)})`, 'search for ' + term);
         assert.equal(await evaluate(`document.querySelector('.sr-item a')?.pathname`), '/guides/' + route + '/index.html', term);
     }
-    for (const [category, first] of [['graphics', 'drawing2d/shapes'], ['audio', 'browser'], ['maps', 'browser'], ['game', 'overview']]) {
+    for (const [category, first] of [['graphics', 'drawing2d/shapes'], ['animation', 'overview'], ['audio', 'browser'], ['maps', 'browser'], ['game', 'overview']]) {
         await call('Page.navigate', {url:origin+'/guides/'+category+'/'});
         await wait(`location.pathname==='/guides/${category}/' && document.readyState==='complete' && document.querySelector('article li a')`, category+' guide order');
         assert.equal(await evaluate("document.querySelector('article li a').pathname"), '/guides/'+category+'/'+first+'/index.html');
@@ -398,7 +414,10 @@ try {
         await wait("location.pathname==='/' && typeof window.lumytePreviewRuntime==='function'", 'preview host');
         await capturePreviews({ root, call, evaluate });
     }
+    await verifyDrawingGuides({ origin, call, evaluate, wait, output });
     await verifyEngineGuides({ origin, call, evaluate, wait, ready, click, move, capture, state });
+    await verifyAnimationGuides({ origin, call, evaluate, wait, ready, capture, state });
+    await verifyTouchPreviews({ origin, call, evaluate, wait });
     await verifySignals();
     await evaluate(`document.querySelector('iframe').scrollIntoView({block:'center',behavior:'instant'})`);
     const signalScreenshot = await call('Page.captureScreenshot', {format:'png',fromSurface:true});
@@ -753,9 +772,18 @@ try {
     result.charts = chartResults;
     assert.deepEqual(errors,[],'No chart JS/.NET/WebGPU errors are allowed');
     errors.length = 0;
-    await call('Page.addScriptToEvaluateOnNewDocument', {source:"Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true});"});
+    await call('Page.addScriptToEvaluateOnNewDocument', {source:`
+        // Exercise both forms of unavailable WebGPU: missing API and missing adapter.
+        Object.defineProperty(navigator, 'gpu', {
+            value: location.pathname === '/guides/graphics/drawing2d/strokes/' ? {requestAdapter:async () => null} : undefined,
+            configurable: true,
+        });
+    `});
+    await verifyDrawingGuides({ origin, call, evaluate, wait, output }, true);
     // Collision, world and UI contracts can also run as value-only examples without a GPU.
     for (const [page, id, initial, changed, last = changed] of [
+        ['execution/overview', 'buffer-return', {'返却済み':'0 / 2', '計上額（バイト）':'65536'},
+            {'返却済み':'1 / 2', '計上額（バイト）':'65536'}, {'返却済み':'2 / 2', '計上額（バイト）':'0'}],
         ['game/collection', 'hit', {'中心の距離':'16', 'コイン':'残り 1 枚', '得点':'0'},
             {'中心の距離':'15', 'コイン':'残り 1 枚', '得点':'0'}, {'中心の距離':'14', 'コイン':'取得済み', '得点':'1'}],
         ['game/worlds', 'pause', {'ゲームの更新':'進む', 'ゲームの描画':'表示', 'ゲームの入力':'受け取る'},
@@ -779,6 +807,21 @@ try {
         }
     }
     assert.deepEqual(errors, [], 'Value-only samples must not require a graphics adapter');
+    // WebKit may not deliver a stopped message from a hidden, failed frame.
+    // Retry without that reply; neither attempt should wait for the 15s timeout.
+    await call('Page.navigate', {url:origin+'/guides/graphics/drawing2d/shapes/'});
+    const retry = "document.querySelector('#example-rectangle button[data-example-src]')";
+    await wait(`document.querySelector('#example-rectangle .example-status')`, 'Unsupported drawing');
+    await evaluate(`window.addEventListener('message', event => {
+        if (event.data?.type === 'lumyte-docs-stopped') event.stopImmediatePropagation();
+    })`);
+    for (let attempt = 1; attempt <= 2; attempt++) {
+        const start = Date.now();
+        await evaluate(retry + '.click()');
+        await wait(`!${retry}.disabled && !document.querySelector('#example-rectangle iframe')
+            && document.querySelector('#example-rectangle .example-status').textContent.includes('WebGPU')`, 'Drawing retry ' + attempt);
+        assert.ok(Date.now() - start < 15000, 'Failed frame must not wait for a postMessage timeout');
+    }
     await call('Page.navigate', {url:origin+'/interactive/index.html?example='+encodeURIComponent('features/graphics/drawing2d/shapes.md#rectangle')});
     await wait(`document.querySelector('#status')?.dataset.result==='failed'`, 'explicit unsupported-WebGPU message');
     result.unavailable = await evaluate(`document.querySelector('#status').textContent`);

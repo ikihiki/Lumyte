@@ -11,7 +11,7 @@ function element(tag, className, text) {
 
 function warmOnApproach() {
     const connection = navigator.connection;
-    if (connection?.saveData || ['slow-2g', '2g', '3g'].includes(connection?.effectiveType)
+    if (navigator.maxTouchPoints > 0 || connection?.saveData || ['slow-2g', '2g', '3g'].includes(connection?.effectiveType)
         || !('IntersectionObserver' in window)) return;
     const observer = new IntersectionObserver(entries => {
         if (!entries.some(entry => entry.isIntersecting)) return;
@@ -56,7 +56,10 @@ async function showPosters() {
             }
             continue;
         }
-        placeholder?.replaceChildren(image, element('span', '', '初期画面（静止画） · 「実行」で操作できます'));
+        const caption = key.startsWith('features/animation/')
+            ? '初期画面（静止画） · 「実行」でプレイヤーを開き、「再生」で動かします'
+            : '初期画面（静止画） · 「実行」で操作できます';
+        placeholder?.replaceChildren(image, element('span', '', caption));
     }
 }
 
@@ -185,7 +188,13 @@ function enhanceExamples() {
         placeholder.append(element('strong', '', 'このサンプルを試す'));
         placeholder.append(element('span', '', hint?.textContent || 'WebGPU対応ブラウザーで実行できます。'));
         preview.append(placeholder);
-        if (location.pathname.startsWith('/guides/ui/')) {
+        const motion = location.pathname.startsWith('/guides/animation/');
+        if (motion || location.pathname.startsWith('/guides/ui/')) {
+            if (motion) {
+                // A single disclosure reveals the full, runnable source.
+                editor.classList.add('is-expanded');
+                expand.remove();
+            }
             const disclosure = element('details', 'guide-source');
             disclosure.append(element('summary', '', 'C# コードを表示'), header, editor);
             section.replaceChildren(previewHeader, preview, status, disclosure);
@@ -214,23 +223,57 @@ function revealTarget() {
 revealTarget();
 window.addEventListener('hashchange', revealTarget);
 new MutationObserver(() => {
+    for (const inline of document.querySelectorAll('.example-inline')) {
+        inline.dataset.theme = document.documentElement.dataset.bsTheme || 'light';
+    }
     for (const frame of document.querySelectorAll('.example iframe')) {
         frame.contentWindow.postMessage({ type: 'lumyte-docs-theme', theme: document.documentElement.dataset.bsTheme }, location.origin);
     }
 }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme'] });
 
-async function stopFrame(frame) {
-    const request = crypto.randomUUID();
-    await new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => { window.removeEventListener('message', receive); reject(new Error('例の停止を確認できません。読み込み完了後に再試行してください。')); }, 15000);
-        function receive(event) {
-            if (event.origin !== location.origin || event.source !== frame.contentWindow || event.data?.type !== 'lumyte-docs-stopped' || event.data.request !== request) return;
-            clearTimeout(timeout); window.removeEventListener('message', receive); resolve();
-        }
-        window.addEventListener('message', receive);
-        frame.contentWindow.postMessage({ type: 'lumyte-docs-stop', request }, location.origin);
-    });
+const previewSelector = 'iframe, .example-inline';
+const controller = view => view.contentWindow ?? view;
+const content = view => view.contentDocument ?? view.shadowRoot;
+const resultOf = view => view && content(view)?.querySelector('#status')?.dataset.result;
+
+async function stopPreview(frame) {
+    // Like reset, use the same-origin function directly. A hidden WebKit
+    // frame can finish stopping without delivering a postMessage reply.
+    const child = controller(frame);
+    let timer;
+    try {
+        await Promise.race([
+            child.stopDocumentationExample(),
+            new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error('例の停止を確認できません。読み込み完了後に再試行してください。')), 15000);
+            }),
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
 }
+// Touch browsers use the guide's own window and runtime, just like the
+// numeric Playground controls. No cross-window Wasm/graphics objects.
+async function launchInline(view, preview, url, kind) {
+    view.className = 'example-inline';
+    view.setAttribute('role', 'group');
+    view.setAttribute('aria-label', view.title);
+    preview.append(view);
+    let timer;
+    try {
+        const startup = import('/interactive/inline.js').then(({ mountInline }) =>
+            mountInline(view, kind, url.searchParams, globalThis.lumytePreviewRuntime));
+        await Promise.race([
+            startup,
+            new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error('起動が完了しませんでした。別画面でもお試しください。')), 90000);
+            }),
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 // Observe the host status rather than iframe.load: the module and first GPU
 // submission can finish well after load, including on the standalone hosts.
 function launch(frame, preview) {
@@ -260,7 +303,8 @@ function launch(frame, preview) {
 
 document.addEventListener('click', async event => {
     const action = event.target.closest('button[data-example-src], button.example-stop');
-    if (!action) return;
+    if (!action || action.disabled) return;
+    event.preventDefault();
     const section = action.closest('.example');
     const button = section.querySelector('button[data-example-src]');
     const stop = section.querySelector('.example-stop');
@@ -268,7 +312,7 @@ document.addEventListener('click', async event => {
     const placeholder = preview.querySelector('.example-placeholder');
     const output = section.querySelector('output');
     const swatch = section.classList.contains('swatch');
-    const previous = preview.querySelector('iframe');
+    const previous = preview.querySelector(previewSelector);
     // Save the original point: launching Wasm must not swallow the first tap.
     const bounds = swatch && button.querySelector('img')?.getBoundingClientRect();
     const point = bounds && event.detail
@@ -278,50 +322,54 @@ document.addEventListener('click', async event => {
     output.textContent = '';
     try {
         if (previous) {
-            const child = previous.contentWindow;
-            const result = previous.contentDocument?.querySelector('#status')?.dataset.result;
+            const child = controller(previous);
+            const result = resultOf(previous);
             if (action === button && result === 'ready' && child.resetDocumentationExample) {
                 await child.resetDocumentationExample();
                 return;
             }
-            if (result !== 'stopped' && child.documentationReady) await stopFrame(previous);
+            if (result !== 'stopped' && child.documentationReady) await stopPreview(previous);
             previous.remove();
             if (action === stop) return;
         }
-        const frame = document.createElement('iframe');
-        frame.title = 'Lumyte interactive example';
         const url = new URL(button.dataset.exampleSrc, location.href);
+        const inline = url.pathname === '/interactive/index.html'
+            && (navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches);
+        const frame = document.createElement(inline ? 'div' : 'iframe');
+        frame.title = 'Lumyte interactive example';
         url.searchParams.set('theme', document.documentElement.dataset.bsTheme || 'light');
         if (swatch) {
             url.searchParams.set('swatch', '1');
             frame.title = section.getAttribute('aria-label');
         }
-        frame.src = url.href;
+        if (!inline) frame.src = url.href;
         preview.setAttribute('aria-busy', 'true');
+        if (!swatch) button.textContent = '起動中…';
         output.textContent = 'C# を起動しています…';
-        await launch(frame, preview);
+        if (inline) await launchInline(frame, preview, url, section.dataset.exampleKind);
+        else await launch(frame, preview);
         if (swatch) {
-            const host = frame.contentWindow;
-            await host.activateSwatch(...point);
-            if (!event.detail) host.document.querySelector('canvas').focus({ preventScroll: true });
+            if (inline) await new Promise(resolve => requestAnimationFrame(resolve));
+            await controller(frame).activateSwatch(...point);
+            if (!event.detail) content(frame).querySelector('canvas').focus({ preventScroll: true });
         }
         output.textContent = '';
     } catch (error) {
         output.textContent = error.message;
     } finally {
-        preview.removeAttribute('aria-busy');
-        const frame = preview.querySelector('iframe');
-        const running = frame?.contentDocument?.querySelector('#status')?.dataset.result === 'ready';
+        const frame = preview.querySelector(previewSelector);
+        const running = resultOf(frame) === 'ready';
         placeholder.hidden = running;
         if (frame && !running) {
             // A failed launch may already own a surface. Release it even
             // when the reader leaves the card without pressing Retry.
-            frame.hidden = true;
-            if (frame.contentWindow.documentationReady) {
-                try { await stopFrame(frame); } catch { /* pagehide also requests cleanup */ }
+            preview.setAttribute('aria-busy', 'true');
+            if (controller(frame).documentationReady) {
+                try { await stopPreview(frame); } catch { /* pagehide also requests cleanup */ }
             }
             frame.remove();
         }
+        preview.removeAttribute('aria-busy');
         stop.hidden = !running;
         if (!swatch) button.textContent = running ? '↻ リセット' : '▶ 実行';
         if (!swatch) button.setAttribute('aria-label', section.id.slice('example-'.length) + (running ? 'をリセット' : 'を実行'));

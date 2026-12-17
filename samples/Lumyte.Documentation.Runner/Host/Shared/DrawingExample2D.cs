@@ -1,6 +1,5 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
-using Lumyte.UI;
 
 namespace Lumyte.Documentation.Examples;
 
@@ -13,9 +12,10 @@ namespace Lumyte.Documentation.Examples;
 /// <param name="advance">Optional time step with a keyboard direction and elapsed seconds.</param>
 /// <param name="playing">Requests another frame without keyboard input.</param>
 /// <param name="caption">Readable game or experiment state.</param>
-/// <param name="input">Optional raw UI input delivery.</param>
 /// <param name="tap">Optional point-specific activation, distinct from a keyboard click.</param>
-public sealed class DrawingExample2D(
+/// <param name="timeline">Optional transport controls for animation lessons.</param>
+/// <param name="texture">Optional sampled image uploaded before recording and owned by this example.</param>
+public sealed partial class DrawingExample2D(
     Action<Canvas2D> record,
     Func<DrawingExampleState> snapshot,
     Action<Vector2>? pointerMove = null,
@@ -25,12 +25,16 @@ public sealed class DrawingExample2D(
     Func<bool>? playing = null,
     Func<string>? caption = null,
     Action<Vector2>? tap = null,
-    Action<UiInput>? input = null) : IDisposable
+    DrawingTimeline? timeline = null,
+    PreviewTexture2D? texture = null) : IDisposable
 {
     private bool _disposed;
 
-    /// <summary>Gets a value indicating whether this example accepts raw UI input.</summary>
-    public bool AcceptsInput => input is not null;
+    /// <summary>Gets the optional image used by this example.</summary>
+    public PreviewTexture2D? Texture { get; } = texture;
+
+    /// <summary>Gets optional controls for sampling a finite animation.</summary>
+    public DrawingTimeline? Timeline { get; } = timeline;
 
     /// <summary>Gets a value indicating whether this example accepts timed input.</summary>
     public bool IsTimed => advance is not null;
@@ -49,15 +53,6 @@ public sealed class DrawingExample2D(
             ObjectDisposedException.ThrowIf(_disposed, this);
             return snapshot();
         }
-    }
-
-    /// <summary>Delivers host input without synthesizing clicks.</summary>
-    /// <param name="value">The host input.</param>
-    public void Dispatch(UiInput value)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        ArgumentNullException.ThrowIfNull(value);
-        input?.Invoke(value);
     }
 
     /// <summary>Advances a timed example with a bounded step, including after an inactive tab resumes.</summary>
@@ -121,6 +116,7 @@ public sealed class DrawingExample2D(
         if (!_disposed)
         {
             _disposed = true;
+            Texture?.Dispose();
             dispose?.Invoke();
         }
     }

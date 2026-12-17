@@ -6,9 +6,7 @@ using Lumyte.Documentation.Examples;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Browser;
 using Lumyte.Graphics.Drawing2D;
-using Lumyte.Input.Abstractions;
 using Lumyte.Mathematics.Colors;
-using Lumyte.UI;
 
 namespace Lumyte.Documentation.Drawing2D.Browser;
 
@@ -26,7 +24,7 @@ internal sealed partial class Program : IDisposable
     private static IGraphicsSampler? _sampler;
     private readonly string _key;
     private readonly Playground? _playground;
-    private readonly IGraphicsSurface _surface;
+    private readonly IGraphicsSurface? _surface;
     private IGraphicsTexture? _target;
     private IGraphicsTextureView? _targetView;
     private DrawingExample2D _example;
@@ -34,7 +32,7 @@ internal sealed partial class Program : IDisposable
     private int _frames;
     private bool _rendered;
 
-    private Program(string key, JSObject context)
+    private Program(string key, JSObject? context)
     {
         _key = key;
         if (key.StartsWith("playground:", StringComparison.Ordinal))
@@ -45,7 +43,14 @@ internal sealed partial class Program : IDisposable
         _example = _playground?.Create(key) ?? DrawingExampleCatalog.Create(key);
         try
         {
-            _surface = _device!.CreateSurface(context);
+            if (context is not null)
+            {
+                _surface = _device!.CreateSurface(context);
+            }
+            else if (_example.Timeline is null)
+            {
+                throw new NotSupportedException("Only seekable motion previews can run without a GPU surface.");
+            }
         }
         catch
         {
@@ -60,7 +65,7 @@ internal sealed partial class Program : IDisposable
         _targetView?.Dispose();
         _target?.Dispose();
         _swapchain?.Dispose();
-        _surface.Dispose();
+        _surface?.Dispose();
     }
 
     [JSExport]
@@ -95,6 +100,17 @@ internal sealed partial class Program : IDisposable
         _sessions[id].DispatchAsync(action, x, y, width, height);
 
     [JSExport]
+    internal static void OpenMotion(int id, string key)
+    {
+        if (!key.StartsWith("features/animation/", StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Expected an animation lesson.", nameof(key));
+        }
+
+        _sessions.Add(id, new Program(key, null));
+    }
+
+    [JSExport]
     internal static string Controls(string key) =>
         JsonSerializer.Serialize(Playground.Describe(key), BrowserJsonContext.Default.PlaygroundStory);
 
@@ -104,89 +120,6 @@ internal sealed partial class Program : IDisposable
         Program session = _sessions[id];
         Playground playground = session._playground ?? throw new InvalidOperationException("Not a playground.");
         playground.Update(session._example, settings, x, y);
-        await session.RenderAsync(width, height);
-        return playground.Snapshot(session._example);
-    }
-
-    [JSExport]
-    internal static async Task<string> InteractAsync(int id, string data, int width, int height)
-    {
-        if (data.Length > 4096)
-        {
-            throw new ArgumentException("Input payload is too large.", nameof(data));
-        }
-
-        Program session = _sessions[id];
-        Playground playground = session._playground ?? throw new InvalidOperationException("Not a playground.");
-        using var document = JsonDocument.Parse(data);
-        JsonElement input = document.RootElement;
-        string kind = input.GetProperty("kind").GetString() ?? string.Empty;
-        if (kind == "reset")
-        {
-            playground.ResetObservations();
-            DrawingExample2D replacement = playground.Create(session._key);
-            session._example.Dispose();
-            session._example = replacement;
-        }
-        else
-        {
-            UiInput value;
-            if (kind == "blur")
-            {
-                value = new UiFocusLostInput();
-            }
-            else if (kind == "key")
-            {
-                if (!Enum.TryParse(input.GetProperty("key").GetString(), out Key key) || !Enum.IsDefined(key))
-                {
-                    throw new ArgumentException("Unknown key.", nameof(data));
-                }
-
-                int modifiers = input.GetProperty("modifiers").GetInt32();
-                if ((modifiers & ~15) != 0)
-                {
-                    throw new ArgumentException("Unknown modifiers.", nameof(data));
-                }
-
-                value = new UiKeyInput(key, input.GetProperty("down").GetBoolean(), input.GetProperty("repeat").GetBoolean(), (UiModifiers)modifiers);
-            }
-            else
-            {
-                float x = input.GetProperty("x").GetSingle();
-                float y = input.GetProperty("y").GetSingle();
-                if (!float.IsFinite(x) || !float.IsFinite(y))
-                {
-                    throw new ArgumentException("Nonfinite pointer.", nameof(data));
-                }
-
-                var position = new Vector2(x, y);
-                if (kind == "wheel")
-                {
-                    float dx = input.GetProperty("dx").GetSingle();
-                    float dy = input.GetProperty("dy").GetSingle();
-                    if (!float.IsFinite(dx) || !float.IsFinite(dy))
-                    {
-                        throw new ArgumentException("Nonfinite wheel.", nameof(data));
-                    }
-
-                    value = new UiWheelInput(position, new(dx, dy));
-                }
-                else if (kind == "pointer"
-                    && Enum.TryParse(input.GetProperty("phase").GetString(), out UiPointerPhase phase) && Enum.IsDefined(phase)
-                    && Enum.TryParse(input.GetProperty("device").GetString(), out UiPointerDevice device) && Enum.IsDefined(device)
-                    && input.GetProperty("id").GetInt64() is >= 0 and var pointerId)
-                {
-                    value = new UiPointerInput(pointerId, phase, position) { Device = device };
-                }
-                else
-                {
-                    throw new ArgumentException("Unknown input.", nameof(data));
-                }
-            }
-
-            session._example.Dispatch(value);
-        }
-
         await session.RenderAsync(width, height);
         return playground.Snapshot(session._example);
     }
@@ -203,7 +136,7 @@ internal sealed partial class Program : IDisposable
 
     private static void ReleaseIfIdle()
     {
-        if (_sessions.Count != 0)
+        if (_sessions.Values.Any(session => session._surface is not null))
         {
             return;
         }
@@ -229,6 +162,15 @@ internal sealed partial class Program : IDisposable
             case "move": _example.MovePointer(new Vector2((float)x, (float)y)); break;
             case "tap": _example.Tap(new Vector2((float)x, (float)y)); break;
             case "click": _example.Click(); break;
+            case "seek" when _example.Timeline is { } timeline && double.IsFinite(x):
+                timeline.Seek(Math.Clamp(x, 0, timeline.Duration));
+                break;
+            case "speed" when _example.Timeline is { } player && x is 0.5 or 1 or 2:
+                player.SetSpeed(x);
+                break;
+            case "option" when _example.Timeline?.SetOption is { } select && x is 0 or 1:
+                select(x == 1);
+                break;
             case "advance":
                 // Pack the two three-valued axes into one of nine directions.
                 int axes = (int)x;
@@ -243,13 +185,24 @@ internal sealed partial class Program : IDisposable
             default: throw new ArgumentException("Unknown input action.", nameof(action));
         }
 
-        await RenderAsync(width, height);
+        MotionShape[]? shapes = null;
+        if (_surface is null)
+        {
+            shapes = MotionShape.Record(_example.Record());
+            _frames++;
+        }
+        else
+        {
+            await RenderAsync(width, height);
+        }
+
         DrawingExampleState state = _example.Snapshot;
-        return JsonSerializer.Serialize(new BrowserState(state.Position.X, state.Position.Y, state.Color.R, state.Color.G, state.Color.B, state.Revision, _frames, _example.IsTimed, _example.IsPlaying, _example.Caption), BrowserJsonContext.Default.BrowserState);
+        return JsonSerializer.Serialize(new BrowserState(state.Position.X, state.Position.Y, state.Color.R, state.Color.G, state.Color.B, state.Revision, _frames, _example.IsTimed, _example.IsPlaying, _example.Caption, _example.Timeline?.Duration ?? 0, _example.Timeline?.Position() ?? 0, _example.Timeline?.OptionLabel, shapes), BrowserJsonContext.Default.BrowserState);
     }
 
     private async Task RenderAsync(int width, int height)
     {
+        ArgumentNullException.ThrowIfNull(_surface);
         if (width < 1 || height < 1 || width > 4096 || height > 4096)
         {
             throw new ArgumentOutOfRangeException(nameof(width));
@@ -299,6 +252,11 @@ internal sealed partial class Program : IDisposable
 
     private async Task DrawAsync(float scale)
     {
+        if (_example.Texture is { } texture)
+        {
+            await texture.PrepareAsync(_device!);
+        }
+
         // Renderer2D owns a display-linear/sRGB attachment contract. Keep its target
         // on the GPU, then encode once into the browser's unorm canvas attachment.
         // Finish all asynchronous preparation before acquiring the turn-local canvas image.

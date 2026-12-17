@@ -13,6 +13,29 @@
 
 [専用画面の一覧](#ブラウザーで直接開く) ／ [ローカルの実行 ID](#手元での実行と検証) ／ [値とボタンの例](#値の変化を試すwebgpu不要)
 
+## 描画 Playground とアニメーション
+
+[2D 描画の一覧](features/graphics/drawing2d/shapes.md#描画-playground)や[文字システム](features/graphics/text-browser.md)から、見本の画像を比べて選べます。Playground で値を変えると、表示とコピーできる C# の両方に反映されます。「描画のみ」は記録中の `canvas` 用、「プレビュー全体」にはフォント・画像の準備と入力処理も含まれます。
+
+- 基本図形とパス：[FillRect](features/graphics/drawing2d/rect.md) ／ [FillRoundedRect](features/graphics/drawing2d/rounded-rect.md) ／ [FillCircle](features/graphics/drawing2d/paint.md) ／ [DrawLine](features/graphics/drawing2d/line.md) ／ [StrokePath](features/graphics/drawing2d/strokes.md) ／ [QuadraticTo・CubicTo](features/graphics/drawing2d/curves.md) ／ [FillPath](features/graphics/drawing2d/paths.md) ／ [DrawMesh](features/graphics/drawing2d/mesh.md)
+- 変換と塗り：[Translate・Rotate・Scale](features/graphics/drawing2d/transform.md) ／ [ClipRect](features/graphics/drawing2d/clip.md) ／ [ClipPath・ClipPathUnion](features/graphics/drawing2d/clip-path.md) ／ [LinearGradient・RadialGradient](features/graphics/drawing2d/gradients.md) ／ [DrawPaintGraph](features/graphics/drawing2d/layers.md)
+- 画像と描画の再利用：[DrawImage](features/graphics/drawing2d/image.md) ／ [DrawCoverageMask](features/graphics/drawing2d/mask.md) ／ [DrawDistanceField](features/graphics/drawing2d/distance-field.md) ／ [Replay・DrawContent](features/graphics/drawing2d/content.md) ／ [DrawPacket](features/graphics/drawing2d/packets.md)
+- 文字を配置する：[DrawText](features/graphics/drawing2d/text.md) ／ [AddFont](features/graphics/drawing2d/text-fonts.md) ／ [WrappingLength](features/graphics/drawing2d/text-wrap.md) ／ [Alignment](features/graphics/drawing2d/text-align.md) ／ [LetterSpacing・LineHeight](features/graphics/drawing2d/text-spacing.md) ／ [Bounds・AdvanceBounds](features/graphics/drawing2d/text-bounds.md)
+- 文字を装飾・解析する：[TextRuns](features/graphics/drawing2d/text-style.md) ／ [DrawTextRun](features/graphics/drawing2d/text-run.md) ／ [DrawGlyphRun](features/graphics/drawing2d/text-glyphs.md) ／ [BaseDirection](features/graphics/drawing2d/text-bidi.md) ／ [FontFeatures](features/graphics/drawing2d/text-features.md) ／ [COLR](features/graphics/drawing2d/text-color.md) ／ [CreateDetailedLayout](features/graphics/drawing2d/text-selection.md)
+
+### アニメーション
+
+**動きを見る（WebGPU または SVG）**：時刻を止め、スイッチのある見本では設定を切り替えて同じ瞬間を比べられます。
+
+- 基本：[移動と拡大](features/animation/player.md) ／ [イージング](features/animation/easing.md) ／ [キーフレーム](features/animation/keyframes.md) ／ [コマの切り替え](features/animation/hold.md)
+- 補間：[時間ベジェ](features/animation/timing.md) ／ [空間ベジェ](features/animation/path.md) ／ [Hermite](features/animation/hermite.md) ／ [回転](features/animation/rotation.md)
+- 組み合わせ：[直列と並列](features/animation/sequence.md) ／ [時間差](features/animation/stagger.md) ／ [往復](features/animation/reverse.md) ／ [時間の再割り当て](features/animation/remap.md) ／ [ブレンド](features/animation/blend.md)
+
+**1 ステップずつ値を読む（WebGPU 不要）**：時刻を進めて、再生状態や今回だけ届くイベントを確認します。
+
+- 時刻と値：[透明度](features/animation/README.md) ／ [チャンネル](features/animation/channels.md) ／ [一時停止と中断](features/animation/controls.md) ／ [ループ](features/animation/loop.md) ／ [終端の値](features/animation/fill.md)
+- ゲームと連携：[足音](features/animation/markers.md) ／ [待機へ戻る](features/animation/state-machine.md) ／ [同時入力](features/animation/transitions.md) ／ [着地の時刻](features/animation/state-events.md)
+
 ## UI：操作から表示まで
 
 [最初のボタン](features/ui/getting-started.md) → [設定画面の完成版](features/ui/tutorial.md) ／ [三つの完成例から選ぶ](features/ui/showcase.md)
@@ -47,13 +70,14 @@
 
 ## 値の変化を試す（WebGPU不要）
 
+- WebGPU 不要：[バッファを順に返す](features/execution/README.md#example-buffer-return) ／ [処理の順番を組む](features/pipelines/README.md)
 このグループはページ内の `preview` がC#の値とボタンをつなぎます。コード中の `preview.Text` は値の表示、`preview.Button` は押したときの処理です。
 
 - [Tab と Enter で移動と決定を試す](features/ui/concepts/input.md)
 - [Escape と Start で同じメニューを操作する](features/ui/tutorial/game.md#example-game-commands)
 - [画面を描かずにクリックをテストする](features/ui/headless.md) ／ [WebViewの送信タイミングを調べる（開発用）](features/ui/webview.md)
 - [Signalsの5例](features/signals/README.md) ／ [購読だけを止める](features/signals/async.md)
-- [透明度を変える](features/animation/README.md) ／ [再生後に待機へ戻る](features/animation/state-machine.md) ／ [接続・切断](features/state-machines/README.md)
+- [接続・切断](features/state-machines/README.md)
 - [キーの割り当て](features/input/README.md) ／ [色の正規化](features/mathematics/README.md) ／ [画像の用途を区別する](features/resources/README.md)
 - [実行の準備](features/execution/README.md) ／ [パイプラインをつなぐ](features/pipelines/README.md) ／ [診断引数](features/diagnostics/README.md)
 
@@ -94,8 +118,8 @@ dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/get
 
 ### animation
 
-- [Animation](features/animation/README.md) — `features/animation/README.md#timeline`
-- [Animationと状態遷移](features/animation/state-machine.md) — `features/animation/state-machine.md#state-machine`
+- [アニメーションのしくみ](features/animation/README.md) — `features/animation/README.md#timeline`
+- [再生が終わったら待機へ戻す](features/animation/state-machine.md) — `features/animation/state-machine.md#state-machine`
 
 ### audio
 

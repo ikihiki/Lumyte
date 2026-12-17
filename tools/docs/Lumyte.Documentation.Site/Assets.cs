@@ -2,15 +2,15 @@ namespace Lumyte.Documentation.Site;
 
 internal static class Assets
 {
-    internal static string Css => Read("examples.css");
+    internal static string Css => Read("examples.css") + string.Concat(PlaygroundModules(".css").Select(Read));
 
     internal static string Examples => Read("examples.js");
 
-    internal static string Search => Read("search-worker.js");
+    internal static string Search => Read("drawing-terms.js") + Read("animation-terms.js") + Read("search-worker.js");
 
     internal static string Playground => Read("playground.js");
 
-    internal static string Catalog => Read("catalog.js");
+    internal static string Catalog => Read("drawing-terms.js") + Read("animation-terms.js") + Read("catalog.js");
 
     internal static string Logo => Read("logo.svg");
 
@@ -34,6 +34,19 @@ internal static class Assets
             .Replace("aria-label=\"Search\"", "aria-label=\"ドキュメントを検索\"", StringComparison.Ordinal)
             .Replace("aria-label=\"Toggle navigation\"", "aria-label=\"メニューを開閉\"", StringComparison.Ordinal);
     }
+
+    internal static void WritePlaygroundModules(string output)
+    {
+        foreach (string name in PlaygroundModules(".js"))
+        {
+            File.WriteAllText(Path.Combine(output, name), Read(name));
+        }
+    }
+
+    private static IEnumerable<string> PlaygroundModules(string extension) => typeof(Assets).Assembly.GetManifestResourceNames()
+        .Where(name => name.StartsWith("Lumyte.Docs.playground-", StringComparison.Ordinal) && name.EndsWith(extension, StringComparison.Ordinal))
+        .OrderBy(name => name, StringComparer.Ordinal)
+        .Select(name => name["Lumyte.Docs.".Length..]);
 
     private static string Read(string name)
     {
