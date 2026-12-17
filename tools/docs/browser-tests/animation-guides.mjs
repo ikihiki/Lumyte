@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-// Initial sample time, then the pair of values before and after switching.
+// Seek from zero to the documented comparison time, then switch at that time.
 const comparisons = [
     ['keyframes', 1, 160, 56, 160, 112],
     ['hold', 0.5, 108, 1, 56, 1],
@@ -105,13 +105,32 @@ export async function verifyAnimationGuides({ origin, call, evaluate, wait, read
         assert.ok(Math.abs(snapshot.X - x) < 0.001 && Math.abs(snapshot.Y - y) < 0.001,
             label + ': ' + JSON.stringify(snapshot));
     }
+    const bar = doc + ".querySelector('.timeline')";
+    const slider = bar + ".querySelector('input')";
+    async function checkStart(slug) {
+        const snapshot = await state(0);
+        assert.equal(snapshot.Playing, false, slug);
+        assert.equal(snapshot.Position, 0, slug);
+        assert.equal(await evaluate(slider + '.valueAsNumber'), 0, slug);
+        assert.equal(await evaluate(bar + ".querySelector('span').textContent"), '0.00 秒', slug);
+        return snapshot;
+    }
+    async function seek(slug, time) {
+        await evaluate(`(() => {
+            const control = ${slider};
+            control.value = '${time}';
+            control.dispatchEvent(new Event('input'));
+        })()`);
+        await wait(`${current}.Position === ${time}`, slug + ': seek');
+        return state(0);
+    }
     for (const [slug, time, x, y, otherX, otherY] of comparisons) {
         await open(slug);
         await ready(0);
-        const initial = await state(0);
+        const start = await checkStart(slug);
+        const initial = await seek(slug, time);
         assertFrame(initial, time, x, y, slug);
         const option = doc + ".querySelector('.motion-option input')";
-        const bar = doc + ".querySelector('.timeline')";
         const before = await capture(0, 'motion-' + slug);
         await evaluate(option + '.click()');
         await wait(`${current}.Revision > ${initial.Revision}`, slug + ': switch');
@@ -125,17 +144,12 @@ export async function verifyAnimationGuides({ origin, call, evaluate, wait, read
             }
         }
         assert.ok(changed > 8, slug + ': comparison must change the drawing');
-        await evaluate(`(() => {
-            const slider = ${bar}.querySelector('input');
-            slider.value = '0.25';
-            slider.dispatchEvent(new Event('input'));
-        })()`);
-        await wait(current + '.Position === 0.25', slug + ': seek');
+        await seek(slug, 0.25);
         await evaluate(bar + ".querySelector('button:nth-child(2)').click()");
         await wait(current + '.Position > 0.25', slug + ': play');
         await evaluate(run);
-        await wait(`!${option}.checked && !${current}.Playing && ${current}.Position === ${time}`, slug + ': reset');
-        assertFrame(await state(0), time, x, y, slug);
+        await wait(`!${option}.checked && !${current}.Playing && ${current}.Position === 0`, slug + ': reset');
+        assertFrame(await checkStart(slug), 0, start.X, start.Y, slug);
     }
 
     const { identifier } = await call('Page.addScriptToEvaluateOnNewDocument', {
@@ -154,16 +168,26 @@ export async function verifyAnimationGuides({ origin, call, evaluate, wait, read
             const svg = doc + ".querySelector('svg')";
             assert.ok(await evaluate(`${svg}?.childElementCount > 0 && !${doc}.querySelector('canvas')`), slug);
             if (slug === 'player') assert.ok(await evaluate('globalThis.adapterRequested'), 'Missing adapter fallback');
+            const start = await checkStart(slug);
             const pair = comparisons.find(([name]) => name === slug);
-            if (!pair) continue;
+            if (!pair) {
+                await seek(slug, 0.25);
+                await evaluate(run);
+                await wait(current + '.Position === 0', slug + ': SVG reset');
+                assertFrame(await checkStart(slug), 0, start.X, start.Y, slug);
+                continue;
+            }
             const [, time, x, y, otherX, otherY] = pair;
-            const initial = await state(0);
+            const initial = await seek(slug, time);
             assertFrame(initial, time, x, y, slug);
             const before = await evaluate(svg + '.outerHTML');
             await evaluate(doc + ".querySelector('.motion-option input').click()");
             await wait(`${current}.Revision > ${initial.Revision}`, slug + ': SVG switch');
             assertFrame(await state(0), time, otherX, otherY, slug);
             assert.notEqual(await evaluate(svg + '.outerHTML'), before, slug + ': SVG changed');
+            await evaluate(run);
+            await wait(current + '.Position === 0', slug + ': SVG reset');
+            assertFrame(await checkStart(slug), 0, start.X, start.Y, slug);
         }
         for (const [slug, steps] of Object.entries(scenarios)) {
             await open(slug);

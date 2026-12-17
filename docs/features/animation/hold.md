@@ -4,7 +4,7 @@
 
 ## 動きを比べる
 
-0.5 秒ではカーソルが 1 枚目と 2 枚目の中間にあります。「次のキーまで固定」をオンにし、0.99 秒から 1.00 秒に動かしてください。1.50 秒ではまた滑らかに動きます。
+スライダーを 0.5 秒に合わせると、カーソルは 1 枚目と 2 枚目の中間にあります。「次のキーまで固定」をオンにし、0.99 秒から 1.00 秒に動かしてください。1.50 秒ではまた滑らかに動きます。
 
 <!-- lumyte:example id=hold kind=drawing2d -->
 ```csharp
@@ -44,7 +44,7 @@ void Draw(Canvas2D canvas, Vector2 value)
     canvas.FillRoundedRect(new Rect2D(value.X - 23, 128, 46, 9), 4, SRgba<float>.Orange);
 }
 
-return MotionPreview.Create(duration, 0.5, "次のキーまで固定", Sample, Draw,
+return MotionPreview.Create(duration, 0, "次のキーまで固定", Sample, Draw,
     value => $"カーソル X = {value.X:F0} ・ コマ {value.Y:F0}");
 ```
 

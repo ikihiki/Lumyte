@@ -4,7 +4,7 @@
 
 ## 動きを比べる
 
-白い線が到着点です。1 秒で「行き過ぎて戻る」をオンにすると、オレンジのつまみが線を越えます。2 秒ではどちらも同じ位置に止まります。
+白い線が到着点です。スライダーを 1 秒に合わせて「行き過ぎて戻る」をオンにすると、オレンジのつまみが線を越えます。2 秒ではどちらも同じ位置に止まります。
 
 <!-- lumyte:example id=timing kind=drawing2d -->
 ```csharp
@@ -40,7 +40,7 @@ void Draw(Canvas2D canvas, Vector2 value)
     canvas.FillCircle(new Vector2(32 + 200 * value.Y, 124), 16, SRgba<float>.Orange);
 }
 
-return MotionPreview.Create(duration, 1, "行き過ぎて戻る", Sample, Draw,
+return MotionPreview.Create(duration, 0, "行き過ぎて戻る", Sample, Draw,
     value => $"経過 {value.X * 100:F0}% ・ 進み {value.Y * 100:F0}%");
 ```
 

@@ -4,7 +4,7 @@
 
 ## 動きを比べる
 
-0.5 秒で切り替え、荷物の高さを比べてください。次は 1 秒まで進めましょう。右下で曲がるのと、右上ですでに待っているのが違いです。
+スライダーを 0.5 秒に合わせて切り替え、荷物の高さを比べてください。次は 1 秒まで進めましょう。順番に動かすと右下で曲がり、同時に動かすと右上ですでに待っています。
 
 <!-- lumyte:example id=sequence kind=drawing2d -->
 ```csharp
@@ -56,7 +56,7 @@ void Draw(Canvas2D canvas, Vector2 value)
     canvas.FillRect(new Rect2D(left + 13, top, 6, 15), SRgba<float>.White);
 }
 
-return MotionPreview.Create(duration, 0.5, "同時に動かす", Sample, Draw,
+return MotionPreview.Create(duration, 0, "同時に動かす", Sample, Draw,
     value => $"右 {value.X:F0} ・ 上 {value.Y:F0}");
 ```
 

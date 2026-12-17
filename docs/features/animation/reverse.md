@@ -4,7 +4,7 @@
 
 ## 動きを比べる
 
-1.25 秒でスイッチを入れ、足場の位置を比べます。速度を 0.5 倍にして、0.9 秒から再生すると折り返しが見やすくなります。
+スライダーを 1.25 秒に合わせてスイッチを入れ、足場の位置を比べます。速度を 0.5 倍にして、0.9 秒から再生すると折り返しが見やすくなります。
 
 <!-- lumyte:example id=reverse kind=drawing2d -->
 ```csharp
@@ -53,7 +53,7 @@ void Draw(Canvas2D canvas, Vector2 value)
     canvas.FillCircle(new Vector2(value.X + 4, 75), 6, SRgba<float>.SkyBlue);
 }
 
-return MotionPreview.Create(duration, 1.25, "往復させる", Sample, Draw,
+return MotionPreview.Create(duration, 0, "往復させる", Sample, Draw,
     value => $"足場の X = {value.X:F0}");
 ```
 

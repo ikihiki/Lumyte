@@ -4,7 +4,7 @@
 
 ## 動きを比べる
 
-「実行」すると、ちょうど頂点で停止しています。「高く跳ぶ」をオンにしても X は 160 のままです。「先頭」→「再生」で全体を見て、0.5 秒と 1.5 秒の高さを比べましょう。
+「実行」してスライダーを 1 秒に合わせると、ボールが頂点に来ます。「高く跳ぶ」をオンにすると、X は 160 のまま高さが 56 から 112 に変わります。「先頭」→「再生」で全体を見て、0.5 秒と 1.5 秒の高さを比べましょう。
 
 <!-- lumyte:example id=keyframes kind=drawing2d -->
 ```csharp
@@ -36,7 +36,7 @@ void Draw(Canvas2D canvas, Vector2 value)
     canvas.FillCircle(new Vector2(value.X - 5, 133 - value.Y), 4, SRgba<float>.White);
 }
 
-return MotionPreview.Create(duration, 1, "高く跳ぶ", Sample, Draw,
+return MotionPreview.Create(duration, 0, "高く跳ぶ", Sample, Draw,
     value => $"X = {value.X:F0} ・ 高さ {value.Y:F0}");
 ```
 
