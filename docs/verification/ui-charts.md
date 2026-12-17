@@ -276,3 +276,21 @@ Signal同期とリセット、Inspectionとの違いと制約を説明した。
 
 今回は文章と導線の更新であり、既存Wasmを参照してHTMLを生成した。
 新しい静的説明コードを実行例として追加したわけではなく、Browserや.NET実行テストの再実行は行っていない。
+
+## Playgroundの設定自動展開と実入力
+
+`ControlsGenerator`は部品名や`ChartNavigation`の登録表を持たず、設定型のコンストラクターと公開プロパティから子Controlsを生成する。
+対象は公開・トップレベル・非ジェネリックのrecord classで、単一の公開コンストラクターの引数をすべて省略でき、
+bool・数値・enum・非nullable文字列の引数が同型の公開get／initプロパティに一対一で対応するものに限定した。
+依存provider・delegate・再帰的な設定・曖昧な対応・必須引数を持つ型は読み取り専用を維持する。
+nullable設定はnullと有効状態を切り替え、子値・既定値・コピー用C#の生成にも同じメタデータを使う。
+
+`DrawingExample2D.Dispatch`から`UiPreview`の実`UiSurface`へPointer ID／Device／Phase、Wheel、Key、FocusLostを配送する。
+ブラウザーのcaptureとCancelを扱い、ControlsのSignalと範囲変更の観測値は分離する。
+JSでチャートのzoomやpanを再実装していない。「表示範囲を戻す」は現在のControlsを保ってプレビューを再生成する。
+
+- CPUテスト204件、Runner統合テスト33件、Nodeの公開契約・コード再構成テスト46件とCIワークフローのunittest 6件が成功した。
+- Browser向けWasm公開ビルドと、DocFXの180ページ生成・リンク検査が成功した。
+- チャート単独Browser検証で、両チャートの自動Controls、X軸制限、マウスpan／wheel、2接点pinch、設定保持リセットと全体リセットを確認した。
+- BrowserのTouchはChromeの入力経路から注入しており、物理Touchデバイスの検証ではない。
+- 最終Wasm公開ビルドを使う全体Browser検証もCSP有効で成功し、既存部品・キー入力・独立再起動・破棄とチャートの実入力を通して確認した。

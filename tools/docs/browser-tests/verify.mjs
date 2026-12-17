@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
+import { verifyChartPlaygrounds } from './chart-playground.mjs';
 import { verifySourceCopy } from './copy-source.mjs';
 import { verifyGuideLinks } from './guide-links.mjs';
 import { verifyEngineGuides } from './engine-guides.mjs';
@@ -703,6 +704,7 @@ try {
         await wait(idle, component + ' individual reset');
         assert.equal(await evaluate(code), initial, component + ' initial C#');
     }
+    await verifyChartPlaygrounds({call, evaluate, wait, origin, output});
     await call('Page.navigate', {url:origin+'/guides/ui/concepts/state/'});
     await wait(`document.querySelector('#example-save .example-header')`, 'labelled button');
     if (process.argv.includes('--capture-previews')) {
