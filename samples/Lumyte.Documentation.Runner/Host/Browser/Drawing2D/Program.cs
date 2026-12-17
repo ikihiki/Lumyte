@@ -24,7 +24,7 @@ internal sealed partial class Program : IDisposable
     private static IGraphicsSampler? _sampler;
     private readonly string _key;
     private readonly Playground? _playground;
-    private readonly IGraphicsSurface _surface;
+    private readonly IGraphicsSurface? _surface;
     private IGraphicsTexture? _target;
     private IGraphicsTextureView? _targetView;
     private DrawingExample2D _example;
@@ -32,7 +32,7 @@ internal sealed partial class Program : IDisposable
     private int _frames;
     private bool _rendered;
 
-    private Program(string key, JSObject context)
+    private Program(string key, JSObject? context)
     {
         _key = key;
         if (key.StartsWith("playground:", StringComparison.Ordinal))
@@ -43,7 +43,14 @@ internal sealed partial class Program : IDisposable
         _example = _playground?.Create(key) ?? DrawingExampleCatalog.Create(key);
         try
         {
-            _surface = _device!.CreateSurface(context);
+            if (context is not null)
+            {
+                _surface = _device!.CreateSurface(context);
+            }
+            else if (_example.Timeline is null)
+            {
+                throw new NotSupportedException("Only seekable motion previews can run without a GPU surface.");
+            }
         }
         catch
         {
@@ -58,7 +65,7 @@ internal sealed partial class Program : IDisposable
         _targetView?.Dispose();
         _target?.Dispose();
         _swapchain?.Dispose();
-        _surface.Dispose();
+        _surface?.Dispose();
     }
 
     [JSExport]
@@ -93,6 +100,17 @@ internal sealed partial class Program : IDisposable
         _sessions[id].DispatchAsync(action, x, y, width, height);
 
     [JSExport]
+    internal static void OpenMotion(int id, string key)
+    {
+        if (!key.StartsWith("features/animation/", StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Expected an animation lesson.", nameof(key));
+        }
+
+        _sessions.Add(id, new Program(key, null));
+    }
+
+    [JSExport]
     internal static string Controls(string key) =>
         JsonSerializer.Serialize(Playground.Describe(key), BrowserJsonContext.Default.PlaygroundStory);
 
@@ -118,7 +136,7 @@ internal sealed partial class Program : IDisposable
 
     private static void ReleaseIfIdle()
     {
-        if (_sessions.Count != 0)
+        if (_sessions.Values.Any(session => session._surface is not null))
         {
             return;
         }
@@ -167,13 +185,24 @@ internal sealed partial class Program : IDisposable
             default: throw new ArgumentException("Unknown input action.", nameof(action));
         }
 
-        await RenderAsync(width, height);
+        MotionShape[]? shapes = null;
+        if (_surface is null)
+        {
+            shapes = MotionShape.Record(_example.Record());
+            _frames++;
+        }
+        else
+        {
+            await RenderAsync(width, height);
+        }
+
         DrawingExampleState state = _example.Snapshot;
-        return JsonSerializer.Serialize(new BrowserState(state.Position.X, state.Position.Y, state.Color.R, state.Color.G, state.Color.B, state.Revision, _frames, _example.IsTimed, _example.IsPlaying, _example.Caption, _example.Timeline?.Duration ?? 0, _example.Timeline?.Position() ?? 0, _example.Timeline?.OptionLabel), BrowserJsonContext.Default.BrowserState);
+        return JsonSerializer.Serialize(new BrowserState(state.Position.X, state.Position.Y, state.Color.R, state.Color.G, state.Color.B, state.Revision, _frames, _example.IsTimed, _example.IsPlaying, _example.Caption, _example.Timeline?.Duration ?? 0, _example.Timeline?.Position() ?? 0, _example.Timeline?.OptionLabel, shapes), BrowserJsonContext.Default.BrowserState);
     }
 
     private async Task RenderAsync(int width, int height)
     {
+        ArgumentNullException.ThrowIfNull(_surface);
         if (width < 1 || height < 1 || width > 4096 || height > 4096)
         {
             throw new ArgumentOutOfRangeException(nameof(width));

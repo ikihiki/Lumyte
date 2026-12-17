@@ -44,6 +44,7 @@ function invoke(id) {
     }).catch(fail);
     globalThis.documentationPending = queue;
 }
+globalThis.stopDocumentationExample = stop;
 globalThis.resetDocumentationExample = () => {
     queue = queue.then(async () => {
         await ready;
