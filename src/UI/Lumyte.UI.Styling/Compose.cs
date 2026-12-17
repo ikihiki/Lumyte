@@ -1,7 +1,7 @@
 namespace Lumyte.UI.Styling;
 
 /// <summary>Provides standard styling scope construction.</summary>
-public static class Compose
+public static partial class Compose
 {
     /// <summary>Begins a theme scope without adding a widget or element.</summary>
     /// <param name="theme">The immutable theme snapshot.</param>

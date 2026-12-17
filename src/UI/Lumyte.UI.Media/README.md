@@ -96,7 +96,7 @@ Text・Image・Icon は描画末端として従来の契約を維持します。
 
 ## Inherited fonts
 
-Provide the borrowed display service once with `Font(font)[Stack()[Text(value: "Title"), Text(value: "Body")]]`.
-Text has no `layoutProvider` construction argument or property. An inner Font scope overrides only its subtree without adding a Widget.
-Replacing a scope retains compatible Text elements and invalidates their layout. A separate Surface needs its own scope.
+Register the display service in the UI host DI scope. UI declarations use `Stack()[Text(value: "Title"), Text(value: "Body")]` without a service argument.
+Text has no `layoutProvider` construction argument or property. A theme supplies Typography; `Font(new TextStyle { FontSize = 20 })[...]` overrides values without adding a Widget.
+Replacing typography retains compatible Text elements and invalidates their layout. A separate Surface receives its services from its host.
 The application owns the font engine; neither the scope nor the text element disposes it.

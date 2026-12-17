@@ -40,4 +40,13 @@ public partial class UiElement
     /// <returns>The effective scoped value.</returns>
     protected T ReadContext<T>(UiContextKey<T> key, T fallback) =>
         UiUseEnvironment.ReadOrDefault(UsesPreparedTopology ? _layoutPreparationContexts : Contexts, key, fallback);
+
+    /// <summary>Folds inherited values from outer to inner scopes.</summary>
+    /// <typeparam name="T">The value type.</typeparam>
+    /// <param name="key">The scoped identity.</param>
+    /// <param name="initial">The base value.</param>
+    /// <param name="overlay">Combines an inherited and local value.</param>
+    /// <returns>The effective value.</returns>
+    protected T ReadContext<T>(UiContextKey<T> key, T initial, Func<T, T, T> overlay) =>
+        UiUseEnvironment.Fold(UsesPreparedTopology ? _layoutPreparationContexts : Contexts, key, initial, overlay);
 }

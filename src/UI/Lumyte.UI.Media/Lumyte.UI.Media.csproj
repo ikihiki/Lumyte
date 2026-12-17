@@ -5,6 +5,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Lumyte.UI.Styling/Lumyte.UI.Styling.csproj" />
     <None Update="README.md" Pack="true" PackagePath="/" />
     <ProjectReference Include="../Lumyte.UI.Core/Lumyte.UI.Core.csproj" />
     <ProjectReference Include="../../Graphics/Lumyte.Graphics.Text/Lumyte.Graphics.Text.csproj" />

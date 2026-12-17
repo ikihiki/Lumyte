@@ -213,8 +213,18 @@ public static class UiPreview
     {
         private readonly PaintGraph2D _ink = PaintGraph2D.Solid(ink);
 
-        public TextLayout2D CreateLayout(string value, float maximumWidth) => maximumWidth == 0
-            ? TextLayout2D.FromDrawings(value, default, default, 0, [])
-            : engine.CreateLayout(value, new() { FontFamily = family, FontSize = 16, WrappingLength = maximumWidth }, _ink);
+        public TextLayout2D CreateLayout(string value, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null)
+        {
+            var options = new ParleyTextOptions2D
+            {
+                FontFamily = style?.FontFamily ?? family,
+                FontSize = style?.FontSize ?? 16,
+                LineHeight = style?.LineHeight ?? 1.2f,
+                LetterSpacing = style?.LetterSpacing ?? 0,
+                WrappingLength = maximumWidth,
+                TextRuns = value.Length == 0 ? [] : [new() { Start = 0, End = value.Length, FontWeight = style?.FontWeight, Italic = style?.Italic }],
+            };
+            return maximumWidth == 0 ? TextLayout2D.FromDrawings(value, default, default, 0, []) : engine.CreateLayout(value, options, _ink);
+        }
     }
 }

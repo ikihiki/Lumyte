@@ -9,6 +9,7 @@ namespace Lumyte.UI.TextEditing;
 /// <summary>Owns editing, selection, composition, layout and scrolling across declaration rebuilds.</summary>
 public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocumentNavigator
 {
+    private Lumyte.UI.Styling.TextStyle? _textStyle;
     private IUiTextLayoutProvider? _font;
     private TextDocument? _document;
     private string? _lastDeclaredText;
@@ -16,6 +17,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     private ulong _sourceRevision;
     private TextDocument? _layoutDocument;
     private IUiTextLayoutProvider? _layoutProvider;
+    private Lumyte.UI.Styling.TextStyle? _layoutStyle;
     private UiTextLayout? _layout;
     private ulong _layoutRevision = ulong.MaxValue;
     private float _layoutWidth = float.NaN;
@@ -27,6 +29,16 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     protected internal TextBoxElement(Compose.Definitions.TextBox widget)
         : base(widget)
     {
+    }
+
+    /// <summary>Gets the effective theme typography and inherited local overrides.</summary>
+    public Lumyte.UI.Styling.TextStyle TextStyle
+    {
+        get
+        {
+            Lumyte.UI.Styling.UiTheme theme = ReadContext(Lumyte.UI.Styling.UiThemeContext.Theme, Lumyte.UI.Styling.StandardThemes.Light);
+            return ReadContext(Lumyte.UI.Styling.UiTypographyContext.Style, theme.Typography.Body, static (parent, local) => parent.Overlay(local));
+        }
     }
 
     /// <summary>Gets the inherited borrowed text service adopted by this element.</summary>
@@ -95,7 +107,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             return document.Selection;
         }
 
-        UiTextLayout layout = Font.CreateLayout(document, float.PositiveInfinity);
+        UiTextLayout layout = Font.CreateLayout(document, float.PositiveInfinity, TextStyle);
         var current = new UiTextCaret(document.Selection.Active, document.Selection.ActiveAffinity);
         UiTextCaret next = direction switch
         {
@@ -197,7 +209,9 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     protected override Action? PrepareUpdate(Compose.Definitions.TextBox next, UiElementUpdateContext context)
     {
         IUiTextLayoutProvider? font = context.ReadContext(UiEditorTextContext.Font, null);
-        if (ReferenceEquals(_font, font))
+        Lumyte.UI.Styling.UiTheme theme = context.ReadContext(Lumyte.UI.Styling.UiThemeContext.Theme, Lumyte.UI.Styling.StandardThemes.Light);
+        Lumyte.UI.Styling.TextStyle style = context.ReadContext(Lumyte.UI.Styling.UiTypographyContext.Style, theme.Typography.Body, static (parent, local) => parent.Overlay(local));
+        if (ReferenceEquals(_font, font) && _textStyle == style)
         {
             return null;
         }
@@ -206,6 +220,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
         return () =>
         {
             _font = font;
+            _textStyle = style;
             InvalidateLayout();
             InvalidateDrawing();
         };
@@ -222,7 +237,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     /// <inheritdoc/>
     protected override void ValidateRetainedDrawing()
     {
-        if (_layoutRevision != Document.CaptureSnapshot().Revision || !ReferenceEquals(Font, _layoutProvider)
+        if (_layoutRevision != Document.CaptureSnapshot().Revision || (!ReferenceEquals(Font, _layoutProvider) || _layoutStyle != TextStyle)
             || _textPending || _lastDeclaredText != DeclaredText)
         {
             InvalidateLayout();
@@ -395,16 +410,17 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             }
 
             _layoutProvider = Font;
+            _layoutStyle = TextStyle;
             _layoutRevision = Document?.CaptureSnapshot().Revision ?? 0;
             return constraints.Constrain(Vector2.Zero);
         }
 
         TextDocumentSnapshot snapshot = Document.CaptureSnapshot();
         float width = constraints.MaxWidth;
-        if (_layout is null || _layoutRevision != snapshot.Revision || _layoutWidth != width || !ReferenceEquals(Document, _layoutDocument) || !ReferenceEquals(Font, _layoutProvider))
+        if (_layout is null || _layoutRevision != snapshot.Revision || _layoutWidth != width || !ReferenceEquals(Document, _layoutDocument) || (!ReferenceEquals(Font, _layoutProvider) || _layoutStyle != TextStyle))
         {
             // A single-line editor shapes without wrapping; its viewport clips the overflow.
-            _layout = Font.CreateLayout(snapshot, float.PositiveInfinity);
+            _layout = Font.CreateLayout(snapshot, float.PositiveInfinity, TextStyle);
             if (_layout.DocumentRevision != snapshot.Revision)
             {
                 throw new InvalidOperationException("The text layout does not match the document revision.");
@@ -412,6 +428,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
 
             _layoutDocument = Document;
             _layoutProvider = Font;
+            _layoutStyle = TextStyle;
             _layoutRevision = snapshot.Revision;
             _layoutWidth = width;
             InvalidateDrawing();

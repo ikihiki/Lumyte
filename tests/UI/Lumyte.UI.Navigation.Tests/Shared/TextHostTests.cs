@@ -157,7 +157,7 @@ public sealed partial class TextHostTests
 
     private sealed class LayoutProvider : IUiTextLayoutProvider
     {
-        public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth) => new Layout(document);
+        public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null) => new Layout(document);
     }
 
     private sealed class Layout(TextDocumentSnapshot document) : UiTextLayout

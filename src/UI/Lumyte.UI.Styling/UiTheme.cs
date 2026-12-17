@@ -4,6 +4,7 @@ namespace Lumyte.UI.Styling;
 public sealed record UiTheme
 {
     private readonly IReadOnlyDictionary<object, object?> _styles = new Dictionary<object, object?>();
+    private ThemeTypography _typography = ThemeTypography.Default;
 
     /// <summary>Initializes a new instance of the <see cref="UiTheme"/> class.</summary>
     /// <param name="colors">The semantic color tokens.</param>
@@ -16,12 +17,14 @@ public sealed record UiTheme
     private UiTheme(UiTheme source)
     {
         Colors = source.Colors;
+        _typography = source._typography;
         _styles = source._styles;
     }
 
-    private UiTheme(ThemeColors colors, IReadOnlyDictionary<object, object?> styles)
+    private UiTheme(ThemeColors colors, ThemeTypography typography, IReadOnlyDictionary<object, object?> styles)
     {
         Colors = colors;
+        Typography = typography;
         _styles = styles;
     }
 
@@ -37,6 +40,18 @@ public sealed record UiTheme
         }
     }
 
+    /// <summary>Gets resource-free semantic font settings.</summary>
+    public ThemeTypography Typography
+    {
+        get => _typography;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            value.Validate();
+            _typography = value;
+        }
+    }
+
     /// <summary>Returns a new theme with one typed component value.</summary>
     /// <typeparam name="T">The immutable style type.</typeparam>
     /// <param name="key">The style identity.</param>
@@ -46,7 +61,7 @@ public sealed record UiTheme
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(value);
-        return new UiTheme(Colors, new Dictionary<object, object?>(_styles) { [key] = value });
+        return new UiTheme(Colors, Typography, new Dictionary<object, object?>(_styles) { [key] = value });
     }
 
     /// <summary>Reads a component value or the caller's explicit fallback.</summary>

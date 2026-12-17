@@ -10,7 +10,7 @@
 
 ## 基本の使い方
 
-`EditorFont(editor)[NumericBox(value: 12.5, min: 0, max: 100)]` のように編集用のプロバイダーを渡します。小数点や符号の入力は[入力ホスト付きの例](../numeric.md)で検証します。
+`NumericBox(value: 12.5, min: 0, max: 100)` のように宣言し、文字サービスはホストから受け取ります。小数点や符号の入力は[入力ホスト付きの例](../numeric.md)で検証します。
 
 [実装と検証手順](../numeric.md)。
 

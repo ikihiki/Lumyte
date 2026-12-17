@@ -96,7 +96,7 @@ public static partial class WebViewFunctionUi
 
     private sealed class LayoutProvider : ITextLayoutProvider
     {
-        public TextLayout2D CreateLayout(string value, float maximumWidth) =>
+        public TextLayout2D CreateLayout(string value, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null) =>
             TextLayout2D.FromDrawings(value, default, new(0, 0, Math.Min(90, maximumWidth), 12), 1, []);
     }
 }

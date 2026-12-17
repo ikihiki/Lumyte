@@ -44,4 +44,13 @@ public sealed class UiElementUpdateContext
     /// <param name="fallback">The unprovided value.</param>
     /// <returns>The nearest proposed value or fallback.</returns>
     public T ReadContext<T>(UiContextKey<T> key, T fallback) => UiUseEnvironment.ReadOrDefault(Environment, key, fallback);
+
+    /// <summary>Folds inherited values from outer to inner scopes.</summary>
+    /// <typeparam name="T">The value type.</typeparam>
+    /// <param name="key">The scoped identity.</param>
+    /// <param name="initial">The base value.</param>
+    /// <param name="overlay">Combines an inherited and local value.</param>
+    /// <returns>The effective value.</returns>
+    public T ReadContext<T>(UiContextKey<T> key, T initial, Func<T, T, T> overlay) =>
+        UiUseEnvironment.Fold(Environment, key, initial, overlay);
 }

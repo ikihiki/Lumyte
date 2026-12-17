@@ -77,6 +77,25 @@ internal sealed class UiUseEnvironment(object key, object? value, UiUseEnvironme
         return fallback;
     }
 
+    internal static T Fold<T>(UiUseEnvironment? environment, UiContextKey<T> key, T initial, Func<T, T, T> overlay)
+    {
+        var values = new Stack<T>();
+        for (UiUseEnvironment? current = environment; current is not null; current = current.Parent)
+        {
+            if (ReferenceEquals(current.Key, key))
+            {
+                values.Push((T)current.Value!);
+            }
+        }
+
+        while (values.TryPop(out T? value))
+        {
+            initial = overlay(initial, value);
+        }
+
+        return initial;
+    }
+
     internal static T Read<T>(UiUseEnvironment? environment, UiContextKey<T> key)
     {
         for (UiUseEnvironment? current = environment; current is not null; current = current.Parent)

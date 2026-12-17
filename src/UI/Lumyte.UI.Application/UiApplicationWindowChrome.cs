@@ -335,7 +335,7 @@ public sealed class UiApplicationWindowChrome
         {
             if (_caption is null && Widget.Provider is not null && Widget.Title is not null)
             {
-                _caption = Widget.Provider.CreateLayout(new TextDocument(Widget.Title).CaptureSnapshot(), float.PositiveInfinity);
+                _caption = Widget.Provider.CreateLayout(new TextDocument(Widget.Title).CaptureSnapshot(), float.PositiveInfinity, Widget.Chrome._application.Options.Theme.Typography.Body.Overlay(Widget.Chrome._application.Options.Theme.Typography.Label));
             }
 
             return constraints.Constrain(new(constraints.MaxWidth, constraints.MaxHeight));

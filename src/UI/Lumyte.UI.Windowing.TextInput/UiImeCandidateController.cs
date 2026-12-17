@@ -122,11 +122,17 @@ public sealed class UiImeCandidateController : IDisposable
                 throw new InvalidOperationException("The candidate owner is unavailable.");
             }
 
-            CandidateView declaration = Lumyte.UI.TextEditing.UiEditorTextContext.Provide(_presenter.Provider, new CandidateView()
+            var editor = _connection.Surface.FocusedElement as TextBoxElement;
+            CandidateView declaration = Lumyte.UI.TextEditing.UiEditorTextContext.Provide(editor?.Font ?? _presenter.Provider, new CandidateView()
             {
                 Style = _presenter.Style,
                 OnAction = Request,
             });
+            if (editor is not null)
+            {
+                CoreCompose.Provide(Lumyte.UI.Styling.UiTypographyContext.Style, editor.TextStyle, declaration);
+            }
+
             _surface = new(declaration);
             _view = (ImeCandidateViewElement)_surface.RootElement;
             _surface.SetViewport(_options.ClientSize);
@@ -276,7 +282,17 @@ public sealed class UiImeCandidateController : IDisposable
             else if (snapshot is not null && usable)
             {
                 snapshot = ImeCandidateValidation.Copy(snapshot);
-                if (_snapshot?.Id != snapshot.Id || _snapshot.Revision != snapshot.Revision || _snapshot.DocumentRevision != snapshot.DocumentRevision)
+                var editor = _connection.Surface.FocusedElement as TextBoxElement;
+                bool typographyChanged = editor is not null && (_view!.TextStyle != editor.TextStyle || !ReferenceEquals(_view.Font, editor.Font));
+                if (typographyChanged)
+                {
+                    CandidateView declaration = UiEditorTextContext.Provide(editor!.Font ?? _presenter.Provider, new CandidateView { Candidates = snapshot, Style = _presenter.Style, OnAction = Request });
+                    CoreCompose.Provide(Lumyte.UI.Styling.UiTypographyContext.Style, editor.TextStyle, declaration);
+                    _surface!.Rebuild(declaration);
+                    _surface.UpdateTree();
+                }
+
+                if (typographyChanged || _snapshot?.Id != snapshot.Id || _snapshot.Revision != snapshot.Revision || _snapshot.DocumentRevision != snapshot.DocumentRevision)
                 {
                     _snapshot = snapshot;
                     _view!.SetCandidates(snapshot);

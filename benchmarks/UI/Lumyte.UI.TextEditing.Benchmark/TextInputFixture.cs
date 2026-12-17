@@ -216,7 +216,7 @@ public sealed class TextInputFixture : IDisposable
 
     private sealed class ProtocolLayoutProvider : IUiTextLayoutProvider
     {
-        public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth) => new ProtocolLayout(document);
+        public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null) => new ProtocolLayout(document);
     }
 
     private sealed class ProtocolLayout(TextDocumentSnapshot document) : UiTextLayout

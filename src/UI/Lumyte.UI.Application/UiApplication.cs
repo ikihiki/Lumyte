@@ -30,6 +30,7 @@ public sealed partial class UiApplication : IAsyncDisposable
     private Task? _stopping;
     private Task? _reconciling;
     private UiApplicationDriver? _driver;
+    private AsyncServiceScope? _textServicesScope;
     private IUiWindowManager? _windows;
     private IUiWindowManager? _defaultWindows;
     private UiPopupManager? _popups;
@@ -94,6 +95,8 @@ public sealed partial class UiApplication : IAsyncDisposable
     internal ulong GraphicsGeneration { get; private set; }
 
     internal UiPopupManager Popups => _popups ?? throw new InvalidOperationException("The popup coordinator is not initialized.");
+
+    internal Lumyte.UI.Media.ITextLayoutProvider? DisplayTextLayoutProvider { get; private set; }
 
     internal IUiTextLayoutProvider? TextLayoutProvider { get; private set; }
 
@@ -235,6 +238,12 @@ public sealed partial class UiApplication : IAsyncDisposable
     {
         Owner.CheckOwner();
         Lumyte.UI.Widget carrier = Lumyte.UI.CoreCompose.Panel();
+        Lumyte.UI.Styling.UiThemeContext.Provide(_options.Theme, carrier);
+        if (DisplayTextLayoutProvider is { } display)
+        {
+            Lumyte.UI.Media.UiTextContext.Provide(display, carrier);
+        }
+
         if (TextLayoutProvider is { } font)
         {
             Lumyte.UI.TextEditing.UiEditorTextContext.Provide(font, carrier);

@@ -172,7 +172,7 @@ public sealed class ChartAxisLegendTests
     {
         internal List<string> Values { get; } = [];
 
-        public TextLayout2D CreateLayout(string value, float maximumWidth)
+        public TextLayout2D CreateLayout(string value, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null)
         {
             Values.Add(value);
             float measured = Math.Min(width, maximumWidth);

@@ -8,8 +8,10 @@ namespace Lumyte.UI.Media;
 /// <summary>Retains the last successfully completed text snapshot for layout and drawing.</summary>
 public class TextElement : UiElement<TextWidget>
 {
+    private Lumyte.UI.Styling.TextStyle? _textStyle;
     private TextLayout2D? _layout;
     private ITextLayoutProvider? _provider;
+    private Lumyte.UI.Styling.TextStyle? _layoutStyle;
     private ITextLayoutProvider? _font;
     private string? _value;
     private float _maximumWidth = float.NaN;
@@ -19,6 +21,16 @@ public class TextElement : UiElement<TextWidget>
     protected internal TextElement(TextWidget widget)
         : base(widget)
     {
+    }
+
+    /// <summary>Gets the effective theme typography and inherited local overrides.</summary>
+    public Lumyte.UI.Styling.TextStyle TextStyle
+    {
+        get
+        {
+            Lumyte.UI.Styling.UiTheme theme = ReadContext(Lumyte.UI.Styling.UiThemeContext.Theme, Lumyte.UI.Styling.StandardThemes.Light);
+            return ReadContext(Lumyte.UI.Styling.UiTypographyContext.Style, theme.Typography.Body, static (parent, local) => parent.Overlay(local));
+        }
     }
 
     /// <summary>Gets the last successfully completed snapshot without invoking the provider.</summary>
@@ -49,10 +61,13 @@ public class TextElement : UiElement<TextWidget>
     protected override Action? PrepareUpdate(TextWidget next, UiElementUpdateContext context)
     {
         ITextLayoutProvider font = context.ReadContext(UiTextContext.Font, null)
-            ?? throw new InvalidOperationException("Text requires an inherited font service. Provide it with UiTextContext.Provide.");
-        return ReferenceEquals(_font, font) ? null : () =>
+            ?? throw new InvalidOperationException("Text requires a host text service. Register ITextLayoutProvider with the UI host.");
+        Lumyte.UI.Styling.UiTheme theme = context.ReadContext(Lumyte.UI.Styling.UiThemeContext.Theme, Lumyte.UI.Styling.StandardThemes.Light);
+        Lumyte.UI.Styling.TextStyle style = context.ReadContext(Lumyte.UI.Styling.UiTypographyContext.Style, theme.Typography.Body, static (parent, local) => parent.Overlay(local));
+        return ReferenceEquals(_font, font) && _textStyle == style ? null : () =>
         {
             _font = font;
+            _textStyle = style;
             InvalidateLayout();
             InvalidateDrawing();
         };
@@ -64,12 +79,13 @@ public class TextElement : UiElement<TextWidget>
         ITextLayoutProvider provider = ReadContext(UiTextContext.Font, null)
             ?? throw new InvalidOperationException("Text requires an inherited font service.");
         if (_layout is null || _maximumWidth != constraints.MaxWidth || _value != Widget.Value
-            || !ReferenceEquals(_provider, provider))
+            || (!ReferenceEquals(_provider, provider) || _layoutStyle != TextStyle))
         {
-            TextLayout2D layout = provider.CreateLayout(Widget.Value, constraints.MaxWidth)
+            TextLayout2D layout = provider.CreateLayout(Widget.Value, constraints.MaxWidth, TextStyle)
                 ?? throw new InvalidOperationException("The text provider returned no snapshot.");
             _layout = layout;
             _provider = provider;
+            _layoutStyle = TextStyle;
             _value = Widget.Value;
             _maximumWidth = constraints.MaxWidth;
             InvalidateDrawing();

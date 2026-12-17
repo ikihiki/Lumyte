@@ -298,7 +298,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
         }
 
         TextInputTarget target = _targets.Resolve(window.KeyboardRoot, window.PresentationRoot, attachment.SurfaceId, Guid.NewGuid());
-        _navigator = new UiTextDocumentNavigator(desired.Font!);
+        _navigator = new UiTextDocumentNavigator(desired.Font!, () => desired.TextStyle);
         ITextInputSession session = _service.Begin(target, documentToOwn, _navigator);
         _documentOwners.Remove(documentToOwn);
         _documentOwners.Add(documentToOwn, new(this));

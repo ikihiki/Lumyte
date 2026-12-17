@@ -181,7 +181,7 @@ public sealed class ChartCompositionTests
     {
         internal List<string> Values { get; } = [];
 
-        public TextLayout2D CreateLayout(string value, float maximumWidth)
+        public TextLayout2D CreateLayout(string value, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null)
         {
             Values.Add(value);
             return TextLayout2D.FromDrawings(value, new(0, 0, 20, 10), new(0, 0, 20, 10), 1, Array.Empty<TextDrawing2D>());

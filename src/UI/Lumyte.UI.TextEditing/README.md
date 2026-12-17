@@ -38,5 +38,5 @@ NumericBox.Background は継承した同じ背景保存領域を使います。I
 ## Inherited editing fonts
 
 TextBox, NumericBox and ImeCandidateView inherit `UiEditorTextContext.Font`; their declarations have no `layoutProvider` argument or property.
-Use `EditorFont(font)[...]` for a subtree override. Application `UseTextInput` registrations provide the default editing service to window roots.
+Register `IUiTextLayoutProvider` in the UI host DI scope. The host supplies it to window roots; theme Typography and `Font(TextStyle)` supply resource-free styling. `UseTextInput` remains a host-level factory integration option.
 Font services are borrowed. A separate Surface needs an explicit scope; the application remains responsible for resource lifetime.

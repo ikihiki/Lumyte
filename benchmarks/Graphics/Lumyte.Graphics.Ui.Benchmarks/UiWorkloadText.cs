@@ -58,13 +58,13 @@ internal sealed class UiWorkloadText : IUiTextLayoutProvider, IDisposable
     public void Dispose() => _engine.Dispose();
 
     /// <inheritdoc/>
-    public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth)
+    public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null)
     {
         long start = Stopwatch.GetTimestamp();
         try
         {
             LayoutCalls++;
-            return _provider.CreateLayout(document, maximumWidth);
+            return _provider.CreateLayout(document, maximumWidth, style);
         }
         finally
         {

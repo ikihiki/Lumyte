@@ -20,9 +20,7 @@ public sealed class FontScopeTests
     {
         var first = new FontService();
         var second = new FontService();
-        Widget Build(IUiTextLayoutProvider font) => Compose.EditorFont(font)[CoreCompose.Stack()[
-            Compose.TextBox(text: "first"),
-            Compose.EditorFont(first)[Compose.NumericBox(value: 12)]]];
+        Widget Build(IUiTextLayoutProvider font) => UiEditorTextContext.Provide(font, CoreCompose.Stack()[Compose.TextBox(text: "first"), UiEditorTextContext.Provide(first, Compose.NumericBox(value: 12))]);
         using var surface = new UiSurface(Build(second));
         TextBoxElement editor = Assert.IsType<TextBoxElement>(surface.RootElement.Children[0]);
         NumericBoxElement numeric = Assert.IsType<NumericBoxElement>(surface.RootElement.Children[1]);
@@ -38,7 +36,7 @@ public sealed class FontScopeTests
 
     private sealed class FontService : IUiTextLayoutProvider
     {
-        public UiTextLayout CreateLayout(Lumyte.TextEditing.TextDocumentSnapshot document, float maximumWidth) =>
+        public UiTextLayout CreateLayout(Lumyte.TextEditing.TextDocumentSnapshot document, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null) =>
             throw new NotSupportedException("This test observes adoption without layout.");
     }
 }
