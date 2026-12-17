@@ -42,11 +42,9 @@ if (example.Record().Count == 0)
 
 ## テーマ・スタイルのリファレンス
 
-- **テーマ経由の設定**：文字設定のみ。
-- **継承と適用範囲**：`Typography.Body` と `UiStyle.Text` の `FontFamily`・`FontSize`・`FontWeight`・`Italic`・`LineHeight`・`LetterSpacing` を継承します。
-- **個別指定・制限**：文字色は `TextStyle` に含まれません。ホストの文字サービスが生成する描画の色を使い、`Colors.OnSurface` で自動着色しません。
+Typography.BodyとUiStyle.Textを継承します。Foregroundの未指定時はColors.OnSurfaceです。標準ParleyアダプターはForegroundを文字描画へ渡します。独自ITextLayoutProviderも渡されたTextStyleを反映する必要があります。
 
-[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+[文字設定の全項目](../styling/typography.md)
 
 ## 主なプロパティ
 

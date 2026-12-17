@@ -24,11 +24,22 @@
 
 ## テーマ・スタイルのリファレンス
 
-- **テーマ経由の設定**：候補文字の設定のみ。
-- **継承と適用範囲**：`Typography.Body` と `UiStyle.Text` の `FontFamily`・`FontSize`・`FontWeight`・`Italic`・`LineHeight`・`LetterSpacing` を継承します。
-- **個別指定・制限**：候補の配色・余白は直接引数 `style: ImeCandidateStyle` です。`Background`・`Foreground`・`SelectedBackground`・`SelectedForeground`・`Padding`・`RowSpacing` を指定できますが、これは `UiStyle` やテーマ登録ではありません。
+`ImeCandidateStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
 
-[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `Background` | `SRgba<float>?`、各成分0〜1 | `Colors.Surface` |
+| `Foreground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` |
+| `SelectedBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `SelectedForeground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnPrimary` |
+| `Padding` | `float?`、有限・0以上 | `6` |
+| `RowSpacing` | `float?`、有限・0以上 | `2` |
+
+候補と選択候補の描画色・行の余白に適用します。文字の形・大きさはTypographyとUiStyle.Textを継承します。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
 
 ## 主なプロパティ
 

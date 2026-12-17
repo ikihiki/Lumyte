@@ -46,11 +46,24 @@ if (example.Record().Count == 0)
 
 ## テーマ・スタイルのリファレンス
 
-- **テーマ経由の設定**：専用ThemeKeyなし。
-- **継承と適用範囲**：本体はテーマ色を自動参照しません。
-- **個別指定・制限**：`trackColor`・`thumbColor`・`minimumThumbSize` を直接指定します。テーマ切り替えに連動させる場合も、新しい値を引数へ渡して再構築します。
+`ScrollBarStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
 
-[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `TrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `ThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `HoverThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Outline` |
+| `PressedThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `DisabledTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `DisabledThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` |
+| `CornerRadius` | `float?`、有限・0以上 | `0` |
+| `MinimumThumbSize` | `float?`、有限・0以上 | `12` |
+
+MinimumThumbSizeはつまみの最小長です。スクロール範囲や現在位置はControllerが所有します。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
 
 ## 主なプロパティ
 

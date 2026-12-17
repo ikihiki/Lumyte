@@ -31,8 +31,8 @@ var ocean = (StandardThemes.Dark with
 
 | トークン | 意味 | 現在の標準部品の自動参照 |
 | --- | --- | --- |
-| `Surface` | 基本の面 | 任意の背景を自動塗りしない。Rectangle等へ明示的に渡す |
-| `OnSurface` | 面上の内容 | Textの文字色へ自動適用しない |
+| `Surface` | 基本の面 | DataGrid・ComboBox・IME候補の標準背景。画面全体のクリア色は別 |
+| `OnSurface` | 面上の内容 | TextStyle.Foregroundの基底値。記号・キャレット等の既定色 |
 | `Primary` | 主操作 | Buttonの通常・hover・pressed背景のフォールバック |
 | `OnPrimary` | 主操作上の内容 | Button内のTextを自動着色しない |
 | `Outline` | 枠・focus表示 | Buttonの有効時の枠 |
@@ -67,7 +67,7 @@ ButtonStyle value = theme.Get(ButtonStyle.ThemeKey, ButtonStyle.Default);
 
 `With(key, value)` は新しいテーマへそのキーの値を登録します。同じキーへもう一度 `With` すると、登録値全体を置き換えます。前の値とのプロパティ単位の合成ではありません。元の値を残して変更するなら `theme.Get(...) with { ... }` を登録します。
 
-`Get(key, fallback)` は未登録時だけfallbackを返します。キーを登録しただけでは描画は変わりません。そのキーを読む部品実装が必要です。標準の部品専用キーは現在 `ButtonStyle.ThemeKey` です。
+`Get(key, fallback)` は未登録時だけfallbackを返します。キーを登録しただけでは描画は変わりません。そのキーを読む部品実装が必要です。部品専用キーと設定可能な全項目は[対応リファレンス](reference.md)と各部品ページに記載しています。
 
 ## どこに適用するか
 
@@ -77,13 +77,42 @@ ButtonStyle value = theme.Get(ButtonStyle.ThemeKey, ButtonStyle.Default);
 
 部分木のThemeは最も近い一つを選びます。親Themeと合成したい場合は、親を元に `with` や `With` で新しいThemeを作って渡します。外側Styleの解除を意味するものではありません。
 
-## 配色を共有するがテーマキーのない部品
+## 部品ごとのテーマ登録
 
 ```csharp
-var bar = Slider(trackColor: ocean.Colors.DisabledSurface,
-    thumbColor: ocean.Colors.Primary);
+using Lumyte.UI.Controls;
+using Lumyte.UI.TextEditing;
+using Lumyte.UI.Collections;
+using Lumyte.UI.Styling;
+using static Lumyte.UI.Compose;
+
+var theme = StandardThemes.Dark
+    .With(CheckBoxStyle.ThemeKey, new CheckBoxStyle { MarkSize = 22, CornerRadius = 5 })
+    .With(SliderStyle.ThemeKey, new SliderStyle { ThumbColor = new(0.2f, 0.7f, 0.9f, 1) })
+    .With(TextBoxStyle.ThemeKey, new TextBoxStyle { CaretColor = new(1, 0.8f, 0.2f, 1) })
+    .With(CollectionItemStyle.ThemeKey, new CollectionItemStyle { SelectedBackground = new(0.2f, 0.4f, 0.7f, 0.3f) });
+var content = Theme(theme)[Stack()[CheckBox(), Slider(), TextBox()]];
 ```
 
-上の例は色値を直接渡す書き方です。SliderがThemeを参照するようになるわけではないので、テーマを切り替えたら新しい値を渡して再構築します。
+新しい部品Styleは全プロパティがnullableです。未指定値を保持し、次の順序で解決します。
+
+1. 選択されたThemeColorsから作る部品既定値。
+2. 最も近いThemeの該当ThemeKey登録。
+3. 外側から内側のUiStyleの該当キー。
+4. 部品のstyle引数。
+
+状態色は解決済みStyleから無効・pressed・hover・通常の順で選びます。すべての部品がすべての状態プロパティを持つわけではありません。サイズ・余白が変われば再レイアウトし、色だけでも描画キャッシュを無効化します。編集部品の外観だけを変えても、文字サービス・文書・変換状態の所有権は変わりません。
+
+## 既存APIからの移行
+
+- CheckBox／RadioButton／Switch／ToggleButtonのforeground・trackColor・markSize・gapは対応するStyleへ移動しました。
+- Slider／RangeSliderのtrackColor・thumbColor、ScrollBarのそれらとminimumThumbSizeもStyleへ移動しました。
+- ProgressBarのforeground・background、BusyIndicatorのcolor、MenuItemのforegroundもStyleへ移動しました。
+- ImeCandidateStyleは引数付きの全値指定recordから、nullableの部分上書きrecordへ変更しました。`new ImeCandidateStyle { Padding = 8 }` のように指定します。
+- value・isChecked・onChangedなどの状態と操作の引数は残ります。テーマは動作を所有しません。
+
+## 対象外との境界
+
+Chart・Icon・Image・WebViewの独自リソースやレイアウト専用部品は、それぞれの明示的な設定を使います。Popup／Dialog／TabView等は内容の標準部品がTheme／Styleを継承しますが、枠組み専用のStyleを暗黙に作ることはありません。利用者テンプレートは標準の描画部分を置換・上覆いできます。詳細は各部品ページのスロット仕様を参照してください。
 
 [継承と優先順位](scopes.md) ／ [文字の全設定](typography.md) ／ [部品別対応](reference.md) ／ [入口](../styling.md)

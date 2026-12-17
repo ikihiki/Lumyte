@@ -1,8 +1,13 @@
+using Lumyte.Mathematics.Colors;
+
 namespace Lumyte.UI.Styling;
 
 /// <summary>Immutable, resource-free typography overrides; null properties inherit.</summary>
 public sealed record TextStyle
 {
+    /// <summary>Gets the optional foreground color; null inherits the enclosing value.</summary>
+    public SRgba<float>? Foreground { get; init => field = UiStyleValues.Color(value, nameof(Foreground)); }
+
     /// <summary>Gets the registered family name; null uses the host's family selection.</summary>
     public string? FontFamily { get; init; }
 
@@ -30,6 +35,7 @@ public sealed record TextStyle
         other.Validate();
         return new()
         {
+            Foreground = other.Foreground ?? Foreground,
             FontFamily = other.FontFamily ?? FontFamily,
             FontSize = other.FontSize ?? FontSize,
             FontWeight = other.FontWeight ?? FontWeight,

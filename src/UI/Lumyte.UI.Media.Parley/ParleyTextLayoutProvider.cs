@@ -38,7 +38,7 @@ public sealed class ParleyTextLayoutProvider : ITextLayoutProvider
 
         return maximumWidth == 0
             ? TextLayout2D.FromDrawings(value, default, default, 0, [])
-            : _engine.CreateLayout(value, Options(value, maximumWidth, style));
+            : _engine.CreateLayout(value, Options(value, maximumWidth, style), style?.Foreground is { } color ? Lumyte.Graphics.Drawing2D.PaintGraph2D.Solid(color) : null);
     }
 
     private ParleyTextOptions2D Options(string text, float width, Lumyte.UI.Styling.TextStyle? style)

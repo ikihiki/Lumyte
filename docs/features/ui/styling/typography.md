@@ -12,6 +12,7 @@ ChartAxesやChartLegend等のラベルサービス、準備済みIcon glyph、We
 
 | 項目 | 型・単位 | 値の制約 | 標準Bodyの解決値 |
 | --- | --- | --- | --- |
+| `Foreground` | `SRgba<float>?`、文字色 | 有限、各成分0〜1 | Colors.OnSurface |
 | `FontFamily` | `string?`、登録済みファミリー名 | 指定時は空文字・空白のみ不可 | null：hostの選択 |
 | `FontSize` | `float?`、論理emサイズ | 有限、0より大きい | 16 |
 | `FontWeight` | `float?` | 有限、1〜1000 | 400 |
@@ -47,11 +48,13 @@ var body = Style(heading)[Text(value: "設定")];
 
 既存の編集宣言へのContext更新だけで文字設定を変える場合、Elementと編集文書の寿命は維持されます。文字サービスそのものの交換、編集対象の差し替え、無効化等は別の入力寿命の変更です。
 
-## 文字色は含まれない
+## 文字色の解決
 
-`TextStyle` に `Foreground` はありません。通常のTextはhostサービスから得た描画の色を使います。`OnSurface`・`OnPrimary` はTextを自動着色しません。異なる色の文字が必要なら、現在の表示サービス／描画経路で色を指定する設計にします。
+文字色は `Colors.OnSurface` → `Typography.Body.Foreground` → 外側から内側の `UiStyle.Text.Foreground` の順です。標準Parleyの表示・編集アダプターはこの色を整形結果のpaintへ渡します。明示的なリッチテキストrun paintはその指定を優先します。独自providerを使う場合も、渡されたTextStyleを反映してください。
 
-`ImeCandidateStyle.Foreground` や `SelectedForeground` は候補表示専用の直接指定であり、一般のTextStyleではありません。
+Buttonの子TextをOnPrimaryへ自動変更することはありません。必要なラベルの部分木へ `Style(new UiStyle { Text = new() { Foreground = theme.Colors.OnPrimary } })[Text(...)]` を適用します。
+
+IME候補の行色は `ImeCandidateStyle.Foreground`／`SelectedForeground` です。選択範囲・キャレット・変換下線は `TextBoxStyle` の別の設定です。
 
 ## hostの責務
 

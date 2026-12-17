@@ -22,11 +22,18 @@
 
 ## テーマ・スタイルのリファレンス
 
-- **テーマ経由の設定**：専用ThemeKeyなし。
-- **継承と適用範囲**：本体の `foreground` はテーマから自動解決しません。
-- **個別指定・制限**：チェック等の色は `foreground` を直接指定します。ラベル用の子Textは文字設定を継承します。サブメニューの別Surfaceは借用するpopup hostのContext供給にも依存します。
+`MenuItemStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
 
-[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `Foreground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` |
+| `DisabledForeground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` |
+
+チェック・サブメニュー記号に適用します。ラベルのTextはTypographyとUiStyle.Textを継承します。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
 
 ## 主なプロパティ
 

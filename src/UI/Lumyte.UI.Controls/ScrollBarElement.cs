@@ -1,6 +1,7 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Input.Abstractions;
+using Lumyte.UI.Styling;
 using BarWidget = Lumyte.UI.Controls.Compose.Definitions.ScrollBar;
 
 namespace Lumyte.UI.Controls;
@@ -9,6 +10,8 @@ namespace Lumyte.UI.Controls;
 /// <param name="widget">The passive configuration.</param>
 public sealed class ScrollBarElement(BarWidget widget) : UiElement<BarWidget>(widget)
 {
+    private readonly UiComponentStyleState<ScrollBarStyle> _appearance = new();
+
     private long? _pointer;
     private float _anchor;
 
@@ -24,12 +27,13 @@ public sealed class ScrollBarElement(BarWidget widget) : UiElement<BarWidget>(wi
     /// <inheritdoc/>
     protected override Action? PrepareUpdate(BarWidget next, UiElementUpdateContext context)
     {
+        Action? appearance = _appearance.Prepare(context, next.Style, InvalidateAppearance);
         if (!ReferenceEquals(next.Controller, Widget.Controller) || next.Orientation != Widget.Orientation)
         {
             context.CancelInput();
         }
 
-        return null;
+        return appearance;
     }
 
     /// <inheritdoc/>
@@ -60,6 +64,7 @@ public sealed class ScrollBarElement(BarWidget widget) : UiElement<BarWidget>(wi
                 if (position >= start && position < start + thumb && context.CapturePointer())
                 {
                     _pointer = pointer.PointerId;
+                    InvalidateDrawing();
                     _anchor = position - start;
                 }
                 else if (controller.IsAttached)
@@ -75,6 +80,7 @@ public sealed class ScrollBarElement(BarWidget widget) : UiElement<BarWidget>(wi
                 if (pointer.Phase is UiPointerPhase.Up or UiPointerPhase.Cancel)
                 {
                     _pointer = null;
+                    InvalidateDrawing();
                 }
                 else if (pointer.Phase == UiPointerPhase.Move && travel > 0 && controller.IsAttached)
                 {
@@ -113,6 +119,7 @@ public sealed class ScrollBarElement(BarWidget widget) : UiElement<BarWidget>(wi
         if (!state.IsCaptured && state.PointerId == _pointer)
         {
             _pointer = null;
+            InvalidateDrawing();
         }
     }
 
@@ -120,17 +127,29 @@ public sealed class ScrollBarElement(BarWidget widget) : UiElement<BarWidget>(wi
     protected override void OnRecord(DrawingCanvas2D canvas)
     {
         (float start, float thumb, _) = Geometry();
-        canvas.FillRect(new(0, 0, ContentSize.X, ContentSize.Y), Widget.TrackColor);
-        canvas.FillRect(Widget.Orientation == UiOrientation.Vertical ? new(0, start, ContentSize.X, thumb) : new(start, 0, thumb, ContentSize.Y), Widget.ThumbColor);
+        canvas.FillRoundedRect(new(0, 0, ContentSize.X, ContentSize.Y), _appearance.Value.CornerRadius!.Value, UiStyleValues.StateColor(_appearance.Value.TrackColor!.Value, _appearance.Value.DisabledTrackColor, null, null, IsEffectivelyEnabled, _pointer is not null, IsPointerOver));
+        canvas.FillRoundedRect(Widget.Orientation == UiOrientation.Vertical ? new(0, start, ContentSize.X, thumb) : new(start, 0, thumb, ContentSize.Y), _appearance.Value.CornerRadius!.Value, UiStyleValues.StateColor(_appearance.Value.ThumbColor!.Value, _appearance.Value.DisabledThumbColor, _appearance.Value.PressedThumbColor, _appearance.Value.HoverThumbColor, IsEffectivelyEnabled, _pointer is not null, IsPointerOver));
     }
+
+    /// <inheritdoc/>
+    protected override void OnPointerOverChanged(bool isOver) => InvalidateDrawing();
+
+    /// <inheritdoc/>
+    protected override void OnEnabledEnvironmentChanged() => InvalidateDrawing();
 
     private (float Start, float Thumb, float Travel) Geometry()
     {
         ScrollController controller = Widget.Controller!;
         float length = Widget.Orientation == UiOrientation.Vertical ? ContentSize.Y : ContentSize.X;
-        float thumb = controller.Extent <= 0 || !controller.IsAttached ? length : Math.Min(length, Math.Max(Widget.MinimumThumbSize, length * (controller.Viewport / controller.Extent)));
+        float thumb = controller.Extent <= 0 || !controller.IsAttached ? length : Math.Min(length, Math.Max(_appearance.Value.MinimumThumbSize!.Value, length * (controller.Viewport / controller.Extent)));
         float travel = Math.Max(0, length - thumb);
         float start = controller.Maximum <= 0 ? 0 : travel * (controller.Offset / controller.Maximum);
         return (start, thumb, travel);
+    }
+
+    private void InvalidateAppearance()
+    {
+        InvalidateLayout();
+        InvalidateDrawing();
     }
 }

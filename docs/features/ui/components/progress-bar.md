@@ -34,11 +34,19 @@ if (example.Record().Count == 0)
 
 ## テーマ・スタイルのリファレンス
 
-- **テーマ経由の設定**：専用ThemeKeyなし。
-- **継承と適用範囲**：本体の配色はテーマへ自動登録されません。
-- **個別指定・制限**：`foreground` と `background` を直接指定します。Track／Fillのスロットで構造を変える場合も、配置した宣言側で色を指定します。
+`ProgressBarStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
 
-[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `Foreground` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `Background` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `CornerRadius` | `float?`、有限・0以上 | `0` |
+
+Track／Fillスロットを明示した部分は標準描画を置き換えます。Valueはテーマでは変更しません。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
 
 ## 主なプロパティ
 

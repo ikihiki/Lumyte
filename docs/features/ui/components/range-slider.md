@@ -14,10 +14,7 @@ using Lumyte.UI.Controls;
 using static Lumyte.UI.Compose;
 
 return UiPreview.Show(() =>
-    RangeSlider(value: new SliderRange(0.2, 0.8), width: 240, height: 32,
-        trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-        thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-        automationName: "価格帯", with: [Align.Center()]));
+    RangeSlider(value: new SliderRange(0.2, 0.8),width: 240,height: 32,        automationName: "価格帯",with: [Align.Center()],style: new Lumyte.UI.Controls.RangeSliderStyle { TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), ThumbColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1) }));
 ```
 
 <!-- lumyte:verify -->
@@ -34,11 +31,23 @@ if (example.Record().Count == 0)
 
 ## テーマ・スタイルのリファレンス
 
-- **テーマ経由の設定**：専用ThemeKeyなし。
-- **継承と適用範囲**：本体はテーマ色を自動参照しません。
-- **個別指定・制限**：`trackColor` と `thumbColor` が直接の配色指定です。二つのつまみを含め、ButtonStyleの登録では変更されません。
+`RangeSliderStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
 
-[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `TrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `ThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `HoverThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Outline` |
+| `PressedThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `DisabledTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `DisabledThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` |
+| `CornerRadius` | `float?`、有限・0以上 | `0` |
+
+Track／Thumbテンプレートを指定した部分は利用者の描画が優先されます。二つのつまみが同じStyleを参照します。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
 
 ## 主なプロパティ
 

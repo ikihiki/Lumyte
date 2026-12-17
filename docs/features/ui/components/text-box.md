@@ -24,11 +24,19 @@
 
 ## テーマ・スタイルのリファレンス
 
-- **テーマ経由の設定**：文字設定のみ。
-- **継承と適用範囲**：`Typography.Body` と `UiStyle.Text` の `FontFamily`・`FontSize`・`FontWeight`・`Italic`・`LineHeight`・`LetterSpacing` を継承します。
-- **個別指定・制限**：背景は `TextBox.Background()[...]`、余白・枠は `with` で指定します。文字・選択範囲・カーソル用の配色を一括登録する専用ThemeKeyはありません。文字設定だけの変更では、同じ編集Elementのfocus・文書・変換状態を維持します。
+`TextBoxStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
 
-[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `SelectionBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.35` |
+| `CaretColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` |
+| `CompositionUnderlineColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` |
+
+NumericBoxも同じTextBoxStyle.ThemeKeyとstyle引数を使います。文字色・フォントはTypographyとUiStyle.Text、背景の構造はBackgroundスロットで指定します。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
 
 ## 主なプロパティ
 

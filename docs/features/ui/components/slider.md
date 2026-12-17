@@ -9,9 +9,7 @@ using Lumyte.UI;
 using static Lumyte.UI.Compose;
 
 return UiPreview.Show(() =>
-    Slider(value: 0.65, width: 210, height: 24,
-        trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-        thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()]));
+    Slider(value: 0.65,width: 210,height: 24,automationName: "音量",with: [Align.Center()],style: new Lumyte.UI.Controls.SliderStyle { TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), ThumbColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1) }));
 ```
 
 <!-- lumyte:verify -->
@@ -35,15 +33,9 @@ using static Lumyte.UI.Compose;
 return UiPreview.Show(() =>
     Stack(width: 288, height: 24, orientation: UiOrientation.Horizontal, spacing: 12,
         with: [Align.Center()])[
-        Slider(value: 0.15, width: 88, height: 24,
-            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()]),
-        Slider(value: 0.5, width: 88, height: 24,
-            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()]),
-        Slider(value: 0.85, width: 88, height: 24,
-            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()])
+        Slider(value: 0.15,width: 88,height: 24,automationName: "音量",with: [Align.Center()],style: new Lumyte.UI.Controls.SliderStyle { TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), ThumbColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1) }),
+        Slider(value: 0.5,width: 88,height: 24,automationName: "音量",with: [Align.Center()],style: new Lumyte.UI.Controls.SliderStyle { TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), ThumbColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1) }),
+        Slider(value: 0.85,width: 88,height: 24,automationName: "音量",with: [Align.Center()],style: new Lumyte.UI.Controls.SliderStyle { TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), ThumbColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1) })
     ]);
 ```
 
@@ -68,15 +60,9 @@ using static Lumyte.UI.Compose;
 return UiPreview.Show(() =>
     Stack(width: 304, height: 24, orientation: UiOrientation.Horizontal, spacing: 12,
         with: [Align.Center()])[
-        Slider(value: 0.65, width: 48, height: 24,
-            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()]),
-        Slider(value: 0.65, width: 92, height: 24,
-            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()]),
-        Slider(value: 0.65, width: 140, height: 24,
-            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()])
+        Slider(value: 0.65,width: 48,height: 24,automationName: "音量",with: [Align.Center()],style: new Lumyte.UI.Controls.SliderStyle { TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), ThumbColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1) }),
+        Slider(value: 0.65,width: 92,height: 24,automationName: "音量",with: [Align.Center()],style: new Lumyte.UI.Controls.SliderStyle { TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), ThumbColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1) }),
+        Slider(value: 0.65,width: 140,height: 24,automationName: "音量",with: [Align.Center()],style: new Lumyte.UI.Controls.SliderStyle { TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), ThumbColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1) })
     ]);
 ```
 
@@ -101,15 +87,9 @@ using static Lumyte.UI.Compose;
 return UiPreview.Show(() =>
     Stack(width: 288, height: 24, orientation: UiOrientation.Horizontal, spacing: 12,
         with: [Align.Center()])[
-        Slider(value: 0.65, width: 88, height: 24,
-            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()]),
-        Slider(value: 0.65, width: 88, height: 24,
-            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-            thumbColor: new SRgba<float>(0.17f, 0.39f, 0.79f, 1), automationName: "音量", with: [Align.Center()]),
-        Slider(value: 0.65, width: 88, height: 24,
-            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-            thumbColor: new SRgba<float>(0.45f, 0.31f, 0.75f, 1), automationName: "音量", with: [Align.Center()])
+        Slider(value: 0.65,width: 88,height: 24,automationName: "音量",with: [Align.Center()],style: new Lumyte.UI.Controls.SliderStyle { TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), ThumbColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1) }),
+        Slider(value: 0.65,width: 88,height: 24,automationName: "音量",with: [Align.Center()],style: new Lumyte.UI.Controls.SliderStyle { TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), ThumbColor = new SRgba<float>(0.17f, 0.39f, 0.79f, 1) }),
+        Slider(value: 0.65,width: 88,height: 24,automationName: "音量",with: [Align.Center()],style: new Lumyte.UI.Controls.SliderStyle { TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), ThumbColor = new SRgba<float>(0.45f, 0.31f, 0.75f, 1) })
     ]);
 ```
 
@@ -132,9 +112,7 @@ using Lumyte.UI;
 using static Lumyte.UI.Compose;
 
 return UiPreview.Show(() =>
-    Slider(orientation: UiOrientation.Vertical, value: 0.65, width: 24, height: 112,
-            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-            thumbColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1), automationName: "音量", with: [Align.Center()]));
+    Slider(orientation: UiOrientation.Vertical,value: 0.65,width: 24,height: 112,automationName: "音量",with: [Align.Center()],style: new Lumyte.UI.Controls.SliderStyle { TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), ThumbColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1) }));
 ```
 
 <!-- lumyte:verify -->
@@ -151,11 +129,23 @@ if (example.Record().Count == 0)
 
 ## テーマ・スタイルのリファレンス
 
-- **テーマ経由の設定**：専用ThemeKeyなし。
-- **継承と適用範囲**：本体はテーマ色を自動参照しません。
-- **個別指定・制限**：`trackColor` と `thumbColor` を直接指定します。共通パレットを使う場合は `theme.Colors.Primary` などの値を引数へ渡します。
+`SliderStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
 
-[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `TrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `ThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `HoverThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Outline` |
+| `PressedThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `DisabledTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `DisabledThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` |
+| `CornerRadius` | `float?`、有限・0以上 | `0` |
+
+Track／Thumbテンプレートを指定した部分は利用者の描画が優先されます。値の範囲・刻み・向きはテーマ対象ではありません。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
 
 ## 主なプロパティ
 
@@ -344,10 +334,7 @@ var volume = Signal.Create(65d);
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         Text(value: $"音量 {volume.Value}%"),
-        Slider(min: 0, max: 100, step: 5, value: volume.Value,
-            onChanged: v => volume.Value = v, automationName: "音量",
-            thumbColor: new SRgba<float>(1, 0.8f, 0.3f, 1),
-        width: 240, height: 32)
+        Slider(min: 0,max: 100,step: 5,value: volume.Value,            onChanged: v => volume.Value = v,automationName: "音量",        width: 240,height: 32,style: new Lumyte.UI.Controls.SliderStyle { ThumbColor = new SRgba<float>(1, 0.8f, 0.3f, 1) })
     ]);
 ```
 

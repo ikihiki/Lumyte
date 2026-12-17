@@ -22,11 +22,20 @@
 
 ## テーマ・スタイルのリファレンス
 
-- **テーマ経由の設定**：一覧本体の専用ThemeKeyなし。
-- **継承と適用範囲**：選択色・罫線・背景を一括指定するテーマ登録はありません。
-- **個別指定・制限**：`selectedItemTemplate`・`emptyTemplate` および候補側の行にText・Button等を配置し、それぞれのテーマ対応を使います。仮想化の有無でテーマキーが増えることはありません。別Surfaceの候補表示はpopup host側のContext供給も確認してください。
+`ComboBoxStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
 
-[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `Background` | `SRgba<float>?`、各成分0〜1 | `Colors.Surface` |
+| `HoverBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `DisabledBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `CornerRadius` | `float?`、有限・0以上 | `4` |
+
+閉じた選択表示の背景に適用します。候補項目の局所設定は `itemStyle: CollectionItemStyle` です。selectedItemTemplate／emptyTemplateはその上に描画されます。候補の別Surfaceへはpopup hostがTheme／Styleを供給する必要があります。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
 
 ## 主なプロパティ
 

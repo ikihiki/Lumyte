@@ -17,6 +17,43 @@ public abstract class SelectionControlElement<TWidget>(TWidget widget) : Selecti
     /// <summary>Gets the standard mark background.</summary>
     protected abstract SRgba<float> Background { get; }
 
+    /// <summary>Gets the standard mark corner radius.</summary>
+    protected virtual float CornerRadius => 0;
+
+    /// <inheritdoc/>
+    protected override UiInputResult OnInput(in UiInputContext context)
+    {
+        bool before = IsPressed;
+        try
+        {
+            return base.OnInput(in context);
+        }
+        finally
+        {
+            if (before != IsPressed)
+            {
+                InvalidateDrawing();
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPointerCaptureChanged(UiPointerCaptureState state)
+    {
+        bool before = IsPressed;
+        base.OnPointerCaptureChanged(state);
+        if (before != IsPressed)
+        {
+            InvalidateDrawing();
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPointerOverChanged(bool isOver) => InvalidateDrawing();
+
+    /// <inheritdoc/>
+    protected override void OnEnabledEnvironmentChanged() => InvalidateDrawing();
+
     /// <inheritdoc/>
     protected override void OnRecord(DrawingCanvas2D canvas)
     {
@@ -26,14 +63,14 @@ public abstract class SelectionControlElement<TWidget>(TWidget widget) : Selecti
             return;
         }
 
-        canvas.FillRect(new(0, 0, size, size), Background);
+        canvas.FillRoundedRect(new(0, 0, size, size), CornerRadius, Background);
         if (CheckedValue is true)
         {
-            canvas.FillRect(new(size * 0.25f, size * 0.25f, size * 0.5f, size * 0.5f), Foreground);
+            canvas.FillRoundedRect(new(size * 0.25f, size * 0.25f, size * 0.5f, size * 0.5f), CornerRadius, Foreground);
         }
         else if (CheckedValue is null)
         {
-            canvas.FillRect(new(size * 0.2f, size * 0.4f, size * 0.6f, size * 0.2f), Foreground);
+            canvas.FillRoundedRect(new(size * 0.2f, size * 0.4f, size * 0.6f, size * 0.2f), CornerRadius, Foreground);
         }
     }
 }

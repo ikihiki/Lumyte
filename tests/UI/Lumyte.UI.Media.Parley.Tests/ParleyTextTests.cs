@@ -39,6 +39,20 @@ public sealed class ParleyTextTests
         Assert.True(canvas.End().Count > 0);
     }
 
+    /// <summary>Theme foreground is carried into actual shaped glyph paints.</summary>
+    [Fact]
+    public void ForegroundReachesNativeTextPaint()
+    {
+        using var engine = new ParleyTextEngine2D();
+        string family = RegisterFont(engine);
+        var provider = new ParleyTextLayoutProvider(engine, new() { FontFamily = family });
+        var color = new Lumyte.Mathematics.Colors.SRgba<float>(0.8f, 0.1f, 0.3f, 1);
+        TextLayout2D layout = provider.CreateLayout("Theme", 200, new() { Foreground = color });
+        TextGeometry2D[] glyphs = layout.Drawings.OfType<TextGeometry2D>().ToArray();
+        Assert.NotEmpty(glyphs);
+        Assert.All(glyphs, glyph => Assert.Equal(color, Assert.IsType<SolidPaintNode2D>(glyph.Paint.Root).Color));
+    }
+
     /// <summary>Checks invalid widths before native shaping.</summary>
     /// <param name="width">The invalid maximum width.</param>
     [Theory]

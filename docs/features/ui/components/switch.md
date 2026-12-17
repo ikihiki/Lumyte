@@ -9,10 +9,7 @@ using Lumyte.UI;
 using static Lumyte.UI.Compose;
 
 return UiPreview.Show(() =>
-    Switch(isOn: true, markSize: 40, gap: 0,
-        trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-        foreground: new SRgba<float>(0.14f, 0.23f, 0.29f, 1),
-        automationName: "通知", with: [Align.Center()]));
+    Switch(isOn: true,        automationName: "通知",with: [Align.Center()],style: new Lumyte.UI.Controls.SwitchStyle { MarkSize = 40, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.14f, 0.23f, 0.29f, 1) }));
 ```
 
 <!-- lumyte:verify -->
@@ -36,14 +33,8 @@ using static Lumyte.UI.Compose;
 return UiPreview.Show(() =>
     Stack(width: 104, height: 40, orientation: UiOrientation.Horizontal, spacing: 24,
         with: [Align.Center()])[
-        Switch(isOn: false, markSize: 40, gap: 0,
-            trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-            foreground: new SRgba<float>(0.14f, 0.23f, 0.29f, 1),
-            automationName: "通知", with: [Align.Center()]),
-        Switch(isOn: true, markSize: 40, gap: 0,
-            trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-            foreground: new SRgba<float>(0.14f, 0.23f, 0.29f, 1),
-            automationName: "通知", with: [Align.Center()])
+        Switch(isOn: false,            automationName: "通知",with: [Align.Center()],style: new Lumyte.UI.Controls.SwitchStyle { MarkSize = 40, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.14f, 0.23f, 0.29f, 1) }),
+        Switch(isOn: true,            automationName: "通知",with: [Align.Center()],style: new Lumyte.UI.Controls.SwitchStyle { MarkSize = 40, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.14f, 0.23f, 0.29f, 1) })
     ]);
 ```
 
@@ -68,22 +59,10 @@ using static Lumyte.UI.Compose;
 return UiPreview.Show(() =>
     Stack(width: 216, height: 48, orientation: UiOrientation.Horizontal, spacing: 24,
         with: [Align.Center()])[
-        Switch(isOn: true, markSize: 24, gap: 0,
-            trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-            foreground: new SRgba<float>(0.14f, 0.23f, 0.29f, 1),
-            automationName: "通知", with: [Align.Center()]),
-        Switch(isOn: true, markSize: 32, gap: 0,
-            trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-            foreground: new SRgba<float>(0.14f, 0.23f, 0.29f, 1),
-            automationName: "通知", with: [Align.Center()]),
-        Switch(isOn: true, markSize: 40, gap: 0,
-            trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-            foreground: new SRgba<float>(0.14f, 0.23f, 0.29f, 1),
-            automationName: "通知", with: [Align.Center()]),
-        Switch(isOn: true, markSize: 48, gap: 0,
-            trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-            foreground: new SRgba<float>(0.14f, 0.23f, 0.29f, 1),
-            automationName: "通知", with: [Align.Center()])
+        Switch(isOn: true,            automationName: "通知",with: [Align.Center()],style: new Lumyte.UI.Controls.SwitchStyle { MarkSize = 24, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.14f, 0.23f, 0.29f, 1) }),
+        Switch(isOn: true,            automationName: "通知",with: [Align.Center()],style: new Lumyte.UI.Controls.SwitchStyle { MarkSize = 32, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.14f, 0.23f, 0.29f, 1) }),
+        Switch(isOn: true,            automationName: "通知",with: [Align.Center()],style: new Lumyte.UI.Controls.SwitchStyle { MarkSize = 40, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.14f, 0.23f, 0.29f, 1) }),
+        Switch(isOn: true,            automationName: "通知",with: [Align.Center()],style: new Lumyte.UI.Controls.SwitchStyle { MarkSize = 48, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.14f, 0.23f, 0.29f, 1) })
     ]);
 ```
 
@@ -108,22 +87,10 @@ using static Lumyte.UI.Compose;
 return UiPreview.Show(() =>
     Stack(width: 232, height: 40, orientation: UiOrientation.Horizontal, spacing: 24,
         with: [Align.Center()])[
-        Switch(isOn: true, markSize: 40, gap: 0,
-            trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-            foreground: new SRgba<float>(0.14f, 0.23f, 0.29f, 1),
-            automationName: "通知", with: [Align.Center()]),
-        Switch(isOn: true, markSize: 40, gap: 0,
-            trackColor: new SRgba<float>(0.17f, 0.39f, 0.79f, 1),
-            foreground: new SRgba<float>(0.14f, 0.23f, 0.29f, 1),
-            automationName: "通知", with: [Align.Center()]),
-        Switch(isOn: true, markSize: 40, gap: 0,
-            trackColor: new SRgba<float>(0.45f, 0.31f, 0.75f, 1),
-            foreground: new SRgba<float>(0.14f, 0.23f, 0.29f, 1),
-            automationName: "通知", with: [Align.Center()]),
-        Switch(isOn: true, markSize: 40, gap: 0,
-            trackColor: new SRgba<float>(0.74f, 0.23f, 0.33f, 1),
-            foreground: new SRgba<float>(0.14f, 0.23f, 0.29f, 1),
-            automationName: "通知", with: [Align.Center()])
+        Switch(isOn: true,            automationName: "通知",with: [Align.Center()],style: new Lumyte.UI.Controls.SwitchStyle { MarkSize = 40, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.14f, 0.23f, 0.29f, 1) }),
+        Switch(isOn: true,            automationName: "通知",with: [Align.Center()],style: new Lumyte.UI.Controls.SwitchStyle { MarkSize = 40, Gap = 0, TrackColor = new SRgba<float>(0.17f, 0.39f, 0.79f, 1), SelectedTrackColor = new SRgba<float>(0.17f, 0.39f, 0.79f, 1), Foreground = new SRgba<float>(0.14f, 0.23f, 0.29f, 1) }),
+        Switch(isOn: true,            automationName: "通知",with: [Align.Center()],style: new Lumyte.UI.Controls.SwitchStyle { MarkSize = 40, Gap = 0, TrackColor = new SRgba<float>(0.45f, 0.31f, 0.75f, 1), SelectedTrackColor = new SRgba<float>(0.45f, 0.31f, 0.75f, 1), Foreground = new SRgba<float>(0.14f, 0.23f, 0.29f, 1) }),
+        Switch(isOn: true,            automationName: "通知",with: [Align.Center()],style: new Lumyte.UI.Controls.SwitchStyle { MarkSize = 40, Gap = 0, TrackColor = new SRgba<float>(0.74f, 0.23f, 0.33f, 1), SelectedTrackColor = new SRgba<float>(0.74f, 0.23f, 0.33f, 1), Foreground = new SRgba<float>(0.14f, 0.23f, 0.29f, 1) })
     ]);
 ```
 
@@ -148,14 +115,8 @@ using static Lumyte.UI.Compose;
 return UiPreview.Show(() =>
     Stack(width: 104, height: 40, orientation: UiOrientation.Horizontal, spacing: 24,
         with: [Align.Center()])[
-        Switch(isEnabled: false, isOn: false, markSize: 40, gap: 0,
-            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-            foreground: new SRgba<float>(0.14f, 0.23f, 0.29f, 1),
-            automationName: "通知", with: [Align.Center()]),
-        Switch(isEnabled: false, isOn: true, markSize: 40, gap: 0,
-            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-            foreground: new SRgba<float>(0.14f, 0.23f, 0.29f, 1),
-            automationName: "通知", with: [Align.Center()])
+        Switch(isEnabled: false,isOn: false,            automationName: "通知",with: [Align.Center()],style: new Lumyte.UI.Controls.SwitchStyle { MarkSize = 40, Gap = 0, TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), SelectedTrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), Foreground = new SRgba<float>(0.14f, 0.23f, 0.29f, 1) }),
+        Switch(isEnabled: false,isOn: true,            automationName: "通知",with: [Align.Center()],style: new Lumyte.UI.Controls.SwitchStyle { MarkSize = 40, Gap = 0, TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), SelectedTrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), Foreground = new SRgba<float>(0.14f, 0.23f, 0.29f, 1) })
     ]);
 ```
 
@@ -173,11 +134,26 @@ if (example.Record().Count == 0)
 
 ## テーマ・スタイルのリファレンス
 
-- **テーマ経由の設定**：専用ThemeKeyなし。
-- **継承と適用範囲**：マーク・トラックはテーマ色を自動参照しません。
-- **個別指定・制限**：`foreground`・`trackColor`・`markSize`・`gap` は直接引数です。Backgroundスロットで装飾し、子Textの文字設定はその子が継承します。ButtonStyleの登録では本体の色は変わりません。
+`SwitchStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
 
-[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `Foreground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnPrimary` |
+| `TrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `SelectedTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `HoverTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Outline` |
+| `PressedTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `DisabledTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `DisabledForeground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` |
+| `MarkSize` | `float?`、有限・0以上 | `18` |
+| `Gap` | `float?`、有限・0以上 | `6` |
+| `CornerRadius` | `float?`、有限・0以上 | `9` |
+
+IsOnでSelectedTrackColorを選びます。子Textの文字設定とは独立です。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
 
 ## 主なプロパティ
 
