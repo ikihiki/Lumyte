@@ -1,5 +1,6 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.UI;
 
 namespace Lumyte.Documentation.Examples;
 
@@ -12,6 +13,7 @@ namespace Lumyte.Documentation.Examples;
 /// <param name="advance">Optional time step with a keyboard direction and elapsed seconds.</param>
 /// <param name="playing">Requests another frame without keyboard input.</param>
 /// <param name="caption">Readable game or experiment state.</param>
+/// <param name="input">Optional raw UI input delivery.</param>
 /// <param name="tap">Optional point-specific activation, distinct from a keyboard click.</param>
 public sealed class DrawingExample2D(
     Action<Canvas2D> record,
@@ -22,9 +24,13 @@ public sealed class DrawingExample2D(
     Action<Vector2, float>? advance = null,
     Func<bool>? playing = null,
     Func<string>? caption = null,
-    Action<Vector2>? tap = null) : IDisposable
+    Action<Vector2>? tap = null,
+    Action<UiInput>? input = null) : IDisposable
 {
     private bool _disposed;
+
+    /// <summary>Gets a value indicating whether this example accepts raw UI input.</summary>
+    public bool AcceptsInput => input is not null;
 
     /// <summary>Gets a value indicating whether this example accepts timed input.</summary>
     public bool IsTimed => advance is not null;
@@ -43,6 +49,15 @@ public sealed class DrawingExample2D(
             ObjectDisposedException.ThrowIf(_disposed, this);
             return snapshot();
         }
+    }
+
+    /// <summary>Delivers host input without synthesizing clicks.</summary>
+    /// <param name="value">The host input.</param>
+    public void Dispatch(UiInput value)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(value);
+        input?.Invoke(value);
     }
 
     /// <summary>Advances a timed example with a bounded step, including after an inactive tab resumes.</summary>

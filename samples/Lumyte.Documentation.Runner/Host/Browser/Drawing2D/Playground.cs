@@ -12,6 +12,7 @@ namespace Lumyte.Documentation.Drawing2D.Browser;
 internal sealed partial class Playground
 {
     private readonly Signal<Dictionary<string, string?>> _values;
+    private readonly Dictionary<string, string?> _observations = new(StringComparer.Ordinal);
 
     internal Playground(string key)
     {
@@ -85,5 +86,21 @@ internal sealed partial class Playground
         }
     }
 
-    internal string Snapshot() => JsonSerializer.Serialize(_values.Peek(), BrowserJsonContext.Default.Values);
+    internal void Observe(string name, object? value) => _observations[name] = Format(value);
+
+    internal void ResetObservations() => _observations.Clear();
+
+    internal string Snapshot(DrawingExample2D example)
+    {
+        var state = new Dictionary<string, string?>(_values.Peek(), StringComparer.Ordinal)
+        {
+            ["_acceptsInput"] = example.AcceptsInput ? "true" : "false",
+        };
+        foreach (KeyValuePair<string, string?> observation in _observations)
+        {
+            state[observation.Key] = observation.Value;
+        }
+
+        return JsonSerializer.Serialize(state, BrowserJsonContext.Default.Values);
+    }
 }

@@ -56,11 +56,19 @@ const hex = text => '#' + parts(text).slice(0, 3).map(n => Math.round(n * 255).t
 
 const quote = value => JSON.stringify(value).replace(/[\u0085\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 const keys = value => [...new Set(value.split(',').map(s => s.trim()).filter(Boolean))];
+const identifier = name => /^(abstract|as|base|bool|break|byte|case|catch|char|checked|class|const|continue|decimal|default|delegate|do|double|else|enum|event|explicit|extern|false|finally|fixed|float|for|foreach|goto|if|implicit|in|int|interface|internal|is|lock|long|namespace|new|null|object|operator|out|override|params|private|protected|public|readonly|ref|return|sbyte|sealed|short|sizeof|stackalloc|static|string|struct|switch|this|throw|true|try|typeof|uint|ulong|unchecked|unsafe|ushort|using|virtual|void|volatile|while)$/u.test(name) ? '@' + name : name;
 
-function literal(field, value) {
+function literal(field, value, story, values) {
+    if (field.Kind === 'object' && value != null) {
+        const args = field.Choices.map(name => {
+            const child = story.Fields.find(f => f.Name === field.Name + '.' + name);
+            return identifier(name) + ': ' + literal(child, values[child.Name], story, values);
+        });
+        return `new ${field.Type.replace('?', '')}(${args.join(', ')})`;
+    }
     if (value == null) return `(${field.Type})null`;
     if (field.Kind === 'color') return `new SRgba<float>(${parts(value).map(c => `${c}f`).join(', ')})`;
-    if (field.Kind === 'enum') return field.Type.replace('?', '') + '.' + value;
+    if (field.Kind === 'enum') return field.Type.replace('?', '') + '.' + identifier(value);
     if (field.Kind === 'text' || field.Kind === 'choice') return quote(value);
     if (field.Kind === 'range') return `new SliderRange(${parts(value).join(', ')})`;
     if (field.Kind === 'size') return `new Vector2(${parts(value).map(v => v + 'f').join(', ')})`;
@@ -71,11 +79,11 @@ function literal(field, value) {
 function snippet(story, values, full) {
     const args = [], extras = new Map();
     for (const field of story.Fields) {
-        if (readOnly(field)) continue;
+        if (readOnly(field) || field.Name.includes('.')) continue;
         const value = values[field.Name];
-        const formatted = literal(field, value);
+        const formatted = literal(field, value, story, values);
         if (field.Owner === 'Story') extras.set(field.Name, formatted);
-        else if (field.Explicit || value !== field.Default) args.push(`${field.Name}: ${formatted}`);
+        else if (field.Explicit || value !== field.Default) args.push(`${identifier(field.Name)}: ${formatted}`);
     }
     args.push(...story.Fixed);
     // Substitute once; label text can itself contain tokens, quotes or HTML.
@@ -91,10 +99,10 @@ function limits(field, values) {
     const bounds = {
         width:[1,320], height:[1,180], size:[1,144], markSize:[1,96], thickness:[1,64],
         padding:[0,16], min:[-100,100], max:[-100,100], step:[0.01,10,0.01],
-        strokeWidth:[0.5,16,0.5], lineStep:[1,144], headerWidth:[0,280], headerHeight:[1,90],
+        zoomSensitivity:[0.0001,0.01,0.0001], strokeWidth:[0.5,16,0.5], lineStep:[1,144], headerWidth:[0,280], headerHeight:[1,90],
         value:[Number(values.min ?? 0),Number(values.max ?? 1),Number(values.step ?? 0.01)],
     };
-    const [min, max, step = 1] = bounds[field.Name] ?? [0, 96, field.Type === 'int' ? 1 : 0.5];
+    const [min, max, step = 1] = bounds[field.Name.split('.').at(-1)] ?? [0, 96, field.Type === 'int' ? 1 : 0.5];
     return {min, max, step};
 }
 
@@ -137,12 +145,12 @@ function editor(field, cell, values, change) {
         for (const choice of choices) input.add(new Option(choice, choice));
         if (nullable) input.add(new Option('null', 'null'));
         input.onchange = () => set(input.value === 'null' ? null : input.value);
-    } else if (kind === 'boolean') {
+    } else if (kind === 'boolean' || kind === 'object') {
         input.type = 'checkbox';
-        input.onchange = () => set(String(input.checked));
+        input.onchange = () => set(kind === 'object' ? (input.checked ? 'true' : null) : String(input.checked));
         const value = element('span', 'pg-bool');
         cell.append(value);
-        refresh = v => { input.checked = v === 'true'; value.textContent = v; };
+        refresh = v => { input.checked = v === 'true'; input.disabled = kind === 'object' && !nullable; value.textContent = kind === 'object' ? (v == null ? '無効' : '有効') : v; };
     } else if (kind === 'range' || kind === 'size') {
         const range = kind === 'range';
         const labels = range ? ['下限', '上限'] : ['幅', '高さ'];
@@ -314,6 +322,12 @@ function createControls(panel, bar, story, values, update) {
             row.classList.toggle('pg-edited',edited);
             undo.disabled = !edited;
             refresh();
+            if (field.Name.includes('.')) {
+                const disabled = values[field.Name.split('.')[0]] == null;
+                row.querySelector('.pg-editor').inert = disabled;
+                row.setAttribute('aria-disabled', String(disabled));
+                undo.disabled ||= disabled;
+            }
             if (!row.hidden) shown++;
         }
         for (const section of groups.values()) {
@@ -369,9 +383,15 @@ export async function mount(heading) {
     canvas.height = 180 * scale;
     canvas.hidden = true;
     canvas.setAttribute('aria-label', '編集した部品のプレビュー');
+    canvas.tabIndex = 0;
     const start = element('button', 'pg-start', 'プレビューを開始');
     start.type = 'button';
     start.setAttribute('aria-label', 'WebGPU プレビューを開始');
+    const events = element('output', 'pg-events');
+    events.setAttribute('aria-live', 'polite');
+    const instructions = element('p', 'pg-instructions');
+    const resetView = button('表示範囲を戻す', 'arrow-counterclockwise');
+    resetView.hidden = !story.Fields.some(f => f.Name === 'onViewportChanged');
     const status = element('output', 'pg-status');
     status.setAttribute('aria-live', 'polite');
     stage.classList.toggle('pg-dark', !story.Light);
@@ -383,7 +403,8 @@ export async function mount(heading) {
     seeCode.setAttribute('aria-expanded','false');
     seeCode.setAttribute('aria-controls','pg-code');
     bar.append(seeCode, reset);
-    area.append(stage);
+    area.append(stage, instructions, events);
+    bar.append(resetView);
     const source = element('div', 'pg-source');
     const toolbar = element('div', 'pg-toolbar');
     const short = button('部品のみ');
@@ -443,17 +464,21 @@ export async function mount(heading) {
     sync();
     showCode();
     reset.classList.add('pg-reset');
-    reset.onclick = () => { Object.assign(values, initial); update(); };
+    reset.onclick = () => { Object.assign(values, initial); update(); gestures.push({kind:'reset'}); draw(); };
+    resetView.onclick = () => { cancelContacts(); gestures.push({kind:'reset'}); draw(); };
 
     // Keep one session alive while editing. Coalesce changes during startup or
     // GPU work, but never apply a click to a configuration that hasn't rendered.
     let session, busy = false, dirty = true, disposed = false;
     const gestures = [];
+    let acceptsInput = false;
+    const contacts = new Map();
     function update() {
         sync();
         showCode();
         dirty = true;
         gestures.length = 0;
+        if (acceptsInput) { contacts.clear(); gestures.push({kind:'blur'}); }
         draw();
     }
     async function draw() {
@@ -470,13 +495,22 @@ export async function mount(heading) {
             }
             while (!disposed && (dirty || gestures.length)) {
                 const json = dirty ? JSON.stringify(values) : '';
-                const [x, y] = dirty ? [-1, -1] : gestures.shift();
+                const gesture = dirty ? null : gestures.shift();
                 dirty = false;
-                const state = JSON.parse(await session.play(json, x, y, canvas.width, canvas.height));
+                const state = JSON.parse(gesture && !Array.isArray(gesture)
+                    ? await session.interact(JSON.stringify(gesture), canvas.width, canvas.height)
+                    : await session.play(json, ...(gesture ?? [-1, -1]), canvas.width, canvas.height));
                 if (dirty || disposed) continue;
                 for (const key of Object.keys(initial)) values[key] = state[key];
                 // Use the same tick rounding after pointer input as in the numeric editor.
                 if (!json && values.step != null && values.value != null) normalize(values, 'value', values.value);
+                acceptsInput = state._acceptsInput === 'true';
+                const navigation = story.Fields.some(f => f.Name === 'onViewportChanged') && values.navigation != null
+                    && (values['navigation.panAxes'] !== 'None' || values['navigation.zoomAxes'] !== 'None');
+                canvas.style.touchAction = navigation || ('step' in values && 'value' in values) ? 'none' : 'auto';
+                instructions.textContent = navigation ? 'ドラッグで移動・ホイールで拡縮・1本指で移動・2本指でpinch。軸設定に従って操作します。' : '';
+                events.textContent = story.Fields.filter(f => f.Kind === 'event' && state[f.Name] != null)
+                    .map(f => f.Name + ': ' + state[f.Name]).join(' / ');
                 sync();
                 showCode();
                 start.hidden = true;
@@ -511,16 +545,73 @@ export async function mount(heading) {
         draw();
     }
     start.onclick = event => start.querySelector('img') ? activate(event) : draw();
-    canvas.onclick = activate;
-    if ('step' in values && 'value' in values) {
-        canvas.style.touchAction = 'none';
-        canvas.onpointerdown = event => {
-            if (event.button !== 0) return;
-            canvas.setPointerCapture(event.pointerId);
-            activate(event);
-        };
-        canvas.onpointermove = event => { if (canvas.hasPointerCapture(event.pointerId)) activate(event); };
+    canvas.onclick = event => { if (!acceptsInput || !event.isTrusted || event.detail === 0) activate(event); };
+    function coordinates(event) {
+        const rect = canvas.getBoundingClientRect();
+        return {x:(event.clientX - rect.left) * 320 / rect.width, y:(event.clientY - rect.top) * 180 / rect.height};
     }
+    function queue(gesture) {
+        const previous = gestures.at(-1);
+        // Never merge across contacts, Down/Up/Cancel, settings or key transitions.
+        if (gesture.kind === 'pointer' && gesture.phase === 'Move'
+            && previous?.kind === 'pointer' && previous.phase === 'Move' && previous.id === gesture.id) {
+            gestures[gestures.length - 1] = gesture;
+        } else {
+            gestures.push(gesture);
+        }
+        draw();
+    }
+    function cancelContacts() {
+        if (!contacts.size) return;
+        contacts.clear();
+        gestures.push({kind:'blur'});
+    }
+    function pointer(event, phase) {
+        if (!acceptsInput) {
+            if ('step' in values && 'value' in values) {
+                if (phase === 'Down') { canvas.setPointerCapture(event.pointerId); activate(event); }
+                else if (phase === 'Move' && canvas.hasPointerCapture(event.pointerId)) activate(event);
+            }
+            return;
+        }
+        if (phase === 'Down') {
+            if (event.button !== 0) return;
+            canvas.focus({preventScroll:true});
+            canvas.setPointerCapture(event.pointerId);
+            contacts.set(event.pointerId, event.pointerType);
+        }
+        if (phase === 'Cancel' && !contacts.has(event.pointerId)) return;
+        if (phase === 'Up' || phase === 'Cancel') contacts.delete(event.pointerId);
+        queue({kind:'pointer', phase, id:event.pointerId,
+            device: event.pointerType === 'touch' ? 'Touch' : event.pointerType === 'pen' ? 'Pen' : 'Mouse', ...coordinates(event)});
+    }
+    canvas.onpointerdown = event => pointer(event, 'Down');
+    canvas.onpointermove = event => pointer(event, 'Move');
+    canvas.onpointerup = event => pointer(event, 'Up');
+    canvas.onpointercancel = event => pointer(event, 'Cancel');
+    canvas.onlostpointercapture = event => pointer(event, 'Cancel');
+    canvas.onpointerleave = event => { if (!contacts.has(event.pointerId)) pointer(event, 'Move'); };
+    canvas.addEventListener('wheel', event => {
+        if (!acceptsInput) return;
+        if (values.navigation != null && values['navigation.zoomAxes'] !== 'None') event.preventDefault();
+        const factor = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 180 : 1;
+        queue({kind:'wheel', ...coordinates(event), dx:event.deltaX * factor, dy:event.deltaY * factor});
+    }, {passive:false});
+    const keyNames = new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','Escape','Enter','Space']);
+    for (const type of ['keydown','keyup']) canvas.addEventListener(type, event => {
+        const key = event.code;
+        if (!acceptsInput || !keyNames.has(key)) return;
+        event.preventDefault();
+        queue({kind:'key', key, down:type === 'keydown', repeat:event.repeat,
+            modifiers:(event.shiftKey ? 1 : 0) | (event.ctrlKey ? 2 : 0) | (event.altKey ? 4 : 0) | (event.metaKey ? 8 : 0)});
+    });
+    canvas.onfocus = () => {
+        if (!acceptsInput) return;
+        queue({kind:'key', key:'Tab', down:true, repeat:false, modifiers:0});
+        queue({kind:'key', key:'Tab', down:false, repeat:false, modifiers:0});
+    };
+    canvas.onblur = () => { if (acceptsInput) { contacts.clear(); queue({kind:'blur'}); } };
+    window.addEventListener('blur', () => canvas.onblur());
     window.addEventListener('pagehide', event => {
         if (event.persisted) return;
         disposed = true;
