@@ -87,6 +87,9 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
     /// <summary>Gets the candidate session.</summary>
     public ITextInputCandidateSession? CandidateSession => _session as ITextInputCandidateSession;
 
+    /// <summary>Gets a value indicating whether the active or retiring input session owns a password editor.</summary>
+    public bool IsPasswordSession => _editor?.IsPassword == true;
+
     /// <summary>Gets the latest published geometry.</summary>
     public TextInputGeometry? Geometry { get; private set; }
 
@@ -176,6 +179,17 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
             else if (control && key.Key == Key.V && !editor.Widget.IsReadOnly)
             {
                 BeginPaste(editor);
+            }
+            else if (key.Key == Key.Enter && editor.AcceptsReturn && !editor.Widget.IsReadOnly)
+            {
+                TextEditingCommands.ReplaceSelection(editor.Document, "\n", TextEditOrigin.Keyboard);
+            }
+            else if (editor.AcceptsReturn && key.Key is Key.ArrowUp or Key.ArrowDown && editor.CurrentLayout is { } layout)
+            {
+                TextDocumentSnapshot snapshot = editor.Document.CaptureSnapshot();
+                Rect2D bounds = layout.GetCaretBounds(new(snapshot.Selection.Active, snapshot.Selection.ActiveAffinity));
+                UiTextCaret next = layout.HitTest(new(bounds.X, bounds.Y + (bounds.Height / 2) + ((key.Key == Key.ArrowDown ? 1 : -1) * MathF.Max(1, bounds.Height))));
+                editor.Document.TrySetSelection(snapshot.Revision, new(extend ? snapshot.Selection.Anchor : next.Position, next.Position, extend ? snapshot.Selection.AnchorAffinity : next.Affinity, next.Affinity), TextEditOrigin.Keyboard);
             }
             else
             {
@@ -299,6 +313,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
 
         TextInputTarget target = _targets.Resolve(window.KeyboardRoot, window.PresentationRoot, attachment.SurfaceId, Guid.NewGuid());
         _navigator = new UiTextDocumentNavigator(desired.Widget.LayoutProvider!);
+        _navigator.UpdateProvider(desired.Widget.LayoutProvider!, desired.IsPassword, desired.NavigationMaxWidth);
         ITextInputSession session = _service.Begin(target, documentToOwn, _navigator);
         _documentOwners.Remove(documentToOwn);
         _documentOwners.Add(documentToOwn, new(this));
@@ -451,7 +466,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
             return;
         }
 
-        Vector2 origin = new(window.BoundsInPresentation.X - _editor.HorizontalOffset + _editor.ContentBounds.X, window.BoundsInPresentation.Y + _editor.ContentBounds.Y);
+        Vector2 origin = new(window.BoundsInPresentation.X - _editor.HorizontalOffset + _editor.ContentBounds.X, window.BoundsInPresentation.Y - _editor.VerticalOffset + _editor.ContentBounds.Y);
         for (Lumyte.UI.UiElement? node = _editor; node is not null; node = node.Parent)
         {
             origin += new Vector2(node.Bounds.X, node.Bounds.Y) + (node.Parent is { } parent ? new Vector2(parent.ContentBounds.X, parent.ContentBounds.Y) : Vector2.Zero);
@@ -569,7 +584,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
     {
         if (_editor is { Widget.LayoutProvider: { } provider } && ReferenceEquals(_editor.InputHandler, this))
         {
-            _navigator?.UpdateProvider(provider);
+            _navigator?.UpdateProvider(provider, _editor.IsPassword, _editor.NavigationMaxWidth);
         }
     }
 
@@ -579,6 +594,11 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
 
     private void Copy(TextBox editor, bool cut)
     {
+        if (editor.IsPassword)
+        {
+            return;
+        }
+
         if (_clipboard is null || editor.Document is null)
         {
             return;

@@ -33,7 +33,7 @@ public sealed class TextDocumentTransaction : IDisposable
     {
         Check();
         TextDocument.ValidateRange(_state.Text, range);
-        string replacement = TextDocument.Normalize(text);
+        string replacement = _document.NormalizeInput(text);
         string result = _state.Text.Remove(range.Start, range.Length).Insert(range.Start, replacement);
         _document.ValidateText(result);
         TextDocument.ValidateSelection(result, selection);

@@ -23,6 +23,14 @@
 
 | 名前 | 接尾辞 | 主な引数・スロット | 定義 |
 | --- | --- | --- | --- |
+| [Autocomplete](components/autocomplete.md) | `.Collections.Compose` | `text`、`candidates`、`popupHost`、`itemTemplate`、`maxSuggestions`、`onSelected` | [宣言](../../../src/UI/Lumyte.UI.Collections/Compose.Autocomplete.cs) |
+| [DatePicker](components/date-picker.md) | `.TextEditing.Compose` | `value`、`min`、`max`、`layoutProvider`、`onChanged`、`onCommitted` | [宣言](../../../src/UI/Lumyte.UI.TextEditing/Compose.DatePicker.cs) |
+| [TimePicker](components/time-picker.md) | `.TextEditing.Compose` | `value`、`min`、`max`、`layoutProvider`、`onChanged`、`onCommitted` | [宣言](../../../src/UI/Lumyte.UI.TextEditing/Compose.TimePicker.cs) |
+| [TextArea](components/text-area.md) | `.TextEditing.Compose` | `text`、`wrapText`、`layoutProvider`、`onTextChanged`、`Background` | [宣言](../../../src/UI/Lumyte.UI.TextEditing/Compose.TextArea.cs) |
+| [PasswordBox](components/password-box.md) | `.TextEditing.Compose` | `text`、`layoutProvider`、`onTextChanged`、`Background` | [宣言](../../../src/UI/Lumyte.UI.TextEditing/Compose.PasswordBox.cs) |
+| [FormField](components/form-field.md) | `.Controls.Compose` | `isInvalid`、`Label`、`Editor`、`Validation` | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.FormField.cs) |
+| [ValidationMessage](components/validation-message.md) | `.Controls.Compose` | 通常の子として検証結果を表示 | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.FormField.cs) |
+| [SplitView](components/split-view.md) | `.Compose` | `orientation`、`dividerThickness`、`smallStep`、`largeStep`、`onChanged`、`onCommitted`、`Pane` | [宣言](../../../src/UI/Lumyte.UI/Compose.SplitView.cs) |
 | [BusyIndicator](components/busy-indicator.md) | `.Media.Compose` | `color` | [宣言](../../../src/UI/Lumyte.UI.Media/Compose.BusyIndicator.cs) |
 | [Button](components/button.md) | `.Compose` | `onClick`、`Background` | [宣言](../../../src/UI/Lumyte.UI/Compose.Button.cs) |
 | [CheckBox](components/check-box.md) | `.Controls.Compose` | `isChecked`、`onChanged`、`threeState`、`markSize`、`gap` | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.CheckBox.cs) |

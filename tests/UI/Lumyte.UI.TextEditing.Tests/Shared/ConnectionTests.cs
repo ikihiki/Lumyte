@@ -1,5 +1,6 @@
 using System.Globalization;
 using Lumyte.Graphics.Text.Parley;
+using Lumyte.Platform.Abstractions;
 using Lumyte.Platform.TextInput.Abstractions;
 using Lumyte.TextEditing;
 using Lumyte.UI.Controls;
@@ -50,12 +51,14 @@ public sealed partial class ConnectionTests
         /// <param name="numeric">An optional actual numeric editor declaration.</param>
         /// <param name="panel">Zero for none, one for Expander, two for tabs.</param>
         /// <param name="virtualized">Whether to place the editor in a bounded virtual item range.</param>
-        public Fixture(bool multipleEditors = false, bool decorated = false, bool scrolled = false, Compose.Definitions.NumericBox? numeric = null, int panel = 0, bool virtualized = false)
+        /// <param name="textEditor">An optional specialized text editor.</param>
+        /// <param name="clipboard">An optional borrowed clipboard probe.</param>
+        public Fixture(bool multipleEditors = false, bool decorated = false, bool scrolled = false, Compose.Definitions.NumericBox? numeric = null, int panel = 0, bool virtualized = false, Compose.Definitions.TextBox? textEditor = null, IClipboard? clipboard = null)
         {
             using Stream font = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fonts/DejaVuSans.ttf"));
             string family = _engine.AddFont(font);
             Provider = new ParleyUiTextLayoutProvider(_engine, new() { FontFamily = family });
-            Compose.Definitions.TextBox editor = numeric ?? new Compose.Definitions.TextBox()
+            Compose.Definitions.TextBox editor = textEditor ?? numeric ?? new Compose.Definitions.TextBox()
             {
                 Text = string.Empty,
                 LayoutProvider = Provider,
@@ -100,7 +103,7 @@ public sealed partial class ConnectionTests
             }
 
             _binding = binding.GetAwaiter().GetResult();
-            Connection = new(Surface, Windows, _registration.Window, Service, new Resolver());
+            Connection = new(Surface, Windows, _registration.Window, Service, new Resolver(), clipboard);
             Pump();
         }
 

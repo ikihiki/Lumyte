@@ -3,7 +3,8 @@
 形と用途から部品を探せます。一覧は模式図です。
 
 部品ページの見本を押すと、WebGPU 対応ブラウザーで C# が動きます。見出し右のコードアイコンでソースを開けます。
-全 49 部品のページで右上の Playground を開き、Controls からプロパティを変更して、見た目と C# コードを確認できます。
+Playground があるページでは右上から Controls を開き、プロパティを変更して見た目と C# コードを確認できます。
+入力ホストが必要な部品の操作と実行環境は、各ページの利用例と検証手順で確認してください。
 操作に応じて画面を変える方法は[状態とイベント](concepts/state.md)で扱います。親部品や専用ホストが必要な場合は、各ページのリンク先で試せます。キー操作は[入力対応ホスト](browser.md)で確認してください。
 
 [設定画面を作る](tutorial.md) ／ [使い分けのレシピ](recipes.md) ／ [API名で引く](api.md)
@@ -39,6 +40,11 @@
 - [範囲スライダー（RangeSlider）](components/range-slider.md) — 価格帯など、下端と上端を一つの範囲として操作します。
 - [数値入力（NumericBox）](components/numeric-box.md) — 金額や倍率をキーボードから正確に指定します。
 - [テキストボックス（TextBox）](components/text-box.md) — ユーザーが編集できる文字列を扱います。
+- [複数行入力（TextArea）](components/text-area.md) — 改行を含む説明文やコメントを編集します。
+- [パスワード入力（PasswordBox）](components/password-box.md) — 本文を伏せて入力します。
+- [入力候補（Autocomplete）](components/autocomplete.md) — 入力に応じて候補を絞り、選択します。
+- [日付入力（DatePicker）](components/date-picker.md) — 日付を入力して選択します。
+- [時刻入力（TimePicker）](components/time-picker.md) — 時刻を入力して選択します。
 - [IME候補（ImeCandidateView）](components/ime-candidate-view.md) — 変換中の候補一覧をアプリ側で表示します。
 
 ## レイアウト
@@ -51,6 +57,13 @@
 - [サイズ指定（SizedBox）](components/sized-box.md) — 余白や固定寸法の領域を確保します。
 - [スクロール領域（ScrollView）](components/scroll-view.md) — 決まった大きさの枠で長い内容を表示します。
 - [スクロールバー（ScrollBar）](components/scroll-bar.md) — 表示領域の位置を別の部品から変更します。
+
+- [分割ペイン（SplitView）](components/split-view.md) — ペインの境界を操作して領域を分配します。
+
+## フォーム
+
+- [入力項目（FormField）](components/form-field.md) — ラベル、入力欄、説明と検証結果をまとめます。
+- [検証メッセージ（ValidationMessage）](components/validation-message.md) — 入力の検証結果を表示します。
 
 ## 一覧とデータ
 
