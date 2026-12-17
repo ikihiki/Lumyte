@@ -44,6 +44,12 @@ node tools/docs/deploy/validate.mjs artifacts/documentation-site
 xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site --capture-previews
 ```
 
+CIでは、Native の CPU・統合テストをサイト生成・Browser 検証と別ジョブで並列実行する。
+共有する依存プロジェクトの出力を Native／Browser が上書きしないよう、別ワークスペースを使う。
+Native テストは `dotnet build tools/docs/Documentation.Tests.slnx -c Release` で両方を一括ビルドし、
+各プロジェクトを `dotnet test -c Release --no-build --no-restore` で実行する。
+テストを省略する設定ではなく、公開は両ジョブの成功後だけ行う。新しいコミットが来た場合は古い CI をキャンセルする。
+
 Nodeはここではブラウザー検証とCloudflare配信のために使い、サイトを生成しない。
 Browser検証はChromeと既存のsoftware WebGPU設定を使い、CSPを有効にした状態で、
 実画素・ポインター・クリック・キーボード・独立したリセット・内部の資源解放を確認する。
