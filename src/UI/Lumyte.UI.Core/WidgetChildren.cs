@@ -30,6 +30,8 @@ public sealed class WidgetChildren : IReadOnlyList<Widget>, ICompositionContent<
 
     internal bool IsPortal { get; }
 
+    internal bool IsRetained { get; private set; }
+
     /// <summary>Gets the child declaration at the specified position.</summary>
     /// <param name="index">The zero-based position.</param>
     /// <returns>The passive declaration.</returns>
@@ -92,6 +94,13 @@ public sealed class WidgetChildren : IReadOnlyList<Widget>, ICompositionContent<
 
     /// <inheritdoc/>
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    internal void RetainInitialization(WidgetChildren previous)
+    {
+        _items = previous._items;
+        _initialized = previous._initialized;
+        IsRetained = true;
+    }
 
     private static bool Contains(Widget root, Widget target)
     {

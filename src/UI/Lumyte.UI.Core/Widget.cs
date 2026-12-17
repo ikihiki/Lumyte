@@ -61,6 +61,11 @@ public abstract partial class Widget
             {
                 WidgetChildren before = ChildCollections[index];
                 WidgetChildren after = next.ChildCollections[index];
+                if (!RebuildsChildTree && !before.IsPortal && !after.IsPortal && !after.IsInitialized)
+                {
+                    after.RetainInitialization(before);
+                }
+
                 if (before.IsPortal && after.IsPortal && before.IsInitialized && !after.IsInitialized)
                 {
                     after.Initialize(before.Select(child => (UiDeclarationRecipe.Capture(child)

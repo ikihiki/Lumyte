@@ -78,7 +78,7 @@ public sealed partial class UiSurface
 
                         IReadOnlyList<UiElement>[] beforeSlots = baseline?.Slots(element) ?? element.Slots.Select(slot => (IReadOnlyList<UiElement>)slot).ToArray();
                         IReadOnlyList<UiElement> before = slotIndex < beforeSlots.Length ? beforeSlots[slotIndex] : Array.Empty<UiElement>();
-                        if (retainUninitialized && ReferenceEquals(element, changedRoot) && !widget.RebuildsChildTree && definition is { IsInitialized: false } && slotIndex < element.Slots.Count)
+                        if (retainUninitialized && ReferenceEquals(element, changedRoot) && !widget.RebuildsChildTree && (definition is { IsInitialized: false } or { IsRetained: true }) && slotIndex < element.Slots.Count)
                         {
                             slots[slotIndex] = before;
                             unchanged.UnionWith(before);

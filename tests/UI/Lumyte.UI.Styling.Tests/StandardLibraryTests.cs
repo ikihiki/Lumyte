@@ -267,6 +267,31 @@ public sealed class StandardLibraryTests
         Assert.Equal(0, drawing.LastRecordingCount);
     }
 
+    /// <summary>Reactive argument reconstruction retains explicit empty backgrounds and live children.</summary>
+    [Fact]
+    public void ReactiveButtonRetainsItsExplicitBackground()
+    {
+        var width = Lumyte.Signals.Signal.Create<float?>(40);
+        var fill = Lumyte.Signals.Signal.Create(new Lumyte.Mathematics.Colors.SRgba<float>(1, 0, 0, 1));
+        using var surface = new UiSurface(Standard.Button(width: width)[
+            Standard.Button.Background()[Array.Empty<Widget>()],
+            Standard.Rectangle(width: 10, height: 10, fill: fill)]);
+        surface.SetViewport(new(100, 40));
+        surface.UpdateLayout();
+        UiElement child = Assert.Single(surface.RootElement.Children);
+        fill.Value = new(0, 1, 0, 1);
+        surface.UpdateLayout();
+        width.Value = 60;
+        surface.UpdateLayout();
+        Assert.Same(child, Assert.Single(surface.RootElement.Children));
+        Assert.True(Assert.IsType<Lumyte.UI.Controls.Compose.Definitions.Button>(surface.Root).BackgroundChildren.IsInitialized);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        surface.Record(canvas);
+        FillRectCommand2D rectangle = Assert.Single(canvas.End().GetCommands<FillRectCommand2D>(0, 1).ToArray());
+        Assert.Equal(new Lumyte.Mathematics.Colors.SRgba<float>(0, 1, 0, 1), Assert.IsType<SolidPaintNode2D>(rectangle.Paint.Root).Color);
+    }
+
     private sealed class CustomButton : Widget
     {
         internal CustomButton(Action click)
