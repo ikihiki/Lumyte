@@ -84,6 +84,15 @@ JavaScript無効時は、通常のコードブロックと説明をそのまま�
 カードの「リセット」はiframeを残したままその例だけ作り直す。
 「停止」は子から終了応答を受けてからiframeを取り除く。ページ離脱時も解放する（戻る・進むキャッシュへの退避を除く）。
 
+### 2D 描画の Playground
+
+[線の太さ・線端・接合](../../docs/features/graphics/drawing2d/strokes.md)を最小の雛形にする。UI の属性を参照する部品見本とは異なり、描画は最初の `kind=drawing2d` の C# に書いた変数から編集欄を作る。任意の C# をブラウザーでコンパイルしない。
+
+1. `docs/features/graphics/drawing2d/<slug>.md` に `## Playground` と操作説明を 1 段落、その下に独立した実行例と `lumyte:verify` を書く。このディレクトリは共有 props から登録される。既存の `shapes.md` だけは従来どおり別に登録する。
+2. using の後は編集する初期値を 1 変数ずつ型付きで宣言する。対応するのは `int`、`float`、`bool`、`SRgba<float>` と `Lumyte.Graphics.Drawing2D` の列挙型。初期値は単独で評価できるリテラル、列挙値、色の生成式を使う。日本語名と数値の範囲は `Assets/playground.js` の `hints` と `limits` に足す。
+3. 次に `void Draw(Canvas2D canvas)` の本体を書き、操作回数など描画に不要な変数は関数の後に宣言する。最後は `return new DrawingExample2D(record: Draw, ...)` で終える。`ControlsGenerator.Drawing.cs` が編集値と C# の変数を接続し、「描画のみ」には宣言と関数の中身、「プレビュー全体」には実行例全体を出力する。入力で値を変える場合も同じ変数を使う。
+4. `SiteNavigation` の「描画 Playground」、基本図形、サンプル一覧から案内する。`drawing-guides.mjs` に変更する変数と期待する C# リテラルを追加する。`--capture-previews` で得た `controls.json` の最初の画像を一覧・編集欄で共有する。画面の操作、コードの更新、リセット前後の一致と WebGPU なしでの編集を検査する。変更後のコピー用コードは `artifacts/documentation-browser-tests/drawing-sources.json` で確認できる。
+
 ### 部品の Playground
 
 部品ページの右上にある Playground または `#playground` から、見本とは独立したプレビューを編集する。
@@ -229,6 +238,8 @@ URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作
 
 [コインラン](../../docs/features/game/README.md)のように、`DrawingExample2D` の `advance` に方向と経過秒数を受け取る更新処理を渡し、`playing` で次のフレームが必要かを返す。停止中は描画を続けず、ポインターやキーの入力で再開する。描画処理 `record` 自体では時間を進めない。
 操作の結果は `caption` で表示し、`lumyte:verify` では経過秒数を明示して再現する。キーボード操作、実際の画素、再生後の状態は `browser-tests/engine-guides.mjs` でも確かめる。
+
+[アニメーションプレイヤー](../../docs/features/animation/player.md)のように、有限の再生時間を持つ例だけ `timeline: new DrawingTimeline(...)` を指定する。現在位置は C# のサンプル時刻を秒で返し、シークでは停止と値の再評価を一緒に行う。再生速度は C# 側で 1 回だけ適用する。描画面のクリックと操作欄の再生ボタンは同じ `click` を呼ぶ。ゲームはタイムラインを指定せず、矢印キーを移動に使えるようにする。
 
 ### UI の学習ページと演習
 

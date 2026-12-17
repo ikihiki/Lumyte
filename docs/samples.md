@@ -13,6 +13,15 @@
 
 [専用画面の一覧](#ブラウザーで直接開く) ／ [ローカルの実行 ID](#手元での実行と検証) ／ [値とボタンの例](#値の変化を試すwebgpu不要)
 
+## 描画 Playground とアニメーション
+
+見本で設定を動かすと、その値を使った C# をコピーできます。「描画のみ」は記録中の `canvas` 用、「プレビュー全体」は教材 Runner 用です。WebGPU で動かすにはプレビューをクリックします。下の「コードと操作例」は編集とは独立した初期値で起動します。
+
+- 図形：[色と大きさ](features/graphics/drawing2d/paint.md) ／ [線の太さ・端・角](features/graphics/drawing2d/strokes.md) ／ [ベジェ曲線](features/graphics/drawing2d/curves.md) ／ [塗り規則](features/graphics/drawing2d/paths.md)
+- 表現：[グラデーション](features/graphics/drawing2d/gradients.md) ／ [回転と拡大](features/graphics/drawing2d/transform.md) ／ [クリップ範囲](features/graphics/drawing2d/clip.md) ／ [レイヤー合成](features/graphics/drawing2d/layers.md)
+- 時間：[イージングを比較](features/animation/easing.md) ／ [移動と拡大を同期・シーク](features/animation/player.md)
+- WebGPU 不要：[バッファを順に返す](features/execution/README.md#example-buffer-return) ／ [処理の順番を組む](features/pipelines/README.md)
+
 ## UI：操作から表示まで
 
 [最初のボタン](features/ui/getting-started.md) → [設定画面の完成版](features/ui/tutorial.md) ／ [三つの完成例から選ぶ](features/ui/showcase.md)

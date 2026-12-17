@@ -52,6 +52,36 @@ export async function verifyEngineGuides({ origin, call, evaluate, wait, ready, 
     await wait(current + '.Playing', 'Animation started');
     await wait(`!${current}.Playing && ${current}.X === 296 && ${current}.Y === 296`, 'Animation finished');
 
+    await open('animation/player', 'player');
+    const transport = "document.querySelector('.example iframe').contentDocument.querySelector('.timeline')";
+    await evaluate(`(() => {
+        const bar = ${transport}, rate = bar.querySelector('select'), seek = bar.querySelector('input');
+        rate.value = '2';
+        rate.dispatchEvent(new Event('change'));
+        for (const at of [0.25, 1.5, 1]) {
+            seek.value = String(at);
+            seek.dispatchEvent(new Event('input'));
+        }
+    })()`);
+    await wait(`${current}.Position === 1 && !${current}.Playing`, 'Seek pauses both tracks');
+    const middle = await state(0);
+    assert.equal(middle.X, 160);
+    assert.equal(middle.Y, 14);
+    const pixel = await capture(0, 'player-seek');
+    assert.ok(pixel(169, 90)[0] > 215 && pixel(169, 90)[2] < 40, 'Coin at midpoint');
+    const toggle = transport + ".querySelector('button:nth-child(2)').click()";
+    await evaluate(toggle);
+    await wait(`${current}.Playing && ${current}.Position > 1`, 'Resume playback');
+    await evaluate(toggle);
+    await wait(`!${current}.Playing && ${current}.Position < 2`, 'Pause playback');
+    await evaluate(toggle);
+    await wait(`${current}.Position === 2 && !${current}.Playing`, 'Both tracks finish');
+    await evaluate(transport + ".querySelector('button').click()");
+    await wait(current + '.Position === 0', 'Rewind');
+    assert.equal(await evaluate(transport + ".querySelector('select').value"), '2');
+    await evaluate("document.querySelector('#example-player button[data-example-src]').click()");
+    await wait(transport + ".querySelector('select').value === '1'", 'Reset also restores playback speed');
+
     await call('Page.navigate', { url: origin + '/interactive/audio/browser/index.html' });
     async function press(id) {
         await wait(`document.querySelector('#${id}:enabled')`, 'Audio ' + id + ' ready', origin + '/interactive/audio/browser/');

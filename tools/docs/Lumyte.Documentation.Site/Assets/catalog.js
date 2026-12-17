@@ -120,3 +120,27 @@ function followMovedExample() {
 }
 followMovedExample();
 window.addEventListener('hashchange', followMovedExample);
+
+// Reuse the initial C# frames. Browsing this gallery must never start WebGPU.
+function drawingGallery() {
+    if (!/^\/guides\/graphics\/(?:drawing2d\/shapes\/)?(?:index\.html)?$/.test(location.pathname)) return;
+    const list = document.querySelector('article #描画-playground + ul, article #描画-playground + p + ul');
+    if (!list) return;
+    list.classList.add('drawing-grid');
+    for (const item of list.children) {
+        const link = item.querySelector('a');
+        if (!link || link.origin !== location.origin) continue;
+        const caption = document.createElement('span');
+        caption.textContent = item.textContent.slice(link.textContent.length).replace(/^\s*—\s*/, '');
+        link.append(caption);
+        item.replaceChildren(link);
+        fetch(new URL('controls.json', link.href)).then(r => r.ok ? r.json() : null).then(story => {
+            if (!story?.Poster?.startsWith('data:image/png;base64,')) return;
+            const image = new Image(320, 180);
+            image.alt = '';
+            image.src = story.Poster;
+            link.prepend(image);
+        }).catch(() => { /* The ordinary link works even without the optional poster. */ });
+    }
+}
+drawingGallery();

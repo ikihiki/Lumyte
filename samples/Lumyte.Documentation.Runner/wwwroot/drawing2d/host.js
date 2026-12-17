@@ -69,6 +69,56 @@ document.addEventListener('visibilitychange', () => {
     schedule();
 });
 
+// Both the standalone and embedded hosts load this module. Only seekable
+// examples get a transport; C# remains the source of the current time.
+let transport;
+function createTransport() {
+    const controls = document.createElement('div');
+    controls.className = 'timeline';
+    controls.setAttribute('role', 'group');
+    controls.setAttribute('aria-label', 'アニメーションの操作');
+    const toggle = document.createElement('button');
+    toggle.onclick = () => input('click');
+    const rewind = document.createElement('button');
+    rewind.textContent = '先頭';
+    rewind.onclick = () => input('seek', 0);
+    const seek = document.createElement('input');
+    seek.type = 'range';
+    seek.min = '0';
+    seek.step = '0.01';
+    seek.setAttribute('aria-label', '時刻（秒）');
+    let requested, seeking = false;
+    seek.oninput = async () => {
+        requested = seek.valueAsNumber;
+        if (seeking) return;
+        seeking = true;
+        while (requested !== undefined) {
+            const time = requested;
+            requested = undefined;
+            await input('seek', time);
+        }
+        seeking = false;
+    };
+    const rate = document.createElement('select');
+    rate.setAttribute('aria-label', '再生速度');
+    for (const speed of ['0.5', '1', '2']) rate.add(new Option(speed + ' 倍', speed));
+    rate.value = '1';
+    rate.onchange = () => input('speed', Number(rate.value));
+    const label = document.createElement('span');
+    controls.append(rewind, toggle, seek, label, rate);
+    canvas.after(controls);
+    status.setAttribute('aria-live', 'off');
+    return (state, action) => {
+        if (action === 'reset') rate.value = '1';
+        toggle.textContent = state.Playing ? '一時停止' : state.Position >= state.Duration ? 'もう一度' : '再生';
+        seek.max = String(state.Duration);
+        if (requested === undefined) seek.value = String(state.Position);
+        const seconds = state.Position.toFixed(2) + ' 秒';
+        label.textContent = seconds;
+        seek.setAttribute('aria-valuetext', seconds + ' / ' + state.Duration + ' 秒');
+    };
+}
+
 function input(action, x = 0, y = 0) {
     queue = queue.then(async () => {
         await ready;
@@ -78,6 +128,10 @@ function input(action, x = 0, y = 0) {
         lastWidth = width;
         const state = JSON.parse(await session.input(action, x, y, width, height));
         globalThis.documentationState = state;
+        if (state.Duration > 0) {
+            transport ??= createTransport();
+            transport(state, action);
+        }
         status.dataset.result = 'ready';
         status.dataset.frames = String(state.Frames);
         const label = state.Caption ?? `C# / WebGPU · (${state.X}, ${state.Y}) · revision ${state.Revision} · frame ${state.Frames}`;
@@ -126,7 +180,7 @@ canvas.addEventListener('click', event => {
     input('click');
 });
 canvas.addEventListener('keydown', event => {
-    if (globalThis.documentationState?.Timed && event.key.startsWith('Arrow')) {
+    if (globalThis.documentationState?.Timed && !transport && event.key.startsWith('Arrow')) {
         event.preventDefault();
         keys.add(event.key);
         schedule();

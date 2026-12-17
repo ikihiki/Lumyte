@@ -16,6 +16,8 @@ var full = new ResourceAddress(id, variant: "full");
 
 `icon` という名前だけでは縮小されません。アプリ側で元のバイト列を読み、形式に合うデコーダーで画素に変換し、用途別にサイズを決める処理を登録します。
 
+デコード結果を共有するには、[変換の例](README.md#実行するコード)の `MeshStage` にならい、変換元を選ぶ `GetInput` で `new ResourceAddress(output.Id)` を返します。用途を区別するのは出力を作る `BuildAsync` の中です。`context.Address.Variant` が `"icon"` なら縮小し、`"full"` なら元の寸法を使います。
+
 ## 2. 読み込みと更新を試す
 
 [ローカルの実行例](README.md#手元での実行と検証)は画像の代わりに小さな JSON を使います。次のコマンドで同じ入力を二つの用途に変換し、ファイルの変更、再取得、解放を確認できます。PNG のデコーダーを実行する例ではありません。
@@ -24,10 +26,24 @@ var full = new ResourceAddress(id, variant: "full");
 dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/resources/README.md#public-api
 ```
 
-元データを更新しても、使用中の描画が途中から別の世代を参照しないようにします。論理的な参照は持ち続け、描画に使う世代を取得し、その世代の使用が終わってから返します。
+出力の `Existing lease` は更新前の 3 頂点、`same handle after reload` は更新後の 6 頂点です。画像を差し替えても古い絵のままなら、最初に [`Pin()`](../../../src/Core/Lumyte.Resources/ResourceReference.cs) で取得した世代を使い続けていないか調べます。`ResourceReference` は持ち続け、描画ごとに世代を取得し、使い終えたら返します。
 
 ## 3. 描画する
 
 デコード済みの画素を GPU テクスチャに転送して、[2D の画像描画](../graphics/rendering.md)または [UI の Image](../ui/components/image.md) に渡します。画面が空なら、元ファイル、変換後の幅と高さ、テクスチャの寿命、描画先のサイズの順に調べます。
+
+## チャレンジ：高解像度のアイコンでレイアウトをずらさない
+
+[読み込み待ちの見本](../ui/components/image.md#読み込み待ち)で、2 本の線の間に画像の場所を確保する引数を探してください。64 × 64 画素の画像全体を表示し、読み込み前も後も 32 × 32 の領域を使うには、どの寸法を指定しますか。
+
+<!-- docs:hint -->
+
+[`PreparedImage`](../../../src/UI/Lumyte.UI.Media/PreparedImage.cs) の `intrinsicSize` はレイアウトに伝える大きさ、`source` はテクスチャから切り出す範囲です。
+
+<!-- docs:answer -->
+
+待機中は `Image(placeholderSize: new System.Numerics.Vector2(32, 32))`、準備後は `Image(source: new PreparedImage(image, new(32, 32), new(0, 0, 64, 64)))` とします。`image` は準備済みの `Image2D` です。切り出す範囲まで 32 × 32 にすると左上の 4 分の 1 しか映りません。テクスチャは GPU が使い終えるまで保持します。
+
+<!-- docs:end -->
 
 [ファイルと世代管理の API](../../../src/Core/Lumyte.Resources/README.md) ／ [GPU 資源の登録](../../../src/Graphics/Lumyte.Resources.Graphics/README.md) ／ [2D レンダラーの取得](../../../src/Graphics/Lumyte.Resources.Graphics.Drawing2D/README.md)

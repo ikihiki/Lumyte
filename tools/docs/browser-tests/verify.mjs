@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { verifySourceCopy } from './copy-source.mjs';
 import { verifyGuideLinks } from './guide-links.mjs';
+import { verifyDrawingGuides } from './drawing-guides.mjs';
 import { verifyEngineGuides } from './engine-guides.mjs';
 import { capturePreviews } from './capture-previews.mjs';
 import { browserGpuArguments, installBrowserGpuAudit, verifySoftwareWebGpu } from '../../graphics/browser-gpu.mjs';
@@ -319,6 +320,10 @@ try {
         ['キー割り当て','input/overview'], ['画像を読み込む','resources/images'], ['設定を保存','resources/settings'],
         ['Signals','signals/overview'], ['コインラン','game/overview'], ['当たり判定','game/collection'],
         ['ゲームメニュー','ui/tutorial/game'], ['ポーズの仕組み','game/worlds'], ['更新を止める','game/worlds'],
+        ['シーク','animation/player'], ['線の太さ','graphics/drawing2d/strokes'], ['塗り規則','graphics/drawing2d/paths'],
+        ['クリッピング','graphics/drawing2d/clip'], ['グラデーション','graphics/drawing2d/gradients'],
+        ['RenderGraph','graphics/render-graph'], ['シェーダー','graphics/shaders'],
+        ['メモリ管理','execution/ownership'], ['完了通知','pipelines/overview'], ['バッファの返却','execution/overview'],
         ['イージング','animation/easing'], ['東京駅','maps/openfreemap'], ['スプライト','graphics/rendering'],
     ]) {
         await evaluate(`(() => {
@@ -397,6 +402,7 @@ try {
         await wait("location.pathname==='/' && typeof window.lumytePreviewRuntime==='function'", 'preview host');
         await capturePreviews({ root, call, evaluate });
     }
+    await verifyDrawingGuides({ origin, call, evaluate, wait, output });
     await verifyEngineGuides({ origin, call, evaluate, wait, ready, click, move, capture, state });
     await verifySignals();
     await evaluate(`document.querySelector('iframe').scrollIntoView({block:'center',behavior:'instant'})`);
@@ -736,9 +742,18 @@ try {
     result.charts = chartResults;
     assert.deepEqual(errors,[],'No chart JS/.NET/WebGPU errors are allowed');
     errors.length = 0;
-    await call('Page.addScriptToEvaluateOnNewDocument', {source:"Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true});"});
+    await call('Page.addScriptToEvaluateOnNewDocument', {source:`
+        // Exercise both forms of unavailable WebGPU: missing API and missing adapter.
+        Object.defineProperty(navigator, 'gpu', {
+            value: location.pathname === '/guides/graphics/drawing2d/strokes/' ? {requestAdapter:async () => null} : undefined,
+            configurable: true,
+        });
+    `});
+    await verifyDrawingGuides({ origin, call, evaluate, wait, output }, true);
     // Collision, world and UI contracts can also run as value-only examples without a GPU.
     for (const [page, id, initial, changed, last = changed] of [
+        ['execution/overview', 'buffer-return', {'返却済み':'0 / 2', '計上額（バイト）':'65536'},
+            {'返却済み':'1 / 2', '計上額（バイト）':'65536'}, {'返却済み':'2 / 2', '計上額（バイト）':'0'}],
         ['game/collection', 'hit', {'中心の距離':'16', 'コイン':'残り 1 枚', '得点':'0'},
             {'中心の距離':'15', 'コイン':'残り 1 枚', '得点':'0'}, {'中心の距離':'14', 'コイン':'取得済み', '得点':'1'}],
         ['game/worlds', 'pause', {'ゲームの更新':'進む', 'ゲームの描画':'表示', 'ゲームの入力':'受け取る'},

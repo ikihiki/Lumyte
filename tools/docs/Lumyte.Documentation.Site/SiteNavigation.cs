@@ -34,7 +34,7 @@ public static class SiteNavigation
             ("state-machines/README", "許可した操作だけを受け付ける"),
             ("resources/README", "同じファイルを別用途に使い分ける"),
             ("pipelines/README", "処理の順序と依存関係を組み立てる"),
-            ("execution/README", "準備と仕事の実行を区別する"),
+            ("execution/README", "仕事を進めるスレッドと完了時点を調べる"),
             ("platform/windows", "Windows で単一ウィンドウを開く"),
             ("diagnostics/README", "サーバーなしで診断コマンドを読む"),
         ]),
@@ -42,10 +42,9 @@ public static class SiteNavigation
             ("game/movement", "入力を移動量に変え、画面の中に収める"),
             ("game/collection", "距離で当たりを判定し、得点を一度だけ増やす"),
             ("game/worlds", "ポーズ中は更新だけを止める"),
-            ("graphics/drawing2d/paint", "色とサイズを動かして比較する"),
-            ("graphics/text-browser", "フォントと折り返しを確認する"),
-            ("graphics/rendering", "図形から画像・SVG・レイヤーへ進む"),
+            ("execution/ownership", "非同期処理が読み終わるまでバッファを保持する"),
             ("animation/easing", "同じ時間で異なる動きを比べる"),
+            ("animation/player", "再生・一時停止・シークと速度変更を試す"),
             ("animation/state-machine", "再生の終了を次の状態への合図にする"),
             ("audio/openal", "デスクトップで再生する"),
             ("resources/images", "ファイルから描画までの手順を追う"),
@@ -54,11 +53,29 @@ public static class SiteNavigation
             ("maps/openfreemap", "通信と帰属の条件を確認して東京駅を表示する"),
             ("signals/async", "値を残したまま通知を止める"),
         ]),
+        ("描画 Playground", [
+            ("graphics/drawing2d/paint", "基準の円と半径や色を比べる"),
+            ("graphics/drawing2d/strokes", "端と角の形を切り替える"),
+            ("graphics/drawing2d/curves", "制御点を動かして弧を描く"),
+            ("graphics/drawing2d/paths", "内枠の向きで穴を開ける"),
+            ("graphics/drawing2d/gradients", "色の位置と繰り返しを変える"),
+            ("graphics/drawing2d/transform", "矢印を回転・拡大・反転する"),
+            ("graphics/drawing2d/clip", "固定した窓の奥で図形を動かす"),
+            ("graphics/drawing2d/layers", "重なりの色と不透明度を比べる"),
+        ]),
+        ("画像と文字", [
+            ("graphics/text-browser", "フォントと折り返しを確認する"),
+            ("graphics/rendering", "図形から画像・SVG・レイヤーへ進む"),
+        ]),
+        ("GPU プログラミング", [
+            ("graphics/gpu", "1 フレームの記録・送信・完了を追う"),
+            ("graphics/shaders", "ブレンドとマスクで結果を変える"),
+            ("graphics/render-graph", "不要なパスの除去と画像の読み戻しを追う"),
+        ]),
         ("実行環境・連携", [
             ("graphics/browser", "WebGPU の制限値を調べる"),
             ("graphics/native", "Vulkan と wgpu を比べる"),
             ("graphics/direct3d12", "ハードウェアと WARP を切り替える"),
-            ("graphics/gpu", "デバイスから描画命令の送信までを追う"),
             ("audio/execution-browser", "ブラウザーで処理の完了を確認する"),
             ("audio/execution", "音声処理を所有スレッドへ渡す"),
             ("diagnostics/remote", "別プロセスのゲームと接続する"),
@@ -258,9 +275,12 @@ public static class SiteNavigation
             index.Append("- [").Append(name).Append("](").Append(category.Key).AppendLine("/index.md)");
             bool ui = category.Key == "ui";
             var landing = new StringBuilder("# " + name + "\n\n");
-            landing.AppendLine(ui
-                ? "初めての方はクイックスタートでボタンを押し、次に設定画面を作ってみましょう。各例は前のページのコードなしで試せます。"
-                : "目的に合う項目を選んでください。各例は単独で読めます。").AppendLine();
+            landing.AppendLine(category.Key switch
+            {
+                "ui" => "初めての方はクイックスタートでボタンを押し、次に設定画面を作ってみましょう。各例は前のページのコードなしで試せます。",
+                "graphics" => "まずは基本図形から。描画 Playground では値を変えると C# と描画が連動します。WebGPU がない環境でも公開サイトでコードを試せます。画面に届く仕組みは GPU プログラミングで説明します。",
+                _ => "目的に合う項目を選んでください。各例は単独で読めます。",
+            }).AppendLine();
             if (ui)
             {
                 landing.AppendLine("[クイックスタート](getting-started/index.md) ／ [仕組みを知る](overview/index.md) ／ [部品を探す](components/index.md) ／ [API](api/index.md) ／ [症状から調べる](troubleshooting/index.md)").AppendLine();

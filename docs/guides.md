@@ -8,11 +8,18 @@
 - **UI**：[最初のボタン](features/ui/getting-started.md) → [設定画面](features/ui/tutorial.md) → [商品管理](features/ui/tutorial/products.md) → [ゲームメニュー](features/ui/tutorial/game.md)
 - **地図**：[ブラウザーで触る](features/maps/browser.md) → [同梱データで試す](features/maps/README.md) → [東京駅周辺を表示](features/maps/openfreemap.md)
 
+## 描いて動かす
+
+- 形を決める：[基本図形](features/graphics/drawing2d/shapes.md) → [色と大きさ](features/graphics/drawing2d/paint.md) → [線端と接合](features/graphics/drawing2d/strokes.md) → [曲線](features/graphics/drawing2d/curves.md)
+- 塗りを選ぶ：[穴の開け方](features/graphics/drawing2d/paths.md) → [グラデーション](features/graphics/drawing2d/gradients.md) → [レイヤーの合成](features/graphics/drawing2d/layers.md)
+- 画面を動かす：[回転・拡大](features/graphics/drawing2d/transform.md) → [クリッピング](features/graphics/drawing2d/clip.md) → [時間と速度](features/animation/player.md)
+
 ## 仕組みを知る
 
 - 入力から表示まで：[入力](features/input/README.md) → [状態の更新](features/signals/README.md) → [宣言的な構成](features/composition/README.md) → [UI の仕組み](features/ui/overview.md)
 - 素材から画面まで：[リソース](features/resources/README.md) → [2D 描画](features/graphics/drawing2d/shapes.md) → [GPU の役割](features/graphics/gpu.md)
-- 処理の流れ：[実行の準備](features/execution/README.md) → [パイプライン](features/pipelines/README.md) → [診断](features/diagnostics/README.md)
+- GPU の処理：[描画の記録と完了](features/graphics/gpu.md) → [シェーダーと描画状態](features/graphics/shaders.md) → [RenderGraph](features/graphics/render-graph.md)
+- 処理の流れ：[実行の準備](features/execution/README.md) → [バッファの所有と返却](features/execution/ownership.md) → [パイプライン](features/pipelines/README.md) → [診断](features/diagnostics/README.md)
 
 ## 実装中に調べる
 

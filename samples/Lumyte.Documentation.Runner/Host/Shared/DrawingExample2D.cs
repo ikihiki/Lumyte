@@ -13,6 +13,7 @@ namespace Lumyte.Documentation.Examples;
 /// <param name="playing">Requests another frame without keyboard input.</param>
 /// <param name="caption">Readable game or experiment state.</param>
 /// <param name="tap">Optional point-specific activation, distinct from a keyboard click.</param>
+/// <param name="timeline">Optional transport controls for animation lessons.</param>
 public sealed class DrawingExample2D(
     Action<Canvas2D> record,
     Func<DrawingExampleState> snapshot,
@@ -22,9 +23,13 @@ public sealed class DrawingExample2D(
     Action<Vector2, float>? advance = null,
     Func<bool>? playing = null,
     Func<string>? caption = null,
-    Action<Vector2>? tap = null) : IDisposable
+    Action<Vector2>? tap = null,
+    DrawingTimeline? timeline = null) : IDisposable
 {
     private bool _disposed;
+
+    /// <summary>Gets optional controls for sampling a finite animation.</summary>
+    public DrawingTimeline? Timeline { get; } = timeline;
 
     /// <summary>Gets a value indicating whether this example accepts timed input.</summary>
     public bool IsTimed => advance is not null;

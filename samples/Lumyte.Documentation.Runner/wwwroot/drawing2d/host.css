@@ -12,3 +12,14 @@ canvas:focus-visible { outline: 3px solid #087ea4; outline-offset: 2px; }
 .swatch body { display: block; padding: 0; background: white; }
 .swatch canvas { border-radius: 0; outline: none; }
 .swatch output { display: none; }
+
+body:has(.timeline) { padding-block: 10px; gap: 8px; }
+.timeline { display: flex; align-items: center; gap: 5px; width: min(100%, 410px); font-size: 12px; font-variant-numeric: tabular-nums; }
+.timeline :is(button,select) { border: 1px solid var(--host-border); border-radius: 6px; background: var(--host-button); color: inherit; padding: 5px; font: inherit; cursor: pointer; }
+.timeline button:nth-child(2) { min-width: 5.4em; background: #087767; color: #fff; }
+.timeline input { min-width: 56px; flex: 1; margin: 0; accent-color: #087767; }
+.timeline span { white-space: nowrap; }
+@media (max-width: 335px) {
+  .timeline { flex-wrap: wrap; justify-content: center; }
+  .timeline input { order: -1; flex-basis: 100%; }
+}

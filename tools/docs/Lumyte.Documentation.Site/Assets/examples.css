@@ -363,12 +363,12 @@ article .component-grid { padding-left: 0; }
 /* The live canvas has the same coordinate system and backdrop as its story. */
 .pg-area { background: white; }
 .pg-stage {
-  display: grid; position: relative; place-items: center; min-height: 180px;
+  display: grid; grid-template-columns: minmax(0, 1fr); position: relative; place-items: center; min-height: 180px;
   color: #04685e; overflow: hidden;
 }
 .pg-stage.pg-dark { background: #0d121a; color: #c2eeeb; }
 .pg-stage canvas, .pg-start {
-  max-width: 100%; width: 320px; height: auto; aspect-ratio: 16 / 9; grid-area: 1/1;
+  min-width: 0; max-width: 100%; width: 320px; height: auto; aspect-ratio: 16 / 9; grid-area: 1/1;
   border: none; padding: 0; background: transparent; color: inherit; cursor: pointer;
 }
 .pg-stage canvas { touch-action: manipulation; }
@@ -503,4 +503,22 @@ article :is(.lesson-hint, .lesson-answer, .lesson-source) > summary:focus-visibl
 article :is(.lesson-hint, .lesson-answer, .lesson-source)[open] { padding-bottom: .3rem; }
 @media (max-width: 440px) {
     article :is(.lesson-hint, .lesson-answer, .lesson-source) { padding-inline: .5rem; }
+}
+
+article .drawing-grid {
+  padding: 0; list-style: none; display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+article .drawing-grid li { margin: 0; min-width: 0; }
+article .drawing-grid a {
+  display: block; height: 100%; padding: 12px; border: 1px solid var(--docs-line);
+  border-radius: 10px; text-decoration: none; font-weight: 600; color: var(--docs-fg);
+}
+article .drawing-grid a:is(:hover,:focus-visible) { border-color: var(--docs-accent); background: var(--docs-soft); }
+.drawing-grid img { display: block; width: 100%; height: auto; margin-bottom: 10px; border-radius: 6px; }
+.drawing-grid span { display: block; font-weight: normal; color: var(--docs-muted); font-size: .85rem; }
+.pg-drawing .pg-source pre { max-height: 22rem; }
+.pg-drawing .pg-toolbar { flex-wrap: wrap; }
+@container (max-width: 610px) {
+  .pg-drawing .pg-default::before { content: "初期 "; }
 }
