@@ -3,7 +3,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Shared/**/*.cs;$(LumyteTestCategory)/**/*.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/**/*.cs;$(MSBuildProjectDirectory)/$(LumyteTestCategory)/**/*.cs" />
   </ItemGroup>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -21,10 +21,16 @@
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <ProjectReference Include="../../../src/Maps/Lumyte.Maps/Lumyte.Maps.csproj" />
     <ProjectReference Include="../../../src/Core/Lumyte.Memory/Lumyte.Memory.csproj" />
-    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Vulkan/Lumyte.Graphics.Vulkan.csproj" />
-    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Wgpu/Lumyte.Graphics.Wgpu.csproj" />
-    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Direct3D12/Lumyte.Graphics.Direct3D12.csproj" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Vulkan/Lumyte.Graphics.Vulkan.csproj" Condition="'$(LumyteTestCategory)' == 'Gpu'" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Wgpu/Lumyte.Graphics.Wgpu.csproj" Condition="'$(LumyteTestCategory)' == 'Gpu'" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Direct3D12/Lumyte.Graphics.Direct3D12.csproj" Condition="'$(LumyteTestCategory)' == 'Gpu'" />
     <ProjectReference Include="../../../src/Maps/Lumyte.Maps.UI/Lumyte.Maps.UI.csproj" />
     <ProjectReference Include="../../../src/Core/Lumyte.Resources.Execution/Lumyte.Resources.Execution.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Shared/Fake2D.cs" Link="Fixtures/Fake2D.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Condition="'$(LumyteTestCategory)' == 'Cpu'" Include="Fixtures/Fake2D/*.verified.json.gz" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

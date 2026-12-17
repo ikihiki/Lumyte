@@ -32,4 +32,8 @@
   <ItemGroup>
     <None Include="../../Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/LICENSE.txt" Link="Fonts/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../benchmarks/Graphics/Shared/CpuGraphics/Lumyte.Graphics.BenchmarkDevice.csproj" />
+    <Compile Include="../../Shared/Fake2D.cs" Link="Fixtures/Fake2D.cs" />
+  </ItemGroup>
 </Project>

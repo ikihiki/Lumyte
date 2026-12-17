@@ -14,9 +14,14 @@ Vulkan retains cold-cache capacity and documentation-runner pipeline validation.
 
 The common Vulkan/wgpu GPU assembly contains shared helpers that reference both
 APIs; both compile-time references are still necessary. Explicit GpuBackend
-traits select execution without dropping non-prefixed test names. Drawing and
-Maps software contracts run in Vulkan; SVG, wgpu lifetime and UI application
-contracts run in wgpu; Hosting contracts carry per-method backend traits.
+traits select execution without dropping non-prefixed test names. Drawing and remaining rasterizer contracts run in Vulkan; wgpu lifetime and
+image-layer compositor contracts run in wgpu. Hosting contracts carry per-method
+backend traits. SVG lowering and hosted UI drawing contracts are CPU tests using
+Fake2D; generic paint pixel conformance lives in the Graphics suite. Map command
+contracts run on Fake2D in CPU tests; rasterizer-specific fixtures live in
+Lumyte.Graphics.Drawing.Conformance.Tests.Gpu. Physical desktop/browser
+presentation benchmarks are isolated in
+Lumyte.Graphics.Presentation.Benchmark.Tests.Gpu and remain opt-in.
 
 Hardware-specific desktop/browser benchmarks and Radeon-specific integrated
 benchmark oracles are not software GPU CI targets. Their sources remain for

@@ -5,7 +5,8 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Svg/Lumyte.Graphics.Svg.csproj" />
-    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Wgpu/Lumyte.Graphics.Wgpu.csproj" />
-    <Compile Include="../Lumyte.Graphics.Tests/Shared/GpuFactAttribute.cs" Link="GpuFactAttribute.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Shared/Fake2D.cs" Link="Fixtures/Fake2D.cs" />
   </ItemGroup>
 </Project>

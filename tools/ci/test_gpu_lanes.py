@@ -78,10 +78,26 @@ class GpuLaneTests(unittest.TestCase):
     def test_vulkan_theories_keep_backend_coverage(self):
         for name, attribute in (
             ('tests/Graphics/Lumyte.Graphics.Drawing.Tests/Gpu/DescriptorReuseGpuTests.cs', 'DrawingGpuTheory'),
-            ('tests/Maps/Lumyte.Maps.Session.Tests/Gpu/LayerBlendGpuTests.cs', 'MapGpuTheory'),
         ):
             source = (ROOT / name).read_text()
             self.assertIn('[Trait("GpuBackend", "Vulkan")]\n    [' + attribute + ']', source)
+
+    def test_upper_drawing_contracts_run_without_gpu_gates(self):
+        root = ROOT / 'tests'
+        self.assertFalse((root / 'Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.Gpu.csproj').exists())
+        self.assertTrue((root / 'Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.csproj').exists())
+        self.assertFalse((root / 'UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.Gpu.csproj').exists())
+        blend = (root / 'Maps/Lumyte.Maps.Session.Tests/Cpu/LayerBlendDrawingTests.cs').read_text()
+        self.assertEqual(34, blend.count('[InlineData('))
+        self.assertIn('[Theory]', blend)
+        self.assertIn('new Fake2D()', blend)
+        self.assertNotIn('MapGpuTheory', blend)
+        svg = (root / 'Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.props').read_text()
+        self.assertNotIn('Lumyte.Graphics.Wgpu', svg)
+        self.assertFalse((root / 'Maps/Lumyte.Maps.Session.Tests/Lumyte.Maps.Session.Tests.Gpu.csproj').exists())
+        self.assertTrue((root / 'Graphics/Lumyte.Graphics.Drawing.Conformance.Tests/Lumyte.Graphics.Drawing.Conformance.Tests.Gpu.csproj').exists())
+        self.assertFalse((root / 'UI/Lumyte.UI.Benchmark.Tests/Lumyte.UI.Benchmark.Tests.Gpu.csproj').exists())
+        self.assertTrue((root / 'Graphics/Lumyte.Graphics.Presentation.Benchmark.Tests/Lumyte.Graphics.Presentation.Benchmark.Tests.Gpu.csproj').exists())
 
     def test_warp_requires_pinned_release_and_software_selection(self):
         self.assertIn('Include="Microsoft.Direct3D.WARP" Version="1.0.23"',

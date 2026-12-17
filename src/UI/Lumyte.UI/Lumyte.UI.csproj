@@ -26,7 +26,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Lumyte.UI.Application" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Tests" />
-    <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Gpu" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Navigation" />
   </ItemGroup>
