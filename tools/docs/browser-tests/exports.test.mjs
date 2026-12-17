@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 
 const root = new URL('../../../', import.meta.url);
@@ -24,3 +24,14 @@ for (const [page, managedType] of cases) {
         assert.ok(source.includes('../../_framework/dotnet.js'));
     });
 }
+
+// SiteBuilder and ControlsGenerator both use this heading to expose a component playground.
+test('every published component keeps its Playground generation marker', async () => {
+    const directory = new URL('docs/features/ui/components/', root);
+    const files = (await readdir(directory)).filter(file => file.endsWith('.md'));
+    assert.ok(files.length > 0);
+    for (const file of files) {
+        const source = await readFile(new URL(file, directory), 'utf8');
+        assert.match(source, /^## Playground\r?$/mu, `Missing Playground in ${file}`);
+    }
+});
