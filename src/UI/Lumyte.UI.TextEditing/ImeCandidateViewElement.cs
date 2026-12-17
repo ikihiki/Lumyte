@@ -28,7 +28,7 @@ public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidat
         get
         {
             Lumyte.UI.Styling.UiTheme theme = ReadContext(Lumyte.UI.Styling.UiThemeContext.Theme, Lumyte.UI.Styling.StandardThemes.Light);
-            return ReadContext(Lumyte.UI.Styling.UiTypographyContext.Style, theme.Typography.Body, static (parent, local) => parent.Overlay(local));
+            return Lumyte.UI.Styling.ThemeTypography.Default.Body.Overlay(theme.Typography.Body).Overlay(ReadContext(Lumyte.UI.Styling.UiStyleContext.Style, Lumyte.UI.Styling.UiStyle.Empty, static (parent, local) => parent.Overlay(local)).Text);
         }
     }
 
@@ -60,7 +60,7 @@ public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidat
     {
         IUiTextLayoutProvider? font = context.ReadContext(UiEditorTextContext.Font, null);
         Lumyte.UI.Styling.UiTheme theme = context.ReadContext(Lumyte.UI.Styling.UiThemeContext.Theme, Lumyte.UI.Styling.StandardThemes.Light);
-        Lumyte.UI.Styling.TextStyle style = context.ReadContext(Lumyte.UI.Styling.UiTypographyContext.Style, theme.Typography.Body, static (parent, local) => parent.Overlay(local));
+        Lumyte.UI.Styling.TextStyle style = Lumyte.UI.Styling.ThemeTypography.Default.Body.Overlay(theme.Typography.Body).Overlay(context.ReadContext(Lumyte.UI.Styling.UiStyleContext.Style, Lumyte.UI.Styling.UiStyle.Empty, static (parent, local) => parent.Overlay(local)).Text);
         if (ReferenceEquals(_font, font) && _textStyle == style)
         {
             return null;

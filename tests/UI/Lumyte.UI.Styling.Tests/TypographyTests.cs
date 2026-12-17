@@ -26,6 +26,25 @@ public sealed class TypographyTests
         Assert.Equal(600, result.FontWeight);
     }
 
+    /// <summary>General style snapshots merge text and typed component overrides without mutation.</summary>
+    [Fact]
+    public void GeneralStyleMergesTextAndTypedComponentValues()
+    {
+        var red = new Lumyte.Mathematics.Colors.SRgba<float>(1, 0, 0, 1);
+        UiStyle outer = new UiStyle { Text = new() { FontSize = 18, FontWeight = 600 } }.With(Lumyte.UI.Controls.ButtonStyle.ThemeKey, new Lumyte.UI.Controls.ButtonStyle { Background = red, CornerRadius = 8 });
+        UiStyle inner = new UiStyle { Text = new() { FontSize = 12 } }.With(Lumyte.UI.Controls.ButtonStyle.ThemeKey, new Lumyte.UI.Controls.ButtonStyle { CornerRadius = 2 });
+        UiStyle merged = outer.Overlay(inner);
+        Assert.Equal(12, merged.Text.FontSize);
+        Assert.Equal(600, merged.Text.FontWeight);
+        Lumyte.UI.Controls.ButtonStyle button = merged.Get(Lumyte.UI.Controls.ButtonStyle.ThemeKey, Lumyte.UI.Controls.ButtonStyle.Default);
+        Assert.Equal(red, button.Background);
+        Assert.Equal(2, button.CornerRadius);
+        Assert.Equal(8, outer.Get(Lumyte.UI.Controls.ButtonStyle.ThemeKey, Lumyte.UI.Controls.ButtonStyle.Default).CornerRadius);
+        Assert.Equal(merged, outer.Overlay(inner));
+        Assert.Equal(merged.GetHashCode(), outer.Overlay(inner).GetHashCode());
+        Assert.DoesNotContain(typeof(Lumyte.UI.Compose).GetMethods(), method => method.Name == "Font");
+    }
+
     /// <summary>Rejects non-finite and non-positive font sizes before scope adoption.</summary>
     /// <param name="size">The invalid size.</param>
     [Theory]
@@ -33,5 +52,5 @@ public sealed class TypographyTests
     [InlineData(-1f)]
     [InlineData(float.NaN)]
     [InlineData(float.PositiveInfinity)]
-    public void InvalidTypographyIsRejected(float size) => Assert.Throws<ArgumentOutOfRangeException>(() => Compose.Font(new() { FontSize = size }));
+    public void InvalidTypographyIsRejected(float size) => Assert.Throws<ArgumentOutOfRangeException>(() => Compose.Style(new() { Text = new() { FontSize = size } }));
 }

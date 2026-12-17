@@ -55,7 +55,8 @@ public partial class ButtonElement : ButtonElementBase<ButtonWidget>
     protected override Action? PrepareUpdate(ButtonWidget next, UiElementUpdateContext context)
     {
         UiTheme theme = context.ReadContext(UiThemeContext.Theme, StandardThemes.Light);
-        ButtonStyle style = theme.Get(ButtonStyle.ThemeKey, ButtonStyle.Default).Overlay(next.Style);
+        UiStyle scoped = context.ReadContext(UiStyleContext.Style, UiStyle.Empty, static (parent, local) => parent.Overlay(local));
+        ButtonStyle style = theme.Get(ButtonStyle.ThemeKey, ButtonStyle.Default).Overlay(scoped.Get(ButtonStyle.ThemeKey, ButtonStyle.Default)).Overlay(next.Style);
         style.Validate();
         if (ReferenceEquals(_theme, theme) && _style == style)
         {

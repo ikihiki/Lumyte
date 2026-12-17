@@ -130,7 +130,7 @@ public sealed class UiImeCandidateController : IDisposable
             });
             if (editor is not null)
             {
-                CoreCompose.Provide(Lumyte.UI.Styling.UiTypographyContext.Style, editor.TextStyle, declaration);
+                CoreCompose.Provide(Lumyte.UI.Styling.UiStyleContext.Style, new Lumyte.UI.Styling.UiStyle { Text = editor.TextStyle }, declaration);
             }
 
             _surface = new(declaration);
@@ -287,7 +287,7 @@ public sealed class UiImeCandidateController : IDisposable
                 if (typographyChanged)
                 {
                     CandidateView declaration = UiEditorTextContext.Provide(editor!.Font ?? _presenter.Provider, new CandidateView { Candidates = snapshot, Style = _presenter.Style, OnAction = Request });
-                    CoreCompose.Provide(Lumyte.UI.Styling.UiTypographyContext.Style, editor.TextStyle, declaration);
+                    CoreCompose.Provide(Lumyte.UI.Styling.UiStyleContext.Style, new Lumyte.UI.Styling.UiStyle { Text = editor.TextStyle }, declaration);
                     _surface!.Rebuild(declaration);
                     _surface.UpdateTree();
                 }

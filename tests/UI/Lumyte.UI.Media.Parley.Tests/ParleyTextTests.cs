@@ -227,7 +227,7 @@ public sealed class ParleyTextTests
             {
                 Typography = new() { Body = new() { FontFamily = family, FontSize = size } },
             };
-            return UiTextContext.Provide(service, Lumyte.UI.Styling.Compose.Theme(theme)[CoreCompose.Stack()[Compose.Text(value: "Inherited"), Lumyte.UI.Styling.Compose.Font(new() { FontWeight = 600 })[Lumyte.UI.Styling.Compose.Font(new() { FontSize = 12 })[Compose.Text(value: "Local")]]]]);
+            return UiTextContext.Provide(service, Lumyte.UI.Styling.Compose.Theme(theme)[CoreCompose.Stack()[Compose.Text(value: "Inherited"), Lumyte.UI.Styling.Compose.Style(new() { Text = new() { FontWeight = 600 } })[Lumyte.UI.Styling.Compose.Style(new() { Text = new() { FontSize = 12 } })[Compose.Text(value: "Local")]]]]);
         }
 
         using var surface = new UiSurface(Build(30));

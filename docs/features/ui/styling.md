@@ -49,7 +49,7 @@ builder.Services.AddScoped(_ =>
 builder.Services.AddScoped<ITextLayoutProvider, ParleyTextLayoutProvider>();
 builder.Services.AddScoped<IUiTextLayoutProvider, ParleyUiTextLayoutProvider>();
 builder.UseRoot(_ => Stack()[
-    Font(theme.Typography.Heading)[Text(value: "設定")],
+    Style(new UiStyle { Text = theme.Typography.Heading })[Text(value: "設定")],
     Text(value: "通知"),
     TextBox(text: "名前")]);
 await using var app = builder.Build();
@@ -60,7 +60,24 @@ await app.RunAsync();
 
 ## 局所的な文字スタイル
 
-`Font(new TextStyle { FontSize = 22 })[Text(value: "見出し")]` は値だけを上書きします。`Font` はサービスを受け取りません。未指定の値は親スコープとテーマから継承し、Textと編集部品の両方に適用します。スコープはWidgetやElementを追加しません。
+`Style(new UiStyle { Text = new() { FontSize = 22 } })[Text(value: "見出し")]` は値だけを上書きします。文字設定も部品設定も一般の`Style`で扱い、独立した`Font` APIはありません。未指定の値は親スコープとテーマから継承し、Textと編集部品の両方に適用します。スコープはWidgetやElementを追加しません。
+
+同じStyleで部品固有の外観も指定できます。
+
+```csharp
+using Lumyte.UI.Controls;
+using Lumyte.UI.Styling;
+using static Lumyte.UI.Compose;
+
+var emphasis = new UiStyle
+{
+    Text = new() { FontSize = 18, FontWeight = 600 },
+}.With(ButtonStyle.ThemeKey, new ButtonStyle { CornerRadius = 8 });
+
+var content = Style(emphasis)[Button()[Text(value: "保存")]];
+```
+
+優先順位は「テーマ → 外側Style → 内側Style → 部品への個別指定」です。文字設定は未指定プロパティを継承します。型付きの部品スタイルはキーの合成規則に従い、標準Buttonも未指定プロパティを継承します。Styleは子の宣言へ値をコピーせず、Contextから解決します。同値のStyleを作り直しても不要なContext更新を起こしません。
 
 サービスの交換とは独立にテーマや局所スタイルを交換でき、既存のElementを保持して再レイアウトします。編集時のカーソル・選択範囲も同じ文字スタイルから計算します。
 

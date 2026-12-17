@@ -97,6 +97,6 @@ Text・Image・Icon は描画末端として従来の契約を維持します。
 ## Inherited fonts
 
 Register the display service in the UI host DI scope. UI declarations use `Stack()[Text(value: "Title"), Text(value: "Body")]` without a service argument.
-Text has no `layoutProvider` construction argument or property. A theme supplies Typography; `Font(new TextStyle { FontSize = 20 })[...]` overrides values without adding a Widget.
+Text has no `layoutProvider` construction argument or property. A theme supplies Typography; `Style(new UiStyle { Text = new() { FontSize = 20 } })[...]` overrides values without adding a Widget.
 Replacing typography retains compatible Text elements and invalidates their layout. A separate Surface receives its services from its host.
 The application owns the font engine; neither the scope nor the text element disposes it.

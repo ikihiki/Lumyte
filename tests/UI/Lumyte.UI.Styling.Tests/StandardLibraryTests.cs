@@ -139,6 +139,25 @@ public sealed class StandardLibraryTests
         Assert.Equal(4, commands[1].Radius);
     }
 
+    /// <summary>General Style merges theme, parent, child and explicit button values without nodes.</summary>
+    [Fact]
+    public void GeneralStyleScopesRespectComponentPrecedence()
+    {
+        var green = new Lumyte.Mathematics.Colors.SRgba<float>(0, 1, 0, 1);
+        UiTheme theme = StandardThemes.Light.With(ButtonStyle.ThemeKey, new ButtonStyle { CornerRadius = 9 });
+        UiStyle parent = UiStyle.Empty.With(ButtonStyle.ThemeKey, new ButtonStyle { Background = green });
+        UiStyle child = UiStyle.Empty.With(ButtonStyle.ThemeKey, new ButtonStyle { CornerRadius = 5 });
+        using var surface = new UiSurface(Standard.Theme(theme)[Standard.Style(parent)[Standard.Style(child)[Standard.Button(width: 40, height: 20, style: new ButtonStyle { CornerRadius = 2 })]]]);
+        surface.SetViewport(new(40, 20));
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        surface.Record(canvas);
+        FillRoundedRectCommand2D command = Assert.Single(canvas.End().GetCommands<FillRoundedRectCommand2D>(0, 1).ToArray());
+        Assert.Equal(green, Assert.IsType<SolidPaintNode2D>(command.Paint.Root).Color);
+        Assert.Equal(2, command.Radius);
+        Assert.Empty(surface.RootElement.Children);
+    }
+
     /// <summary>Invalid semantic colors are rejected before a theme can be adopted.</summary>
     [Fact]
     public void InvalidThemeColorIsRejected()

@@ -39,7 +39,7 @@ if (example.Record().Count == 0 || example.Snapshot.Revision != 2) throw new Inv
 
 ## 括弧の読み方
 
-`Font(new TextStyle { FontSize = 16 })[Button(onClick: Save)[Text(value: "保存")]]` を外側から読みます。
+`Style(new UiStyle { Text = new() { FontSize = 16 } })[Button(onClick: Save)[Text(value: "保存")]]` を外側から読みます。
 
 - `Button(...)` は部品の宣言です。丸括弧で寸法やイベントを指定します。
 - `[...]` は子です。Button の通常の子は一つなので、横に二つ置くなら [Stack](../components/stack.md) でまとめます。

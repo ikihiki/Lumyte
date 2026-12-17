@@ -17,5 +17,6 @@ var theme = StandardThemes.Dark.With(
 ## Typography
 
 `UiTheme.Typography` contains immutable `Body`, `Heading` and `Label` text styles. A `TextStyle` holds family name, size, weight, italic, line height and letter spacing.
-`Font(style)[subtree]` supplies value overrides, merged by property from outer to inner scopes. It never accepts a layout service.
+`Style(new UiStyle { Text = style })[subtree]` supplies text and typed component overrides through one general scope. There is no separate Font API and no layout service in a style.
+Use `UiStyle.With(key, value)` for component settings. Text merges by property. Typed component entries follow their `ThemeKey<T>` merge policy; the standard Button key merges by property. Explicit component settings win over scoped settings.
 Theme copies and typed component overrides retain Typography. UI hosts supply the services independently through their DI ownership scope.
