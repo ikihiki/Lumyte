@@ -481,3 +481,26 @@ article .component-grid { padding-left: 0; }
   .pg-row input:is([type=checkbox],[type=radio]) { appearance: auto; }
   .pg-row input[type=checkbox]::before { display: none; }
 }
+
+/* Learning exercises use native disclosures, including before the JS module loads. */
+article :is(.lesson-hint, .lesson-answer, .lesson-source) {
+    margin: .7rem 0;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .65rem;
+    padding: 0 1rem;
+    min-width: 0;
+}
+article .lesson-answer { border-inline-start: .2rem solid #0d9488; }
+article :is(.lesson-hint, .lesson-answer, .lesson-source) > summary {
+    cursor: pointer;
+    font-weight: 600;
+    padding: .8rem 0;
+}
+article :is(.lesson-hint, .lesson-answer, .lesson-source) > summary:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+article :is(.lesson-hint, .lesson-answer, .lesson-source)[open] { padding-bottom: .3rem; }
+@media (max-width: 440px) {
+    article :is(.lesson-hint, .lesson-answer, .lesson-source) { padding-inline: .5rem; }
+}

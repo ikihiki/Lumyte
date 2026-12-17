@@ -4,7 +4,11 @@
 
 **[ブラウザーで実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/ui/pages-browser/index.html)**（WebGPU対応）
 
-最初の画面で灰色のボタンを押し、詳細画面へ進みます。青いボタンを押すと終了します。
+「幅 140」か「幅 220」を選びます。次の画面では選んだ値がラベルだけでなく、終了ボタンそのものの幅に反映されます。
+
+## 画面をまたぐ値
+
+一回の移動に付ける[商品の名前](navigation.md)と違い、この幅は複数ページが使う設定です。ホームが `state.Width.Value` を更新し、詳細は同じ `SampleState` を受け取って `Button` の `width` に渡します。ブラウザーを再読み込みすると、アプリ自体が新しくなります。
 
 複数画面で使う設定は共有モデルに置きます。一方、詳細画面にしか必要のないサービスはそのページのスコープで受け取ります。ページごとに何を作り直すかを先に決めましょう。
 
@@ -16,7 +20,7 @@
 
 `ExamplePages.cs`が登録とCompositionの実装、`SampleState.cs`が検証用の共有状態です。`ObservedWindow`はsampleの検証用にWindow contextを借用する薄いwrapperで、通常アプリでは`UseNavigation("/")`または`content: Page(home)`だけで起動できます。Native AOTでも同じコードをpublishして実行します。
 
-共有モデルの`Width` SignalをButtonとRectangleの引数へ直接渡します。通常クリックで値を更新してから遷移し、UI側が購読と旧surface解放を管理します。
+共有モデルの `Width` Signal を Button の引数へ直接渡します。通常クリックで値を更新してから遷移し、UI側が購読と旧surface解放を管理します。
 
 ## 実行コード
 
@@ -91,9 +95,9 @@ namespace Lumyte.UI.Pages.SampleSupport;
 
 internal static class ExamplePages
 {
-    internal static SampleState Configure(UiApplicationBuilder builder, Action<UiApplicationWindowContext>? observe = null)
+    internal static SampleState Configure(UiApplicationBuilder builder, Action<UiApplicationWindowContext>? observe = null, Func<string, Widget>? caption = null)
     {
-        var state = new SampleState();
+        var state = new SampleState { Caption = caption };
         builder.Services.AddSingleton(state);
         builder.Services.AddScoped<PageCounter>();
         UiPageKey<DetailArguments> details = builder.MapGroup("/details").MapPage<DetailsPage, DetailArguments>("/", static value => value);
@@ -101,11 +105,15 @@ internal static class ExamplePages
         {
             _ = counter;
             state.Navigation = context.Activation.Navigation;
-            return Button(width: state.Width, height: 48, testId: "next", onClick: () =>
-            {
-                state.Width.Value = 140;
-                context.Activation.Navigation.RequestNavigate(details, new("Typed DI page"));
-            })[Rectangle(width: state.Width, height: 48, fill: new SRgba<float>(0.5f, 0.5f, 0.5f, 1))];
+            Widget SizeOption(string id, int width) =>
+                Button(width: state.Width, height: 48, testId: id, automationName: $"幅 {width}", onClick: () =>
+                {
+                    state.Width.Value = width;
+                    context.Activation.Navigation.RequestNavigate(details, new("Typed DI page"));
+                })[
+                    Button.Background()[Rectangle(fill: new SRgba<float>(0.5f, 0.5f, 0.5f, 1))],
+                    caption?.Invoke($"幅 {width}") ?? Panel()];
+            return Stack(spacing: 8)[SizeOption("next", 140), SizeOption("wide", 220)];
         });
         builder.UseWindows(_ => [Window("main", "DI pages", content: services => new ObservedWindow(Page(home)(services), state, observe))]);
         return state;
@@ -133,7 +141,11 @@ internal static class ExamplePages
             }
 
             counter.State.Navigation = context.Activation.Navigation;
-            return Button(width: 160, height: 48, testId: "quit", onClick: counter.State.Stop)[Rectangle(width: 160, height: 48, fill: new SRgba<float>(0.25f, 0.5f, 0.75f, 1))];
+            var state = counter.State;
+            string label = $"{state.Width.Value} 終了";
+            return Button(width: state.Width, height: 48, testId: "quit", automationName: label, onClick: state.Stop)[
+                Button.Background()[Rectangle(fill: new SRgba<float>(0.25f, 0.5f, 0.75f, 1))],
+                state.Caption?.Invoke(label) ?? Panel()];
         }
     }
 
@@ -190,6 +202,8 @@ namespace Lumyte.UI.Pages.SampleSupport;
 
 internal sealed class SampleState
 {
+    internal Func<string, Lumyte.UI.Compose.Definitions.Widget>? Caption { get; init; }
+
     internal UiApplicationWindowContext? Context { get; set; }
 
     internal IUiNavigator? Navigation { get; set; }

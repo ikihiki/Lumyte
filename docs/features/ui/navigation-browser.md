@@ -4,7 +4,7 @@
 
 **[ブラウザーで実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/ui/navigation-browser/index.html)**（WebGPU対応）
 
-左上の灰色のボタンを押すと、詳細ページの青いボタンに変わります。青いボタンは終了です。
+「青ペン」か「ノート」を選ぶと、詳細のボタンにその商品名が表示されます。商品名の横の「終了」で閉じます。
 
 [ページ定義](navigation.md)の `RequestNavigate` が遷移先を決めます。ブラウザーで別のURLを開く操作とは異なります。
 
@@ -30,6 +30,10 @@ Chromiumを用意し、`node tools/docs/browser-tests/cases/ui-navigation.mjs ar
 
 <!-- lumyte:example id=workflow lane=integration -->
 ```csharp
+using Lumyte.Graphics.Text.Parley;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Media.Compose;
 using Lumyte.UI.Application;
 using Lumyte.UI.Application.Browser;
 using Lumyte.UI.Application.Navigation;
@@ -39,7 +43,11 @@ using Lumyte.UI.Navigation.SampleSupport;
 
 
 UiApplication? application = null;
-var pages = new ExamplePages(() => application!.RequestStop());
+using var labels = new ParleyTextEngine2D();
+var font = UiPreview.CreateLabelFont(labels);
+Lumyte.UI.Compose.Definitions.Widget Caption(string label) =>
+    Text(value: label, layoutProvider: font, with: [Align.Center()]);
+var pages = new ExamplePages(() => application!.RequestStop(), Caption);
 UiNavigationApplicationContent? content = null;
 content = new(pages, navigation => navigation.RequestNavigate(ExamplePages.Home, default), onCompleted: result =>
 {
