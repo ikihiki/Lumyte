@@ -16,7 +16,15 @@ public sealed partial class RunnerTests
         Assert.Empty(error);
         string[] ids = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(SampleProgramCatalog.Keys, ids);
-        Assert.Equal(193, ids.Length);
+        Assert.Equal(200, ids.Length);
+        Assert.Contains("features/resources/settings.md#save", ids);
+        foreach (string id in new[] { "game/README.md#coin-run", "game/movement.md#move", "animation/easing.md#race", "graphics/drawing2d/paint.md#paint" })
+        {
+            Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/" + id));
+        }
+
+        Assert.Equal("signals", SampleProgramCatalog.PreviewKind("features/game/collection.md#hit"));
+        Assert.Equal("signals", SampleProgramCatalog.PreviewKind("features/game/worlds.md#pause"));
         foreach (string lesson in new[]
         {
             "tutorial.md#settings-tour", "tutorial/draft.md#settings-start", "tutorial/draft.md#settings-draft",

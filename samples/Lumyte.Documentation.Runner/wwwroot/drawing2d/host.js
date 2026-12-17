@@ -34,6 +34,41 @@ const ready = (async () => {
     session = await (await loadRuntime()).drawing(key, context);
 })();
 
+// Only timed lessons request animation frames. A slow GPU cannot enqueue
+// updates faster than it can present them; other previews remain event-driven.
+const keys = new Set();
+let tick, previous;
+function schedule() {
+    const state = globalThis.documentationState;
+    if (failed || stopped || !state?.Timed || document.hidden || (!state.Playing && !keys.size)) {
+        previous = undefined;
+        return;
+    }
+    if (tick !== undefined) return;
+    tick = requestAnimationFrame(async now => {
+        if (!document.hidden && (keys.size || globalThis.documentationState.Playing)) {
+            const dx = Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'));
+            const dy = Number(keys.has('ArrowDown')) - Number(keys.has('ArrowUp'));
+            const seconds = previous === undefined ? 0 : (now - previous) / 1000;
+            previous = now;
+            await input('advance', (dy + 1) * 3 + dx + 1, seconds);
+        }
+        tick = undefined;
+        schedule();
+    });
+}
+function release() {
+    keys.clear();
+    previous = undefined;
+}
+canvas.addEventListener('blur', release);
+canvas.addEventListener('keyup', event => keys.delete(event.key));
+window.addEventListener('blur', release);
+document.addEventListener('visibilitychange', () => {
+    release();
+    schedule();
+});
+
 function input(action, x = 0, y = 0) {
     queue = queue.then(async () => {
         await ready;
@@ -45,7 +80,9 @@ function input(action, x = 0, y = 0) {
         globalThis.documentationState = state;
         status.dataset.result = 'ready';
         status.dataset.frames = String(state.Frames);
-        status.textContent = `C# / WebGPU · (${state.X}, ${state.Y}) · revision ${state.Revision} · frame ${state.Frames}`;
+        const label = state.Caption ?? `C# / WebGPU · (${state.X}, ${state.Y}) · revision ${state.Revision} · frame ${state.Frames}`;
+        if (status.textContent !== label) status.textContent = label;
+        schedule();
     }).catch(fail);
     return queue;
 }
@@ -57,12 +94,14 @@ async function stop() {
         window.removeEventListener('resize', resize);
         resolution.removeEventListener('change', resolutionChanged);
         stopped = true;
+        release();
+        cancelAnimationFrame(tick);
         await session?.stop();
         status.dataset.result = 'stopped';
         status.textContent = '停止しました。GPU完了後に例と描画資源を解放しました。';
     }
 }
-globalThis.resetDocumentationExample = () => input('reset');
+globalThis.resetDocumentationExample = () => { release(); return input('reset'); };
 let point, scheduled = false;
 function position(event) {
     const bounds = canvas.getBoundingClientRect();
@@ -77,11 +116,24 @@ canvas.addEventListener('pointermove', event => {
 });
 canvas.addEventListener('click', event => {
     // A tap may not be preceded by a pointermove, or its frame may still be queued.
-    if (event.detail) input('move', ...position(event));
+    if (event.detail) {
+        const [x, y] = position(event);
+        input('move', x, y);
+        if (globalThis.documentationState?.Timed) input('tap', x, y);
+        else input('click');
+        return;
+    }
     input('click');
 });
 canvas.addEventListener('keydown', event => {
-    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); input('click'); }
+    if (globalThis.documentationState?.Timed && event.key.startsWith('Arrow')) {
+        event.preventDefault();
+        keys.add(event.key);
+        schedule();
+    } else if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        if (!event.repeat) input('click');
+    }
 });
 // The first ResizeObserver notification normally repeats the initial frame.
 let lastWidth;
