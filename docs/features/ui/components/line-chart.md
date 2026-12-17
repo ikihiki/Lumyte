@@ -34,6 +34,11 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`strokeWidth` で線の太さ、`width`／`height` で表示寸法を変更できます。
+Controlsで変更した値は見本とC#コードへ反映されます。
+
 ## 軸と凡例を付ける
 
 `axes` で値の目盛り、`legend` で系列名を表示します。単位はラベルの書式で指定します。
