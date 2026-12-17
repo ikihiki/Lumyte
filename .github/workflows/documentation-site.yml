@@ -1,12 +1,15 @@
 name: Documentation site
 on:
   pull_request:
-    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml']
+    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_workflow.py']
   push:
     branches: [main]
-    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml']
+    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_workflow.py']
 permissions:
   contents: read
+concurrency:
+  group: documentation-site-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   images:
     runs-on: ubuntu-24.04
@@ -22,6 +25,8 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Check documentation workflow invariants
+        run: python3 -m unittest discover -s tools/ci -p test_documentation_workflow.py
       - name: Resolve the existing pinned Browser toolchain image
         id: images
         env:
@@ -79,10 +84,6 @@ jobs:
           bash tools/ci/container/exec-build.sh dotnet run --project build -c Release -- --target Setup --setup-tool wasm
       - name: Generate the site using dotnet only
         run: bash tools/ci/container/exec-build.sh dotnet run --project tools/docs/Lumyte.Documentation.Site -c Release -- --publish-browser --commit "$SOURCE_SHA"
-      - name: Verify documentation CPU and integration test projects
-        run: |
-          bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj -c Release
-          bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj -c Release
       - name: Test the publication contract and validate static assets
         run: |
           bash tools/ci/container/exec-build.sh node --test tools/docs/deploy/deploy.test.mjs tools/docs/browser-tests/popup-owner.test.mjs tools/docs/browser-tests/copy-source.test.mjs tools/docs/browser-tests/exports.test.mjs tools/docs/browser-tests/host-routing.test.mjs
@@ -106,3 +107,52 @@ jobs:
           path: artifacts/documentation-site/
           if-no-files-found: error
           retention-days: 7
+  documentation-tests:
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    env:
+      LUMYTE_CI_APT: '1'
+      CARGO_HOME: ${{ github.workspace }}/artifacts/build/tools/cargo
+      RUSTUP_HOME: ${{ github.workspace }}/artifacts/build/tools/rustup
+      LUMYTE_CI_IMAGE: ${{ needs.images.outputs.browser }}
+      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.images.outputs.available != 'true' }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Pull the immutable existing build environment
+        if: needs.images.outputs.available == 'true'
+        shell: bash
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          auth=$(mktemp -d "$RUNNER_TEMP/documentation-image-auth-XXXXXX")
+          trap 'rm -rf -- "$auth"' EXIT
+          export DOCKER_CONFIG="$auth"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          docker pull "$LUMYTE_CI_IMAGE"
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        if: needs.images.outputs.available != 'true'
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/cache-dependencies
+        if: needs.images.outputs.available != 'true'
+        with:
+          profile: browser
+      - uses: ./.github/actions/setup-linux
+        if: needs.images.outputs.available != 'true'
+      - name: Provision virtual-display runtime for Canvas presentation on host fallback
+        if: needs.images.outputs.available != 'true'
+        run: bash tools/setup/install-ci-runtime.sh native
+      - name: Build both Native documentation test projects in one graph
+        run: bash tools/ci/container/exec-build.sh dotnet build tools/docs/Documentation.Tests.slnx -c Release
+      - name: Run documentation CPU tests without rebuilding
+        run: bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj -c Release --no-build --no-restore
+      - name: Run documentation integration tests without rebuilding
+        run: bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj -c Release --no-build --no-restore
