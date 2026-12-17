@@ -13,6 +13,7 @@ public sealed partial class MapVisualTests
     /// <summary>Feature and camera scale preserve sampled glyph centers and logical halo width.</summary>
     /// <returns>Real Vulkan fill/halo/exterior pixels and equivalent literal rendering.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task ScaledLineTextPixelsAsync()
     {

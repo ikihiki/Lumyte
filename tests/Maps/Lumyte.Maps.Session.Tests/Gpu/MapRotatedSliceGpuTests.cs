@@ -15,6 +15,7 @@ public sealed partial class MapVisualTests
     /// <summary>Rotated fitted sprite slices retain single ownership across borders, content and multiple stretches.</summary>
     /// <returns>Thirty-six readbacks with independent inverse-frame interior oracle and exact retained equality.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task RotatedFittedSlicePixelsAsync()
     {

@@ -11,6 +11,7 @@ namespace Lumyte.Graphics.Tests;
 public sealed partial class WgpuBindingProjectionTests
 {
     /// <summary>Replacing a range or access updates remapping without mutating already recorded snapshots.</summary>
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     [Trait("Execution", "Gpu")]
     public void RegistrationChangesInvalidateProjection()

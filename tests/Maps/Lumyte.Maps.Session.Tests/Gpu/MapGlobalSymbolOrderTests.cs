@@ -11,6 +11,7 @@ public sealed partial class MapVisualTests
     /// <summary>Adjacent source anchors overlap on actual GPU pixels independent of source traversal.</summary>
     /// <returns>Twenty-four software/hardware Vulkan readbacks with immediate/retained equivalence.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task GlobalSymbolSortPixelsAsync()
     {

@@ -1,6 +1,5 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Validation;
-using Lumyte.Graphics.Vulkan;
 using Lumyte.Graphics.Wgpu;
 using Xunit;
 
@@ -9,24 +8,14 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Checks whole-draw argument partitions with real native resources and submissions.</summary>
 public sealed partial class Drawing2DTests
 {
-    /// <summary>Checks strict admitted texture budgets in direct and graph drawing on Vulkan.</summary>
+    /// <summary>Checks strict admitted texture budgets in direct and graph drawing on every contract backend.</summary>
     /// <returns>The asynchronous GPU verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuContract", "Common")]
     [GpuFact]
-    public async Task VulkanArgumentPartitionsAsync()
+    public async Task ContractArgumentPartitionsAsync()
     {
-        using var raw = VulkanDevice.Create();
-        using var device = new ValidationDevice(raw);
-        await CheckNativeArgumentPartitionsAsync(device);
-    }
-
-    /// <summary>Checks strict admitted texture budgets in direct and graph drawing on wgpu.</summary>
-    /// <returns>The asynchronous GPU verification.</returns>
-    [Trait("Execution", "Gpu")]
-    [GpuFact]
-    public async Task WgpuArgumentPartitionsAsync()
-    {
-        using var raw = WgpuDevice.Create();
+        using IDisposable rawOwner = GpuContractDevice.Create(out IGraphicDevice raw);
         using var device = new ValidationDevice(raw);
         await CheckNativeArgumentPartitionsAsync(device);
     }
@@ -34,6 +23,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Mis-sized WGSL storage ranges fail preflight before earlier valid reservations publish.</summary>
     /// <returns>The asynchronous GPU-device verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuArgumentRangeSizePreflightAsync()
     {

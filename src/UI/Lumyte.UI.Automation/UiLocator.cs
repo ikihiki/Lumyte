@@ -151,6 +151,11 @@ public sealed partial class UiLocator
             run.Trace("target=" + node.Id);
         }
 
+        if (run.Host is IUiAutomationTargetObserver observer)
+        {
+            observer.ObserveTarget(snapshot, node);
+        }
+
         return node;
     }
 

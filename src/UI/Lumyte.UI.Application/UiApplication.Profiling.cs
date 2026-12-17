@@ -25,7 +25,9 @@ public sealed partial class UiApplication
         target.ProfileKey = default;
         if (!UiApplicationProfiling.Log.IsEnabled())
         {
-            return DrawFrameAsync(target, target.Source.RecordRetainedFrame(GraphicsGeneration, Driver.SupportsImageLayers));
+            DrawingSnapshot2D scene = target.Source.RecordRetainedFrame(GraphicsGeneration, Driver.SupportsImageLayers);
+            target.BeginAutomationFrame();
+            return DrawFrameAsync(target, scene);
         }
 
         Activity? previous = Activity.Current;
@@ -62,6 +64,7 @@ public sealed partial class UiApplication
                 try
                 {
                     scene = target.Source.RecordRetainedFrame(GraphicsGeneration, Driver.SupportsImageLayers);
+                    target.BeginAutomationFrame();
                 }
                 catch (Exception error)
                 {

@@ -13,6 +13,7 @@ public sealed partial class MapVisualTests
     /// <summary>Camera controls match equivalent literal line styles through actual Vulkan rendering.</summary>
     /// <returns>Spacing, direction and bend readbacks at two zoom states and three DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task CameraLinePolicyPixelsAsync()
     {

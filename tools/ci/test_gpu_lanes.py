@@ -1,0 +1,125 @@
+"""Contract checks for the three x64 software GPU lanes."""
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class GpuLaneTests(unittest.TestCase):
+    def test_three_software_backends_are_required(self):
+        workflow = (ROOT / '.github/workflows/composition.yml').read_text()
+        self.assertIn('backend: [Vulkan, Wgpu]', workflow)
+        self.assertIn('name: Gpu (win-x64, Direct3D12 WARP)', workflow)
+        success = workflow.split('  ci-success:', 1)[1]
+        self.assertIn('- gpu-linux-x64', success)
+        self.assertIn('- gpu-windows-x64', success)
+
+    def test_arm64_and_integration_do_not_publish_gpu_artifacts(self):
+        workflow = (ROOT / '.github/workflows/composition.yml').read_text()
+        for block in re.split(r'(?=^  [a-z][a-z0-9-]+:\n)', workflow, flags=re.M):
+            if block.startswith(('  native-build-linux-arm64:', '  native-build-windows-arm64:', '  integration-windows-')):
+                self.assertNotIn('tests-Gpu-', block)
+
+    def test_common_gpu_methods_have_explicit_backend(self):
+        for path in (ROOT / 'tests/Graphics/Lumyte.Graphics.Tests/Gpu').glob('*.cs'):
+            source = path.read_text()
+            gpu = re.findall(r'\[(?:GpuFact|GpuTheory|IntegrationGpuFact)[^\]]*\]', source)
+            traits = re.findall(r'\[Trait\("(?:GpuBackend|GpuContract)", "(?:Vulkan|Wgpu|Common)"\)\]', source)
+            with self.subTest(file=path.name):
+                self.assertEqual(len(gpu), len(traits))
+
+    def test_common_contracts_run_in_all_three_lanes(self):
+        workflow = (ROOT / '.github/workflows/composition.yml').read_text()
+        self.assertIn('GpuBackend=${{ matrix.backend }}|GpuContract=Common', workflow)
+        self.assertIn("'-p:TestFilter=GpuContract=Common'", workflow)
+        self.assertIn('LUMYTE_GPU_BACKEND: Direct3D12', workflow)
+        common = list((ROOT / 'tests/Graphics/Lumyte.Graphics.Tests/Gpu').glob('*.cs'))
+        self.assertEqual(51, sum(p.read_text().count('[Trait("GpuContract", "Common")]') for p in common))
+
+    def test_gpu_consumers_never_build_or_publish(self):
+        workflow = (ROOT / '.github/workflows/composition.yml').read_text()
+        blocks = {b.split(':', 1)[0].strip(): b for b in
+                  re.split(r'(?=^  [a-z][a-z0-9-]+:\n)', workflow, flags=re.M)}
+        for name, producer in (('gpu-linux-x64', 'native-build-linux-x64'),
+                               ('gpu-windows-x64', 'native-build-windows-x64')):
+            with self.subTest(job=name):
+                consumer = blocks[name]
+                self.assertIn(producer, consumer)
+                self.assertIn('actions/download-artifact@', consumer)
+                self.assertIn('digest-mismatch: error', consumer)
+                self.assertIn("LUMYTE_PREBUILT_CONSUMER: '1'", consumer)
+                self.assertNotIn('exec-build.sh', consumer)
+                self.assertNotRegex(consumer, r"dotnet (?:build|restore|publish|run)\b")
+                self.assertNotIn("'publish',", consumer)
+                self.assertNotIn("'build',", consumer)
+
+    def test_gpu_producers_publish_but_do_not_run_contracts(self):
+        workflow = (ROOT / '.github/workflows/composition.yml').read_text()
+        blocks = {b.split(':', 1)[0].strip(): b for b in
+                  re.split(r'(?=^  [a-z][a-z0-9-]+:\n)', workflow, flags=re.M)}
+        for name in ('native-build-linux-x64', 'native-build-windows-x64'):
+            with self.subTest(job=name):
+                producer = blocks[name]
+                self.assertIn('actions/upload-artifact@', producer)
+                self.assertIn('.sha256', producer)
+                self.assertIn('TestGpu.proj', producer)
+                self.assertNotIn('-target:Test', producer)
+                self.assertNotIn('-target:ValidatePipeline', producer)
+
+    def test_rid_builds_publish_without_recompiling(self):
+        workflow = (ROOT / '.github/workflows/composition.yml').read_text()
+        self.assertNotIn('gpu-build-linux-x64:', workflow)
+        self.assertNotIn('gpu-build-windows-x64:', workflow)
+        self.assertIn('--no-build --no-restore -p:GpuBackend=Linux', workflow)
+        self.assertIn("'--no-build', '--no-restore', '-p:GpuBackend=Direct3D12'", workflow)
+        self.assertIn('name: gpu-published-linux-x64\n', workflow)
+
+    def test_vulkan_theories_keep_backend_coverage(self):
+        for name, attribute in (
+            ('tests/Graphics/Lumyte.Graphics.Drawing.Tests/Gpu/DescriptorReuseGpuTests.cs', 'DrawingGpuTheory'),
+            ('tests/Maps/Lumyte.Maps.Session.Tests/Gpu/LayerBlendGpuTests.cs', 'MapGpuTheory'),
+        ):
+            source = (ROOT / name).read_text()
+            self.assertIn('[Trait("GpuBackend", "Vulkan")]\n    [' + attribute + ']', source)
+
+    def test_warp_requires_pinned_release_and_software_selection(self):
+        self.assertIn('Include="Microsoft.Direct3D.WARP" Version="1.0.23"',
+                      (ROOT / 'Directory.Packages.props').read_text())
+        for name in ('DescriptorPageTests.cs', 'GpuTimingTests.cs', 'ArgumentTableLifetimeTests.cs',
+                     'PipelineKeyTests.cs', 'ResourceValidationCacheTests.cs'):
+            source = (ROOT / 'tests/Graphics/Lumyte.Graphics.Direct3D12.Tests/Gpu' / name).read_text()
+            self.assertNotIn('new() { EnableDebugLayer = true }', source)
+            self.assertNotIn('Direct3D12Device.Create();', source)
+            self.assertIn('UseWarp = true', source)
+        native = (ROOT / 'build/Targets/Direct3D12Native.targets').read_text()
+        self.assertIn('Link="WARP/d3d10warp.dll"', native)
+        self.assertNotIn('d3d10warp.pdb', native)
+        workflow = (ROOT / '.github/workflows/composition.yml').read_text()
+        self.assertIn("LUMYTE_REQUIRE_REDISTRIBUTABLE_WARP: '1'", workflow)
+
+    def test_local_common_gpu_runner_retains_default_backend(self):
+        source = (ROOT / 'tests/Graphics/Lumyte.Graphics.Tests/Shared/GpuContractDevice.cs').read_text()
+        self.assertIn('OperatingSystem.IsWindows() ? "Direct3D12" : "Vulkan"', source)
+
+    def test_windows_adapter_path_cannot_swallow_filter_arguments(self):
+        runner = (ROOT / 'tests/Categories/TestCategory.targets').read_text()
+        self.assertIn('--TestAdapterPath:%(_PublishedTest.RootDir)%(_PublishedTest.Directory).&quot;', runner)
+        self.assertNotIn('--TestAdapterPath:%(_PublishedTest.RootDir)%(_PublishedTest.Directory)&quot;', runner)
+
+    def test_common_root_adapter_supports_direct3d_without_owning_borrowed_tables(self):
+        source = (ROOT / 'tests/Graphics/Lumyte.Graphics.Tests/Shared/ShaderCopyHotPathTests.cs').read_text()
+        self.assertIn('ShaderTarget.Dxil => "Direct3D12"', source)
+        self.assertIn('OpCodes.Castclass, device.GetType()', source)
+        self.assertNotIn('typeof(VulkanDevice)', source)
+        self.assertIn('borrowed source table', source)
+
+    def test_gpu_roots_exclude_hardware_benchmark_suites(self):
+        source = (ROOT / 'tests/Categories/TestCategory.targets').read_text()
+        selected = source.split('<!-- GPU producers', 1)[1].split('<Target Name="CollectProjects">', 1)[0]
+        self.assertNotIn('Lumyte.UI.Benchmark.Tests', selected)
+        self.assertNotIn('Lumyte.Graphics.Benchmark.Tests', selected)
+
+
+if __name__ == '__main__':
+    unittest.main()

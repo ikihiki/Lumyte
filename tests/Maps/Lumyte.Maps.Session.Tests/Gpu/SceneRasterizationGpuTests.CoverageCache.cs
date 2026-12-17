@@ -16,6 +16,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Completed masks preserve exact pixels through fractional placement, clipping and ordered strokes.</summary>
     /// <returns>The real-device comparisons and completed dispatch counters.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task ScanlineCoverageCachePreservesPixelsAndInvalidatesAsync()
@@ -142,6 +143,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>Resident pressure evicts cold CPU assets together with their masks and permits a correct revisit.</summary>
     /// <returns>The completed residency and pixel assertions.</returns>
+    [Trait("GpuBackend", "Direct3D12")]
     [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task ScanlineCoverageCacheSharesAssetEvictionAsync()
@@ -204,6 +206,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>A recorded mask is reusable only after the owner acknowledges completed submission.</summary>
     /// <returns>The actual dispatch and pixel comparisons around completion.</returns>
+    [Trait("GpuBackend", "Direct3D12")]
     [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task ScanlineCoverageCacheWaitsForCompletionAsync()
@@ -244,6 +247,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>Optional prior-frame masks cannot prevent mandatory preparation of new visible content.</summary>
     /// <returns>The constrained-budget baseline, retry and exact pixel comparisons.</returns>
+    [Trait("GpuBackend", "Direct3D12")]
     [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task ScanlineCoverageCacheYieldsBudgetToVisibleAssetsAsync()

@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Feature-object get produces the same prepared key before shaping and during point/line rendering.</summary>
     /// <returns>Twenty-four immediate/retained readbacks across camera size/rotation and three DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task PropertiesDemandDistanceTextPixelsAsync()
     {

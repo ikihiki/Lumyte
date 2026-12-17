@@ -15,6 +15,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Screen tiles preserve painter order, holes and transformed retained viewport content.</summary>
     /// <returns>Exact pixel comparisons on Direct3D12 and Wgpu.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task ScanlineScreenTilesPreservePlacedViewportPixelsAsync()

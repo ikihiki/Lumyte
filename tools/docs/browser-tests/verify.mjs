@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
+import { verifySourceCopy } from './copy-source.mjs';
 import { capturePreviews } from './capture-previews.mjs';
 import { browserGpuArguments, installBrowserGpuAudit, verifySoftwareWebGpu } from '../../graphics/browser-gpu.mjs';
 
@@ -369,11 +370,7 @@ try {
     assert.equal(await evaluate(`document.querySelector('.example-code-toggle').getAttribute('aria-expanded')`), 'false');
     await verifySourceCode('docs/features/graphics/drawing2d/shapes.md');
 
-    await call('Browser.grantPermissions', {origin, permissions:['clipboardReadWrite','clipboardSanitizedWrite']});
-    await call('Page.bringToFront');
-    await call('Runtime.evaluate', {expression: `document.querySelector('.example-header button').click()`, userGesture:true});
-    await wait(`document.querySelector('.example-status').textContent.includes('コピーしました')`, 'copy source code');
-    assert.equal(await evaluate(`navigator.clipboard.readText()`), await evaluate(`document.querySelector('.example-code code').textContent`), 'Copy must include the complete original code');
+    await verifySourceCopy({ call, evaluate, wait });
     await wait(`document.querySelector('#toc a') && !document.querySelector('#search-query').disabled`, 'DocFX navigation and search initialization');
     assert.ok(await evaluate(`document.querySelector('#affix a') !== null`), 'DocFX must generate a page table of contents');
     assert.ok(await evaluate(`['light','dark'].includes(document.documentElement.dataset.bsTheme)`), 'DocFX theme must initialize under CSP');

@@ -1,7 +1,5 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Validation;
-using Lumyte.Graphics.Vulkan;
-using Lumyte.Graphics.Wgpu;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -12,30 +10,14 @@ public sealed partial class ShaderCopyHotPathTests
     /// <summary>Real Wgpu transfers cover exact counts, failure invalidation and active-span callbacks.</summary>
     /// <returns>The native test completion.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuContract", "Common")]
     [GpuFact]
-    public async Task WgpuNativeCopyContractAsync()
+    public async Task ContractNativeCopyContractAsync()
     {
-        ShaderArtifact artifact = await CompileAsync(ShaderTarget.Wgsl);
+        ShaderArtifact artifact = await CompileAsync(GpuContractDevice.ShaderTarget);
         foreach (bool enabled in new[] { false, true })
         {
-            using var raw = WgpuDevice.Create();
-            using ValidationDevice? layer = enabled ? new(raw) : null;
-            IGraphicDevice device = layer ?? (IGraphicDevice)raw;
-
-            await CheckNativeAsync(device, artifact, enabled);
-        }
-    }
-
-    /// <summary>Real Vulkan transfers cover exact counts, failure invalidation and active-span callbacks.</summary>
-    /// <returns>The native test completion.</returns>
-    [Trait("Execution", "Gpu")]
-    [GpuFact]
-    public async Task VulkanNativeCopyContractAsync()
-    {
-        ShaderArtifact artifact = await CompileAsync(ShaderTarget.SpirV);
-        foreach (bool enabled in new[] { false, true })
-        {
-            using var raw = VulkanDevice.Create();
+            using IDisposable rawOwner = GpuContractDevice.Create(out IGraphicDevice raw);
             using ValidationDevice? layer = enabled ? new(raw) : null;
             IGraphicDevice device = layer ?? (IGraphicDevice)raw;
 

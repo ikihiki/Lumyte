@@ -13,6 +13,7 @@ public sealed partial class MapVisualTests
     /// <summary>Feature/camera em offsets follow normalized glyph direction and retain scaled halo bounds.</summary>
     /// <returns>Literal/expression full-buffer equality plus fill/halo/exterior pixels.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task LineOffsetPixelsAsync()
     {

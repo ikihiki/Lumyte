@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Visible rotated text keeps fitted icon dimensions, pixels and retained replay unchanged.</summary>
     /// <returns>Actual vector pair readbacks at three DPI scales for literal and feature rotation.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task FittedTextRotationPixelsAsync()
     {

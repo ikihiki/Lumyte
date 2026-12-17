@@ -17,6 +17,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Multiple waves retain painter order and reuse their slots for different assets after completion.</summary>
     /// <returns>Exact pixels and dispatch/budget assertions on Direct3D12 and Wgpu.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task ScanlineSharedWavesPreserveOrderAndReuseStorageAsync()
@@ -127,6 +128,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>Generated masks are skipped only within their recording command and require completed submission before a cache hit.</summary>
     /// <returns>The cancellation rollback, command identity and completion assertions.</returns>
+    [Trait("GpuBackend", "Direct3D12")]
     [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task ScanlineSharedWaveWaitsForCompletionAndResetsFailedPreparationAsync()

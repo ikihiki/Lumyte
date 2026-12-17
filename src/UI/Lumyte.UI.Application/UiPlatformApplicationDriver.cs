@@ -7,6 +7,7 @@ using Lumyte.Input.Abstractions;
 using Lumyte.Mathematics.Geometry;
 using Lumyte.Platform.Abstractions;
 using Lumyte.Platform.TextInput.Abstractions;
+using Lumyte.UI.Automation;
 using Lumyte.UI.Windowing;
 using Lumyte.UI.Windowing.WindowSystem;
 using Lumyte.Windowing;
@@ -365,6 +366,28 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
             }
         }
 
+        var crops = new Dictionary<Capture, Rect2D>();
+        var captureMetadata = new Dictionary<Capture, UiAutomationSnapshot?>();
+        foreach (Capture capture in captures)
+        {
+            if (window.Source.Recorded(capture.Surface) is { IsVisible: true } snapshot)
+            {
+                Rect2D bounds = snapshot.BoundsInPresentation;
+                Rect2D clip = snapshot.ClipInPresentation;
+                Bounds2D<float> cropped = Bounds2D<float>.FromOriginSize(bounds.X, bounds.Y, bounds.Width, bounds.Height).Intersect(Bounds2D<float>.FromOriginSize(clip.X, clip.Y, clip.Width, clip.Height));
+                crops.Add(capture, new(cropped.Left * snapshot.Scale.X, cropped.Top * snapshot.Scale.Y, cropped.Width * snapshot.Scale.X, cropped.Height * snapshot.Scale.Y));
+                bool completeSurface = cropped.Left == bounds.X && cropped.Top == bounds.Y && cropped.Width == bounds.Width && cropped.Height == bounds.Height;
+                UiAutomationSnapshot? metadata = capture.FrameMetadata;
+                bool fullViewport = metadata is not null && metadata.ViewportSize.X == bounds.Width && metadata.ViewportSize.Y == bounds.Height;
+                captureMetadata[capture] = completeSurface && fullViewport ? metadata : null;
+            }
+            else
+            {
+                UiApplicationProfiling.Capture(capture.RequestId, 7, captureKey, window.Source.SourceId, reason: 5, processing: captureProcessing?.GetValueOrDefault(capture) ?? 0);
+                capture.Completion.TrySetException(new InvalidOperationException("The target is no longer visible."));
+            }
+        }
+
         using UiFrameSubmissionQueue.Flight flight = await _framesInFlight.EnterAsync();
         try
         {
@@ -407,23 +430,6 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
                 window.Reconfigure = false;
             }
 
-            var crops = new Dictionary<Capture, Rect2D>();
-            foreach (Capture capture in captures)
-            {
-                if (window.Source.Recorded(capture.Surface) is { IsVisible: true } snapshot)
-                {
-                    Rect2D bounds = snapshot.BoundsInPresentation;
-                    Rect2D clip = snapshot.ClipInPresentation;
-                    Bounds2D<float> cropped = Bounds2D<float>.FromOriginSize(bounds.X, bounds.Y, bounds.Width, bounds.Height).Intersect(Bounds2D<float>.FromOriginSize(clip.X, clip.Y, clip.Width, clip.Height));
-                    crops.Add(capture, new(cropped.Left * snapshot.Scale.X, cropped.Top * snapshot.Scale.Y, cropped.Width * snapshot.Scale.X, cropped.Height * snapshot.Scale.Y));
-                }
-                else
-                {
-                    UiApplicationProfiling.Capture(capture.RequestId, 7, captureKey, window.Source.SourceId, reason: 5, processing: captureProcessing?.GetValueOrDefault(capture) ?? 0);
-                    capture.Completion.TrySetException(new InvalidOperationException("The target is no longer visible."));
-                }
-            }
-
             void CompleteCapture(UiFramePixels pixels)
             {
                 foreach ((Capture capture, Rect2D crop) in crops)
@@ -432,7 +438,7 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
                     {
                         capture.Token.ThrowIfCancellationRequested();
                         UiApplicationProfiling.Capture(capture.RequestId, 5, captureKey, window.Source.SourceId, processing: captureProcessing?.GetValueOrDefault(capture) ?? 0);
-                        bool completed = capture.Completion.TrySetResult(pixels.Crop(crop));
+                        bool completed = capture.Completion.TrySetResult(new(pixels.Crop(crop), captureMetadata.GetValueOrDefault(capture)));
                         UiApplicationProfiling.Capture(capture.RequestId, 6, captureKey, window.Source.SourceId, reason: completed ? 0 : 4, processing: captureProcessing?.GetValueOrDefault(capture) ?? 0);
                     }
                     catch (Exception error)
@@ -586,7 +592,9 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
 
     internal override IWindow? ResolveNative(Guid source) => _sources.GetValueOrDefault(source);
 
-    internal override async ValueTask<byte[]> CaptureAsync(UiSurface surface, CancellationToken token)
+    internal override async ValueTask<byte[]> CaptureAsync(UiSurface surface, CancellationToken token) => (await CaptureFrameAsync(surface, token)).Png;
+
+    internal override async ValueTask<UiAutomationCapturedFrame> CaptureFrameAsync(UiSurface surface, CancellationToken token)
     {
         if (Application.Popups.FindWindow(surface) is not { } id || !Application.Windows.TryGetSnapshot(id, out UiWindowSnapshot? snapshot) || snapshot is null)
         {
@@ -595,7 +603,7 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
 
         IWindow? native = ResolveNative(snapshot.SourceId);
         Window window = _windows.FirstOrDefault(window => ReferenceEquals(window.NativeWindow, native)) ?? throw new NotSupportedException("The target has no native presentation.");
-        var completion = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completion = new TaskCompletionSource<UiAutomationCapturedFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
         long requestId = UiApplicationProfiling.CurrentCapture();
         var request = new Capture(surface, token, completion, requestId);
         if (requestId != 0)
@@ -834,17 +842,19 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
         }
     }
 
-    private sealed class Capture(UiSurface surface, CancellationToken token, TaskCompletionSource<byte[]> completion, long requestId)
+    private sealed class Capture(UiSurface surface, CancellationToken token, TaskCompletionSource<UiAutomationCapturedFrame> completion, long requestId)
     {
         internal UiSurface Surface { get; } = surface;
 
         internal CancellationToken Token { get; } = token;
 
-        internal TaskCompletionSource<byte[]> Completion { get; } = completion;
+        internal TaskCompletionSource<UiAutomationCapturedFrame> Completion { get; } = completion;
 
         internal long RequestId { get; } = requestId;
 
         internal int ProcessingCount { get; set; }
+
+        internal UiAutomationSnapshot? FrameMetadata { get; set; }
     }
 
     private sealed class Window : UiDriverWindow
@@ -891,6 +901,24 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
         internal Task<bool>? Drawing { get; set; }
 
         public override ValueTask DisposeAsync() => _driver.CloseWindowAsync(this);
+
+        internal override void BeginAutomationFrame()
+        {
+            foreach (Capture capture in Captures)
+            {
+                try
+                {
+                    UiAutomationSnapshot snapshot = capture.Surface.CaptureAutomationSnapshot();
+                    UiAutomationNode? root = snapshot.Nodes.FirstOrDefault();
+                    capture.FrameMetadata = root is not null && root.Bounds.X == 0 && root.Bounds.Y == 0 && root.Bounds.Width == snapshot.ViewportSize.X && root.Bounds.Height == snapshot.ViewportSize.Y ? snapshot : null;
+                }
+                catch (Exception)
+                {
+                    // Optional semantic geometry must not stop normal pixel capture.
+                    capture.FrameMetadata = null;
+                }
+            }
+        }
 
         internal override UiWindowSourceSnapshot CaptureState()
         {

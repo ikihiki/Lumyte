@@ -1,5 +1,4 @@
-using Lumyte.Graphics.Vulkan;
-using Lumyte.Graphics.Wgpu;
+using Lumyte.Graphics.Abstractions;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -7,23 +6,14 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Checks scratch capacities against independent pixel expectations.</summary>
 public sealed partial class Drawing2DTests
 {
-    /// <summary>Checks the small/large boundary and maximum program size on wgpu.</summary>
+    /// <summary>Checks the small/large boundary and maximum program size on every contract backend.</summary>
     /// <returns>The asynchronous pixel verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuContract", "Common")]
     [GpuFact]
-    public async Task WgpuProgramCapacitiesAsync()
+    public async Task ContractProgramCapacitiesAsync()
     {
-        using var device = WgpuDevice.Create();
-        await CheckProgramCapacitiesAsync(device);
-    }
-
-    /// <summary>Checks the small/large boundary and maximum program size on Vulkan.</summary>
-    /// <returns>The asynchronous pixel verification.</returns>
-    [Trait("Execution", "Gpu")]
-    [GpuFact]
-    public async Task VulkanProgramCapacitiesAsync()
-    {
-        using var device = VulkanDevice.Create();
+        using IDisposable deviceOwner = GpuContractDevice.Create(out IGraphicDevice device);
         await CheckProgramCapacitiesAsync(device);
     }
 }

@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Vertical paths distinguish tangential glyph centers from complete viewport labels at three DPI scales.</summary>
     /// <returns>Thirty-six immediate/retained readbacks across three alignments and camera rotation0/90.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task LineTextOrientationPixelsAsync()
     {

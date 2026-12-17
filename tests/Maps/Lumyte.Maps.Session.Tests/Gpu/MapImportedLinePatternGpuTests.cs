@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Four clipped source tiles draw one consistent translucent image stroke, including translated ownership seams.</summary>
     /// <returns>Twelve native readbacks with selected/missing images and exact retained replay at three DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task ImportedLinePatternPixelsAsync()
     {

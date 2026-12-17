@@ -13,6 +13,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Checks painter order and preservation of earlier pixels across submitted ranges.</summary>
     /// <returns>The real-device readback comparison.</returns>
+    [Trait("GpuBackend", "Direct3D12")]
     [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task SampleableSlicesMatchWholeSceneAsync()
@@ -60,6 +61,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>Compares two tile submissions to an untiled render when translucent content crosses the seam.</summary>
     /// <returns>The real-device readback comparison.</returns>
+    [Trait("GpuBackend", "Direct3D12")]
     [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task VirtualTilesPreservePainterOrderAtBoundariesAsync()

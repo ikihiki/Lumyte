@@ -48,7 +48,24 @@
     </_SupportProject>
   </ItemGroup>
 
+  <!-- GPU producers select roots before Restore/Build/Publish; references remain transitive. -->
+  <ItemGroup Condition="'$(TestCategory)' == 'Gpu' And '$(GpuBackend)' != ''">
+    <_TestProject Remove="@(_TestProject)" />
+    <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Tests/Lumyte.Graphics.Tests.Gpu.csproj"
+                  Condition="'$(GpuBackend)' == 'Linux' Or '$(GpuBackend)' == 'Vulkan' Or '$(GpuBackend)' == 'Wgpu' Or '$(GpuBackend)' == 'Direct3D12'" />
+    <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Direct3D12.Tests/Lumyte.Graphics.Direct3D12.Tests.Gpu.csproj"
+                  Condition="'$(GpuBackend)' == 'Direct3D12'" />
+    <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Drawing.Tests/Lumyte.Graphics.Drawing.Tests.Gpu.csproj" Condition="'$(GpuBackend)' == 'Vulkan' Or '$(GpuBackend)' == 'Linux'" />
+    <_TestProject Include="$(TestsRoot)Maps/Lumyte.Maps.Session.Tests/Lumyte.Maps.Session.Tests.Gpu.csproj" Condition="'$(GpuBackend)' == 'Vulkan' Or '$(GpuBackend)' == 'Linux'" />
+    <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.Gpu.csproj" Condition="'$(GpuBackend)' == 'Wgpu' Or '$(GpuBackend)' == 'Linux'" />
+    <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Wgpu.Tests/Lumyte.Graphics.Wgpu.Tests.Gpu.csproj" Condition="'$(GpuBackend)' == 'Wgpu' Or '$(GpuBackend)' == 'Linux'" />
+    <_TestProject Include="$(TestsRoot)UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.Gpu.csproj" Condition="'$(GpuBackend)' == 'Wgpu' Or '$(GpuBackend)' == 'Linux'" />
+    <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Hosting.Tests/Lumyte.Graphics.Hosting.Tests.Gpu.csproj" Condition="'$(GpuBackend)' == 'Linux' Or '$(GpuBackend)' == 'Vulkan' Or '$(GpuBackend)' == 'Wgpu' Or '$(GpuBackend)' == 'Linux'" />
+    <_SupportProject Remove="@(_SupportProject)" Condition="'$(GpuBackend)' != 'Vulkan' And '$(GpuBackend)' != 'Linux'" />
+  </ItemGroup>
+
   <Target Name="CollectProjects">
+    <Error Condition="'$(GpuBackend)' != '' And '$(GpuBackend)' != 'Vulkan' And '$(GpuBackend)' != 'Wgpu' And '$(GpuBackend)' != 'Direct3D12' And '$(GpuBackend)' != 'Linux'" Text="Unknown GPU backend: $(GpuBackend)" />
     <ItemGroup>
       <_TestProject Remove="@(_TestProject)" Condition="'$(TestCategory)' == 'Cpu' And !$([System.String]::Copy('%(_TestProject.Filename)').EndsWith('.Tests'))" />
       <_TestProject Remove="@(_TestProject)" Condition="'$(TestCategory)' != 'Cpu' And !$([System.String]::Copy('%(_TestProject.Filename)').EndsWith('.Tests.$(TestCategory)'))" />
@@ -117,7 +134,9 @@
     <MakeDir Directories="$(_TestResultsRoot)" />
     <!-- Test consumes only published files. No project restore/build or build
          runner assembly is loaded on the execution machine. -->
-    <Exec Command="dotnet vstest &quot;%(_PublishedTest.Identity)&quot; &quot;--TestAdapterPath:%(_PublishedTest.RootDir)%(_PublishedTest.Directory)&quot; $(_RunnerFilter) &quot;--logger:trx;LogFileName=%(_PublishedTest.Filename).trx&quot; &quot;--ResultsDirectory:$(_TestResultsRoot)&quot; $(_RunnerArguments)"
+    <!-- A final dot prevents a Windows trailing backslash from escaping the
+         closing quote and swallowing the filter/logger arguments. -->
+    <Exec Command="dotnet vstest &quot;%(_PublishedTest.Identity)&quot; &quot;--TestAdapterPath:%(_PublishedTest.RootDir)%(_PublishedTest.Directory).&quot; $(_RunnerFilter) &quot;--logger:trx;LogFileName=%(_PublishedTest.Filename).trx&quot; &quot;--ResultsDirectory:$(_TestResultsRoot)&quot; $(_RunnerArguments)"
           EnvironmentVariables="$(_TestEnvironment)" />
   </Target>
   <Target Name="ValidatePipeline">

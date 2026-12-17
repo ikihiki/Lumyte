@@ -13,6 +13,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Overlapping and repeated texture placements must respect their own clips and painter order.</summary>
     /// <returns>The real-device readback comparison.</returns>
+    [Trait("GpuBackend", "Direct3D12")]
     [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task VirtualImagesPreserveRepeatedSourcesAndClipsAsync()

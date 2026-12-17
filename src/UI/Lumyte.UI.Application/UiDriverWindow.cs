@@ -25,6 +25,10 @@ internal abstract class UiDriverWindow : IAsyncDisposable
 
     public abstract ValueTask DisposeAsync();
 
+    internal virtual void BeginAutomationFrame()
+    {
+    }
+
     internal abstract UiWindowSourceSnapshot CaptureState();
 
     internal abstract void Show();

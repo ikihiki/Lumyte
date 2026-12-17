@@ -18,7 +18,7 @@ public sealed partial class UiSurface
         UpdateLayout();
         var nodes = new List<UiAutomationNode>();
         Visit(_rootElement, null, Vector2.Zero, UiInputBounds.From(Vector2.Zero, _viewport), true, true, true);
-        return new(_automationSurfaceId, checked(++_automationSequence), nodes.ToArray());
+        return new(_automationSurfaceId, checked(++_automationSequence), nodes.ToArray(), _viewport);
 
         void Visit(UiElement element, UiAutomationId? parent, Vector2 parentOrigin, UiInputBounds ancestorClip, bool visible, bool enabled, bool hitTestVisible)
         {

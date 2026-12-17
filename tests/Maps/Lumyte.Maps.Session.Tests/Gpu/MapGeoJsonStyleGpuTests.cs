@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Original GeoJSON style without source-layer reaches dynamic paint, opacity and retained pixels.</summary>
     /// <returns>Six actual readbacks and completed Session stop checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task InlineGeoJsonStylePixelsAsync()
     {

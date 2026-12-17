@@ -12,6 +12,7 @@ public sealed partial class ProgressiveFillGpuTests
 {
     /// <summary>CPU plans and GPU data remain paired while invisible and return without preparation or upload.</summary>
     /// <returns>The retained-resource and exact pixel checks.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task CpuAndGpuAssetsSurviveLeavingTheVisibleSetAsync()
@@ -45,6 +46,7 @@ public sealed partial class ProgressiveFillGpuTests
 
     /// <summary>Two exact view variants of one logical tile remain available across view changes.</summary>
     /// <returns>The variant reuse and exact pixel checks.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task PreviousViewVariantReturnsWithoutPreparationAsync()
@@ -79,6 +81,7 @@ public sealed partial class ProgressiveFillGpuTests
 
     /// <summary>Re-recorded input and prepared-content wrappers do not invalidate equivalent execution data.</summary>
     /// <returns>The semantic input reuse and clip invalidation checks.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task EquivalentCpuRecordingsReuseTheGpuAssetAsync()
@@ -114,6 +117,7 @@ public sealed partial class ProgressiveFillGpuTests
 
     /// <summary>CPU, GPU and entry pressure evict an entire asset and release both preparation domains.</summary>
     /// <returns>The three bounded eviction cases.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task BudgetPressureEvictsCpuAndGpuTogetherAsync()
@@ -151,6 +155,7 @@ public sealed partial class ProgressiveFillGpuTests
 
     /// <summary>Invisible in-flight preparation resumes instead of being cancelled when the tile returns.</summary>
     /// <returns>The retained task and publication checks.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task InFlightAssetsSurviveLeavingTheVisibleSetAsync()
@@ -171,6 +176,7 @@ public sealed partial class ProgressiveFillGpuTests
 
     /// <summary>Reprojecting a deferred tile outside the target must not record an empty scissor.</summary>
     /// <returns>The offscreen and returning-view GPU checks.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task OffscreenDeferredGroupsCanReturnWithoutCrashingAsync()
@@ -224,6 +230,7 @@ public sealed partial class ProgressiveFillGpuTests
 
     /// <summary>Independent units become visible over multiple frames and converge to the exact ordered result.</summary>
     /// <returns>Actual GPU comparisons before and after a view update.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task ProgressiveGroupsConvergeAndReprojectAsync()

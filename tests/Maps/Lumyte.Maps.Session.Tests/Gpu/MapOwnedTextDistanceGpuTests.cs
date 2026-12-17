@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Known true alpha-distance fields retain source layout anchors, point/line placement and external submission ownership.</summary>
     /// <returns>Twenty-four immediate/retained readbacks across camera size/rotation and three DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task OwnedDistanceTextAtlasPixelsAsync()
     {

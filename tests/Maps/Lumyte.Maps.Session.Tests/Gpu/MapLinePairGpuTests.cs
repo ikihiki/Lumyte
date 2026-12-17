@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Independent SDF icon and map/viewport text transform, required-member gates and camera optional fallback render together.</summary>
     /// <returns>Forty-eight immediate/retained readbacks with actual consuming retirement.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task LinePairPixelsAsync()
     {
