@@ -38,11 +38,11 @@
 | [ImeCandidateView](components/ime-candidate-view.md) | `.TextEditing.Compose` | `candidates`、`layoutProvider`、`style`、`onAction` | [宣言](../../../src/UI/Lumyte.UI.TextEditing/Compose.ImeCandidateView.cs) |
 | [ItemsRepeater](components/items-repeater.md) | `.Collections.Compose` | `items`、`keySelector`、`itemTemplate`、`orientation`、`Item` | [宣言](../../../src/UI/Lumyte.UI.Collections/Compose.ItemsRepeater.cs) |
 | [LineChart](components/line-chart.md) | `.Charts.Compose` | `viewport`、`series`、`strokeWidth`、`axes`、`legend`、`inspection` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.LineChart.cs) |
-| [ScatterChart](charts/reference.md#scatterchart) | `.Charts.Compose` | `viewport`、`series`、`markerSize`、`axes`、`legend`、`inspection` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.ScatterChart.cs) |
-| [ChartScale](charts/reference.md#chartscaleとplot) | `.Charts.Compose` | `viewport`、`axes`、`[]`でPlotを重ねる | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.ChartScale.cs) |
-| [LinePlot](charts/reference.md#chartscaleとplot) | `.Charts.Compose` | `series`、`strokeWidth` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.LinePlot.cs) |
-| [ScatterPlot](charts/reference.md#chartscaleとplot) | `.Charts.Compose` | `series`、`markerSize` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.ScatterPlot.cs) |
-| [ChartLegend](charts/reference.md#凡例) | `.Charts.Compose` | `series`、`labels`、`showLines`、`showMarkers` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.ChartLegend.cs) |
+| [ScatterChart](components/scatter-chart.md) | `.Charts.Compose` | `viewport`、`series`、`markerSize`、`axes`、`legend`、`inspection` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.ScatterChart.cs) |
+| [ChartScale](components/chart-scale.md) | `.Charts.Compose` | `viewport`、`axes`、`[]`でPlotを重ねる | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.ChartScale.cs) |
+| [LinePlot](components/line-plot.md) | `.Charts.Compose` | `series`、`strokeWidth` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.LinePlot.cs) |
+| [ScatterPlot](components/scatter-plot.md) | `.Charts.Compose` | `series`、`markerSize` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.ScatterPlot.cs) |
+| [ChartLegend](components/chart-legend.md) | `.Charts.Compose` | `series`、`labels`、`showLines`、`showMarkers` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.ChartLegend.cs) |
 | [ListBox](components/list-box.md) | `.Collections.Compose` | `selectedKey`、`onSelectionChanged`、`itemEnabled`、`itemVisible`、`virtualization` | [宣言](../../../src/UI/Lumyte.UI.Collections/Compose.ListBox.cs) |
 | [Menu](components/menu.md) | `.Controls.Compose` | `popupHost` | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.Menu.cs) |
 | [MenuItem](components/menu-item.md) | `.Controls.Compose` | `onInvoke`、`createSubmenu`、`isCheckable`、`isChecked`、`onChanged` | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.MenuItem.cs) |

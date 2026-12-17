@@ -206,3 +206,19 @@ LineChart／ScatterChart、Scale／Plot、凡例、データ・範囲・軸・�
 
 HTML生成は既存Wasm成果物を参照した。今回はリファレンスの文章・導線の追加であり、
 Browserの実表示・新しい操作の録画は再実施していない。
+
+## 部品別リファレンスの統一
+
+「部品：チャート」にLineChart、ScatterChart、ChartScale、LinePlot、ScatterPlot、
+ChartLegendをまとめた。既存LineChartの実行IDを維持し、残り5部品には個別ページ・
+独立した実行例・Playground・既定値と制約・操作と関連リンクを追加した。
+Plotの例は直接の親としてScaleを含み、単独動作するという誤解を避ける。
+カタログの模式図、API索引、共通の実行例登録とサンプル一覧も更新した。
+
+- Documentation CPU：197件成功、失敗・skipなし。
+- Documentation Integration：33件成功、失敗・skipなし。205実行IDと追加5例を照合した。
+- 公開契約のNodeテスト：33件成功。チャート6部品の分類・索引・カタログ登録も検査する。
+- DocFX：179ページ生成、警告・エラーなし。
+- 実Wasmを再publishし、CSP有効のChrome／SwiftShaderで全Browser検証が成功した。
+  49部品のPlayground、128初期プレビューの取得、入力・再起動・資源解放を含む。
+  新しい5部品の初期画像も目視確認した。
