@@ -15,7 +15,7 @@ return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         ItemsRepeater<string>(items: new[] { "朝食", "昼食", "夕食" },
             keySelector: item => item,
-            itemTemplate: item => Text(value: item, height: 36, layoutProvider: font))
+            itemTemplate: item => Text(value: item, height: 36))
     ]);
 ```
 

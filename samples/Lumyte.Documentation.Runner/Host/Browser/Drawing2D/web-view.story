@@ -11,7 +11,7 @@ return UiPreview.WithLabels((light, dark) =>
     return Panel(width: view.Width, height: view.Height, isVisible: view.IsVisible,
         with: [Align.Center()])[
         Rectangle(fill: new SRgba<float>(0.84f, 0.95f, 0.94f, 1)),
-        Text(value: "WebView", layoutProvider: dark, with: [Align.Center()]),
+        Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "WebView", with: [Align.Center()])),
         view
     ];
 });

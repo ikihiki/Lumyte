@@ -13,6 +13,6 @@ return UiPreview.WithPopup((host, font) =>
         with: [Align.At(0.5f, 0.15f)],
         selectedItemTemplate: city => Panel(height: 36)[
             Rectangle(fill: new SRgba<float>(0.87f, 0.95f, 0.94f, 1)),
-            Text(value: city + "  +", layoutProvider: font, with: [Align.Center()])],
-        emptyTemplate: () => Text(value: "選択", layoutProvider: font),
-        itemTemplate: city => Text(value: city, height: 30, layoutProvider: font)));
+            Lumyte.UI.Media.UiTextContext.Provide(font, Text(value: city + "  +", with: [Align.Center()]))],
+        emptyTemplate: () => Lumyte.UI.Media.UiTextContext.Provide(font, Text(value: "選択")),
+        itemTemplate: city => Lumyte.UI.Media.UiTextContext.Provide(font, Text(value: city, height: 30))));

@@ -43,7 +43,7 @@ ItemsRepeater、ListBox、ComboBox、TreeView の各具体的ファクトリは�
 
 ```csharp
 ListBoxFactory<Person>().Item()[
-    (person, owner) => Text(value: person.Name, layoutProvider: provider)
+    (person, owner) => Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: person.Name))
 ]
 ```
 
@@ -62,9 +62,9 @@ var grid = Collections.DataGrid<Person>(
     items: people, keySelector: person => person.Id,
     columns: new[] { new DataGridColumn<Person>("name", "名前", 180) })[
     Collections.DataGridFactory<Person>().Header()[
-        (column, owner) => Media.Text(value: column.Name, layoutProvider: provider)],
+        (column, owner) => Lumyte.UI.Media.UiTextContext.Provide(provider, Media.Text(value: column.Name))],
     Collections.DataGridFactory<Person>().Cell()[
-        (cell, owner) => Media.Text(value: cell.Row.Name, layoutProvider: provider)]];
+        (cell, owner) => Lumyte.UI.Media.UiTextContext.Provide(provider, Media.Text(value: cell.Row.Name))]];
 ```
 
 owner は評価先の具体的な DataGrid 宣言です。RegisterTemplateSlot によって引数シグナルでの再構築先へ再適用し、実体の選択・幅・並べ替えを宣言へ書き戻しません。行・列設定が同じまま表示テンプレートが変わった場合も受理状態を維持します。

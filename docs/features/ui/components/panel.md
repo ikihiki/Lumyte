@@ -15,7 +15,7 @@ using static Lumyte.UI.Compose;
 return UiPreview.WithText(font =>
     Panel(width: 220, height: 72, with: [Align.Center()])[
         Rectangle(fill: new SRgba<float>(0.07f, 0.34f, 0.38f, 1)),
-        Text(value: "接続済み", layoutProvider: font, with: [Align.Center()])
+        Text(value: "接続済み", with: [Align.Center()])
     ]);
 ```
 

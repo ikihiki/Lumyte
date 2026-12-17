@@ -11,11 +11,11 @@
 - 枠には `Border.Stroke(color, 1)`、内側の余白には `Padding.All(12)`、中央揃えには `Align.Center()` を使います。
 - `with: [Border.Stroke(color, 1), Padding.All(12)]` は外側に枠を描き、その内側に余白を取ります。指定順を入れ替えると枠の位置も変わります。
 
-## 文字を用意する
+## フォントを親から継承する
 
-プレビューの `UiPreview.WithText` はドキュメント専用です。ラベル向けに一部の文字だけを収録した Noto Sans CJK JP 由来のフォント（Lumyte Labels、[SIL OFL 1.1](../../../samples/Lumyte.Documentation.Runner/Assets/ui-preview/OFL.txt)）を使い、暗い背景に明るい文字を描きます。任意の文字を入力するアプリには、対象言語を収録したフォントを用意します。
+Textごとの `layoutProvider` 引数は廃止しました。`Font(font)[...]` で親に文字サービスを一度提供すると、配下のTextへ継承されます。内側のFontで部分的に上書きできます。スコープは表示ノードを追加しません。
 
-実アプリでの準備は次のとおりです。これは白い背景に標準の黒い文字を置く場合の抜粋です。`args[0]` にフォントのパスを渡し、`engine` のスコープ内でアプリを実行します。
+フォントの登録と資源の破棄はアプリが担当します。テーマは色や部品の外観を持ち、フォントエンジンの所有権は持ちません。
 
 ```csharp
 using Lumyte.UI;
@@ -27,10 +27,18 @@ using var engine = new ParleyTextEngine2D();
 using var file = File.OpenRead(args[0]);
 var family = engine.AddFont(file);
 var font = new ParleyTextLayoutProvider(engine, new() { FontFamily = family, FontSize = 16 });
-var title = Text(value: "設定", layoutProvider: font);
+var root = Font(font)[Stack()[
+    Text(value: "設定"),
+    Text(value: "通知")]];
 ```
 
-[実際に動かす手順](media.md) ／ [プレビューの文字色と破棄処理](../../../samples/Lumyte.Documentation.Runner/Host/Shared/UiPreview.cs) ／ [文字描画と代替フォント](../graphics/text-browser.md)
+内側の `Font(otherFont)[Text(value: "見出し")]` はその部分だけを上書きします。別Surfaceへは明示的に提供します。フォントの交換は新しいスコープ宣言を採用して行い、既存TextのElementを保持して再レイアウトします。表示用Textに文字サービスがなければ、接続時にエラーになります。
+
+TextBox・NumericBox・ImeCandidateViewは編集用の `EditorFont(editor)[...]` を継承します。`UseTextInput` に登録した編集サービスはアプリのウィンドウルートへ自動的に提供されるため、通常は各入力部品への指定も不要です。表示と編集は必要なレイアウト契約が異なるため、サービスを型で分けています。
+
+プレビューの `UiPreview.WithText` はドキュメント専用の限定フォントを使います。実アプリには対象言語を収録したフォントを用意してください。
+
+[文字描画と代替フォント](../graphics/text-browser.md) ／ [編集用文字サービス](text-editing.md)
 
 ## 入力の違いを確認する
 

@@ -54,20 +54,19 @@ public sealed partial class ConnectionTests
             using Stream font = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fonts/DejaVuSans.ttf"));
             string family = _engine.AddFont(font);
             Provider = new ParleyUiTextLayoutProvider(_engine, new() { FontFamily = family });
-            Compose.Definitions.TextBox editor = numeric ?? new Compose.Definitions.TextBox()
+            Compose.Definitions.TextBox editor = numeric ?? Lumyte.UI.TextEditing.UiEditorTextContext.Provide(Provider, new Compose.Definitions.TextBox()
             {
                 Text = string.Empty,
-                LayoutProvider = Provider,
                 TestId = "editor",
                 OnTextChanged = change =>
                 {
                     Changes++;
                     LastOrigin = change.Origin;
                 },
-            };
-            editor.LayoutProvider = Provider;
+            });
+            Lumyte.UI.TextEditing.UiEditorTextContext.Provide(Provider, editor);
             editor.TestId = "editor";
-            var other = new Compose.Definitions.TextBox { Text = string.Empty, LayoutProvider = Provider, TestId = "other" };
+            Compose.Definitions.TextBox other = Lumyte.UI.TextEditing.UiEditorTextContext.Provide(Provider, new Compose.Definitions.TextBox { Text = string.Empty, TestId = "other" });
             if (decorated)
             {
                 Lumyte.UI.CoreCompose.Padding.Sides(13, 7, 2, 3)(editor);

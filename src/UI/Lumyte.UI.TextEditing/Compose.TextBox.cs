@@ -29,10 +29,6 @@ public static partial class Compose
             [ComposeParameter]
             public string Text { get; set; } = string.Empty;
 
-            /// <summary>Gets or sets the borrowed layout provider.</summary>
-            [ComposeParameter]
-            public IUiTextLayoutProvider? LayoutProvider { get; set; }
-
             /// <summary>Gets or sets a value indicating whether editing is disabled.</summary>
             [ComposeParameter]
             public bool IsReadOnly { get; set; }

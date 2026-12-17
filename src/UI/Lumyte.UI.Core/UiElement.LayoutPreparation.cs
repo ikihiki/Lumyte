@@ -4,6 +4,7 @@ namespace Lumyte.UI;
 public partial class UiElement
 {
     private UiSurface? _layoutPreparationSurface;
+    private UiUseEnvironment? _layoutPreparationContexts;
     private Widget? _layoutPreparationWidget;
     private UiElement? _layoutPreparationParent;
     private UiElementChildren[]? _layoutPreparationSlots;
@@ -17,9 +18,10 @@ public partial class UiElement
 
     private bool UsesPreparedTopology => _layoutPreparationSurface?.LayoutPass is not null;
 
-    internal void SetLayoutPreparation(UiSurface? surface, Widget? widget = null, UiElement? parent = null, IReadOnlyList<UiElement>[]? slots = null)
+    internal void SetLayoutPreparation(UiSurface? surface, Widget? widget = null, UiElement? parent = null, IReadOnlyList<UiElement>[]? slots = null, UiUseEnvironment? contexts = null)
     {
         _layoutPreparationSurface = surface;
+        _layoutPreparationContexts = contexts;
         _layoutPreparationWidget = widget;
         _layoutPreparationParent = parent;
         _layoutPreparationSlots = slots?.Select((children, index) =>

@@ -15,11 +15,11 @@ using static Lumyte.UI.Compose;
 return UiPreview.WithText(font =>
     TabView(selectedKey: "account", headerWidth: 112, headerHeight: 40)[
         TabItem(key: "account")[
-            TabItem.Header()[Text(value: "アカウント", layoutProvider: font)],
-            TabItem.Content()[Text(value: "名前：青木", layoutProvider: font)]],
+            TabItem.Header()[Text(value: "アカウント")],
+            TabItem.Content()[Text(value: "名前：青木")]],
         TabItem(key: "plan")[
-            TabItem.Header()[Text(value: "プラン", layoutProvider: font)],
-            TabItem.Content()[Text(value: "無料プラン", layoutProvider: font)]]
+            TabItem.Header()[Text(value: "プラン")],
+            TabItem.Content()[Text(value: "無料プラン")]]
     ]);
 ```
 

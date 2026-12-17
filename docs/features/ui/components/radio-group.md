@@ -14,9 +14,9 @@ using static Lumyte.UI.Compose;
 return UiPreview.WithLabels((light, dark) =>
     RadioGroup(selectedKey: "standard", with: [Align.Center()])[
         RadioButton(key: "standard", height: 36, automationName: "標準")[
-            Text(value: "標準", layoutProvider: dark)],
+            Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "標準"))],
         RadioButton(key: "high", height: 36, automationName: "高画質")[
-            Text(value: "高画質", layoutProvider: dark)]
+            Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "高画質"))]
     ]);
 ```
 
@@ -71,10 +71,10 @@ return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         RadioGroup(selectedKey: quality.Value, onChanged: key => quality.Value = key)[
             RadioButton(key: "standard", height: 36, automationName: "標準")[
-                Text(value: "標準", layoutProvider: font)],
+                Text(value: "標準")],
             RadioButton(key: "high", height: 36, automationName: "高画質")[
-                Text(value: "高画質", layoutProvider: font)]],
-        Text(value: quality.Value == "high" ? "通信量：多め" : "通信量：通常", layoutProvider: font)
+                Text(value: "高画質")]],
+        Text(value: quality.Value == "high" ? "通信量：多め" : "通信量：通常")
     ]);
 ```
 

@@ -223,7 +223,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
         bool liveWindow = _windows.TryGetSnapshot(_window, out UiWindowSnapshot? focusWindow) && focusWindow is { IsVisible: true, State: UiWindowState.Open }
             && (focusWindow.IsActive || (_windows.TryGetSnapshot(focusWindow.KeyboardRoot, out UiWindowSnapshot? keyboardRoot) && keyboardRoot is { IsActive: true, State: UiWindowState.Open }));
         TextBox? desired = liveWindow && !_stopping && _suspended == 0 ? _surface.FocusedElement as TextBox : null;
-        if (desired is not null && (!ReferenceEquals(desired.InputHandler, this) || desired.Document is null || desired.Widget.LayoutProvider is null || desired.Widget.IsReadOnly || !desired.Widget.IsEnabled || !desired.Widget.IsVisible))
+        if (desired is not null && (!ReferenceEquals(desired.InputHandler, this) || desired.Document is null || desired.Font is null || desired.Widget.IsReadOnly || !desired.Widget.IsEnabled || !desired.Widget.IsVisible))
         {
             desired = null;
         }
@@ -298,7 +298,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
         }
 
         TextInputTarget target = _targets.Resolve(window.KeyboardRoot, window.PresentationRoot, attachment.SurfaceId, Guid.NewGuid());
-        _navigator = new UiTextDocumentNavigator(desired.Widget.LayoutProvider!);
+        _navigator = new UiTextDocumentNavigator(desired.Font!);
         ITextInputSession session = _service.Begin(target, documentToOwn, _navigator);
         _documentOwners.Remove(documentToOwn);
         _documentOwners.Add(documentToOwn, new(this));
@@ -567,7 +567,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
 
     private void RefreshEditorConfiguration()
     {
-        if (_editor is { Widget.LayoutProvider: { } provider } && ReferenceEquals(_editor.InputHandler, this))
+        if (_editor is { Font: { } provider } && ReferenceEquals(_editor.InputHandler, this))
         {
             _navigator?.UpdateProvider(provider);
         }

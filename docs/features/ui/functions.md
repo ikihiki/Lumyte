@@ -21,7 +21,7 @@ return UiPreview.WithText(font =>
     Lumyte.UI.Widget Order(string item, Signal<int> count) =>
         Button(width: 208, height: 44, onClick: () => count.Value++)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.43f, 0.4f, 1))],
-            Text(value: $"{item}　{count.Value} 点　＋", layoutProvider: font, with: [Align.Center()])];
+            Text(value: $"{item}　{count.Value} 点　＋", with: [Align.Center()])];
 
     return Stack(spacing: 12, with: [Padding.All(12)])[
         Order("ノート", first), Order("鉛筆", second)];

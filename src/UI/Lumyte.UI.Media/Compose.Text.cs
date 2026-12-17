@@ -22,22 +22,11 @@ public static partial class Compose
             [ComposeParameter]
             public string Value { get; set; } = string.Empty;
 
-            /// <summary>Gets or sets the borrowed provider, required when connecting the declaration.</summary>
-            [ComposeParameter]
-            public ITextLayoutProvider? LayoutProvider { get; set; }
-
             /// <inheritdoc/>
             protected override UiElement CreateElement() => new TextElement(this);
 
             /// <inheritdoc/>
-            protected override void ValidateDeclaration(UiWidgetValidationContext context)
-            {
-                ArgumentNullException.ThrowIfNull(Value);
-                if (LayoutProvider is null)
-                {
-                    throw new InvalidOperationException("Text requires an explicit layout provider.");
-                }
-            }
+            protected override void ValidateDeclaration(UiWidgetValidationContext context) => ArgumentNullException.ThrowIfNull(Value);
         }
     }
 }

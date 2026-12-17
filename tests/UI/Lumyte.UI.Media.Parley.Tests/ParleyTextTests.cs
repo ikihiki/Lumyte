@@ -99,7 +99,7 @@ public sealed class ParleyTextTests
             RegisterFont(engine);
             TextLayout2D layout = provider.CreateLayout(Paragraph, 100);
             Assert.NotEmpty(layout.Geometry);
-            using (var surface = new UiSurface(new TextWidget { Value = Paragraph, LayoutProvider = provider }))
+            using (var surface = new UiSurface(Lumyte.UI.Media.UiTextContext.Provide(provider, new TextWidget { Value = Paragraph })))
             {
                 surface.SetViewport(new(120, 200));
                 surface.UpdateLayout();
@@ -127,7 +127,7 @@ public sealed class ParleyTextTests
         using var engine = new ParleyTextEngine2D();
         string family = RegisterFont(engine);
         var provider = new CountingProvider(new ParleyTextLayoutProvider(engine, new() { FontFamily = family, FontSize = 20 }));
-        TextWidget text = Lumyte.UI.Media.Compose.Text(value: Paragraph, layoutProvider: provider, width: 100);
+        TextWidget text = Lumyte.UI.Media.UiTextContext.Provide(provider, Lumyte.UI.Media.Compose.Text(value: Paragraph, width: 100));
         using var surface = new UiSurface(Lumyte.UI.CoreCompose.Stack()[text]);
         surface.SetViewport(new(300, 500));
         surface.UpdateLayout();
@@ -158,7 +158,7 @@ public sealed class ParleyTextTests
         using var engine = new ParleyTextEngine2D();
         RegisterFont(engine);
         var provider = new CountingProvider(new ParleyTextLayoutProvider(engine));
-        using var surface = new UiSurface(Lumyte.UI.CoreCompose.Stack()[Lumyte.UI.Media.Compose.Text(value: Paragraph, layoutProvider: provider)]);
+        using var surface = new UiSurface(Lumyte.UI.CoreCompose.Stack()[Lumyte.UI.Media.UiTextContext.Provide(provider, Lumyte.UI.Media.Compose.Text(value: Paragraph))]);
         surface.SetViewport(new(200, 500));
         surface.UpdateLayout();
         TextElement element = Assert.IsType<TextElement>(Assert.Single(surface.RootElement.Children));
@@ -180,8 +180,39 @@ public sealed class ParleyTextTests
     {
         Assert.Throws<InvalidOperationException>(() => new UiSurface(new TextWidget()));
         using var engine = new ParleyTextEngine2D();
-        Assert.Throws<ArgumentNullException>(() => new UiSurface(new TextWidget { Value = null!, LayoutProvider = new ParleyTextLayoutProvider(engine) }));
+        Assert.Throws<ArgumentNullException>(() => new UiSurface(Lumyte.UI.Media.UiTextContext.Provide(new ParleyTextLayoutProvider(engine), new TextWidget { Value = null! })));
     }
+
+    /// <summary>Font scopes inherit, override locally and update retained text without a wrapper node.</summary>
+    [Fact]
+    public void ScopedFontsInheritOverrideAndReflowRetainedText()
+    {
+        using var engine = new ParleyTextEngine2D();
+        string family = RegisterFont(engine);
+        var small = new ParleyTextLayoutProvider(engine, new() { FontFamily = family, FontSize = 12 });
+        var large = new ParleyTextLayoutProvider(engine, new() { FontFamily = family, FontSize = 30 });
+        Widget Build(ITextLayoutProvider font) => Compose.Font(font)[CoreCompose.Stack()[
+            Compose.Text(value: "Inherited"),
+            Compose.Font(small)[Compose.Text(value: "Override")]]];
+        using var surface = new UiSurface(Build(large));
+        surface.SetViewport(new(300, 200));
+        surface.UpdateLayout();
+        UiElement root = surface.RootElement;
+        TextElement first = Assert.IsType<TextElement>(root.Children[0]);
+        TextElement second = Assert.IsType<TextElement>(root.Children[1]);
+        Assert.True(first.CurrentLayout!.AdvanceBounds.Height > second.CurrentLayout!.AdvanceBounds.Height);
+        surface.Rebuild(Build(small));
+        surface.UpdateLayout();
+        Assert.Same(root, surface.RootElement);
+        Assert.Same(first, root.Children[0]);
+        Assert.Same(second, root.Children[1]);
+        Assert.Equal(first.CurrentLayout!.AdvanceBounds.Height, second.CurrentLayout!.AdvanceBounds.Height);
+        Assert.Equal(2, root.Children.Count);
+    }
+
+    /// <summary>The public declaration no longer contains a per-node layout provider.</summary>
+    [Fact]
+    public void TextDeclarationHasNoLayoutProviderProperty() => Assert.Null(typeof(TextWidget).GetProperty("LayoutProvider"));
 
     private static string RegisterFont(ParleyTextEngine2D engine)
     {

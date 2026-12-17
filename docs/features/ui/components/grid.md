@@ -14,10 +14,10 @@ using static Lumyte.UI.Compose;
 return UiPreview.WithText(font =>
     Grid(columns: new UiGridTrack[] { new(120), new(1, true) },
         rows: new UiGridTrack[] { new(40), new(40) }, with: [Padding.All(16)])[
-        Text(value: "アカウント", layoutProvider: font, with: [Grid.Cell()]),
-        Text(value: "青木", layoutProvider: font, with: [Grid.Cell(column: 1)]),
-        Text(value: "通知", layoutProvider: font, with: [Grid.Cell(row: 1)]),
-        Text(value: "オン", layoutProvider: font, with: [Grid.Cell(row: 1, column: 1)])
+        Text(value: "アカウント", with: [Grid.Cell()]),
+        Text(value: "青木", with: [Grid.Cell(column: 1)]),
+        Text(value: "通知", with: [Grid.Cell(row: 1)]),
+        Text(value: "オン", with: [Grid.Cell(row: 1, column: 1)])
     ]);
 ```
 

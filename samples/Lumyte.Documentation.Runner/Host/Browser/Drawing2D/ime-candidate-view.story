@@ -11,6 +11,5 @@ return UiPreview.WithEditor(editor =>
         [new(0, Story.Text("first", "保存")), new(1, Story.Text("second", "ほぞん")),
          new(2, Story.Text("third", "ホゾン"))],
         0, [0], 0, ImeCandidateOperations.Select);
-    return ImeCandidateView(candidates: candidates, layoutProvider: editor,
-        width: 160, with: [Align.Center()]);
+    return ImeCandidateView(candidates: candidates,         width: 160, with: [Align.Center()]);
 });

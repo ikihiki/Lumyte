@@ -23,14 +23,14 @@ return UiPreview.WithText(font =>
 {
     string label = coins.Value == 5 ? "もう一回" : "コインを取る";
     return Stack(width: 272, height: 136, spacing: 12, with: [Align.Center()])[
-        Text(value: "コインラン", height: 24, layoutProvider: font),
+        Text(value: "コインラン", height: 24),
         ProgressBar(value: coins.Value / 5d, width: 272, height: 12,
             foreground: new SRgba<float>(1, 0.72f, 0.18f, 1)),
-        Text(value: $"コイン {coins.Value} / 5", height: 24, layoutProvider: font),
+        Text(value: $"コイン {coins.Value} / 5", height: 24),
         Button(width: 272, height: 40, automationName: label,
             onClick: () => coins.Value = coins.Value == 5 ? 0 : coins.Value + 1)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.43f, 0.4f, 1))],
-            Text(value: label, layoutProvider: font, with: [Align.Center()])]
+            Text(value: label, with: [Align.Center()])]
     ];
 });
 ```
@@ -81,13 +81,13 @@ return UiPreview.WithText(font =>
     Lumyte.UI.Widget Choice(string label, Action command) =>
         Button(width: 132, height: 40, automationName: label, onClick: command)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.43f, 0.4f, 1))],
-            Text(value: label, layoutProvider: font, with: [Align.Center()])];
+            Text(value: label, with: [Align.Center()])];
 
     return Stack(width: 272, height: 136, spacing: 12, with: [Align.Center()])[
-        Text(value: paused.Value ? "ポーズ中" : "プレイ中", height: 24, layoutProvider: font),
+        Text(value: paused.Value ? "ポーズ中" : "プレイ中", height: 24),
         ProgressBar(value: coins.Value / 5d, width: 272, height: 12,
             foreground: new SRgba<float>(1, 0.72f, 0.18f, 1)),
-        Text(value: $"コイン {coins.Value} / 5", height: 24, layoutProvider: font),
+        Text(value: $"コイン {coins.Value} / 5", height: 24),
         paused.Value
             ? Choice("再開", Menu)
             : Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
@@ -161,14 +161,14 @@ return UiPreview.WithText(font =>
     Lumyte.UI.Widget Choice(string label, Action command) =>
         Button(width: 132, height: 40, automationName: label, onClick: command)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.43f, 0.4f, 1))],
-            Text(value: label, layoutProvider: font, with: [Align.Center()])];
+            Text(value: label, with: [Align.Center()])];
 
     string count = remaining.Value ? $"残り {5 - coins.Value}" : $"コイン {coins.Value} / 5";
     return Stack(width: 272, height: 136, spacing: 12, with: [Align.Center()])[
-        Text(value: screen.Value, height: 24, layoutProvider: font),
+        Text(value: screen.Value, height: 24),
         ProgressBar(value: coins.Value / 5d, width: 272, height: 12,
             foreground: new SRgba<float>(1, 0.72f, 0.18f, 1)),
-        Text(value: count, height: 24, layoutProvider: font),
+        Text(value: count, height: 24),
         screen.Value switch
         {
             playing => Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
@@ -231,19 +231,19 @@ return UiPreview.WithText(font =>
     Widget Choice(string name, Action click) =>
         Button(width: 132, height: 40, automationName: name, onClick: click)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.43f, 0.4f, 1))],
-            Text(value: name, layoutProvider: font, with: [Align.Center()])];
+            Text(value: name, with: [Align.Center()])];
     Widget Row(Widget left, Widget right) =>
         Stack(orientation: UiOrientation.Horizontal, spacing: 8)[left, right];
     if (screen.Value == confirm)
         return DialogContent(width: 272, height: 88, with: [Align.Center()])[
-            DialogContent.Header()[Text(value: "タイトルに戻りますか？", height: 24, layoutProvider: font)],
-            DialogContent.Content()[Text(value: $"コイン {coins.Value} 枚が消えます", height: 24, layoutProvider: font)],
+            DialogContent.Header()[Text(value: "タイトルに戻りますか？", height: 24)],
+            DialogContent.Content()[Text(value: $"コイン {coins.Value} 枚が消えます", height: 24)],
             DialogContent.Actions()[Row(Choice("戻る", () => screen.Value = title),
                 Choice("続ける", () => screen.Value = playing))]
         ];
 
     return Stack(width: 272, height: 88, spacing: 16, with: [Align.Center()])[
-        Text(value: screen.Value == title ? title : $"コイン {coins.Value}", height: 32, layoutProvider: font),
+        Text(value: screen.Value == title ? title : $"コイン {coins.Value}", height: 32),
         screen.Value == title
             ? Choice("はじめる", Start)
             : Row(Choice("コインを取る", () => coins.Value++), Choice("タイトル", () => screen.Value = confirm))

@@ -111,7 +111,7 @@ UiRecipes は IconButton / Card / FormRow / ValidationMessage / Toolbar / Status
 
 ## Stateful visual slots
 
-`Slider()[Slider.Thumb()[thumb => Media.Text(value: thumb.Value.ToString(), layoutProvider: textProvider)]]`
+`Slider()[Slider.Thumb()[thumb => Media.Font(textProvider)[Media.Text(value: thumb.Value.ToString())]]]`
 uses the accepted per-element value, not the declaration's initial value.
 Slider.Track() and Slider.Thumb() accept CompositionTemplate<SliderThumbContext, Widget>
 or a fixed Widget. RangeSlider.Track(), Thumb(), LowerThumb(), and UpperThumb()

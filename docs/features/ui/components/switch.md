@@ -215,8 +215,8 @@ return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         Switch(isOn: notify.Value, onChanged: value => notify.Value = value,
             height: 36, automationName: "通知を有効にする")[
-            Text(value: "通知を有効にする", layoutProvider: font)],
-        Text(value: notify.Value ? "通知：オン" : "通知：オフ", layoutProvider: font)
+            Text(value: "通知を有効にする")],
+        Text(value: notify.Value ? "通知：オン" : "通知：オフ")
     ]);
 ```
 
@@ -246,8 +246,8 @@ using static Lumyte.UI.Compose;
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         Switch(isEnabled: false, automationName: "自動同期")[
-            Text(value: "自動同期", layoutProvider: font)],
-        Text(value: "ログインが必要です", layoutProvider: font)
+            Text(value: "自動同期")],
+        Text(value: "ログインが必要です")
     ]);
 ```
 

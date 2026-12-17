@@ -61,7 +61,7 @@ public sealed partial class TextHostTests
         var readOnly = Signal.Create(true);
         var provider = new LayoutProvider();
         using var surface = new UiSurface(Lumyte.UI.CoreCompose.Panel()[
-            Lumyte.UI.CoreCompose.Rectangle(fill: color), TextBox(text: "read only", layoutProvider: provider, isReadOnly: readOnly)]);
+            Lumyte.UI.CoreCompose.Rectangle(fill: color), Lumyte.UI.TextEditing.UiEditorTextContext.Provide(provider, TextBox(text: "read only", isReadOnly: readOnly))]);
         await using UiApplication app = UiApplication.CreateBuilder().UseHeadless().UseRoot(_ => Lumyte.UI.CoreCompose.Panel()).Build();
         app.ValidateEditors(surface);
         ulong serviceRevision = surface.HostValidationRevision;
@@ -120,7 +120,7 @@ public sealed partial class TextHostTests
                 ? Lumyte.UI.CoreCompose.Compute(() => Lumyte.UI.Windowing.Compose.Popup(key: "popup", anchor: "editor", isOpen: open.Value, onOpened: _ => opened++)[nestedContent])
                 : Lumyte.UI.CoreCompose.Compute(() => Lumyte.UI.Windowing.Compose.Dialog(key: "inner", isOpen: open.Value, title: "Inner", onOpened: _ => opened++)[nestedContent]);
             return Lumyte.UI.Windowing.Compose.Dialog(key: "outer", title: "Outer", isOpen: true, initialFocus: "editor")[
-                Lumyte.UI.CoreCompose.Stack()[TextBox(key: "editor", testId: "editor", text: "outer", layoutProvider: provider, width: 120, height: 24), Lumyte.UI.Controls.Compose.Button(testId: "activate", width: 40, height: 20), nested]];
+                Lumyte.UI.CoreCompose.Stack()[Lumyte.UI.TextEditing.UiEditorTextContext.Provide(provider, TextBox(key: "editor", testId: "editor", text: "outer", width: 120, height: 24)), Lumyte.UI.Controls.Compose.Button(testId: "activate", width: 40, height: 20), nested]];
         })]);
         UiApplication app = builder.Build();
         Task running = app.RunAsync();
@@ -261,7 +261,7 @@ public sealed partial class TextHostTests
         {
             main = context;
             return Lumyte.UI.CoreCompose.Stack()[
-                TextBox(key: "editor", testId: "editor", text: "owner", layoutProvider: provider, width: 120, height: 24),
+                Lumyte.UI.TextEditing.UiEditorTextContext.Provide(provider, TextBox(key: "editor", testId: "editor", text: "owner", width: 120, height: 24)),
                 Lumyte.UI.Controls.Compose.Button(testId: "activate", width: 40, height: 20),
                 Lumyte.UI.CoreCompose.Compute(() => Lumyte.UI.Windowing.Compose.Dialog(key: "dialog", isOpen: open.Value, isModal: modal.Value, initialClientSize: new Vector2(80, 60), onOpened: _ => opened++)[Lumyte.UI.Controls.Compose.Button()])];
         })]);

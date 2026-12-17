@@ -17,11 +17,11 @@ using static Lumyte.UI.Compose;
 var notify = Signal.Create(false);
 return UiPreview.WithText(font =>
     Stack(spacing: 6, with: [Padding.All(10)])[
-        Text(value: "設定", height: 22, layoutProvider: font),
+        Text(value: "設定", height: 22),
         Switch(isOn: notify.Value, onChanged: v => notify.Value = v,
             height: 26, width: 208, automationName: "通知")[
-            Text(value: notify.Value ? "通知：オン" : "通知：オフ", layoutProvider: font)],
-        Text(value: notify.Value ? "通知音 65%" : "通知音 65%（消音中）", layoutProvider: font)
+            Text(value: notify.Value ? "通知：オン" : "通知：オフ")],
+        Text(value: notify.Value ? "通知音 65%" : "通知音 65%（消音中）")
     ]);
 ```
 

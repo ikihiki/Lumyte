@@ -17,7 +17,7 @@ return UiPreview.WithText(font =>
         Separator(color: SRgba<float>.Gray),
         Image(placeholderSize: new System.Numerics.Vector2(120, 48)),
         Separator(color: SRgba<float>.Gray),
-        Text(value: "画像の読み込み待ち", layoutProvider: font)
+        Text(value: "画像の読み込み待ち")
     ]);
 ```
 

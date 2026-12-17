@@ -19,7 +19,7 @@ return UiPreview.WithText(font =>
         hasChildren: key => key == "注文書",
         childrenSelector: _ => new[] { "東京.pdf", "大阪.pdf" }, height: 144)[
         TreeViewFactory<string>().Item()[
-            (key, _) => Text(value: key, height: 32, layoutProvider: font)]
+            (key, _) => Text(value: key, height: 32)]
     ]);
 ```
 
@@ -92,7 +92,7 @@ builder.UseWindows(_ => [Window(
         Lumyte.UI.Widget Render(string key, Lumyte.UI.Collections.Compose.Definitions.TreeView<string> owner)
         {
             templates++;
-            return Text(value: key, layoutProvider: provider, height: 24);
+            return Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: key, height: 24));
         }
 
         return TreeView<string>(

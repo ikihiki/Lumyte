@@ -122,12 +122,11 @@ public sealed class UiImeCandidateController : IDisposable
                 throw new InvalidOperationException("The candidate owner is unavailable.");
             }
 
-            var declaration = new CandidateView()
+            CandidateView declaration = Lumyte.UI.TextEditing.UiEditorTextContext.Provide(_presenter.Provider, new CandidateView()
             {
-                LayoutProvider = _presenter.Provider,
                 Style = _presenter.Style,
                 OnAction = Request,
-            };
+            });
             _surface = new(declaration);
             _view = (ImeCandidateViewElement)_surface.RootElement;
             _surface.SetViewport(_options.ClientSize);

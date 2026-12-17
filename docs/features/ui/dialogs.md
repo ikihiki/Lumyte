@@ -24,7 +24,7 @@ return UiPreview.WithLabels((font, _) =>
     {
         if (notices.CaptureSnapshot().Count == 0)
             id = notices.Enqueue(() => Toast(onDismissRequested: () => notices.Dismiss(id))[
-                Toast.Content()[Text(value: "ダウンロード完了", layoutProvider: font)]
+                Toast.Content()[Text(value: "ダウンロード完了")]
             ], TimeSpan.Zero);
         else
             notices.Dismiss(id);
@@ -33,7 +33,7 @@ return UiPreview.WithLabels((font, _) =>
     return Stack(spacing: 8)[
         Button(width: 184, height: 40, onClick: Toggle)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.43f, 0.4f, 1))],
-            Text(value: "通知を切り替え", layoutProvider: font, with: [Align.Center()])],
+            Text(value: "通知を切り替え", with: [Align.Center()])],
         ToastHost(notices, width: 264, height: 96)
     ];
 }, resource: notices);
@@ -144,10 +144,10 @@ builder.UseWindows(_ => [Window(
 {
     context = value;
     notifications ??= new(clock, 2);
-    Widget Label(string label) => Text(value: label, layoutProvider: text, width: 160, height: 24);
+    Widget Label(string label) => Lumyte.UI.Media.UiTextContext.Provide(text, Text(value: label, width: 160, height: 24));
     Widget dialogContent = DialogContent()[
         DialogContent.Header()[Label("Details")],
-        DialogContent.Content()[UiRecipes.PropertyField(Label("Value"), TextBox(key: "dialog-editor", layoutProvider: editing, automationName: "Value", testId: "dialog-editor", width: 180, height: 32))],
+        DialogContent.Content()[UiRecipes.PropertyField(Label("Value"), Lumyte.UI.TextEditing.UiEditorTextContext.Provide(editing, TextBox(key: "dialog-editor", automationName: "Value", testId: "dialog-editor", width: 180, height: 32)))],
         DialogContent.Actions()[UiRecipes.Toolbar([Button(testId: "save", width: 80, height: 28, onClick: () => open.Value = false)[Label("Save")]])],
         DialogContent.Close()[Rectangle(width: 12, height: 12)]];
     Widget details = Dialog(
@@ -166,7 +166,7 @@ builder.UseWindows(_ => [Window(
         onClosed: _ => closedDialogs++)[dialogContent];
     return Panel()[
         Stack()[
-            UiRecipes.FormRow(Label("Name"), TextBox(text: "owner", layoutProvider: editing, automationName: "Name", testId: "owner-editor", width: 180, height: 32)),
+            UiRecipes.FormRow(Label("Name"), Lumyte.UI.TextEditing.UiEditorTextContext.Provide(editing, TextBox(text: "owner", automationName: "Name", testId: "owner-editor", width: 180, height: 32))),
             UiRecipes.IconButton(Label("Open"), "Open dialog", () => open.Value = true),
             Button(testId: "open", width: 120, height: 28, onClick: () => open.Value = true)[Label("Details")],
             UiRecipes.Card(UiRecipes.EmptyState(Label("Ready"))),
@@ -220,8 +220,8 @@ ToastId second = default;
 await app.Dispatcher.InvokeAsync(() =>
 {
     ToastId first = default;
-    first = notifications!.Enqueue(() => Toast(onDismissRequested: () => notifications.Dismiss(first))[Toast.Content()[Text(value: "First", layoutProvider: text, width: 140, height: 24)]], TimeSpan.FromSeconds(1), _ => closedToasts++);
-    second = notifications.Enqueue(() => Toast(onDismissRequested: () => notifications.Dismiss(second), dismissName: "Dismiss second")[Toast.Content()[Text(value: "Second", layoutProvider: text, width: 140, height: 24)]], TimeSpan.Zero, _ => closedToasts++);
+    first = notifications!.Enqueue(() => Toast(onDismissRequested: () => notifications.Dismiss(first))[Toast.Content()[Lumyte.UI.Media.UiTextContext.Provide(text, Text(value: "First", width: 140, height: 24))]], TimeSpan.FromSeconds(1), _ => closedToasts++);
+    second = notifications.Enqueue(() => Toast(onDismissRequested: () => notifications.Dismiss(second), dismissName: "Dismiss second")[Toast.Content()[Lumyte.UI.Media.UiTextContext.Provide(text, Text(value: "Second", width: 140, height: 24))]], TimeSpan.Zero, _ => closedToasts++);
     backend.BeginPreedit();
 });
 await Frames();

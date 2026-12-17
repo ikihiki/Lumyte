@@ -14,9 +14,9 @@ using static Lumyte.UI.Compose;
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: "設定", layoutProvider: font),
+        Text(value: "設定"),
         Separator(width: 240, color: new SRgba<float>(0.4f, 0.55f, 0.7f, 1)),
-        Text(value: "通知", layoutProvider: font)
+        Text(value: "通知")
     ]);
 ```
 

@@ -20,7 +20,7 @@ var orders = new ChartSeries("orders", "注文数", new ChartPoint[] {
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: "注文数：20 → 8 → 24 件", layoutProvider: font),
+        Text(value: "注文数：20 → 8 → 24 件"),
         LineChart(viewport: new ChartViewport(1, 3, 0, 30),
             series: new[] { orders }, width: 260, height: 96, strokeWidth: 2)
     ]);

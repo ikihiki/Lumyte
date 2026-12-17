@@ -10,7 +10,7 @@
 
 ## 基本の使い方
 
-`ImeCandidateView(candidates: snapshot, layoutProvider: editor)` に入力セッションから届いた情報を渡します。
+`EditorFont(editor)[ImeCandidateView(candidates: snapshot)]` に入力セッションから届いた情報を渡します。
 
 [実装と検証手順](../text-editing.md)。
 

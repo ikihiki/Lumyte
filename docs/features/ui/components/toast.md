@@ -15,7 +15,7 @@ using static Lumyte.UI.Compose;
 
 return UiPreview.WithLabels((light, dark) =>
     Toast(with: [Align.Center()])[
-        Toast.Content()[Text(value: "保存しました", layoutProvider: dark)]
+        Toast.Content()[Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "保存しました"))]
     ]);
 ```
 

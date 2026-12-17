@@ -235,6 +235,11 @@ public sealed partial class UiApplication : IAsyncDisposable
     {
         Owner.CheckOwner();
         Lumyte.UI.Widget carrier = Lumyte.UI.CoreCompose.Panel();
+        if (TextLayoutProvider is { } font)
+        {
+            Lumyte.UI.TextEditing.UiEditorTextContext.Provide(font, carrier);
+        }
+
         foreach (IUiApplicationParticipant participant in _participants)
         {
             carrier = participant.ProvideRootContext(context, carrier);

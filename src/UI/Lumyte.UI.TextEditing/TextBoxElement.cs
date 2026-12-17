@@ -9,6 +9,7 @@ namespace Lumyte.UI.TextEditing;
 /// <summary>Owns editing, selection, composition, layout and scrolling across declaration rebuilds.</summary>
 public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocumentNavigator
 {
+    private IUiTextLayoutProvider? _font;
     private TextDocument? _document;
     private string? _lastDeclaredText;
     private bool _textPending = true;
@@ -27,6 +28,9 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
         : base(widget)
     {
     }
+
+    /// <summary>Gets the inherited borrowed text service adopted by this element.</summary>
+    public IUiTextLayoutProvider? Font => ReadContext(UiEditorTextContext.Font, null);
 
     /// <summary>Gets the implementation-owned editing document for low-level text integration.</summary>
     public TextDocument Document
@@ -86,12 +90,12 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     /// <returns>The operation result.</returns>
     public TextSelection Navigate(TextDocumentSnapshot document, TextNavigation direction, bool extend)
     {
-        if (Widget.LayoutProvider is null)
+        if (Font is null)
         {
             return document.Selection;
         }
 
-        UiTextLayout layout = Widget.LayoutProvider.CreateLayout(document, float.PositiveInfinity);
+        UiTextLayout layout = Font.CreateLayout(document, float.PositiveInfinity);
         var current = new UiTextCaret(document.Selection.Active, document.Selection.ActiveAffinity);
         UiTextCaret next = direction switch
         {
@@ -190,17 +194,35 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     }
 
     /// <inheritdoc/>
+    protected override Action? PrepareUpdate(Compose.Definitions.TextBox next, UiElementUpdateContext context)
+    {
+        IUiTextLayoutProvider? font = context.ReadContext(UiEditorTextContext.Font, null);
+        if (ReferenceEquals(_font, font))
+        {
+            return null;
+        }
+
+        context.CancelInput();
+        return () =>
+        {
+            _font = font;
+            InvalidateLayout();
+            InvalidateDrawing();
+        };
+    }
+
+    /// <inheritdoc/>
     protected override bool HostServicesChanged(Lumyte.UI.Widget previous, Lumyte.UI.Widget next)
     {
         var before = (Compose.Definitions.TextBox)previous;
         var after = (Compose.Definitions.TextBox)next;
-        return before.IsReadOnly != after.IsReadOnly || !ReferenceEquals(before.LayoutProvider, after.LayoutProvider);
+        return before.IsReadOnly != after.IsReadOnly;
     }
 
     /// <inheritdoc/>
     protected override void ValidateRetainedDrawing()
     {
-        if (_layoutRevision != Document.CaptureSnapshot().Revision || !ReferenceEquals(Widget.LayoutProvider, _layoutProvider)
+        if (_layoutRevision != Document.CaptureSnapshot().Revision || !ReferenceEquals(Font, _layoutProvider)
             || _textPending || _lastDeclaredText != DeclaredText)
         {
             InvalidateLayout();
@@ -364,7 +386,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     private Vector2 LayoutEditor(UiBoxConstraints constraints)
     {
         SynchronizeText();
-        if (Document is null || Widget.LayoutProvider is null)
+        if (Document is null || Font is null)
         {
             if (_layout is not null)
             {
@@ -372,24 +394,24 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
                 InvalidateDrawing();
             }
 
-            _layoutProvider = Widget.LayoutProvider;
+            _layoutProvider = Font;
             _layoutRevision = Document?.CaptureSnapshot().Revision ?? 0;
             return constraints.Constrain(Vector2.Zero);
         }
 
         TextDocumentSnapshot snapshot = Document.CaptureSnapshot();
         float width = constraints.MaxWidth;
-        if (_layout is null || _layoutRevision != snapshot.Revision || _layoutWidth != width || !ReferenceEquals(Document, _layoutDocument) || !ReferenceEquals(Widget.LayoutProvider, _layoutProvider))
+        if (_layout is null || _layoutRevision != snapshot.Revision || _layoutWidth != width || !ReferenceEquals(Document, _layoutDocument) || !ReferenceEquals(Font, _layoutProvider))
         {
             // A single-line editor shapes without wrapping; its viewport clips the overflow.
-            _layout = Widget.LayoutProvider.CreateLayout(snapshot, float.PositiveInfinity);
+            _layout = Font.CreateLayout(snapshot, float.PositiveInfinity);
             if (_layout.DocumentRevision != snapshot.Revision)
             {
                 throw new InvalidOperationException("The text layout does not match the document revision.");
             }
 
             _layoutDocument = Document;
-            _layoutProvider = Widget.LayoutProvider;
+            _layoutProvider = Font;
             _layoutRevision = snapshot.Revision;
             _layoutWidth = width;
             InvalidateDrawing();

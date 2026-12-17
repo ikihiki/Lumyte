@@ -68,7 +68,7 @@ var chart = LineChart(
 
 高度な合成では、`ChartLegend`をScaleの外側へ既存のStackやFlexで配置できます。
 `labels`へinterface型の変数を渡すときは、既存Composeの引数規則に従い
-`UiArgument<ITextLayoutProvider?>.Constant(labelProvider)`で包みます。
+`ITextLayoutProvider.Constant(labelProvider)`で包みます。
 `showLines`・`showMarkers`で記号を選べます。既定は両方を表示します。
 凡例は系列の表示・非表示を切り替える操作は持ちません。
 

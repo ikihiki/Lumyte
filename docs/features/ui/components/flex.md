@@ -13,8 +13,8 @@ using static Lumyte.UI.Compose;
 
 return UiPreview.WithText(font =>
     Flex(orientation: UiOrientation.Horizontal, spacing: 12, with: [Padding.All(16)])[
-        Text(value: "アカウント", layoutProvider: font, with: [Flex.Expanded()]),
-        Text(value: "青木", layoutProvider: font)
+        Text(value: "アカウント", with: [Flex.Expanded()]),
+        Text(value: "青木")
     ]);
 ```
 

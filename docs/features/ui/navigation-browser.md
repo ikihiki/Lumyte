@@ -45,7 +45,7 @@ UiApplication? application = null;
 using var labels = new ParleyTextEngine2D();
 var font = UiPreview.CreateLabelFont(labels);
 Lumyte.UI.Widget Caption(string label) =>
-    Text(value: label, layoutProvider: font, with: [Align.Center()]);
+    Lumyte.UI.Media.UiTextContext.Provide(font, Text(value: label, with: [Align.Center()]));
 var pages = new ExamplePages(() => application!.RequestStop(), Caption);
 UiNavigationApplicationContent? content = null;
 content = new(pages, navigation => navigation.RequestNavigate(ExamplePages.Home, default), onCompleted: result =>

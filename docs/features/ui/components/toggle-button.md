@@ -15,9 +15,9 @@ return UiPreview.WithLabels((light, dark) =>
     Stack(width: 240, height: 36, orientation: UiOrientation.Horizontal, spacing: 16,
         with: [Align.Center()])[
         ToggleButton(isChecked: false, width: 112, height: 36, automationName: "お気に入り")[
-            Text(value: "お気に入り", layoutProvider: dark)],
+            Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "お気に入り"))],
         ToggleButton(isChecked: true, width: 112, height: 36, automationName: "お気に入り")[
-            Text(value: "お気に入り", layoutProvider: dark)]
+            Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "お気に入り"))]
     ]);
 ```
 
@@ -73,7 +73,7 @@ return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         ToggleButton(isChecked: pinned.Value, automationName: "お気に入り",
             height: 40, onChanged: v => pinned.Value = v)[
-            Text(value: pinned.Value ? "お気に入り済み" : "お気に入り", layoutProvider: font)]
+            Text(value: pinned.Value ? "お気に入り済み" : "お気に入り")]
     ]);
 ```
 

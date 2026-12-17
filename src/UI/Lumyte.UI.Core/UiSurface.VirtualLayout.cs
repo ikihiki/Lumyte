@@ -142,13 +142,18 @@ public sealed partial class UiSurface
             {
                 UiProposedTree projection = _viewportProjection;
                 var nodes = new List<UiElement>();
+                var environments = new Dictionary<UiElement, UiUseEnvironment?>(ReferenceEqualityComparer.Instance);
                 var pending = new System.Collections.Generic.Stack<UiElement>();
                 pending.Push(combined?.Root ?? _rootElement);
                 while (pending.TryPop(out UiElement? element))
                 {
                     nodes.Add(element);
                     touched.Add(element);
-                    element.SetLayoutPreparation(this, projection.Configuration(element), projection.Parent(element), projection.Slots(element));
+                    UiElement? parent = projection.Parent(element);
+                    UiUseEnvironment? inherited = parent is null ? _rootEnvironment : environments.GetValueOrDefault(parent, parent.Contexts);
+                    var environment = UiUseEnvironment.Overlay(inherited, projection.Configuration(element).ProvidedContexts);
+                    environments.Add(element, environment);
+                    element.SetLayoutPreparation(this, projection.Configuration(element), parent, projection.Slots(element), environment);
                     foreach (UiElement child in projection.Children(element).Reverse())
                     {
                         pending.Push(child);

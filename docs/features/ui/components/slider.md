@@ -193,7 +193,7 @@ var volume = Signal.Create(65d);
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: $"音量 {volume.Value}%", layoutProvider: font),
+        Text(value: $"音量 {volume.Value}%"),
         Slider(min: 0, max: 100, step: 5, value: volume.Value,
             onChanged: v => volume.Value = v, automationName: "音量",
             width: 240, height: 32)
@@ -231,7 +231,7 @@ return UiPreview.WithText(font =>
         Slider(orientation: UiOrientation.Vertical, isReversed: true, max: 10,
             step: 1, value: level.Value, onChanged: v => level.Value = v,
             automationName: "明るさ", width: 36, height: 140),
-        Text(value: $"明るさ {level.Value}", layoutProvider: font)
+        Text(value: $"明るさ {level.Value}")
     ]);
 ```
 
@@ -263,7 +263,7 @@ var volume = Signal.Create(2d);
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: $"速度 {volume.Value} 倍", layoutProvider: font),
+        Text(value: $"速度 {volume.Value} 倍"),
         Slider(min: 1, max: 5, step: 1, value: volume.Value,
             onChanged: v => volume.Value = v, automationName: "速度",
             width: 240, height: 32)
@@ -302,7 +302,7 @@ return UiPreview.WithText(font =>
         Slider(width: 220, height: 40, automationName: "強さ", value: current.Value,
             onChanged: v => current.Value = v,
             onCommitted: _ => commits.Value++),
-        Text(value: $"値 {current.Value:0.00} ／ 確定 {commits.Value} 回", layoutProvider: font)
+        Text(value: $"値 {current.Value:0.00} ／ 確定 {commits.Value} 回")
     ]);
 ```
 
@@ -335,7 +335,7 @@ var volume = Signal.Create(65d);
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: $"音量 {volume.Value}%", layoutProvider: font),
+        Text(value: $"音量 {volume.Value}%"),
         Slider(min: 0, max: 100, step: 5, value: volume.Value,
             onChanged: v => volume.Value = v, automationName: "音量",
             thumbColor: new SRgba<float>(1, 0.8f, 0.3f, 1),

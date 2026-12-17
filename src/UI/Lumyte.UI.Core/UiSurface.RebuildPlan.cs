@@ -402,7 +402,8 @@ public sealed partial class UiSurface
             {
                 update.Invalidation = update.Element.ConfigurationChanges(update.Next) | (update.ChildrenChanged ? UiInvalidation.Layout : UiInvalidation.None);
                 var context = new UiElementUpdateContext(surface, update.Next, update.Slots, update.Contexts);
-                if (!UiUseEnvironment.Equivalent(update.Element.Contexts, update.Contexts))
+                update.ContextChanged = !UiUseEnvironment.Equivalent(update.Element.Contexts, update.Contexts);
+                if (update.ContextChanged)
                 {
                     update.Invalidation |= UiInvalidation.All;
                 }
@@ -540,6 +541,8 @@ public sealed partial class UiSurface
         internal List<Action> PreparationCleanup { get; } = [];
 
         internal UiUseEnvironment? Contexts { get; set; } = element.Contexts;
+
+        internal bool ContextChanged { get; set; }
 
         internal Action? ContentCommit { get; set; }
 

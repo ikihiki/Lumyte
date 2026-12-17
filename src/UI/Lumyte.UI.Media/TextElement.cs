@@ -10,6 +10,7 @@ public class TextElement : UiElement<TextWidget>
 {
     private TextLayout2D? _layout;
     private ITextLayoutProvider? _provider;
+    private ITextLayoutProvider? _font;
     private string? _value;
     private float _maximumWidth = float.NaN;
 
@@ -41,17 +42,30 @@ public class TextElement : UiElement<TextWidget>
 
     /// <inheritdoc/>
     protected override UiInvalidation CompareConfiguration(TextWidget previous, TextWidget next) =>
-        previous.Value == next.Value && ReferenceEquals(previous.LayoutProvider, next.LayoutProvider)
+        previous.Value == next.Value
             ? UiInvalidation.None : UiInvalidation.Layout | UiInvalidation.Visual;
+
+    /// <inheritdoc/>
+    protected override Action? PrepareUpdate(TextWidget next, UiElementUpdateContext context)
+    {
+        ITextLayoutProvider font = context.ReadContext(UiTextContext.Font, null)
+            ?? throw new InvalidOperationException("Text requires an inherited font service. Provide it with UiTextContext.Provide.");
+        return ReferenceEquals(_font, font) ? null : () =>
+        {
+            _font = font;
+            InvalidateLayout();
+            InvalidateDrawing();
+        };
+    }
 
     /// <inheritdoc/>
     protected override Vector2 LayoutOverride(UiBoxConstraints constraints)
     {
+        ITextLayoutProvider provider = ReadContext(UiTextContext.Font, null)
+            ?? throw new InvalidOperationException("Text requires an inherited font service.");
         if (_layout is null || _maximumWidth != constraints.MaxWidth || _value != Widget.Value
-            || !ReferenceEquals(_provider, Widget.LayoutProvider))
+            || !ReferenceEquals(_provider, provider))
         {
-            ITextLayoutProvider provider = Widget.LayoutProvider
-                ?? throw new InvalidOperationException("Text requires an explicit layout provider.");
             TextLayout2D layout = provider.CreateLayout(Widget.Value, constraints.MaxWidth)
                 ?? throw new InvalidOperationException("The text provider returned no snapshot.");
             _layout = layout;

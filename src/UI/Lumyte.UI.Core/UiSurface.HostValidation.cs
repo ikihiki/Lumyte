@@ -48,7 +48,7 @@ public sealed partial class UiSurface
                 _hostValidationElements.Remove(update.Element);
             }
 
-            changed |= previous != current || (current && (update.Previous is null || update.Element.HostRequirementsChanged(update.Previous, update.Next)));
+            changed |= previous != current || (current && (update.Previous is null || update.ContextChanged || update.Element.HostRequirementsChanged(update.Previous, update.Next)));
         }
 
         if (changed)

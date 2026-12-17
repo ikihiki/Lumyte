@@ -8,7 +8,7 @@ using static Lumyte.UI.Windowing.Compose;
 return UiPreview.WithLabels((light, dark) =>
 {
     var popup = Popup(key: "menu", anchor: "trigger", isOpen: true)[
-        Text(value: "保存", layoutProvider: dark, with: [Align.Center()])];
+        Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "保存", with: [Align.Center()]))];
     var (x, y) = popup.Placement switch {
         PopupPlacement.TopStart => (0.42f, 0.22f),
         PopupPlacement.TopEnd => (0.58f, 0.22f),
@@ -20,7 +20,7 @@ return UiPreview.WithLabels((light, dark) =>
     return Panel()[
         Panel(key: "trigger", width: 112, height: 36, with: [Align.Center()])[
             Rectangle(fill: new SRgba<float>(0.03f, 0.49f, 0.45f, 1)),
-            Text(value: "メニュー", layoutProvider: light, with: [Align.Center()])],
+            Text(value: "メニュー", with: [Align.Center()])],
         popup,
         Panel(width: 72, height: 34, with: [Align.At(x, y)],
             isVisible: popup.IsOpen && popup.IsVisible && popup.Anchor == "trigger"

@@ -17,7 +17,7 @@ return UiPreview.WithText(font =>
         hasChildren: item => item == "資料",
         childrenSelector: _ => new[] { "見積書.pdf", "請求書.pdf" }, height: 144)[
         TreeViewFactory<string>().Item()[
-            (item, _) => Text(value: item, height: 36, layoutProvider: font)]
+            (item, _) => Text(value: item, height: 36)]
     ]);
 ```
 

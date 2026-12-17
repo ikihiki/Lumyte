@@ -10,6 +10,7 @@ namespace Lumyte.UI.TextEditing;
 public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidateView>
 {
     private readonly List<Row> _rows = [];
+    private IUiTextLayoutProvider? _font;
     private ImeCandidateSnapshot? _candidates;
     private ImeCandidateAction? _pressed;
 
@@ -19,6 +20,9 @@ public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidat
         : base(widget)
     {
     }
+
+    /// <summary>Gets the inherited borrowed text service adopted by this element.</summary>
+    public IUiTextLayoutProvider? Font => ReadContext(UiEditorTextContext.Font, null);
 
     /// <summary>Gets the currently copied candidates.</summary>
     public ImeCandidateSnapshot? Candidates => _candidates;
@@ -38,6 +42,24 @@ public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidat
         _pressed = null;
         InvalidateLayout();
         InvalidateInput();
+    }
+
+    /// <inheritdoc/>
+    protected override Action? PrepareUpdate(Compose.Definitions.ImeCandidateView next, UiElementUpdateContext context)
+    {
+        IUiTextLayoutProvider? font = context.ReadContext(UiEditorTextContext.Font, null);
+        if (ReferenceEquals(_font, font))
+        {
+            return null;
+        }
+
+        context.CancelInput();
+        return () =>
+        {
+            _font = font;
+            InvalidateLayout();
+            InvalidateDrawing();
+        };
     }
 
     /// <inheritdoc/>
@@ -95,7 +117,7 @@ public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidat
             throw new ArgumentException("Candidate spacing must be finite and nonnegative.");
         }
 
-        if (_candidates is null || Widget.LayoutProvider is null)
+        if (_candidates is null || Font is null)
         {
             return constraints.Constrain(Vector2.Zero);
         }
@@ -110,7 +132,7 @@ public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidat
         for (int index = start; index < end; index++)
         {
             string text = _candidates.Items[index].Text;
-            UiTextLayout layout = Widget.LayoutProvider.CreateLayout(new(0, text, text, default, null), float.PositiveInfinity);
+            UiTextLayout layout = Font.CreateLayout(new(0, text, text, default, null), float.PositiveInfinity);
             float rowHeight = MathF.Max(20, layout.Size.Y);
             if (y + rowHeight > height - Widget.Style.Padding - 26)
             {
@@ -127,7 +149,7 @@ public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidat
         float footerWidth = contentWidth / 4;
         for (int part = 0; part < 4; part++)
         {
-            UiTextLayout layout = Widget.LayoutProvider.CreateLayout(new(0, labels[part], labels[part], default, null), float.PositiveInfinity);
+            UiTextLayout layout = Font.CreateLayout(new(0, labels[part], labels[part], default, null), float.PositiveInfinity);
             _rows.Add(new(new(Widget.Style.Padding + (footerWidth * part), y, footerWidth, MathF.Max(22, layout.Size.Y)), layout, kinds[part], indices[part]));
         }
 
