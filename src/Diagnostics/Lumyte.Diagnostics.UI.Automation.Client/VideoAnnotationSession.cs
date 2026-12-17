@@ -6,7 +6,7 @@ using Lumyte.Diagnostics.UI.Automation.Contracts;
 
 namespace Lumyte.Diagnostics.UI.Automation.Client;
 
-internal sealed class VideoAnnotationSession(UiVideoRecordingOptions options, Action unregister, TimeProvider? clock = null) : IDisposable
+internal sealed partial class VideoAnnotationSession(UiVideoRecordingOptions options, Action unregister, TimeProvider? clock = null) : IDisposable
 {
     private readonly object _gate = new();
     private readonly ConditionalWeakTable<byte[], FrameHolder> _frames = new();
@@ -118,7 +118,15 @@ internal sealed class VideoAnnotationSession(UiVideoRecordingOptions options, Ac
         }
     }
 
-    internal void RememberFrame(byte[] png, UiRemoteFrameMetadata? frame) => _frames.Add(png, new(frame));
+    internal void RememberFrame(byte[] png, UiRemoteFrameMetadata? frame)
+    {
+        lock (_gate)
+        {
+            var holder = new FrameHolder(frame);
+            _frames.Add(png, holder);
+            holder.Pointer = PointerDrawing(EventFrame(), png);
+        }
+    }
 
     internal void RecordFrame(ReadOnlyMemory<byte> png)
     {
@@ -165,8 +173,8 @@ internal sealed class VideoAnnotationSession(UiVideoRecordingOptions options, Ac
                 }
             }
 
-            var next = new Segment(index, index + 1, text, outline, click);
-            if (_segments.LastOrDefault() is { } previous && previous.Text == next.Text && previous.Bounds == next.Bounds && previous.Point == next.Point)
+            var next = new Segment(index, index + 1, text, outline, click, RecordedPointer(png));
+            if (_segments.LastOrDefault() is { } previous && previous.Text == next.Text && previous.Bounds == next.Bounds && previous.Point == next.Point && previous.Pointer == next.Pointer)
             {
                 _segments[^1] = previous with { End = index + 1 };
             }
@@ -210,6 +218,14 @@ internal sealed class VideoAnnotationSession(UiVideoRecordingOptions options, Ac
                     double x = point.X;
                     double y = point.Y;
                     Add(1, "{\\an7\\pos(0,0)\\p1\\bord3\\shad0\\1a&HFF&\\3c&H0080FF&\\3a&H00&}" + FormattableString.Invariant($"m {x + Radius:F2} {y:F2} b {x + Radius:F2} {y + Control:F2} {x + Control:F2} {y + Radius:F2} {x:F2} {y + Radius:F2} {x - Control:F2} {y + Radius:F2} {x - Radius:F2} {y + Control:F2} {x - Radius:F2} {y:F2} {x - Radius:F2} {y - Control:F2} {x - Control:F2} {y - Radius:F2} {x:F2} {y - Radius:F2} {x + Control:F2} {y - Radius:F2} {x + Radius:F2} {y - Control:F2} {x + Radius:F2} {y:F2}"));
+                }
+
+                if (segment.Pointer is { } pointer)
+                {
+                    foreach (string drawing in pointer.Split('\n'))
+                    {
+                        Add(1, drawing);
+                    }
                 }
 
                 void Add(int layer, string value) => text.AppendLine(FormattableString.Invariant($"Dialogue: {layer},{Time(segment.Start)},{Time(segment.End)},{(layer == 2 ? "Default" : "Geometry")},,0,0,0,,{value}"));
@@ -258,9 +274,12 @@ internal sealed class VideoAnnotationSession(UiVideoRecordingOptions options, Ac
         return FormattableString.Invariant($"{centiseconds / 360000}:{(centiseconds / 6000) % 60:00}:{(centiseconds / 100) % 60:00}.{centiseconds % 100:00}");
     }
 
-    private sealed record FrameHolder(UiRemoteFrameMetadata? Frame);
+    private sealed record FrameHolder(UiRemoteFrameMetadata? Frame)
+    {
+        internal string? Pointer { get; set; }
+    }
 
     private sealed record Caption(string Text, UiRemoteExecutionTarget? Target, UiRemotePoint? Position, long From, long Until, string? Step);
 
-    private sealed record Segment(long Start, long End, string Text, UiRemoteRect? Bounds, UiRemotePoint? Point);
+    private sealed record Segment(long Start, long End, string Text, UiRemoteRect? Bounds, UiRemotePoint? Point, string? Pointer);
 }

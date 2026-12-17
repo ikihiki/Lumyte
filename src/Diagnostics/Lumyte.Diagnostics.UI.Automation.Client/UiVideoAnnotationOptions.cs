@@ -11,7 +11,7 @@ public sealed record UiVideoAnnotationOptions
 
     internal void Validate()
     {
-        if ((Show & ~(UiVideoAnnotationFeatures.ActionText | UiVideoAnnotationFeatures.AssertionText | UiVideoAnnotationFeatures.TargetOutline | UiVideoAnnotationFeatures.ClickIndicator)) != 0
+        if ((Show & ~(UiVideoAnnotationFeatures.ActionText | UiVideoAnnotationFeatures.AssertionText | UiVideoAnnotationFeatures.TargetOutline | UiVideoAnnotationFeatures.ClickIndicator | UiVideoAnnotationFeatures.PointerTrail)) != 0
             || ResultDisplayDuration < TimeSpan.FromMilliseconds(100) || ResultDisplayDuration > TimeSpan.FromSeconds(10))
         {
             throw new ArgumentOutOfRangeException(nameof(UiVideoAnnotationOptions));
