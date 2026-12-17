@@ -1,5 +1,4 @@
 using Lumyte.Composition;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Collections;
 
@@ -11,7 +10,7 @@ public static partial class Compose
     {
         /// <summary>A single-choice scrollable collection, fully realized unless fixed-extent virtualization is specified.</summary>
         /// <typeparam name="T">The application item type.</typeparam>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class ListBox<T> : ItemsRepeater<T>
             where T : notnull
         {

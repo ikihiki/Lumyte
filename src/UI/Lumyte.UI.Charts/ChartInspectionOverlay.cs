@@ -5,7 +5,7 @@ using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.UI.Charts;
 
-internal sealed class ChartInspectionOverlay(ChartInspectionState state) : Lumyte.UI.Compose.Definitions.Widget
+internal sealed class ChartInspectionOverlay(ChartInspectionState state) : Lumyte.UI.Widget
 {
     internal ChartInspectionState State { get; } = state;
 

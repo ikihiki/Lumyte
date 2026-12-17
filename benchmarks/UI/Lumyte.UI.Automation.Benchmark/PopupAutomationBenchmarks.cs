@@ -3,7 +3,7 @@ using BenchmarkDotNet.Attributes;
 using Lumyte.Input.Abstractions;
 using Lumyte.UI.Windowing;
 using Lumyte.UI.Windowing.Automation;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
 
 namespace Lumyte.UI.Automation.Benchmark;
 

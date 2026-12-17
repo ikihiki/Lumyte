@@ -81,6 +81,7 @@ async Task WaitAsync(Func<bool> condition)
 
 <!-- lumyte:declarations -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.Application;
 using Lumyte.UI.Application.Navigation;
@@ -89,7 +90,7 @@ using Microsoft.Extensions.DependencyInjection;
 using static Lumyte.UI.Application.Compose;
 using static Lumyte.UI.Application.Navigation.UiPageWindows;
 using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.UI.Pages.SampleSupport;
 
@@ -202,7 +203,7 @@ namespace Lumyte.UI.Pages.SampleSupport;
 
 internal sealed class SampleState
 {
-    internal Func<string, Lumyte.UI.Compose.Definitions.Widget>? Caption { get; init; }
+    internal Func<string, Lumyte.UI.Widget>? Caption { get; init; }
 
     internal UiApplicationWindowContext? Context { get; set; }
 

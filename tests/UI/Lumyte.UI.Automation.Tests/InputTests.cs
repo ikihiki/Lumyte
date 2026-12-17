@@ -1,7 +1,8 @@
 using System.Numerics;
 using Lumyte.Input.Abstractions;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Automation.Tests;
 
@@ -46,7 +47,7 @@ public sealed class InputTests
     public async Task ClickUsesExactlyOneInputSeriesAsync(bool hasCallback)
     {
         int clicks = 0;
-        Definitions.Button button = Button(testId: "save", width: 20, height: 20, onClick: hasCallback ? () => clicks++ : null)[Rectangle(width: 20, height: 20)];
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(testId: "save", width: 20, height: 20, onClick: hasCallback ? () => clicks++ : null)[Rectangle(width: 20, height: 20)];
         await using var fixture = new Fixture(Panel()[button]);
         await fixture.Page.GetByTestId("save").ClickAsync();
         Assert.Equal(hasCallback ? 1 : 0, clicks);
@@ -172,7 +173,7 @@ public sealed class InputTests
     [Fact]
     public async Task ExistingOutsidePressIsNotStolenAsync()
     {
-        Definitions.Button button = Button(testId: "save", width: 10, height: 10);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(testId: "save", width: 10, height: 10);
         await using var fixture = new Fixture(Panel()[button]);
         fixture.Surface.Dispatch(new UiPointerInput(99, UiPointerPhase.Down, new(5, 5)));
         fixture.Surface.Dispatch(new UiPointerInput(99, UiPointerPhase.Move, new(90, 70)));
@@ -226,7 +227,7 @@ public sealed class InputTests
     {
         int clicks = 0;
         var failure = new InvalidOperationException("application callback failed");
-        Definitions.Button button = Button(testId: "save", width: 20, height: 20, onClick: Fail);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(testId: "save", width: 20, height: 20, onClick: Fail);
         void Fail()
         {
             clicks++;
@@ -252,7 +253,7 @@ public sealed class InputTests
     public async Task LeaseCleanupCancelsOnlyItsOwnInputAsync()
     {
         int clicks = 0;
-        Definitions.Button button = Button(testId: "save", width: 20, height: 20, onClick: () => clicks++);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(testId: "save", width: 20, height: 20, onClick: () => clicks++);
         await using var fixture = new Fixture(Panel()[button]);
         await fixture.Page.GetByTestId("save").FocusAsync();
         IUiAutomationInputLease lease = await fixture.Host.AcquireInputAsync();
@@ -272,7 +273,7 @@ public sealed class InputTests
     [Fact]
     public async Task ShutdownCleansLeaseAndPreservesBorrowedSurfaceAsync()
     {
-        Definitions.Button button = Button(width: 20, height: 20);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(width: 20, height: 20);
         await using var fixture = new Fixture(Panel()[button]);
         IUiAutomationInputLease lease = await fixture.Host.AcquireInputAsync();
         lease.Dispatch(fixture.Surface, new UiPointerInput(lease.PointerId, UiPointerPhase.Down, new(5, 5)));

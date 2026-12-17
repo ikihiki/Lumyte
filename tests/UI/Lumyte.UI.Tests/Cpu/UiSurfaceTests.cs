@@ -1,6 +1,6 @@
 using Xunit;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -12,8 +12,8 @@ public sealed partial class UiSurfaceTests
     public void ConstructorRejectsNullAndAcceptsSharedRoots()
     {
         Assert.Throws<ArgumentNullException>(() => new UiSurface(root: null!));
-        Definitions.Panel child = Panel();
-        Definitions.Panel root = Panel()[child];
+        CoreCompose.Definitions.Panel child = Panel();
+        CoreCompose.Definitions.Panel root = Panel()[child];
         using var standalone = new UiSurface(child);
         using var surface = new UiSurface(root);
         Assert.Same(root, surface.Root);
@@ -57,7 +57,7 @@ public sealed partial class UiSurfaceTests
         using var replacement = new UiSurface(declaration);
         Assert.Same(declaration, replacement.Root);
         Assert.NotSame(previous, replacement.RootElement);
-        Assert.Throws<InvalidOperationException>(() => ((Definitions.Panel)declaration).Children.Initialize());
+        Assert.Throws<InvalidOperationException>(() => ((CoreCompose.Definitions.Panel)declaration).Children.Initialize());
     }
 
     /// <summary>Checks connection and release use iterative runtime traversal on deeply nested declarations.</summary>

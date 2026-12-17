@@ -4,9 +4,8 @@ using Lumyte.Animation;
 using Lumyte.Core.Time;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.Media.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Media.Tests;
 

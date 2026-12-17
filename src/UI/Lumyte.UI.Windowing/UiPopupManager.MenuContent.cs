@@ -32,7 +32,7 @@ public sealed partial class UiPopupManager
                         }
 
                         failure = "invalid-content";
-                        Lumyte.UI.Compose.Definitions.Widget content = UiSurface.CaptureBuild(request.CreateContent);
+                        Lumyte.UI.Widget content = UiSurface.CaptureBuild(request.CreateContent);
                         prepared = new(content, independentContent: true);
                         if (!reservation.Cancelled && !QueuedAnchorAvailable(resolved, request.Anchor, admittedSurface))
                         {

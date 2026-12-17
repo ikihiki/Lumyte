@@ -14,18 +14,17 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var notify = Signal.Create(false);
 return UiPreview.WithText(font =>
     Stack(spacing: 6, with: [Padding.All(10)])[
-        Text(value: "設定", height: 22, layoutProvider: font),
+        Text(value: "設定", height: 22),
         Button(width: 164, height: 32, automationName: "通知",
             onClick: () => notify.Value = !notify.Value)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.1f, 0.36f, 0.65f, 1))],
             Text(value: notify.Value ? "通知：オン" : "通知：オフ",
-                layoutProvider: font, with: [Align.Center()])],
-        Text(value: "通知音 65%", layoutProvider: font)
+with: [Align.Center()])],
+        Text(value: "通知音 65%")
     ]);
 ```
 

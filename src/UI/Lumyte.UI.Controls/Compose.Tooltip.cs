@@ -1,6 +1,5 @@
 using System.Numerics;
 using Lumyte.Composition;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Controls;
 
@@ -11,7 +10,7 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>A zero-or-one anchor with explicitly controlled passive popup content.</summary>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class Tooltip : Widget
         {
             /// <summary>Initializes a new instance of the <see cref="Tooltip"/> class.</summary>

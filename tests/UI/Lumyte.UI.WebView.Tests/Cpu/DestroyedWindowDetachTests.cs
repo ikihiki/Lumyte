@@ -66,7 +66,7 @@ public sealed partial class DestroyedWindowDetachTests
             {
                 // Real WebViewElement.OnUnmounted -> UiWebViewSession.Detach -> Entry.Detach.
                 UiSurface surface = window.View.CurrentSurface!;
-                surface.Rebuild(Lumyte.UI.Compose.Button(width: 40, height: 20));
+                surface.Rebuild(Lumyte.UI.Controls.Compose.Button(width: 40, height: 20));
                 failure = Record.Exception(surface.UpdateLayout);
             }
             finally

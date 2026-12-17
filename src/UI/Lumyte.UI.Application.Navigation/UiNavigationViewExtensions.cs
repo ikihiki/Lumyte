@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using Lumyte.UI.Navigation;
 using Lumyte.UI.Windowing;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Application.Navigation;
 

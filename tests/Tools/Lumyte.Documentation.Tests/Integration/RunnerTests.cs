@@ -18,6 +18,8 @@ public sealed partial class RunnerTests
         Assert.Equal(SampleProgramCatalog.Keys, ids);
         Assert.NotEmpty(ids);
         Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
+        Assert.Contains("features/ui/styling.md#theme-and-style", ids);
+        Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/styling.md#theme-and-style"));
         Assert.Equal("signals", SampleProgramCatalog.PreviewKind("features/execution/README.md#buffer-return"));
         Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/animation/player.md#player"));
         foreach (string lesson in new[]

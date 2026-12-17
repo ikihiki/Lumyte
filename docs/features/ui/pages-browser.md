@@ -33,7 +33,6 @@ Chromiumを用意し、`node tools/docs/browser-tests/cases/ui-pages.mjs artifac
 using Lumyte.Graphics.Text.Parley;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 using Lumyte.UI.Application;
 using Lumyte.UI.Application.Browser;
 using Lumyte.UI.Navigation.Browser.Sample;
@@ -43,8 +42,8 @@ using Lumyte.UI.Pages.SampleSupport;
 UiApplicationBuilder builder = UiApplication.CreateBuilder(args).UseBrowser();
 using var labels = new ParleyTextEngine2D();
 var font = UiPreview.CreateLabelFont(labels);
-Lumyte.UI.Compose.Definitions.Widget Caption(string label) =>
-    Text(value: label, layoutProvider: font, with: [Align.Center()]);
+Lumyte.UI.Widget Caption(string label) =>
+    Lumyte.UI.Media.UiTextContext.Provide(font, Text(value: label, with: [Align.Center()]));
 SampleState state = ExamplePages.Configure(builder, context => BrowserProbe.Context = context, Caption);
 await using UiApplication app = builder.Build();
 state.Stop = app.RequestStop;

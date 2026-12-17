@@ -2,7 +2,8 @@ using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.Media.Compose;
 
 namespace Lumyte.UI.Media.Tests;
@@ -17,13 +18,13 @@ public sealed class VisualSlotTests
         using var surface = new UiSurface(ProgressBar(value: 0.5));
         surface.SetViewport(new(120, 4));
         Assert.Equal(2, Record(surface).Count);
-        surface.Rebuild(ProgressBar(value: 0.5)[ProgressBar.Track()[Array.Empty<Lumyte.UI.Compose.Definitions.Widget>()], ProgressBar.Fill()[Array.Empty<Lumyte.UI.Compose.Definitions.Widget>()]]);
+        surface.Rebuild(ProgressBar(value: 0.5)[ProgressBar.Track()[Array.Empty<Lumyte.UI.Widget>()], ProgressBar.Fill()[Array.Empty<Lumyte.UI.Widget>()]]);
         surface.UpdateTree();
         Assert.Equal(0, Record(surface).Count);
         surface.Rebuild(ProgressBar(value: 0.5)[ProgressBar.Track()[Panel()], ProgressBar.Fill()[Panel()]]);
         surface.UpdateTree();
         Assert.Equal(0, Record(surface).Count);
-        surface.Rebuild(ProgressBar(value: 0.5)[ProgressBar.Track()[Array.Empty<Lumyte.UI.Compose.Definitions.Widget>()]]);
+        surface.Rebuild(ProgressBar(value: 0.5)[ProgressBar.Track()[Array.Empty<Lumyte.UI.Widget>()]]);
         surface.UpdateTree();
         Assert.Equal(1, Record(surface).Count);
     }
@@ -113,7 +114,7 @@ public sealed class VisualSlotTests
                 calls++;
             },
         };
-        using var surface = new UiSurface(ProgressBar(value: value)[ProgressBar.Track()[Array.Empty<Lumyte.UI.Compose.Definitions.Widget>()], ProgressBar.Fill()[fill]]);
+        using var surface = new UiSurface(ProgressBar(value: value)[ProgressBar.Track()[Array.Empty<Lumyte.UI.Widget>()], ProgressBar.Fill()[fill]]);
         surface.SetViewport(new(100, 8));
         var canvas = new ProbeCanvas();
         canvas.Begin();
@@ -150,7 +151,7 @@ public sealed class VisualSlotTests
         Compose.Definitions.ProgressBar declaration = ProgressBar(value: value);
         if (empty)
         {
-            declaration = declaration[ProgressBar.Track()[Array.Empty<Lumyte.UI.Compose.Definitions.Widget>()], ProgressBar.Fill()[Array.Empty<Lumyte.UI.Compose.Definitions.Widget>()]];
+            declaration = declaration[ProgressBar.Track()[Array.Empty<Lumyte.UI.Widget>()], ProgressBar.Fill()[Array.Empty<Lumyte.UI.Widget>()]];
         }
 
         using var surface = new UiSurface(declaration);
@@ -205,7 +206,7 @@ public sealed class VisualSlotTests
         public DrawList2D End() => CompleteRecording();
     }
 
-    private sealed class ProbePart : Lumyte.UI.Compose.Definitions.Widget
+    private sealed class ProbePart : Lumyte.UI.Widget
     {
         public Action<DrawingCanvas2D>? Record { get; init; }
 
@@ -223,7 +224,7 @@ public sealed class VisualSlotTests
         }
     }
 
-    private sealed class InvalidPart : Lumyte.UI.Compose.Definitions.Panel
+    private sealed class InvalidPart : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         protected override void ValidateDeclaration(UiWidgetValidationContext context) => throw new ArgumentOutOfRangeException(nameof(context));
     }

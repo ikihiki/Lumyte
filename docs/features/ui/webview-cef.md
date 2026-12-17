@@ -33,6 +33,7 @@ The product helper has passed a trusted unsandboxed loopback HTTP/pixel/resize/c
 
 <!-- lumyte:example id=workflow lane=integration -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.UI.Application;
 using Lumyte.UI.Application.Desktop;
 using Lumyte.UI.Application.WebView.Cef;
@@ -88,13 +89,14 @@ return 0;
 
 <!-- lumyte:declarations -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Composition;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using static Lumyte.UI.Compose;
 using static Lumyte.UI.WebView.UiWebViewHooks;
 using WebCompose = Lumyte.UI.WebView.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.UI.WebView.Cef.Sample;
 

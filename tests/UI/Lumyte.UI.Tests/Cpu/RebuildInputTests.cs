@@ -1,5 +1,6 @@
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -12,11 +13,11 @@ public sealed partial class RebuildInputTests
     {
         int oldClicks = 0;
         int newClicks = 0;
-        Definitions.Button first = Button(key: "button", width: 20, height: 20, onClick: () => oldClicks++);
+        Lumyte.UI.Controls.Compose.Definitions.Button first = Button(key: "button", width: 20, height: 20, onClick: () => oldClicks++);
         using UiSurface surface = Surface(Panel()[first]);
         Assert.True(surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, new(1, 1))));
         Assert.True(Pressed(first));
-        Definitions.Button next = Button(key: "button", width: 20, height: 20, onClick: () => newClicks++);
+        Lumyte.UI.Controls.Compose.Definitions.Button next = Button(key: "button", width: 20, height: 20, onClick: () => newClicks++);
         surface.Rebuild(Panel()[next]);
         surface.UpdateLayout();
         Assert.True(Pressed(next));
@@ -45,7 +46,7 @@ public sealed partial class RebuildInputTests
     public void LocalUpdateKeepsCaptureAndUsesTheLatestCallback()
     {
         int clicks = 0;
-        Definitions.Button button = Button(width: 20, height: 20)[Panel()];
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(width: 20, height: 20)[Panel()];
         using UiSurface surface = Surface(button);
         UiElement element = surface.RootElement;
         UiElement content = element.Children[0];
@@ -62,7 +63,7 @@ public sealed partial class RebuildInputTests
     [Fact]
     public void DisablingAncestorCancelsRetainedChildCapture()
     {
-        Definitions.Button button = Button(width: 20, height: 20);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(width: 20, height: 20);
         using UiSurface surface = Surface(Panel()[button]);
         surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, new(1, 1)));
         Assert.True(Pressed(button));
@@ -93,12 +94,12 @@ public sealed partial class RebuildInputTests
     public void KeyboardPressRetainsFocusAndUsesTheNewCallback()
     {
         int clicks = 0;
-        Definitions.Button first = Button(key: "button");
+        Lumyte.UI.Controls.Compose.Definitions.Button first = Button(key: "button");
         using UiSurface surface = Surface(Panel()[first]);
         UiElement element = Instance(first);
         Assert.True(surface.TryFocus(element));
         Assert.True(surface.Dispatch(new UiKeyInput(Lumyte.Input.Abstractions.Key.Space, true)));
-        Definitions.Button next = Button(key: "button", onClick: () => clicks++);
+        Lumyte.UI.Controls.Compose.Definitions.Button next = Button(key: "button", onClick: () => clicks++);
         surface.Rebuild(Panel()[next]);
         surface.UpdateLayout();
         Assert.Same(element, surface.FocusedElement);
@@ -113,10 +114,10 @@ public sealed partial class RebuildInputTests
     [Fact]
     public void ChangedKeyDropsOldFocusAndCapture()
     {
-        Definitions.Button first = Button(key: "old", width: 20, height: 20);
+        Lumyte.UI.Controls.Compose.Definitions.Button first = Button(key: "old", width: 20, height: 20);
         using UiSurface surface = Surface(Panel()[first]);
         Assert.True(surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, new(1, 1))));
-        Definitions.Button next = Button(key: "new", width: 20, height: 20);
+        Lumyte.UI.Controls.Compose.Definitions.Button next = Button(key: "new", width: 20, height: 20);
         surface.Rebuild(Panel()[next]);
         surface.UpdateLayout();
         Assert.False(Pressed(first));

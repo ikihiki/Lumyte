@@ -10,16 +10,14 @@
 ```csharp
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithLabels((light, dark) =>
     Stack(width: 240, height: 36, orientation: UiOrientation.Horizontal, spacing: 16,
         with: [Align.Center()])[
         ToggleButton(isChecked: false, width: 112, height: 36, automationName: "お気に入り")[
-            Text(value: "お気に入り", layoutProvider: dark)],
+            Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "お気に入り"))],
         ToggleButton(isChecked: true, width: 112, height: 36, automationName: "お気に入り")[
-            Text(value: "お気に入り", layoutProvider: dark)]
+            Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "お気に入り"))]
     ]);
 ```
 
@@ -68,8 +66,6 @@ Enter または Space で切り替えます。選択状態は色だけに頼ら�
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var pinned = Signal.Create(false);
 
@@ -77,7 +73,7 @@ return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         ToggleButton(isChecked: pinned.Value, automationName: "お気に入り",
             height: 40, onChanged: v => pinned.Value = v)[
-            Text(value: pinned.Value ? "お気に入り済み" : "お気に入り", layoutProvider: font)]
+            Text(value: pinned.Value ? "お気に入り済み" : "お気に入り")]
     ]);
 ```
 

@@ -1,9 +1,9 @@
 using System.Numerics;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
-using PanelWidget = Lumyte.UI.Compose.Definitions.Panel;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
+using PanelWidget = Lumyte.UI.CoreCompose.Definitions.Panel;
 
 namespace Lumyte.UI.Tests;
 
@@ -15,7 +15,7 @@ public sealed partial class WidgetSubtreeTests
     public void RectangleArgumentsDoNotReconstructTheirParentOrSiblings()
     {
         var width = Signal.Create<float?>(10);
-        Definitions.Rectangle before = Rectangle(width: width, height: 10);
+        CoreCompose.Definitions.Rectangle before = Rectangle(width: width, height: 10);
         Widget sibling = Button();
         PanelWidget root = Panel()[before, sibling];
         using var surface = new UiSurface(root);

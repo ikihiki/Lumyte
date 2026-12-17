@@ -102,7 +102,7 @@ public sealed class ChartTouchNavigationTests
     public void ParentScrollNegotiation(bool enabled)
     {
         using var controller = new ScrollController();
-        using var surface = new UiSurface(Lumyte.UI.Compose.ScrollView(controller: controller, height: 100)[
+        using var surface = new UiSurface(Lumyte.UI.CoreCompose.ScrollView(controller: controller, height: 100)[
             LineChart(viewport: _initial, navigation: enabled ? new ChartNavigation() : null, width: 200, height: 300)]);
         surface.SetViewport(new(200, 100));
         surface.UpdateLayout();

@@ -11,7 +11,7 @@ public static partial class Compose
     {
         /// <summary>Displays series names and symbols, wrapping within the available width.</summary>
         [Composable]
-        public partial class ChartLegend : Lumyte.UI.Compose.Definitions.Widget
+        public partial class ChartLegend : Lumyte.UI.Widget
         {
             private IReadOnlyList<ChartSeries> _series = Array.Empty<ChartSeries>();
 

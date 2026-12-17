@@ -2,8 +2,8 @@ using Lumyte.Core.Time;
 using Lumyte.UI.Application.Headless;
 using Lumyte.UI.Navigation;
 using Microsoft.Extensions.DependencyInjection;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Application.Navigation.Benchmark;
 

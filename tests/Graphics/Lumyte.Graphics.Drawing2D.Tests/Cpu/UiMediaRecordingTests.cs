@@ -5,7 +5,7 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using Lumyte.UI.Media;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.Media.Compose;
 
 namespace Lumyte.Graphics.Drawing2D.Tests;

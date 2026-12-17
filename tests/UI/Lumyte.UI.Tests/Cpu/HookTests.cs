@@ -1,5 +1,5 @@
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -127,7 +127,7 @@ public sealed partial class HookTests
     public void ConnectedSlotsInheritTheOwnerContext()
     {
         var context = new UiContextKey<string>();
-        Definitions.Panel panel = Panel();
+        CoreCompose.Definitions.Panel panel = Panel();
         using var surface = new UiSurface(Provide(context, "connected", panel));
         panel.Children.Initialize(HookTestUi.Reader(context));
         Assert.Empty(surface.RootElement.Children);
@@ -142,7 +142,7 @@ public sealed partial class HookTests
     {
         var first = new UiContextKey<string>();
         var second = new UiContextKey<string>();
-        Definitions.Panel panel = Panel()[HookTestUi.Reader(first), HookTestUi.Reader(second)];
+        CoreCompose.Definitions.Panel panel = Panel()[HookTestUi.Reader(first), HookTestUi.Reader(second)];
         using var surface = new UiSurface(Provide(first, "first", Provide(second, "second", panel)));
         Assert.Equal("first", Body(surface.RootElement.Children[0]).AutomationName);
         Assert.Equal("second", Body(surface.RootElement.Children[1]).AutomationName);

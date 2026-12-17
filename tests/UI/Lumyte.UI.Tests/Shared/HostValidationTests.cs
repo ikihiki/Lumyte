@@ -1,12 +1,9 @@
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
-
 namespace Lumyte.UI.Tests;
 
 /// <summary>Checks host validation follows required services independently of arbitrary declaration updates.</summary>
 public sealed partial class HostValidationTests
 {
-    private sealed class ThrowingHostWidget(bool requirements, bool fail) : Definitions.Panel
+    private sealed class ThrowingHostWidget(bool requirements, bool fail) : CoreCompose.Definitions.Panel
     {
         internal bool Requirements { get; } = requirements;
 

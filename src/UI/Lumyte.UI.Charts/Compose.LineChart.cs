@@ -10,7 +10,7 @@ public static partial class Compose
     {
         /// <summary>A Cartesian line chart with optional axes, legend, point inspection and range navigation.</summary>
         [Composable]
-        public partial class LineChart : Lumyte.UI.Compose.Definitions.Widget
+        public partial class LineChart : Lumyte.UI.Widget
         {
             private IReadOnlyList<ChartSeries> _series = Array.Empty<ChartSeries>();
 

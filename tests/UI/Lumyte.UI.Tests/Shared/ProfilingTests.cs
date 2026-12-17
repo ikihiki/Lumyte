@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Diagnostics.Tracing;
 using System.Numerics;
 using Xunit;
-using static Lumyte.UI.Compose;
 
 namespace Lumyte.UI.Tests;
 
@@ -17,7 +16,7 @@ public sealed partial class ProfilingTests
         return counters.Sum(e => (long)e.Payload![6]!);
     }
 
-    private sealed class FailureWidget : Definitions.Widget
+    private sealed class FailureWidget : Lumyte.UI.Widget
     {
         internal Exception? LayoutFailure { get; set; }
 

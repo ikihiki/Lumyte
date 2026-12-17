@@ -36,18 +36,26 @@ public sealed partial class UiApplication
         return _popupHosts.TryGetValue(id, out PopupSite? site) ? site.GetAutomation(allowInspection) : throw new InvalidOperationException("popup-unavailable");
     }
 
-    internal void ValidateEditors(Lumyte.UI.Compose.Definitions.Widget root)
+    internal void ValidateEditors(Lumyte.UI.Widget root)
     {
-        var pending = new Stack<Lumyte.UI.Compose.Definitions.Widget>();
-        pending.Push(root);
-        while (pending.TryPop(out Lumyte.UI.Compose.Definitions.Widget? declaration))
+        var pending = new Stack<(Lumyte.UI.Widget Widget, UiUseEnvironment? Environment)>();
+        pending.Push((root, null));
+        while (pending.TryPop(out (Lumyte.UI.Widget Widget, UiUseEnvironment? Environment) item))
         {
+            Lumyte.UI.Widget declaration = item.Widget;
+            var environment = UiUseEnvironment.Overlay(item.Environment, declaration.ProvidedContexts);
+            if (declaration is Lumyte.UI.TextEditing.Compose.Definitions.TextBox
+                && UiUseEnvironment.ReadOrDefault(environment, Lumyte.UI.TextEditing.UiEditorTextContext.Font, TextLayoutProvider) is null)
+            {
+                throw new UiApplicationException("invalid-editor");
+            }
+
             ValidateEditor(declaration);
             foreach (WidgetChildren slot in declaration.ChildCollections)
             {
-                foreach (Lumyte.UI.Compose.Definitions.Widget child in slot)
+                foreach (Lumyte.UI.Widget child in slot)
                 {
-                    pending.Push(child);
+                    pending.Push((child, environment));
                 }
             }
         }
@@ -62,6 +70,11 @@ public sealed partial class UiApplication
 
         foreach (UiElement element in surface.HostValidationElements)
         {
+            if (element is TextBox editor && editor.Font is null)
+            {
+                throw new UiApplicationException("invalid-editor");
+            }
+
             ValidateEditor(element.Widget);
         }
 
@@ -69,16 +82,11 @@ public sealed partial class UiApplication
         validation.Revision = surface.HostValidationRevision;
     }
 
-    private void ValidateEditor(Lumyte.UI.Compose.Definitions.Widget declaration)
+    private void ValidateEditor(Lumyte.UI.Widget declaration)
     {
         if (declaration is not Lumyte.UI.TextEditing.Compose.Definitions.TextBox editor)
         {
             return;
-        }
-
-        if (editor.LayoutProvider is null)
-        {
-            throw new UiApplicationException("invalid-editor");
         }
 
         if (!editor.IsReadOnly && (TextLayoutProvider is null || Driver.TextInput is null))

@@ -1,5 +1,3 @@
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
-
 namespace Lumyte.UI.Navigation;
 
 /// <summary>Serializes preparation, guarded publication and retryable page retirement for one window.</summary>

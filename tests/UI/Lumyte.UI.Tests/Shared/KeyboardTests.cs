@@ -1,14 +1,14 @@
 using Lumyte.Input.Abstractions;
 using Xunit;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
 /// <summary>Checks generic focus and key routing, traversal, ownership and component activation.</summary>
 public sealed partial class KeyboardTests : UiElementTestBase
 {
-    private static Definitions.Button MakeButton(Action? callback = null) => Button(onClick: callback)[Panel(width: 20, height: 10)];
+    private static Lumyte.UI.Controls.Compose.Definitions.Button MakeButton(Action? callback = null) => Button(onClick: callback)[Panel(width: 20, height: 10)];
 
     private static bool KeyDown(UiSurface surface, Key key, bool repeat = false, UiModifiers modifiers = UiModifiers.None) =>
         surface.Dispatch(new UiKeyInput(key, true, repeat, modifiers));
@@ -34,7 +34,7 @@ public sealed partial class KeyboardTests : UiElementTestBase
 
     private sealed record TextCommit(string Text) : UiInput;
 
-    private sealed class Control : Definitions.Panel
+    private sealed class Control : CoreCompose.Definitions.Panel
     {
         public Func<UiInputContext, UiInputResult>? Handle { get; set; }
 
@@ -46,7 +46,7 @@ public sealed partial class KeyboardTests : UiElementTestBase
         protected override UiInputResult OnInput(in UiInputContext context) => ((Control)Widget).Handle?.Invoke(context) ?? UiInputResult.Unhandled;
     }
 
-    private sealed class ClosingButton : Definitions.Button
+    private sealed class ClosingButton : Lumyte.UI.Controls.Compose.Definitions.Button
     {
         public Action? Acquired { get; set; }
 
@@ -65,14 +65,14 @@ public sealed partial class KeyboardTests : UiElementTestBase
         }
     }
 
-    private sealed class EqualControl : Definitions.Panel
+    private sealed class EqualControl : CoreCompose.Definitions.Panel
     {
         public override bool Equals(object? obj) => obj is EqualControl;
 
         public override int GetHashCode() => 0;
     }
 
-    private sealed class SelectionPanel : Definitions.Panel
+    private sealed class SelectionPanel : CoreCompose.Definitions.Panel
     {
         public Widget[]? Selection { get; private set; }
 

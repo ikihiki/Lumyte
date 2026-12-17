@@ -1,6 +1,5 @@
 using Lumyte.UI.Application.Headless;
 using Xunit;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Application.Tests;
 

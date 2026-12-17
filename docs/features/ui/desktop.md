@@ -14,6 +14,7 @@ dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/des
 
 <!-- lumyte:example id=workflow lane=integration -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Graphics.Text.Parley;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.Application;

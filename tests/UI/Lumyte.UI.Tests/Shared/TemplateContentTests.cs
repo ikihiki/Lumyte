@@ -1,6 +1,5 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Tests;
 
@@ -28,7 +27,7 @@ public sealed partial class TemplateContentTests
         {
             Evaluations++;
             DuringBuild?.Invoke();
-            return new(((Host)next).FixedRoot ?? Lumyte.UI.Compose.Rectangle(), ownsContent: true);
+            return new(((Host)next).FixedRoot ?? Lumyte.UI.CoreCompose.Rectangle(), ownsContent: true);
         }
 
         protected override void OnRecord(DrawingCanvas2D canvas) => DuringRecord?.Invoke();

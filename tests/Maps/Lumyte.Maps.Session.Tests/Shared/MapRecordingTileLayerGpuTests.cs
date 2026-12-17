@@ -17,7 +17,7 @@ public sealed partial class MapRecordingTests
         await using var manager = new ResourceManager("map-host-transfer", new Source(), [new Stage(false)], memory, new Runtime());
         await using MapSession first = CreateMap();
         await using MapSession second = CreateMap();
-        using var surface = new UiSurface(Compose.Panel()[Tiled(first), Tiled(second)]);
+        using var surface = new UiSurface(CoreCompose.Panel()[Tiled(first), Tiled(second)]);
         surface.SetViewport(new(128, 64));
         surface.UpdateLayout();
         IUiImageLayerSource a = Assert.IsAssignableFrom<IUiImageLayerSource>(surface.RootElement.Children[0]);
@@ -32,7 +32,7 @@ public sealed partial class MapRecordingTests
         Assert.NotSame(Assert.Single(firstFrame.Images.ToArray()).Image, oldImage);
         firstFrame.Complete(default);
 
-        surface.Rebuild(Compose.Panel()[Tiled(first)]);
+        surface.Rebuild(CoreCompose.Panel()[Tiled(first)]);
         surface.UpdateTree();
         using var other = new UiSurface(Tiled(second));
         other.SetViewport(new(96, 48));

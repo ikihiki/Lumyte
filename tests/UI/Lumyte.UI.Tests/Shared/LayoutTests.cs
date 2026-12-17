@@ -1,6 +1,4 @@
 using System.Numerics;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Tests;
 
@@ -112,7 +110,7 @@ public sealed partial class LayoutTests
         }
     }
 
-    private sealed class ProtocolPanel : Definitions.Panel
+    private sealed class ProtocolPanel : CoreCompose.Definitions.Panel
     {
         public Func<ProtocolElement, UiBoxConstraints, Vector2>? Compute { get; set; }
 

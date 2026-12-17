@@ -2,7 +2,8 @@ using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -113,7 +114,7 @@ public sealed partial class C5ScrollTests
     public void BorrowedControllerRejectsSecondSurfaceBeforePublication()
     {
         using var controller = new ScrollController();
-        Definitions.ScrollView widget = ScrollView(controller: controller)[SizedBox(height: 300)];
+        CoreCompose.Definitions.ScrollView widget = ScrollView(controller: controller)[SizedBox(height: 300)];
         using var first = new UiSurface(widget);
         Assert.Throws<InvalidOperationException>(() => new UiSurface(widget));
         Assert.Same(widget, first.Root);
@@ -158,7 +159,7 @@ public sealed partial class C5ScrollTests
         Assert.Throws<InvalidOperationException>(() => controller.ScrollTo(25));
         surface.UpdateLayout();
         Assert.Equal(-25, surface.RootElement.Children[0].Bounds.Y);
-        Definitions.Widget old = surface.Root;
+        Lumyte.UI.Widget old = surface.Root;
         surface.Rebuild(Panel()[ScrollView(controller: controller), ScrollView(controller: controller)]);
         Assert.Throws<InvalidOperationException>(() => surface.UpdateTree());
         Assert.Same(old, surface.Root);
@@ -168,7 +169,7 @@ public sealed partial class C5ScrollTests
     [Fact]
     public void HiddenAndIndependentSurfaceState()
     {
-        Definitions.ScrollView widget = ScrollView()[SizedBox(height: 300)];
+        CoreCompose.Definitions.ScrollView widget = ScrollView()[SizedBox(height: 300)];
         using var first = new UiSurface(widget);
         using var second = new UiSurface(widget);
         first.SetViewport(new(100));
@@ -387,7 +388,7 @@ public sealed partial class C5ScrollTests
         using var old = new ScrollController();
         using var candidate = new ScrollController();
         using var surface = new UiSurface(ScrollView(controller: old));
-        Definitions.Widget previous = surface.Root;
+        Lumyte.UI.Widget previous = surface.Root;
         surface.Rebuild(Panel()[ScrollView(controller: candidate), new RejectPreparationWidget()]);
         Assert.Throws<InvalidOperationException>(surface.UpdateTree);
         Assert.Same(previous, surface.Root);

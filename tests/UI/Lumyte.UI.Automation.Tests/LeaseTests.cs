@@ -1,7 +1,8 @@
 using Lumyte.Input.Abstractions;
 using Lumyte.UI.SampleSupport;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Automation.Tests;
 
@@ -47,7 +48,7 @@ public sealed class LeaseTests
     {
         using var cancel = new CancellationTokenSource();
         int clicks = 0;
-        Definitions.Button button = Button(testId: "save", width: 20, height: 20, onClick: Click);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(testId: "save", width: 20, height: 20, onClick: Click);
         void Click()
         {
             clicks++;
@@ -68,8 +69,8 @@ public sealed class LeaseTests
     [Fact]
     public async Task PointerCleanupDoesNotResetOtherInputAsync()
     {
-        Definitions.Button first = Button(width: 20, height: 20);
-        Definitions.Button other = Button(width: 20, height: 20);
+        Lumyte.UI.Controls.Compose.Definitions.Button first = Button(width: 20, height: 20);
+        Lumyte.UI.Controls.Compose.Definitions.Button other = Button(width: 20, height: 20);
         await using var fixture = new Fixture(Stack(orientation: UiOrientation.Horizontal)[first, other]);
         fixture.Surface.Dispatch(new UiPointerInput(900, UiPointerPhase.Down, new(25, 5)));
         IUiAutomationInputLease lease = await fixture.Host.AcquireInputAsync();
@@ -127,7 +128,7 @@ public sealed class LeaseTests
     public async Task TerminalFailureCancelsPressWithoutActivationAsync(bool keyboard)
     {
         int clicks = 0;
-        Definitions.Button button = Button(testId: "save", width: 20, height: 20, onClick: () => clicks++);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(testId: "save", width: 20, height: 20, onClick: () => clicks++);
         await using var fixture = new Fixture(Panel()[button]);
         var failure = new InvalidOperationException("terminal delivery failed");
         var page = new UiAutomationPage(new FailureHost(fixture.Host, keyboard, failure));

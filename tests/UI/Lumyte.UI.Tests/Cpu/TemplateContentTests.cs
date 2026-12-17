@@ -1,6 +1,5 @@
 using Lumyte.Graphics.Drawing2D;
 using Xunit;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Tests;
 
@@ -54,7 +53,7 @@ public sealed partial class TemplateContentTests
         var surface = new UiSurface(new Host());
         var removed = (HostElement)surface.RootElement;
         removed.Request();
-        surface.Rebuild(Lumyte.UI.Compose.Rectangle());
+        surface.Rebuild(Lumyte.UI.CoreCompose.Rectangle());
         surface.UpdateTree();
         Assert.False(removed.IsMounted);
         Assert.Equal(1, removed.Evaluations);
@@ -73,7 +72,7 @@ public sealed partial class TemplateContentTests
     [Fact]
     public void OwnedContentUsesExistingExclusiveTreeValidation()
     {
-        Widget fixedRoot = Lumyte.UI.Compose.Rectangle();
+        Widget fixedRoot = Lumyte.UI.CoreCompose.Rectangle();
         using var first = new UiSurface(new Host { FixedRoot = fixedRoot });
         var owner = (HostElement)first.RootElement;
         UiElement previous = Assert.Single(owner.Children);
@@ -101,7 +100,7 @@ public sealed partial class TemplateContentTests
     [Fact]
     public void ReentrantRequestsForOtherOwnersSurviveTheSnapshot()
     {
-        using var surface = new UiSurface(Lumyte.UI.Compose.Panel()[new Host(), new Host()]);
+        using var surface = new UiSurface(Lumyte.UI.CoreCompose.Panel()[new Host(), new Host()]);
         var first = (HostElement)surface.RootElement.Children[0];
         var second = (HostElement)surface.RootElement.Children[1];
         first.Request();

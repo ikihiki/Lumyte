@@ -1,9 +1,8 @@
 using System.Numerics;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Charts;
 
-internal sealed class ChartInspectionFrame : Lumyte.UI.Compose.Definitions.Panel
+internal sealed class ChartInspectionFrame : Lumyte.UI.CoreCompose.Definitions.Panel
 {
     internal ChartInspectionFrame(Widget body, Widget overlay)
     {

@@ -1,9 +1,8 @@
 using System.Numerics;
 using Lumyte.Core.Time;
 using Xunit;
-using static Lumyte.UI.Compose;
 using static Lumyte.UI.Controls.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Controls.Tests;
 
@@ -51,15 +50,15 @@ public sealed class DialogToastRecipeTests
         Widget field = UiRecipes.PropertyField(Rectangle(width: 10, height: 10), editor, Rectangle(width: 10, height: 10));
         using UiSurface surface = Surface(field);
         Assert.Equal("editor", editor.AutomationName);
-        Assert.IsType<Lumyte.UI.Compose.Definitions.Stack>(field);
-        Assert.IsType<Lumyte.UI.Compose.Definitions.Button>(UiRecipes.IconButton(Rectangle(), "save"));
+        Assert.IsType<Lumyte.UI.CoreCompose.Definitions.Stack>(field);
+        Assert.IsType<Lumyte.UI.Controls.Compose.Definitions.Button>(UiRecipes.IconButton(Rectangle(), "save"));
         Assert.Throws<ArgumentException>(() => UiRecipes.IconButton(Rectangle(), " "));
         Assert.Throws<ArgumentException>(() => UiRecipes.Toolbar([editor, editor]));
         using UiSurface empty = Surface(UiRecipes.ValidationMessage(null));
         Assert.Empty(empty.RootElement.Children);
-        Assert.IsType<Lumyte.UI.Compose.Definitions.Stack>(UiRecipes.Card(Rectangle()));
-        Assert.IsType<Lumyte.UI.Compose.Definitions.Stack>(UiRecipes.StatusBar([Rectangle()]));
-        Assert.IsType<Lumyte.UI.Compose.Definitions.Stack>(UiRecipes.EmptyState(Rectangle(), Button()));
+        Assert.IsType<Lumyte.UI.CoreCompose.Definitions.Stack>(UiRecipes.Card(Rectangle()));
+        Assert.IsType<Lumyte.UI.CoreCompose.Definitions.Stack>(UiRecipes.StatusBar([Rectangle()]));
+        Assert.IsType<Lumyte.UI.CoreCompose.Definitions.Stack>(UiRecipes.EmptyState(Rectangle(), Button()));
     }
 
     /// <summary>Only the admitted factory runs; expiry starts at admission, not enqueue.</summary>
@@ -297,7 +296,7 @@ public sealed class DialogToastRecipeTests
         Assert.Same(old, surface.RootElement.Children[0]);
         Assert.Equal(1, factories);
         surface.UpdateTree();
-        Assert.IsType<Lumyte.UI.Compose.Definitions.Panel>(surface.Root);
+        Assert.IsType<Lumyte.UI.CoreCompose.Definitions.Panel>(surface.Root);
         Assert.Empty(controller.CaptureSnapshot());
     }
 

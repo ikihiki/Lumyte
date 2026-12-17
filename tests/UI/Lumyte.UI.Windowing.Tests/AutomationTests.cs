@@ -19,7 +19,7 @@ public sealed class AutomationTests
     {
         using var f = new Fixture();
         using var controller = new ScrollController();
-        f.Surface.Rebuild(Lumyte.UI.Compose.Panel()[f.Root.Children[0], Lumyte.UI.Compose.ScrollView(controller: controller, testId: "viewport")[Lumyte.UI.Compose.SizedBox(height: 600)]]);
+        f.Surface.Rebuild(Lumyte.UI.CoreCompose.Panel()[f.Root.Children[0], Lumyte.UI.CoreCompose.ScrollView(controller: controller, testId: "viewport")[Lumyte.UI.CoreCompose.SizedBox(height: 600)]]);
         f.Surface.UpdateLayout();
         f.Open();
         var gate = new SemaphoreSlim(1, 1);
@@ -111,7 +111,7 @@ public sealed class AutomationTests
             UiPopupHandle child = fixture.Popups.RequestOpen(parent, new(
                 parentSurface!.RootElement,
                 new(60, 40),
-                () => Lumyte.UI.Compose.Button(width: 40, height: 20),
+                () => Lumyte.UI.Controls.Compose.Button(width: 40, height: 20),
                 side: UiWindowPlacementSide.Right));
             fixture.Pump();
             Assert.Equal(UiPopupState.Open, child.State);
@@ -146,9 +146,9 @@ public sealed class AutomationTests
         using var f = new Fixture();
         using var requested = new ScrollController();
         using var covering = new ScrollController();
-        f.Surface.Rebuild(Lumyte.UI.Compose.ScrollView(controller: requested, testId: "viewport")[Lumyte.UI.Compose.SizedBox(height: 600)]);
+        f.Surface.Rebuild(Lumyte.UI.CoreCompose.ScrollView(controller: requested, testId: "viewport")[Lumyte.UI.CoreCompose.SizedBox(height: 600)]);
         f.Surface.UpdateLayout();
-        using var other = new UiSurface(Lumyte.UI.Compose.ScrollView(controller: covering, testId: "viewport")[Lumyte.UI.Compose.SizedBox(height: 600)]);
+        using var other = new UiSurface(Lumyte.UI.CoreCompose.ScrollView(controller: covering, testId: "viewport")[Lumyte.UI.CoreCompose.SizedBox(height: 600)]);
         UiWindowId window = f.Windows.Create(new(f.Registration.Window, new(200, 150), UiWindowRole.Normal, UiWindowInputMode.Interactive, new(f.Registration.Window, new(0, 0, 0, 0), UiWindowPlacementSide.Below)));
         Task<UiWindowBinding> pending = f.Windows.BindPresentationAsync(window, other).AsTask();
         f.Pump();
@@ -249,9 +249,9 @@ public sealed class AutomationTests
     {
         using var f = new Fixture();
         var popupHost = new Lumyte.UI.Controls.Windowing.CollectionPopupHost(f.Popups, f.Owner);
-        f.Surface.Rebuild(Lumyte.UI.Collections.Compose.ComboBox<string>(items: new[] { "a" }, keySelector: item => item, itemTemplate: _ => Lumyte.UI.Compose.SizedBox(height: 20), selectedItemTemplate: _ => Lumyte.UI.Compose.SizedBox(height: 20), emptyTemplate: () => Lumyte.UI.Compose.SizedBox(height: 20), popupHost: popupHost, testId: "combo"));
+        f.Surface.Rebuild(Lumyte.UI.Collections.Compose.ComboBox<string>(items: new[] { "a" }, keySelector: item => item, itemTemplate: _ => Lumyte.UI.CoreCompose.SizedBox(height: 20), selectedItemTemplate: _ => Lumyte.UI.CoreCompose.SizedBox(height: 20), emptyTemplate: () => Lumyte.UI.CoreCompose.SizedBox(height: 20), popupHost: popupHost, testId: "combo"));
         f.Surface.UpdateLayout();
-        using var other = new UiSurface(Lumyte.UI.Compose.Button());
+        using var other = new UiSurface(Lumyte.UI.Controls.Compose.Button());
         UiWindowId window = f.Windows.Create(new(f.Registration.Window, new(200, 150), UiWindowRole.Normal, UiWindowInputMode.Interactive, new(f.Registration.Window, new(0, 0, 0, 0), UiWindowPlacementSide.Below)));
         Task<UiWindowBinding> pending = f.Windows.BindPresentationAsync(window, other).AsTask();
         f.Pump();
@@ -282,8 +282,8 @@ public sealed class AutomationTests
     {
         using var fixture = new Fixture();
         int dialogClicks = 0;
-        Lumyte.UI.Windowing.Compose.Definitions.Dialog portal = Lumyte.UI.Windowing.Compose.Dialog(key: "modal", isOpen: true, initialClientSize: new System.Numerics.Vector2(80, 60))[Lumyte.UI.Compose.Button(testId: "dialog-action", width: 40, height: 20, onClick: () => dialogClicks++)];
-        fixture.Surface.Rebuild(Lumyte.UI.Compose.Panel()[Lumyte.UI.Compose.Button(testId: "behind", width: 20, height: 20), portal]);
+        Lumyte.UI.Windowing.Compose.Definitions.Dialog portal = Lumyte.UI.Windowing.Compose.Dialog(key: "modal", isOpen: true, initialClientSize: new System.Numerics.Vector2(80, 60))[Lumyte.UI.Controls.Compose.Button(testId: "dialog-action", width: 40, height: 20, onClick: () => dialogClicks++)];
+        fixture.Surface.Rebuild(Lumyte.UI.CoreCompose.Panel()[Lumyte.UI.Controls.Compose.Button(testId: "behind", width: 20, height: 20), portal]);
         fixture.Surface.UpdateLayout();
         using var dialogs = new UiDialogPortalCoordinator(fixture.Windows, fixture.Popups, fixture.Owner, fixture.Registration.Window, fixture.Surface);
         void Pump()
@@ -384,13 +384,13 @@ public sealed class AutomationTests
     {
         using var f = new Fixture();
         int templates = 0;
-        f.Surface.Rebuild(Lumyte.UI.Compose.Panel()[Collections.Compose.ListBox<int>(
+        f.Surface.Rebuild(Lumyte.UI.CoreCompose.Panel()[Collections.Compose.ListBox<int>(
             items: Enumerable.Range(0, 1000).ToArray(),
             keySelector: item => item.ToString(System.Globalization.CultureInfo.InvariantCulture),
             itemTemplate: _ =>
             {
                 templates++;
-                return Lumyte.UI.Compose.SizedBox(height: 20);
+                return Lumyte.UI.CoreCompose.SizedBox(height: 20);
             },
             testId: "list",
             width: 200,
@@ -398,7 +398,7 @@ public sealed class AutomationTests
             virtualization: new Collections.UiItemVirtualization(20, 0))]);
         f.Surface.UpdateLayout();
         ScrollViewElement scroll = Assert.IsType<ScrollViewElement>(f.Surface.RootElement.Children[0].Children[0]);
-        using var other = new UiSurface(Lumyte.UI.Compose.Button());
+        using var other = new UiSurface(Lumyte.UI.Controls.Compose.Button());
         UiWindowId window = f.Windows.Create(new(f.Registration.Window, new(200, 150), UiWindowRole.Normal, UiWindowInputMode.Interactive, new(f.Registration.Window, new(0, 0, 0, 0), UiWindowPlacementSide.Below)));
         Task<UiWindowBinding> pending = f.Windows.BindPresentationAsync(window, other).AsTask();
         f.Pump();
@@ -456,7 +456,7 @@ public sealed class AutomationTests
     {
         using var f = new Fixture();
         int templates = 0;
-        f.Surface.Rebuild(Lumyte.UI.Compose.Panel()[Collections.Compose.TreeView<int>(
+        f.Surface.Rebuild(Lumyte.UI.CoreCompose.Panel()[Collections.Compose.TreeView<int>(
             roots: new[] { -1 },
             childrenSelector: _ => Enumerable.Range(0, 1000).ToArray(),
             hasChildren: item => item == -1,
@@ -465,7 +465,7 @@ public sealed class AutomationTests
             itemTemplate: _ =>
             {
                 templates++;
-                return Lumyte.UI.Compose.SizedBox(height: 20);
+                return Lumyte.UI.CoreCompose.SizedBox(height: 20);
             },
             testId: "list",
             width: 200,
@@ -473,7 +473,7 @@ public sealed class AutomationTests
             virtualization: new Collections.UiItemVirtualization(20, 0))]);
         f.Surface.UpdateLayout();
         ScrollViewElement scroll = Assert.IsType<ScrollViewElement>(f.Surface.RootElement.Children[0].Children[0].Children[0]);
-        using var other = new UiSurface(Lumyte.UI.Compose.Button());
+        using var other = new UiSurface(Lumyte.UI.Controls.Compose.Button());
         UiWindowId window = f.Windows.Create(new(f.Registration.Window, new(200, 150), UiWindowRole.Normal, UiWindowInputMode.Interactive, new(f.Registration.Window, new(0, 0, 0, 0), UiWindowPlacementSide.Below)));
         Task<UiWindowBinding> pending = f.Windows.BindPresentationAsync(window, other).AsTask();
         f.Pump();
@@ -528,7 +528,7 @@ public sealed class AutomationTests
     {
         using var f = new Fixture();
         int changes = 0;
-        UiPopupHandle popup = f.Popups.RequestOpen(f.Owner, new(f.Anchor, new(80, 60), () => Collections.Compose.ListBox<int>(items: Enumerable.Range(0, 1000).ToArray(), keySelector: item => item.ToString(System.Globalization.CultureInfo.InvariantCulture), itemTemplate: _ => Lumyte.UI.Compose.SizedBox(height: 20), testId: "list", height: 60, virtualization: new Collections.UiItemVirtualization(20, 0), onSelectionChanged: _ => changes++)));
+        UiPopupHandle popup = f.Popups.RequestOpen(f.Owner, new(f.Anchor, new(80, 60), () => Collections.Compose.ListBox<int>(items: Enumerable.Range(0, 1000).ToArray(), keySelector: item => item.ToString(System.Globalization.CultureInfo.InvariantCulture), itemTemplate: _ => Lumyte.UI.CoreCompose.SizedBox(height: 20), testId: "list", height: 60, virtualization: new Collections.UiItemVirtualization(20, 0), onSelectionChanged: _ => changes++)));
         f.Pump();
         using var gate = new SemaphoreSlim(1, 1);
         IUiAutomationHost Factory(UiSurface surface) => new Host(surface, () => f.Pump(1), gate);
@@ -554,16 +554,16 @@ public sealed class AutomationTests
             comparisons++;
             return left.CompareTo(right);
         });
-        Lumyte.UI.Compose.Definitions.Widget Header(DataGridColumn<int> column, Collections.Compose.Definitions.DataGrid<int> owner) => Lumyte.UI.Compose.SizedBox();
-        Lumyte.UI.Compose.Definitions.Widget Cell(DataGridCellContext<int> cell, Collections.Compose.Definitions.DataGrid<int> owner)
+        Lumyte.UI.Widget Header(DataGridColumn<int> column, Collections.Compose.Definitions.DataGrid<int> owner) => Lumyte.UI.CoreCompose.SizedBox();
+        Lumyte.UI.Widget Cell(DataGridCellContext<int> cell, Collections.Compose.Definitions.DataGrid<int> owner)
         {
             factories++;
-            return Lumyte.UI.Compose.SizedBox();
+            return Lumyte.UI.CoreCompose.SizedBox();
         }
 
         Collections.Compose.Definitions.DataGrid<int> gridDeclaration = Collections.Compose.DataGrid<int>(items: Enumerable.Range(0, 1000).ToArray(), keySelector: value => value.ToString(System.Globalization.CultureInfo.InvariantCulture), columns: new[] { new DataGridColumn<int>("value", "Value", 100, comparer: comparer) }, testId: "grid", height: 100, virtualization: new UiItemVirtualization(20, 0))[
             Collections.Compose.DataGridFactory<int>().Header()[Header], Collections.Compose.DataGridFactory<int>().Cell()[Cell]];
-        fixture.Surface.Rebuild(Lumyte.UI.Compose.Panel()[fixture.Root.Children[0], gridDeclaration]);
+        fixture.Surface.Rebuild(Lumyte.UI.CoreCompose.Panel()[fixture.Root.Children[0], gridDeclaration]);
         fixture.Surface.UpdateLayout();
         DataGridElement<int> grid = Assert.IsType<DataGridElement<int>>(fixture.Surface.RootElement.Children[1]);
         int before = factories;

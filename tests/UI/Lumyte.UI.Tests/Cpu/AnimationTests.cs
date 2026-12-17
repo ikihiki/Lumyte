@@ -3,7 +3,7 @@ using Lumyte.Core.Time;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -166,7 +166,7 @@ public sealed partial class AnimationTests
     {
         var target = Signal.Create<float?>(10);
         var clock = new ManualClock();
-        Definitions.Rectangle Build() => Rectangle(width: Animate(target, Duration.FromSeconds(1), UiAnimationInterpolators.Nullable(AnimationInterpolators.Float), AnimationEasing.Linear));
+        CoreCompose.Definitions.Rectangle Build() => Rectangle(width: Animate(target, Duration.FromSeconds(1), UiAnimationInterpolators.Nullable(AnimationInterpolators.Float), AnimationEasing.Linear));
         using var surface = new UiSurface(Build());
         surface.SetAnimationClock(clock);
         surface.AdvanceAnimations();
@@ -419,7 +419,7 @@ public sealed partial class AnimationTests
     {
         var target = Signal.Create<float?>(10);
         UiAnimated<float?> width = Animate(target, Duration.FromSeconds(1), UiAnimationInterpolators.Nullable(AnimationInterpolators.Float));
-        Definitions.Rectangle root = Rectangle(width: width);
+        CoreCompose.Definitions.Rectangle root = Rectangle(width: width);
         Assert.Equal("animationClock", Assert.Throws<ArgumentNullException>(() => new UiSurface(root, null!, null!)).ParamName);
         Assert.False(((IUiAnimationProjection)width).Producer.IsConnected);
         Assert.Equal("dispatcher", Assert.Throws<ArgumentNullException>(() => new UiSurface(root, null!, new ManualClock())).ParamName);

@@ -10,7 +10,7 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>A numeric editor sharing the actual TextBox document and input owner.</summary>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class NumericBox : TextBox
         {
             private CultureInfo _culture = CultureInfo.InvariantCulture;
@@ -61,7 +61,7 @@ public static partial class Compose
             }
 
             [ComposeSlot]
-            private static void Background(NumericBox target, Lumyte.UI.Compose.Definitions.Widget[] children) => target.BackgroundChildren.Initialize(children);
+            private static void Background(NumericBox target, Lumyte.UI.Widget[] children) => target.BackgroundChildren.Initialize(children);
         }
     }
 }

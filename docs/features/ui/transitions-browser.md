@@ -26,6 +26,8 @@ Wasmは全例で共有します。手動publishした場合は `wwwroot` 全体�
 
 Chromiumを用意し、`node tools/docs/browser-tests/cases/ui-transitions.mjs artifacts/browser/ui-transitions/wwwroot`で検証します。重なった子のgroup alpha、Hosted Popupの退出とonClosed、共有要素の位置と半透明crossfade、背景混入と二重描画の防止、演出中の入力gate、旧DI scopeの保持、Back/ForwardとSkip、URL/historyの維持、終了を通常のPNGと入力経路で確認します。
 
+物理クリックは、通常のAutomationと同じくframe間で安定したactionable領域とhit targetを確認してから、DOMのpointer moveを送ります。通常Elementのhover到達を観測した後でDownを送り、managed側のpressを観測してからUpを送ります。CDPのdispatch応答だけではmanaged frameによる入力消費を保証しません。意図的にgate中の操作にはhover/pressを要求せず、操作が無効であることを後続assertionで確認します。待機失敗時はDOMのpointer/focusイベントもログに残します。
+
 画面の操作ボタンはBrowser probeを通してアプリの時計を進めるか、Automationで次のページへ進むボタンを押します。Surfaceの更新や描画は直接呼び出しません。PNGは通常のAutomation screenshotを使います。実装と登録は[共通scene](transitions.md)を参照してください。
 
 `--sequential`を検証scriptの末尾に付けると、同じsceneをExitThenEnterで実行し、旧ページのfade後に新ページがfadeする画素も検査します。ヘッドレスChromiumにはフォーカスを明示し、実際のクリック後にDOMとWindow snapshotのactive状態を観測してからPopupを開きます。固定枚数のPNGを準備待ちには使いません。注入したHosted managerのWindow準備時計だけを固定します。これはSwiftShaderの初回描画が既存の2秒期限へ影響しないための検証設定で、アニメーションの準備・最大寿命は通常の実時間で測ります。
@@ -173,9 +175,48 @@ public static partial class BrowserProbe
     [JSExport]
     public static async Task<string> PointAsync(string id)
     {
+        IUiAutomationHost host = Scene!.Context!.Automation;
+        UiAutomationNode previous = (await new UiAutomationPage(host).SnapshotAsync()).Nodes.Single(node => node.TestId == id);
+        await host.NextFrameAsync();
+        return await host.RunOnUiThreadAsync(surface =>
+        {
+            UiAutomationNode node = surface.CaptureAutomationSnapshot().Nodes.Single(node => node.TestId == id);
+            if (!node.IsTransitioning && (node.Id != previous.Id || node.Bounds != previous.Bounds || node.ActionableBounds != previous.ActionableBounds
+                || !node.IsVisible || !node.IsEnabled || !node.HitTestVisible || node.HasActivePress))
+            {
+                throw new InvalidOperationException("The physical click target is not stable and actionable.");
+            }
+
+            var bounds = node.IsTransitioning ? node.Bounds : node.ActionableBounds;
+            var point = new System.Numerics.Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2));
+            if (!node.IsTransitioning && surface.ProbePointer(point).ActivationTarget != node.Id)
+            {
+                throw new InvalidOperationException("The physical click target is occluded.");
+            }
+
+            return FormattableString.Invariant($"[{point.X},{point.Y}]");
+        });
+    }
+
+    /// <summary>Observes physical pointer arrival through the normal element hover state.</summary>
+    /// <param name="id">The test identity.</param>
+    /// <returns>Whether the pointer has reached the action.</returns>
+    [JSExport]
+    public static async Task<bool> IsHoveredAsync(string id)
+    {
+        return await Scene!.Context!.Automation.RunOnUiThreadAsync(surface => Visit(surface.RootElement));
+
+        bool Visit(UiElement element) => (element.Widget.TestId == id && element.IsPointerOver) || element.Children.Any(Visit);
+    }
+
+    /// <summary>Observes whether a normal action has accepted the physical pointer press.</summary>
+    /// <param name="id">The test identity.</param>
+    /// <returns>Whether the action is currently pressed.</returns>
+    [JSExport]
+    public static async Task<bool> IsPressedAsync(string id)
+    {
         UiAutomationSnapshot snapshot = await new UiAutomationPage(Scene!.Context!.Automation).SnapshotAsync();
-        UiAutomationNode node = snapshot.Nodes.Single(node => node.TestId == id);
-        return FormattableString.Invariant($"[{node.Bounds.X + (node.Bounds.Width / 2)},{node.Bounds.Y + (node.Bounds.Height / 2)}]");
+        return snapshot.Nodes.Any(node => node.TestId == id && node.IsPressed == true);
     }
 
     /// <summary>Gets whether the real popup owner is visible, active and sized.</summary>
