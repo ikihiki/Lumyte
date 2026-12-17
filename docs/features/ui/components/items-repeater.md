@@ -9,15 +9,13 @@
 <!-- lumyte:example id=try-items-repeater kind=drawing2d -->
 ```csharp
 using Lumyte.UI;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         ItemsRepeater<string>(items: new[] { "朝食", "昼食", "夕食" },
             keySelector: item => item,
-            itemTemplate: item => Text(value: item, height: 36, layoutProvider: font))
+            itemTemplate: item => Text(value: item, height: 36))
     ]);
 ```
 

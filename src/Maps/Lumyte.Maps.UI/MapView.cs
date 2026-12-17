@@ -3,7 +3,7 @@ using Lumyte.UI;
 namespace Lumyte.Maps.UI;
 
 /// <summary>A declaration borrowing an explicitly owned map session for UI input and recording.</summary>
-public sealed class MapView : Compose.Definitions.Widget
+public sealed class MapView : Lumyte.UI.Widget
 {
     /// <summary>Gets or initializes the borrowed session. A mounted element cannot replace it.</summary>
     public required MapSession Session { get; init; }

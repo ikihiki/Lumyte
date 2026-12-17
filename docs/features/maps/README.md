@@ -2935,7 +2935,6 @@ using Lumyte.UI.Media.Parley;
 using Lumyte.UI.SampleSupport;
 using Microsoft.Extensions.DependencyInjection;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 namespace Lumyte.Maps.Sample;
 
@@ -3504,11 +3503,11 @@ internal static class OpenFreeMapSample
         {
             Context = context;
             string[] captions = ["基本", "建物・緑地", "地名・道路名・POI", "高密度ラベル", "MapLibre"];
-            Lumyte.UI.Compose.Definitions.Grid controls = Grid(columns: Enumerable.Repeat(new UiGridTrack(1, true), captions.Length).ToArray(), with: [Grid.Cell(row: 1)]);
-            var buttons = new List<Lumyte.UI.Compose.Definitions.Widget>();
+            Lumyte.UI.CoreCompose.Definitions.Grid controls = Grid(columns: Enumerable.Repeat(new UiGridTrack(1, true), captions.Length).ToArray(), with: [Grid.Cell(row: 1)]);
+            var buttons = new List<Lumyte.UI.Widget>();
             foreach (MapDetail mode in Enum.GetValues<MapDetail>())
             {
-                buttons.Add(Button(onClick: () => SetDetail(mode), testId: $"detail-{mode}", with: [Grid.Cell(column: (int)mode)])[Panel()[Rectangle(fill: new SRgba<float>(0.90f, 0.92f, 0.93f, 1)), Text(value: captions[(int)mode], layoutProvider: _text)]]);
+                buttons.Add(Button(onClick: () => SetDetail(mode), testId: $"detail-{mode}", with: [Grid.Cell(column: (int)mode)])[Panel()[Rectangle(fill: new SRgba<float>(0.90f, 0.92f, 0.93f, 1)), Lumyte.UI.Media.UiTextContext.Provide(_text, Text(value: captions[(int)mode]))]]);
             }
 
             controls.Children.Initialize(buttons.ToArray());
@@ -3531,12 +3530,12 @@ internal static class OpenFreeMapSample
                 return;
             }
 
-            Lumyte.UI.Compose.Definitions.Grid root = Grid(rows: new UiGridTrack[] { new(28), new(_rich ? 32 : 0), new(1, true), new(28) })[
-                Text(value: _rich ? "TOKYO | Drag to pan • Wheel to zoom | 表示密度をボタンで切り替え" : "TOKYO  |  Drag to pan • Wheel to zoom  |  Bounded demo, zoom 12–14; no place labels", layoutProvider: _text, with: [Grid.Cell()]),
+            Lumyte.UI.CoreCompose.Definitions.Grid root = Grid(rows: new UiGridTrack[] { new(28), new(_rich ? 32 : 0), new(1, true), new(28) })[
+                Lumyte.UI.Media.UiTextContext.Provide(_text, Text(value: _rich ? "TOKYO | Drag to pan • Wheel to zoom | 表示密度をボタンで切り替え" : "TOKYO  |  Drag to pan • Wheel to zoom  |  Bounded demo, zoom 12–14; no place labels", with: [Grid.Cell()])),
                 controls,
                 SizedBox(with: [Grid.Cell(row: 2)])[view],
-                Text(value: "OpenFreeMap | © OpenMapTiles | © OpenStreetMap contributors — openstreetmap.org/copyright", layoutProvider: _text, with: [Grid.Cell(row: 3)])];
-            Lumyte.UI.Compose.Definitions.Panel screen = Panel()[Rectangle(fill: new SRgba<float>(0.98f, 0.98f, 0.97f, 1)), root];
+                Lumyte.UI.Media.UiTextContext.Provide(_text, Text(value: "OpenFreeMap | © OpenMapTiles | © OpenStreetMap contributors — openstreetmap.org/copyright", with: [Grid.Cell(row: 3)]))];
+            Lumyte.UI.CoreCompose.Definitions.Panel screen = Panel()[Rectangle(fill: new SRgba<float>(0.98f, 0.98f, 0.97f, 1)), root];
             await context.View.SetInitialRootAsync(screen, cancellationToken);
             _initialized.TrySetResult();
         }

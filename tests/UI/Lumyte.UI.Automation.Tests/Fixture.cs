@@ -1,7 +1,5 @@
 using System.Numerics;
 using Lumyte.UI.SampleSupport;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Automation.Tests;
 
@@ -79,7 +77,7 @@ internal sealed class Fixture : IAsyncDisposable
         Surface.UpdateLayout();
     }
 
-    internal sealed class RuntimeButton : Definitions.Button
+    internal sealed class RuntimeButton : Lumyte.UI.Controls.Compose.Definitions.Button
     {
         internal RuntimeButtonElement? Runtime { get; set; }
 
@@ -108,7 +106,7 @@ internal sealed class Fixture : IAsyncDisposable
         }
     }
 
-    internal sealed class OffsetPanel : Definitions.Panel
+    internal sealed class OffsetPanel : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         internal Vector2 Offset { get; set; }
 

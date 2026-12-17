@@ -10,8 +10,8 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>Displays a prepared borrowed image without loading or owning resources.</summary>
-        [Composable]
-        public partial class Image : Lumyte.UI.Compose.Definitions.Widget
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
+        public partial class Image : Lumyte.UI.Widget
         {
             /// <summary>Initializes a new instance of the <see cref="Image"/> class.</summary>
             public Image()

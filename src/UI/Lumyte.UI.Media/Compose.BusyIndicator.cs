@@ -10,8 +10,8 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>Displays indeterminate progress driven only by the borrowed surface animation clock.</summary>
-        [Composable]
-        public partial class BusyIndicator : Lumyte.UI.Compose.Definitions.Widget
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
+        public partial class BusyIndicator : Lumyte.UI.Widget
         {
             /// <summary>Initializes a new instance of the <see cref="BusyIndicator"/> class.</summary>
             public BusyIndicator()

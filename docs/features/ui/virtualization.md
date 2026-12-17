@@ -13,9 +13,7 @@
 using Lumyte.Signals;
 using Lumyte.UI.Collections;
 using Lumyte.UI;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var rows = Enumerable.Range(1, 10000).Select(i => $"注文 {i:00000}").ToArray();
 var selected = Signal.Create<string?>(null);
@@ -24,8 +22,8 @@ return UiPreview.WithText(font =>
         ListBox<string>(items: rows, keySelector: key => key, height: 144,
             virtualization: new UiItemVirtualization(24, 2),
             onSelectionChanged: key => selected.Value = key,
-            itemTemplate: key => Text(value: key, height: 24, layoutProvider: font)),
-        Text(value: selected.Value ?? "注文を選んでください", height: 28, layoutProvider: font)
+            itemTemplate: key => Text(value: key, height: 24)),
+        Text(value: selected.Value ?? "注文を選んでください", height: 28)
     ]);
 ```
 
@@ -81,8 +79,7 @@ using Lumyte.UI.Automation;
 using Lumyte.UI.Collections;
 using Lumyte.UI.Media.Parley;
 using static Lumyte.UI.Application.Compose;
-using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Media.Compose;
+using static Lumyte.UI.Compose;
 
 if (args.Length is not (1 or 5))
 {
@@ -141,7 +138,7 @@ Lumyte.UI.Collections.Compose.Definitions.ListBox<string> CreateList(string[] mo
     itemTemplate: item =>
     {
         templates++;
-        return Text(value: item, layoutProvider: provider, height: 24);
+        return Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: item, height: 24));
     },
     selectedKey: selected,
     onSelectionChanged: key => selected = key,

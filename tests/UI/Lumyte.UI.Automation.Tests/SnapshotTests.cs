@@ -1,7 +1,7 @@
 using System.Numerics;
 using Xunit;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Automation.Tests;
 
@@ -12,7 +12,7 @@ public sealed class SnapshotTests
     [Fact]
     public void SnapshotCopiesSemanticsAndExcludesButtonBackground()
     {
-        Definitions.Button button = Button(testId: "save", automationName: "保存", width: 20, height: 10)[Rectangle(testId: "content"), Button.Background()[Rectangle(testId: "decoration")]];
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(testId: "save", automationName: "保存", width: 20, height: 10)[Rectangle(testId: "content"), Button.Background()[Rectangle(testId: "decoration")]];
         using UiSurface surface = Surface(Panel(testId: "root")[button]);
         UiAutomationSnapshot before = surface.CaptureAutomationSnapshot();
         Assert.Equal(["root", "save", "content"], before.Nodes.Select(node => node.TestId));
@@ -36,7 +36,7 @@ public sealed class SnapshotTests
     [Fact]
     public void ReconnectionAndDifferentSurfacesHaveDistinctIds()
     {
-        Definitions.Panel root = Panel()[Button(testId: "save")];
+        Lumyte.UI.CoreCompose.Definitions.Panel root = Panel()[Button(testId: "save")];
         UiAutomationSnapshot before;
         using (UiSurface first = Surface(root))
         {
@@ -85,7 +85,7 @@ public sealed class SnapshotTests
     public void ProbeResolvesComponentsWithoutClickingOrFocusing()
     {
         int clicks = 0;
-        Definitions.Button button = Button(testId: "save", width: 20, height: 20, onClick: () => clicks++)[Rectangle(testId: "content", width: 20, height: 20)];
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(testId: "save", width: 20, height: 20, onClick: () => clicks++)[Rectangle(testId: "content", width: 20, height: 20)];
         using UiSurface surface = Surface(Panel()[button]);
         UiAutomationSnapshot snapshot = surface.CaptureAutomationSnapshot();
         UiPointerProbe probe = surface.ProbePointer(new(5, 5));
@@ -129,7 +129,7 @@ public sealed class SnapshotTests
     [Fact]
     public void MetadataDoesNotInvalidateLayoutOrValidateEnums()
     {
-        Definitions.Rectangle node = Rectangle(testId: "initial", role: (UiRole)777);
+        Lumyte.UI.CoreCompose.Definitions.Rectangle node = Rectangle(testId: "initial", role: (UiRole)777);
         using UiSurface surface = Surface(node);
         node.TestId = null;
         Assert.Null(surface.CaptureAutomationSnapshot().Nodes[0].TestId);
@@ -187,7 +187,7 @@ public sealed class SnapshotTests
         return surface;
     }
 
-    private sealed class PassiveButton : Definitions.Button
+    private sealed class PassiveButton : Lumyte.UI.Controls.Compose.Definitions.Button
     {
         protected override UiElement CreateElement() => new PassiveButtonElement(this);
     }
@@ -236,7 +236,7 @@ public sealed class SnapshotTests
         }
     }
 
-    private sealed class BadChildren : Definitions.Panel
+    private sealed class BadChildren : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         internal BadChildren(int mode)
         {

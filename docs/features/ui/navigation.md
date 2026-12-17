@@ -72,9 +72,10 @@ async Task WaitAsync(Func<bool> condition)
 
 <!-- lumyte:declarations -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Mathematics.Colors;
 using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.UI.Navigation.SampleSupport;
 

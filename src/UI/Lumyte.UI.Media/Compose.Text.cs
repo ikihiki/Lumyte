@@ -9,8 +9,8 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>Displays immutable, width-dependent text without an editing document.</summary>
-        [Composable]
-        public partial class Text : Lumyte.UI.Compose.Definitions.Widget
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
+        public partial class Text : Lumyte.UI.Widget
         {
             /// <summary>Initializes a new instance of the <see cref="Text"/> class.</summary>
             public Text()
@@ -22,22 +22,11 @@ public static partial class Compose
             [ComposeParameter]
             public string Value { get; set; } = string.Empty;
 
-            /// <summary>Gets or sets the borrowed provider, required when connecting the declaration.</summary>
-            [ComposeParameter]
-            public ITextLayoutProvider? LayoutProvider { get; set; }
-
             /// <inheritdoc/>
             protected override UiElement CreateElement() => new TextElement(this);
 
             /// <inheritdoc/>
-            protected override void ValidateDeclaration(UiWidgetValidationContext context)
-            {
-                ArgumentNullException.ThrowIfNull(Value);
-                if (LayoutProvider is null)
-                {
-                    throw new InvalidOperationException("Text requires an explicit layout provider.");
-                }
-            }
+            protected override void ValidateDeclaration(UiWidgetValidationContext context) => ArgumentNullException.ThrowIfNull(Value);
         }
     }
 }

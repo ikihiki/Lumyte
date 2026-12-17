@@ -1,6 +1,7 @@
 using System.Numerics;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -12,7 +13,7 @@ public sealed partial class PointerTests
     public void CapturedMovesReuseInputSelectionUntilInvalidated()
     {
         var root = new InputPanel();
-        Definitions.Button button = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton();
         root.Embeddeds.Initialize(button);
         using UiSurface surface = Surface(root);
         Assert.True(Send(surface, UiPointerPhase.Down));
@@ -35,7 +36,7 @@ public sealed partial class PointerTests
     public void DispatchOnlyReadsInputPreparedByUpdateLayout()
     {
         var root = new InputPanel();
-        Definitions.Button button = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton();
         root.Embeddeds.Initialize(button);
         using UiSurface surface = Surface(root);
         int queries = root.InputQueries;
@@ -52,7 +53,7 @@ public sealed partial class PointerTests
     [Fact]
     public void ReconnectedExcludedRootDoesNotReusePreviousInputGeometry()
     {
-        Definitions.Panel root = Panel()[MakeButton()];
+        CoreCompose.Definitions.Panel root = Panel()[MakeButton()];
         using (UiSurface previous = Surface(root))
         {
             Click(previous);
@@ -68,7 +69,7 @@ public sealed partial class PointerTests
     public void InputPreparationFailureAbortsUpdateAndCancellationStillWorks()
     {
         var root = new InputPanel();
-        Definitions.Button button = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton();
         root.Embeddeds.Initialize(button);
         using UiSurface surface = Surface(root);
         Assert.True(Send(surface, UiPointerPhase.Down));
@@ -85,7 +86,7 @@ public sealed partial class PointerTests
     [Fact]
     public void RebuiltContentUpdatesTheRuntimeInputView()
     {
-        Definitions.Panel root = Panel();
+        CoreCompose.Definitions.Panel root = Panel();
         using UiSurface surface = Surface(root);
         Assert.False(Send(surface, UiPointerPhase.Down));
         int clicks = 0;
@@ -101,7 +102,7 @@ public sealed partial class PointerTests
     public void InputSelectionCannotUseAnotherWidgetsOwnedChildren()
     {
         var root = new InputPanel();
-        Definitions.Panel foreign = Panel()[MakeButton()];
+        CoreCompose.Definitions.Panel foreign = Panel()[MakeButton()];
         root.SetQuery(() => foreign.Children);
         using UiSurface surface = Mount(root);
         surface.SetViewport(new(100, 100));
@@ -112,7 +113,7 @@ public sealed partial class PointerTests
     [Fact]
     public void EmptyViewportRetainsCaptureAndRestoresPressedStateOnResize()
     {
-        Definitions.Button button = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton();
         using UiSurface surface = Surface(Panel()[button]);
         Send(surface, UiPointerPhase.Down);
         surface.SetViewport(Vector2.Zero);
@@ -130,8 +131,8 @@ public sealed partial class PointerTests
     {
         int calls = 0;
         void Clicked() => calls++;
-        Definitions.Button button = Button(onClick: Clicked)[Panel(width: 20, height: 10), Button.Background()[Panel()]];
-        Definitions.Button lambda = Button(onClick: () => calls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(onClick: Clicked)[Panel(width: 20, height: 10), Button.Background()[Panel()]];
+        Lumyte.UI.Controls.Compose.Definitions.Button lambda = Button(onClick: () => calls++);
         Assert.Equal(0, calls);
         Assert.NotNull(lambda.OnClick);
         Assert.Null(Button().OnClick);
@@ -160,7 +161,7 @@ public sealed partial class PointerTests
     public void HitBoundsIncludeOnlyLeftAndTop(float x, float y, bool hit)
     {
         int calls = 0;
-        Definitions.Button button = MakeButton(() => calls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton(() => calls++);
         using UiSurface surface = Surface(Panel()[button]);
         Assert.Equal(hit, Send(surface, UiPointerPhase.Down, new(x, y)));
         Assert.Equal(hit, Send(surface, UiPointerPhase.Up, new(x, y)));
@@ -191,8 +192,8 @@ public sealed partial class PointerTests
     {
         int outerCalls = 0;
         int innerCalls = 0;
-        Definitions.Button inner = MakeButton(() => innerCalls++);
-        Definitions.Button outer = Button(onClick: () => outerCalls++)[inner];
+        Lumyte.UI.Controls.Compose.Definitions.Button inner = MakeButton(() => innerCalls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button outer = Button(onClick: () => outerCalls++)[inner];
         using UiSurface surface = Surface(Panel()[outer]);
         Click(surface);
         Assert.Equal(0, outerCalls);
@@ -207,12 +208,12 @@ public sealed partial class PointerTests
         int outerCalls = 0;
         int innerCalls = 0;
         var content = new InputPanel();
-        Definitions.Panel plain = Panel(width: 20, height: 10);
-        Definitions.Button inner = MakeButton(() => innerCalls++);
+        CoreCompose.Definitions.Panel plain = Panel(width: 20, height: 10);
+        Lumyte.UI.Controls.Compose.Definitions.Button inner = MakeButton(() => innerCalls++);
         content.Embeddeds.Initialize(plain);
         content.Foreground.Initialize(inner);
         content.Select(plain);
-        Definitions.Button outer = Button(width: 20, height: 10, onClick: () => outerCalls++)[content];
+        Lumyte.UI.Controls.Compose.Definitions.Button outer = Button(width: 20, height: 10, onClick: () => outerCalls++)[content];
         using UiSurface surface = Surface(Panel()[outer]);
         Click(surface);
         Assert.Equal(1, outerCalls);
@@ -230,8 +231,8 @@ public sealed partial class PointerTests
     {
         int outerCalls = 0;
         int backgroundCalls = 0;
-        Definitions.Button background = MakeButton(() => backgroundCalls++);
-        Definitions.Button outer = Button(onClick: () => outerCalls++)[Panel(width: 20, height: 10), Button.Background()[background]];
+        Lumyte.UI.Controls.Compose.Definitions.Button background = MakeButton(() => backgroundCalls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button outer = Button(onClick: () => outerCalls++)[Panel(width: 20, height: 10), Button.Background()[background]];
         using UiSurface surface = Surface(Panel()[outer]);
         Click(surface);
         Assert.Equal(1, outerCalls);
@@ -245,8 +246,8 @@ public sealed partial class PointerTests
         int embeddedCalls = 0;
         int foregroundCalls = 0;
         var root = new InputPanel();
-        Definitions.Button embedded = MakeButton(() => embeddedCalls++);
-        Definitions.Button foreground = MakeButton(() => foregroundCalls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button embedded = MakeButton(() => embeddedCalls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button foreground = MakeButton(() => foregroundCalls++);
         root.Embeddeds.Initialize(embedded);
         root.Foreground.Initialize(foreground);
         root.Select(foreground, embedded);
@@ -266,7 +267,7 @@ public sealed partial class PointerTests
     public void InvalidInputChildrenCannotCreateCapture(string failure)
     {
         var root = new InputPanel();
-        Definitions.Button button = MakeButton(() => throw new InvalidOperationException("click"));
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton(() => throw new InvalidOperationException("click"));
         root.Embeddeds.Initialize(button);
         root.Select(failure switch
         {
@@ -292,7 +293,7 @@ public sealed partial class PointerTests
     public void InputSelectionChangesReleaseExistingCapture()
     {
         var root = new InputPanel();
-        Definitions.Button button = MakeButton(() => throw new InvalidOperationException("withdrawn"));
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton(() => throw new InvalidOperationException("withdrawn"));
         root.Embeddeds.Initialize(button);
         using UiSurface surface = Surface(root);
         Assert.True(Send(surface, UiPointerPhase.Down));
@@ -309,7 +310,7 @@ public sealed partial class PointerTests
         var root = new InputPanel();
         var first = new ThrowingCaptureButton();
         first.Children.Initialize(Panel(width: 20, height: 10));
-        Definitions.Button second = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button second = MakeButton();
         root.Embeddeds.Initialize(Stack()[first, second]);
         using UiSurface surface = Surface(root);
         Assert.True(Send(surface, UiPointerPhase.Down, new(2, 2), 1));
@@ -349,7 +350,7 @@ public sealed partial class PointerTests
     public void CancellationDoesNotRunCustomInputTraversal()
     {
         var root = new InputPanel();
-        Definitions.Button button = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton();
         root.Embeddeds.Initialize(button);
         using UiSurface surface = Surface(root);
         Send(surface, UiPointerPhase.Down);
@@ -367,7 +368,7 @@ public sealed partial class PointerTests
     [InlineData(20, 0)]
     public void ZeroAreaButtonsAreNotHit(float width, float height)
     {
-        Definitions.Button button = Button()[Panel(width: width, height: height)];
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button()[Panel(width: width, height: height)];
         using UiSurface surface = Surface(Panel()[button]);
         Assert.False(Send(surface, UiPointerPhase.Down, Vector2.Zero));
         Assert.False(Pressed(button));
@@ -395,7 +396,7 @@ public sealed partial class PointerTests
     {
         var overflow = new OffsetPanel(new(30, 0));
         overflow.Children.Initialize(Panel(width: 10, height: 10));
-        Definitions.Button button = Button()[overflow];
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button()[overflow];
         using UiSurface surface = Surface(Panel()[button]);
         Assert.False(Send(surface, UiPointerPhase.Down, new(32, 2)));
         Assert.False(Pressed(button));
@@ -410,7 +411,7 @@ public sealed partial class PointerTests
     public void ExcludedSubtreesDoNotReceiveInput(string setting)
     {
         int calls = 0;
-        Definitions.Panel excluded = Panel()[MakeButton(() => throw new InvalidOperationException("excluded"))];
+        CoreCompose.Definitions.Panel excluded = Panel()[MakeButton(() => throw new InvalidOperationException("excluded"))];
         excluded.IsVisible = setting != "visible";
         excluded.IsEnabled = setting != "enabled";
         excluded.HitTestVisible = setting != "hit";
@@ -427,7 +428,7 @@ public sealed partial class PointerTests
     public void CaptureTracksOutsideAndInsidePositions(bool returnInside)
     {
         int calls = 0;
-        Definitions.Button button = MakeButton(() => calls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton(() => calls++);
         using UiSurface surface = Surface(Panel()[button]);
         Assert.True(Send(surface, UiPointerPhase.Down));
         Assert.True(Send(surface, UiPointerPhase.Move, new(50, 50)));
@@ -451,8 +452,8 @@ public sealed partial class PointerTests
     public void PointerOwnersAreIndependentAndCannotRestartAPress()
     {
         int calls = 0;
-        Definitions.Button first = MakeButton(() => calls++);
-        Definitions.Button second = MakeButton(() => calls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button first = MakeButton(() => calls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button second = MakeButton(() => calls++);
         using UiSurface surface = Surface(Stack()[first, second]);
         Assert.True(Send(surface, UiPointerPhase.Down, id: 1));
         Assert.True(Send(surface, UiPointerPhase.Down, new(1, 11), 1));
@@ -473,8 +474,8 @@ public sealed partial class PointerTests
     public void CancelAndFocusLostWorkEvenWhenLayoutIsFailing()
     {
         var root = new FaultPanel();
-        Definitions.Button first = MakeButton();
-        Definitions.Button second = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button first = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button second = MakeButton();
         root.Children.Initialize(Stack()[first, second]);
         using UiSurface surface = Surface(root);
         Assert.True(Send(surface, UiPointerPhase.Down, id: 1));
@@ -496,8 +497,8 @@ public sealed partial class PointerTests
     public void DispatchDoesNotExecuteLayoutAndFailedUpdateCanBeCancelled()
     {
         var root = new FaultPanel();
-        Definitions.Button first = MakeButton();
-        Definitions.Button second = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button first = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button second = MakeButton();
         root.Children.Initialize(Stack()[first, second]);
         using UiSurface surface = Surface(root);
         Send(surface, UiPointerPhase.Down, id: 1);
@@ -519,7 +520,7 @@ public sealed partial class PointerTests
     {
         int calls = 0;
         var root = new OffsetPanel(Vector2.Zero);
-        Definitions.Button button = MakeButton(() => calls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton(() => calls++);
         root.Children.Initialize(button);
         using UiSurface surface = Surface(root);
         Send(surface, UiPointerPhase.Down);
@@ -541,12 +542,12 @@ public sealed partial class PointerTests
     [InlineData("hit")]
     public void RebuiltEligibilityDoesNotRetainThePreviousViewsCapture(string setting)
     {
-        Definitions.Button previous = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button previous = MakeButton();
         using UiSurface previousSurface = Surface(Panel()[previous]);
         Send(previousSurface, UiPointerPhase.Down);
         previousSurface.Dispose();
         Assert.False(Pressed(previous));
-        Definitions.Button next = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button next = MakeButton();
         using UiSurface nextSurface = Surface(Panel(isVisible: setting != "visible", isEnabled: setting != "enabled", hitTestVisible: setting != "hit")[next]);
         Assert.False(Send(nextSurface, UiPointerPhase.Down));
         Assert.False(Pressed(next));
@@ -557,7 +558,7 @@ public sealed partial class PointerTests
     public void ReleaseUsesTheLatestCallbackAndNullStillConsumesInput()
     {
         int calls = 0;
-        Definitions.Button button = MakeButton(() => calls += 100);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton(() => calls += 100);
         using UiSurface surface = Surface(Panel()[button]);
         Send(surface, UiPointerPhase.Down);
         button.OnClick = () => calls++;
@@ -576,7 +577,7 @@ public sealed partial class PointerTests
     {
         int first = 0;
         int next = 0;
-        Definitions.Button button = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton();
         using UiSurface surface = Surface(Panel()[button]);
         button.OnClick = () =>
         {
@@ -598,7 +599,7 @@ public sealed partial class PointerTests
         Action callback = () => calls++;
         callback += () => throw new ArithmeticException();
         callback += () => calls += 100;
-        Definitions.Button button = MakeButton(callback);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton(callback);
         using UiSurface surface = Surface(Panel()[button]);
         Send(surface, UiPointerPhase.Down);
         Assert.Throws<ArithmeticException>(() => Send(surface, UiPointerPhase.Up));
@@ -614,8 +615,8 @@ public sealed partial class PointerTests
     [Fact]
     public void CallbackMayDisposeTheSurfaceAfterRelease()
     {
-        Definitions.Button first = MakeButton();
-        Definitions.Button second = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button first = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button second = MakeButton();
         using UiSurface surface = Surface(Stack()[first, second]);
         first.OnClick = surface.Dispose;
         Send(surface, UiPointerPhase.Down, id: 1);

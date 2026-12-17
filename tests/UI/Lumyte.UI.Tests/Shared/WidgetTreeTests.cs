@@ -1,15 +1,13 @@
-using static Lumyte.UI.Compose;
-
 namespace Lumyte.UI.Tests;
 
 /// <summary>Tests fixed content construction, ownership and one-time initialization through generated APIs.</summary>
 public sealed partial class WidgetTreeTests
 {
-    private sealed class CustomPanel : Definitions.Panel
+    private sealed class CustomPanel : CoreCompose.Definitions.Panel
     {
     }
 
-    private sealed class DecoratedPanel : Definitions.Panel
+    private sealed class DecoratedPanel : CoreCompose.Definitions.Panel
     {
         public DecoratedPanel()
         {

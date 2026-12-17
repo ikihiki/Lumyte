@@ -3,13 +3,52 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
 /// <summary>Exercises static argument sources and declaration reconciliation at real surface boundaries.</summary>
 public sealed partial class SignalTests
 {
+    /// <summary>A parent argument update preserves a child's independently replaced declaration type.</summary>
+    /// <param name="nested">Whether the reactive parent is below a stable root.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ParentReconstructionUsesCurrentChildDeclarations(bool nested)
+    {
+        var parentWidth = Signal.Create<float?>(40);
+        var showButton = Signal.Create(false);
+        int clicks = 0;
+        Widget child = Compute<Widget>(() => showButton.Value
+            ? Button(key: "child", width: 20, height: 20, onClick: () => clicks++)
+            : Rectangle(key: "child", width: 20, height: 20));
+        Widget parent = Panel(width: parentWidth)[child];
+        using var surface = new UiSurface(nested ? Panel()[parent] : parent);
+        surface.SetViewport(new(100));
+        surface.UpdateLayout();
+        UiElement CurrentParent() => nested ? surface.RootElement.Children[0] : surface.RootElement;
+        showButton.Value = true;
+        surface.UpdateLayout();
+        UiElement button = Assert.IsType<ButtonElement>(CurrentParent().Children[0]);
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, new(2)));
+        parentWidth.Value = 60;
+        surface.UpdateLayout();
+        Assert.Same(button, CurrentParent().Children[0]);
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Up, new(2)));
+        Assert.Equal(1, clicks);
+        showButton.Value = false;
+        surface.UpdateLayout();
+        parentWidth.Value = 80;
+        surface.UpdateLayout();
+        Assert.IsType<RectangleElement>(CurrentParent().Children[0]);
+        showButton.Value = true;
+        parentWidth.Value = 90;
+        surface.UpdateLayout();
+        Assert.IsType<ButtonElement>(CurrentParent().Children[0]);
+    }
+
     /// <summary>Checks constructing a nested surface does not subscribe the outer builder to its dependencies.</summary>
     [Fact]
     public void NestedSurfaceConstructionKeepsDependenciesIndependent()
@@ -34,14 +73,14 @@ public sealed partial class SignalTests
     public void SourcesReconstructFreshDeclarations()
     {
         var width = Signal.Create<float?>(20);
-        Definitions.Rectangle original = Rectangle(width: width, height: 10);
+        CoreCompose.Definitions.Rectangle original = Rectangle(width: width, height: 10);
         using var surface = new UiSurface(Panel()[Button()[Button.Background()[original]]]);
         surface.SetViewport(new(200, 100));
         surface.UpdateLayout();
         width.Value = 40;
         surface.UpdateLayout();
         UiElement rectangleElement = surface.RootElement.Children[0].Children[0];
-        Definitions.Rectangle rectangle = Assert.IsType<Definitions.Rectangle>(rectangleElement.Widget);
+        CoreCompose.Definitions.Rectangle rectangle = Assert.IsType<CoreCompose.Definitions.Rectangle>(rectangleElement.Widget);
         Assert.NotSame(original, rectangle);
         Assert.Equal(40, rectangle.Width);
         Assert.Equal(Vector2.Zero, rectangleElement.Size);
@@ -59,10 +98,10 @@ public sealed partial class SignalTests
             builds++;
             return show.Value ? Panel()[Rectangle(width: 12)] : Panel();
         });
-        Assert.Empty(Assert.IsType<Definitions.Panel>(surface.Root).Children);
+        Assert.Empty(Assert.IsType<CoreCompose.Definitions.Panel>(surface.Root).Children);
         show.Value = true;
         surface.UpdateTree();
-        Assert.Single(Assert.IsType<Definitions.Panel>(surface.Root).Children);
+        Assert.Single(Assert.IsType<CoreCompose.Definitions.Panel>(surface.Root).Children);
         Assert.Equal(2, builds);
         surface.Dispose();
         show.Value = false;
@@ -112,7 +151,7 @@ public sealed partial class SignalTests
     public void DeepSignalTreesRebuildOnlyTheLeafWithoutRecursion()
     {
         var width = Signal.Create<float?>(20);
-        Definitions.Widget root = Rectangle(width: width);
+        Lumyte.UI.Widget root = Rectangle(width: width);
         for (int depth = 0; depth < 5000; depth++)
         {
             root = Panel()[root];
@@ -127,7 +166,7 @@ public sealed partial class SignalTests
             leaf = Assert.Single(leaf.Children);
         }
 
-        Assert.Equal(40, Assert.IsType<Definitions.Rectangle>(leaf.Widget).Width);
+        Assert.Equal(40, Assert.IsType<CoreCompose.Definitions.Rectangle>(leaf.Widget).Width);
         Assert.Same(root, surface.Root);
     }
 

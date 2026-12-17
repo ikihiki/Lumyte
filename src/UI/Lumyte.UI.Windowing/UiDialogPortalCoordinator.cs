@@ -1,7 +1,6 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Dialog = Lumyte.UI.Windowing.Compose.Definitions.Dialog;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Windowing;
 
@@ -332,13 +331,6 @@ public sealed class UiDialogPortalCoordinator : IDisposable
         return true;
     }
 
-    private static Widget BuildContent(Dialog declaration)
-    {
-        UiDeclarationRecipe[] recipes = declaration.Content.Select(child => UiDeclarationRecipe.Capture(child)
-            ?? throw new InvalidOperationException("Dialog content requires generated Composition construction recipes.")).ToArray();
-        return Lumyte.UI.Compose.Panel(automationName: declaration.Title)[recipes.Select(recipe => recipe.Build()).ToArray()];
-    }
-
     private static Task Release(IAsyncDisposable participant)
     {
         try
@@ -361,6 +353,15 @@ public sealed class UiDialogPortalCoordinator : IDisposable
         {
             session.Code = "cleanup-failed";
         }
+    }
+
+    private Widget BuildContent(Dialog declaration)
+    {
+        UiDeclarationRecipe[] recipes = declaration.Content.Select(child => UiDeclarationRecipe.Capture(child)
+            ?? throw new InvalidOperationException("Dialog content requires generated Composition construction recipes.")).ToArray();
+        Widget root = Lumyte.UI.CoreCompose.Panel(automationName: declaration.Title)[recipes.Select(recipe => recipe.Build()).ToArray()];
+        root.ProvidedContexts = _portals.FirstOrDefault(portal => ReferenceEquals(portal.Widget, declaration))?.Contexts ?? _surface.RootElement.Contexts;
+        return root;
     }
 
     private DialogElement[] ResolvePortals()

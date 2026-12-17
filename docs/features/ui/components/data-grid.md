@@ -10,9 +10,7 @@
 ```csharp
 using Lumyte.UI;
 using Lumyte.UI.Collections;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var columns = new[] {
     new DataGridColumn<string>("name", "商品名", 116),
@@ -29,10 +27,10 @@ return UiPreview.WithLabels((light, dark) =>
     DataGrid<string>(items: new[] { "ノート", "鉛筆" }, keySelector: item => item,
         columns: columns, selectedKey: "ノート", width: 272, height: 120, with: [Align.Center()])[
         DataGridFactory<string>().Header()[
-            (column, _) => Text(value: column.Name, layoutProvider: dark)],
+            (column, _) => Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: column.Name))],
         DataGridFactory<string>().Cell()[
-            (cell, table) => Text(value: (cell.ColumnIndex == 0 && cell.RowKey == table.SelectedKey ? "> " : "")
-                + Cell(cell.Row, cell.Column.Key), layoutProvider: dark)]
+            (cell, table) => Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: (cell.ColumnIndex == 0 && cell.RowKey == table.SelectedKey ? "> " : "")
+                + Cell(cell.Row, cell.Column.Key)))]
     ]);
 ```
 
@@ -78,11 +76,10 @@ if (example.Record().Count == 0)
 
 <!-- lumyte:example id=try-data-grid kind=drawing2d -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Signals;
 using Lumyte.UI.Collections;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var selected = Signal.Create<string?>(null);
 var columns = new[] {
@@ -101,9 +98,9 @@ return UiPreview.WithText(font =>
         columns: columns, height: 144, selectedKey: selected.Value,
         onSelectionChanged: key => selected.Value = key)[
         DataGridFactory<string>().Header()[
-            (column, _) => Text(value: column.Name, layoutProvider: font)],
+            (column, _) => Text(value: column.Name)],
         DataGridFactory<string>().Cell()[
-            (cell, _) => Text(value: Cell(cell.Row, cell.Column.Key), layoutProvider: font)]
+            (cell, _) => Text(value: Cell(cell.Row, cell.Column.Key))]
     ]);
 ```
 

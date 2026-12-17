@@ -3,7 +3,7 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.UI;
 using Lumyte.UI.Collections;
 using Lumyte.UI.Controls;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.Documentation.Examples;
 

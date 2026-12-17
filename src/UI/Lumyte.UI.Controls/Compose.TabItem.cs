@@ -1,5 +1,4 @@
 using Lumyte.Composition;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Controls;
 
@@ -10,7 +9,7 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>A retained keyed tab panel with explicit header and content.</summary>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class TabItem : Widget
         {
             /// <summary>Initializes a new instance of the <see cref="TabItem"/> class.</summary>

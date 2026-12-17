@@ -1,5 +1,4 @@
 using Lumyte.Composition;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Controls;
 
@@ -10,7 +9,7 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>Ordinary content; presentation and lifetime belong to its host.</summary>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class Toast : Widget
         {
             /// <summary>Initializes a new instance of the <see cref="Toast"/> class.</summary>

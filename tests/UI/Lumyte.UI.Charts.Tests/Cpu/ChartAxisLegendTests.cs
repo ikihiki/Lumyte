@@ -101,7 +101,7 @@ public sealed class ChartAxisLegendTests
     public void LegendsWrapAndRecordSymbols()
     {
         var labels = new Labels(60, 10);
-        using var surface = new UiSurface(Lumyte.UI.Compose.Panel()[ChartLegend(series: Series(), labels: labels)]);
+        using var surface = new UiSurface(Lumyte.UI.CoreCompose.Panel()[ChartLegend(series: Series(), labels: labels)]);
         DrawList2D drawing = Record(surface, 100, 100, tight: false);
         Assert.Equal(new Vector2(86, 44), Assert.Single(surface.RootElement.Children).Size);
         Assert.Equal(3, drawing.Commands.OfType<DrawLineCommand2D>().Count());
@@ -140,7 +140,7 @@ public sealed class ChartAxisLegendTests
     [Fact]
     public void EmptyLegendAndMissingProvider()
     {
-        using var empty = new UiSurface(Lumyte.UI.Compose.Panel()[ChartLegend(labels: new Labels(20, 10))]);
+        using var empty = new UiSurface(Lumyte.UI.CoreCompose.Panel()[ChartLegend(labels: new Labels(20, 10))]);
         Assert.Equal(0, Record(empty, 100, 100, tight: false).Count);
         Assert.Equal(Vector2.Zero, Assert.Single(empty.RootElement.Children).Size);
         Assert.Throws<ArgumentNullException>(() => new UiSurface(ChartLegend()));
@@ -172,7 +172,7 @@ public sealed class ChartAxisLegendTests
     {
         internal List<string> Values { get; } = [];
 
-        public TextLayout2D CreateLayout(string value, float maximumWidth)
+        public TextLayout2D CreateLayout(string value, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null)
         {
             Values.Add(value);
             float measured = Math.Min(width, maximumWidth);

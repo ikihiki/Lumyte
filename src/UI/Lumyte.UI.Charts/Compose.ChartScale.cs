@@ -10,7 +10,7 @@ public static partial class Compose
     {
         /// <summary>Provides shared X/Y coordinates to overlaid plot children in declaration order.</summary>
         [Composable]
-        public partial class ChartScale : Lumyte.UI.Compose.Definitions.Panel
+        public partial class ChartScale : Lumyte.UI.CoreCompose.Definitions.Panel
         {
             /// <summary>Initializes a new instance of the <see cref="ChartScale"/> class.</summary>
             public ChartScale()
@@ -33,7 +33,7 @@ public static partial class Compose
             protected override void ValidateDeclaration(UiWidgetValidationContext context)
             {
                 ArgumentNullException.ThrowIfNull(Viewport);
-                foreach (Lumyte.UI.Compose.Definitions.Widget child in context.GetChildren(this))
+                foreach (Lumyte.UI.Widget child in context.GetChildren(this))
                 {
                     if (child is LinePlot line)
                     {

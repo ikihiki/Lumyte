@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { bindPreviewInput } from '../Lumyte.Documentation.Site/Assets/playground-input.js';
+
+globalThis.window = new EventTarget();
+class Canvas extends EventTarget {
+    style = {};
+    captures = new Set();
+    getBoundingClientRect() { return {left:0,top:0,width:320,height:180}; }
+    focus() { }
+    setPointerCapture(id) { this.captures.add(id); }
+    hasPointerCapture(id) { return this.captures.has(id); }
+}
+const pointer = (id,x = 100,y = 90) => ({pointerId:id,pointerType:'touch',button:0,clientX:x,clientY:y});
+function wheel(canvas) {
+    const event = new Event('wheel',{cancelable:true});
+    Object.assign(event,{clientX:160,clientY:90,deltaMode:1,deltaX:0,deltaY:2});
+    canvas.dispatchEvent(event);
+    return event;
+}
+test('lifting one contact does not cancel the other; focus loss cancels the gesture', () => {
+    const canvas = new Canvas(), inputs = [];
+    const input = bindPreviewInput(canvas,{navigation:'true','navigation.panAxes':'Both','navigation.zoomAxes':'Both'},v => inputs.push(v),() => {});
+    input.update({_acceptsInput:'true'});
+    canvas.onpointerdown(pointer(11));
+    canvas.onpointerdown(pointer(22,200));
+    canvas.onpointerup(pointer(22,200));
+    canvas.onlostpointercapture(pointer(22,200));
+    canvas.onpointermove(pointer(11,120));
+    assert.deepEqual(inputs.map(i => [i.id,i.phase]),[[11,'Down'],[22,'Down'],[22,'Up'],[11,'Move']]);
+    assert.equal(inputs[0].device,'Touch');
+    input.cancel();
+    canvas.onlostpointercapture(pointer(11));
+    assert.equal(inputs.at(-1).kind,'blur');
+    input.dispose();
+});
+test('wheel delivery is generic but page scrolling is prevented only for enabled chart zoom', () => {
+    const canvas = new Canvas(), inputs = [];
+    const values = {navigation:null,'navigation.panAxes':'None','navigation.zoomAxes':'None'};
+    const input = bindPreviewInput(canvas,values,v => inputs.push(v),() => {});
+    input.update({_acceptsInput:'true'});
+    assert.equal(canvas.style.touchAction,'auto');
+    assert.equal(wheel(canvas).defaultPrevented,false);
+    values.navigation = 'true'; values['navigation.zoomAxes'] = 'X';
+    input.update({_acceptsInput:'true'});
+    assert.equal(canvas.style.touchAction,'none');
+    assert.equal(wheel(canvas).defaultPrevented,true);
+    assert.deepEqual(inputs.at(-1),{kind:'wheel',x:160,y:90,dx:0,dy:32});
+    input.dispose();
+});
+test('legacy drawing clicks remain available without raw UI input', () => {
+    const canvas = new Canvas(), inputs = [], clicks = [];
+    const input = bindPreviewInput(canvas,{step:'0.01',value:'0.5'},v => inputs.push(v),v => clicks.push(v));
+    input.update({_acceptsInput:'false'});
+    canvas.onpointerdown(pointer(11));
+    canvas.onpointermove(pointer(11,120));
+    assert.equal(clicks.length,2);
+    assert.equal(inputs.length,0);
+    input.dispose();
+});

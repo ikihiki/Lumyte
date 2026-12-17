@@ -193,7 +193,7 @@ public static class SiteNavigation
         ("レイアウトとスタイリング", [
             ("layout", "余白を取り、部品を並べる"),
             ("concepts/layout", "サイズとクリック範囲を揃える"),
-            ("styling", "文字・配色・枠・余白を調整する"),
+            ("styling", "テーマとStyleの継承"),
         ]),
         ("レシピ集", [
             ("recipes", "複数の部品を組み合わせる"),
@@ -203,6 +203,7 @@ public static class SiteNavigation
             ("numeric", "数値の範囲と刻みを決める"),
             ("media", "画像や進捗を表示する"),
             ("charts/line-chart", "複数の値を折れ線で比較する"),
+            ("charts/navigation", "チャートのzoom・pan・Touch pinchを設定する"),
             ("text-editing", "Windowsで文字を入力する"),
         ]),
         ("一覧と大量データ", [

@@ -10,16 +10,14 @@
 ```csharp
 using Lumyte.UI;
 using Lumyte.UI.Collections;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithLabels((light, dark) =>
     ListBox<string>(items: new[] { "東京", "大阪", "福岡" }, height: 96, width: 120,
         keySelector: city => city, selectedKey: "東京", with: [Align.Center()])[
         ListBoxFactory<string>().Item()[
-            (city, list) => Text(value: (city == list.SelectedKey ? "> " : "  ") + city,
-                layoutProvider: dark, height: 30)]
+            (city, list) => Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: (city == list.SelectedKey ? "> " : "  ") + city,
+height: 30))]
     ]);
 ```
 
@@ -67,9 +65,7 @@ if (example.Record().Count == 0)
 ```csharp
 using Lumyte.Signals;
 using Lumyte.UI;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var city = Signal.Create<string?>("東京");
 
@@ -78,8 +74,8 @@ return UiPreview.WithText(font =>
         ListBox<string>(items: new[] { "東京", "大阪", "福岡" }, height: 96,
             keySelector: city => city, selectedKey: city.Value,
             onSelectionChanged: key => city.Value = key,
-            itemTemplate: name => Text(value: name, layoutProvider: font, height: 30)),
-        Text(value: $"配送先：{city.Value}", layoutProvider: font)
+            itemTemplate: name => Text(value: name, height: 30)),
+        Text(value: $"配送先：{city.Value}")
     ]);
 ```
 

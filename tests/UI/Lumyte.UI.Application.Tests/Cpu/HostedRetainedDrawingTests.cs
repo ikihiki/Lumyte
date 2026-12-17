@@ -7,7 +7,8 @@ using Lumyte.Signals;
 using Lumyte.UI.Application.Headless;
 using Lumyte.UI.Windowing;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Application.Tests;
 
@@ -113,10 +114,15 @@ public sealed partial class HostedRetainedDrawingTests
         UiWindowPresentationView view = View(source);
         await using IUiWindowPresentation presentation = await source.PreparePresentationAsync(view, surface, default);
         using DrawingSnapshot2D first = Frame(source);
-        DrawingSceneEntry2D initial = Assert.Single(Entries(first), entry => entry.Content.Count != 0);
+        DrawingSceneEntry2D[] initial = Entries(first).Where(entry => entry.Content.Count != 0).ToArray();
+        Assert.Equal(2, initial.Length);
+        Assert.IsType<FillRoundedRectCommand2D>(Assert.Single(initial[0].Content.Commands));
+        Assert.Equal(new SRgba<float>(1, 0, 0, 1), Color(initial[1]));
         using DrawingSnapshot2D next = Frame(source);
-        Assert.Same(initial.Content, Assert.Single(Entries(next), entry => entry.Content.Count != 0).Content);
-        Assert.Equal(new SRgba<float>(1, 0, 0, 1), Color(initial));
+        DrawingSceneEntry2D[] repeated = Entries(next).Where(entry => entry.Content.Count != 0).ToArray();
+        Assert.Equal(2, repeated.Length);
+        Assert.Same(initial[0].Content, repeated[0].Content);
+        Assert.Same(initial[1].Content, repeated[1].Content);
     }
 
     /// <summary>Background slots retain their explicit before-content painter order.</summary>

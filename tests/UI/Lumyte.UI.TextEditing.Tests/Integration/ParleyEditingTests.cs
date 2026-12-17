@@ -82,7 +82,7 @@ public sealed partial class ParleyEditingTests
         using Stream font = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fonts/DejaVuSans.ttf"));
         string family = engine.AddFont(font);
         var provider = new ParleyUiTextLayoutProvider(engine, new() { FontFamily = family, FontSize = 20 });
-        var editor = new Compose.Definitions.TextBox { Text = "AA", LayoutProvider = provider };
+        Compose.Definitions.TextBox editor = Lumyte.UI.TextEditing.UiEditorTextContext.Provide(provider, new Compose.Definitions.TextBox { Text = "AA" });
         using var surface = new UiSurface(editor);
         TextDocument document = ((TextBoxElement)surface.RootElement).Document;
         using (TextDocumentTransaction edit = document.BeginEdit(TextEditOrigin.Platform))

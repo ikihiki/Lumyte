@@ -222,3 +222,92 @@ Plotの例は直接の親としてScaleを含み、単独動作するという�
 - 実Wasmを再publishし、CSP有効のChrome／SwiftShaderで全Browser検証が成功した。
   49部品のPlayground、128初期プレビューの取得、入力・再起動・資源解放を含む。
   新しい5部品の初期画像も目視確認した。
+
+## X/Y独立のzoom／pan
+
+main `bff6af6eb`を基点に、通常のLineChart／ScatterChartへ任意のChartNavigationを追加した。
+Navigationの既定はnull。panAxes／zoomAxesを独立指定し、プロット内でマウスdragとwheelを扱う。
+具体的Chartが操作後の範囲を所有し、OnViewportChangedで外部Signalへ同期できる。
+異なる明示範囲は優先し、同値の設定を再生成する宣言更新やSignalへの通知のechoではdragを維持する。
+
+- Charts CPU：80件成功。軸マスク、zoom基準点、captureと取消、制御されたdrag、軸・凡例の除外、極端な範囲、pan時のScene命令再利用を含む。
+- Documentation CPU：198件成功。入力再生例のzoom・drag・範囲復帰を検査した。
+- Documentation Integration：33件成功。206実行IDを照合した。
+- Wgpuの通常／hosted retained画素比較：1件成功、skipなし。折れ線・散布図それぞれのzoom／panフレームを追加した。
+  GPU検証はLUMYTE_GRAPHICS_GPU_TESTSとLUMYTE_GRAPHICS_INTEGRATION_TESTSを明示的に有効化して実行した。
+- 公開契約のNodeテスト：42件成功。Markdown lint：601ファイル、指摘なし。
+- 実Wasmを再publishし、DocFXは179ページを警告・エラーなしで生成した。
+- Chrome／SwiftShaderのBrowser検証が成功。49 Playgroundと129初期画像を取得し、追加例の4段階の状態変化と実描画を確認した。
+  このカードは固定入力の再生であり、ブラウザーのwheel／押下・解放イベントを拡張したものではない。
+
+Browser検証後に操作設定を値で比較する再評価耐性を補強し、Charts CPU80件を再実行して成功した。
+マウス以外のpan、pinch、キーによる範囲操作、Scale単独へのNavigation公開は対象外。
+Windows・NativeAOT・全solution CIと負荷測定は今回再実施していない。
+
+## Touch panと2本指pinch
+
+Navigation指定のLineChart／ScatterChartにTouchの1本指panと2本指pinchを追加した。
+接点の距離比でzoomし、中心移動には独立したpanAxesを使う。
+接点が増減する際は現在の範囲から基準を取り直す。Cancelとフォーカス喪失で全Touch captureを解除し、
+追加接点は既存gestureへ参加させない。親ScrollViewよりChartのgestureを優先する。
+
+- Charts CPU：89件成功。pinch、残った指でのpan、軸マスク、同一点の接点、追加接点、取消、フォーカス喪失、Signalへのechoと親ScrollViewの調停を含む。
+- Documentation CPU：198件成功。Integration：33件成功。
+- Hosted retained／通常描画のWgpu画素比較：1件成功、skipなし。両ChartのTouch pinchと、片指解放後のpan・Cancelを追加した。
+- .NETの独立テストは計321件成功。公開契約のNodeテスト42件、Markdown lint601ファイルも成功した。
+- Wasmを再publishしてDocFX179ページを警告・エラーなしで生成し、CSP有効のChrome／SwiftShaderでBrowser回帰検証が成功した。
+
+mainのUiVideoRecording APIで実Wgpu描画を録画した。Touch入力はUI実行ループへ注入し、接点を丸で表示した。
+両Chartの1本指pan、2本指pinchの拡大・縮小、片指の解放とpan継続、Cancelを含む。
+WebM/VP8、960×720、22.666秒、49取得画像・680出力フレーム。動画は依頼者のスレッドへ添付済み。
+これは実機の指操作や実タッチパネルの検証ではない。Browser回帰検証もタッチパネルの代替ではない。
+Penのpan、回転gesture、キーによる範囲操作、他OS・NativeAOT・全solution CIは今回検証していない。
+
+## Navigationガイドの補足
+
+`charts/navigation.md`を追加し、有効化、マウス・Touch操作、X/Y軸の独立指定、状態の所有、
+Signal同期とリセット、Inspectionとの違いと制約を説明した。
+部品ページの説明を本文へ移し、プロパティ一覧・API索引・目次から案内する。
+
+- 公開契約Nodeテスト：43件成功。ガイドの登録・導線・説明対象を回帰検査する。
+- Markdown lint：602ファイル、指摘なし。
+- DocFX：180ページ生成、警告・エラーなし。生成HTML・部品からのリンクと参照元ファイルを確認した。
+- 既存の実行例・検証C#ブロックは変更していない。実行IDの追加・変更はない。
+
+今回は文章と導線の更新であり、既存Wasmを参照してHTMLを生成した。
+新しい静的説明コードを実行例として追加したわけではなく、Browserや.NET実行テストの再実行は行っていない。
+
+## Playgroundの設定自動展開と実入力
+
+`ControlsGenerator`は部品名や`ChartNavigation`の登録表を持たず、設定型のコンストラクターと公開プロパティから子Controlsを生成する。
+対象は公開・トップレベル・非ジェネリックのrecord classで、単一の公開コンストラクターの引数をすべて省略でき、
+bool・数値・enum・非nullable文字列の引数が同型の公開get／initプロパティに一対一で対応するものに限定した。
+依存provider・delegate・再帰的な設定・曖昧な対応・必須引数を持つ型は読み取り専用を維持する。
+nullable設定はnullと有効状態を切り替え、子値・既定値・コピー用C#の生成にも同じメタデータを使う。
+
+`DrawingExample2D.Dispatch`から`UiPreview`の実`UiSurface`へPointer ID／Device／Phase、Wheel、Key、FocusLostを配送する。
+ブラウザーのcaptureとCancelを扱い、ControlsのSignalと範囲変更の観測値は分離する。
+JSでチャートのzoomやpanを再実装していない。「表示範囲を戻す」は現在のControlsを保ってプレビューを再生成する。
+
+- CPUテスト204件、Runner統合テスト33件、Nodeの公開契約・コード再構成テスト46件とCIワークフローのunittest 6件が成功した。
+- Browser向けWasm公開ビルドと、DocFXの180ページ生成・リンク検査が成功した。
+- チャート単独Browser検証で、両チャートの自動Controls、X軸制限、マウスpan／wheel、2接点pinch、設定保持リセットと全体リセットを確認した。
+- BrowserのTouchはChromeの入力経路から注入しており、物理Touchデバイスの検証ではない。
+- 最終Wasm公開ビルドを使う全体Browser検証もCSP有効で成功し、既存部品・キー入力・独立再起動・破棄とチャートの実入力を通して確認した。
+
+## main統合と競合箇所の分離
+
+main `9ff9b9c43`の描画・文字Playgroundとアニメーション機能を保持して統合した。
+繰り返し競合する中央ファイルへの追記は、以下の形に分離した。
+
+- 実入力のDOM処理は`playground-input.js`、値とC#コードの再構成は`playground-values.js`に置く。描画用の`Owner = Drawing`の置換も維持する。
+- `playground-*.js`／`playground-*.css`を自動で埋め込み・出力し、新しいモジュールを追加するたびの中央アセット一覧編集を不要にする。
+- `DrawingExample2D`は入力機能をpartialで付加し、共有コンストラクターの末尾へ引数を追加しない。mainのtimeline／texture引数と所有権をそのまま保つ。
+- Controlsのイベント観測とBrowser入力exportは専用partialへ移し、描画の状態取得や再生処理と分ける。
+- Runnerのサンプル一覧は固定件数ではなく、生成カタログとの一致・空でないこと・重複しないことで検証する。
+- Nodeテストをワイルドカードで収集し、テスト追加時の共通CIリスト編集を不要にする。
+
+統合後の検証はCPU 254件、Runner統合33件、Node 50件、CI構成6件が成功した。
+Markdown lintは655ファイルで指摘なし。Wasm公開ビルドとDocFXの233ページ生成・リンク検査も成功した。
+CSP有効の全体Browser検証では、49件のUIと31件の描画Playground、アニメーションの再生操作、
+チャートのpan／wheel／Touch pinchとリセットを確認した。31件の描画PlaygroundはWebGPUなしのコード編集も確認した。

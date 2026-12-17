@@ -12,7 +12,6 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.UI.Media;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var path = new PathBuilder2D();
 path.MoveTo(new(0, 0));

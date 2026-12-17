@@ -3,7 +3,7 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.UI;
 using Lumyte.UI.Application;
 using Lumyte.UI.Application.Desktop;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.Graphics.Presentation.Benchmarks;
 
@@ -152,7 +152,7 @@ internal static class ProductHostProbe
         internal Widget MakeRoot(int revision)
         {
             var root = new ProbePanel(this, revision);
-            root.Children.Initialize(Lumyte.UI.Compose.Rectangle(width: 240, height: 160, fill: revision == 0 ? new Color2D(1, 0, 0, 1) : new Color2D(0, 1, 0, 1)));
+            root.Children.Initialize(Lumyte.UI.CoreCompose.Rectangle(width: 240, height: 160, fill: revision == 0 ? new Color2D(1, 0, 0, 1) : new Color2D(0, 1, 0, 1)));
             return root;
         }
 
@@ -168,7 +168,7 @@ internal static class ProductHostProbe
         }
     }
 
-    private sealed class ProbePanel(ProbeContent content, int revision) : Lumyte.UI.Compose.Definitions.Panel
+    private sealed class ProbePanel(ProbeContent content, int revision) : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         internal ProbeContent Content { get; } = content;
 

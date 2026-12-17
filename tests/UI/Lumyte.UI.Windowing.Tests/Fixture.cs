@@ -1,5 +1,6 @@
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Windowing.Tests;
 
@@ -27,7 +28,7 @@ internal sealed class Fixture : IDisposable
 
     internal UiPopupManager Popups => _popups ??= new(Windows);
 
-    internal Definitions.Panel Root { get; }
+    internal Lumyte.UI.CoreCompose.Definitions.Panel Root { get; }
 
     internal ButtonElement Anchor { get; }
 

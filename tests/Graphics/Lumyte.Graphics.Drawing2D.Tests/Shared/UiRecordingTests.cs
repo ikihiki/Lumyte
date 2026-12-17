@@ -2,8 +2,7 @@ using System.Numerics;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using Xunit;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.Graphics.Drawing2D.Tests;
 
@@ -75,7 +74,7 @@ public sealed partial class UiRecordingTests
         }
     }
 
-    private sealed class PaintedButton : Definitions.Button
+    private sealed class PaintedButton : Lumyte.UI.Controls.Compose.Definitions.Button
     {
         protected override UiElement CreateElement() => new PaintedButtonElement(this);
     }
@@ -85,7 +84,7 @@ public sealed partial class UiRecordingTests
         protected override void OnRecord(DrawingCanvas2D canvas) => canvas.FillRect(new(0, 0, Size.X, Size.Y), _green);
     }
 
-    private sealed class OffsetPanel(Vector2 offset) : Definitions.Panel
+    private sealed class OffsetPanel(Vector2 offset) : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         public Vector2 Offset { get; } = offset;
 
@@ -106,7 +105,7 @@ public sealed partial class UiRecordingTests
         }
     }
 
-    private sealed class CallbackPanel(Action<DrawingCanvas2D> callback) : Definitions.Panel
+    private sealed class CallbackPanel(Action<DrawingCanvas2D> callback) : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         public CallbackElement Runtime { get; private set; } = null!;
 

@@ -7,7 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Core/Lumyte.Mathematics/Lumyte.Mathematics.csproj" />
-    <ProjectReference Include="../Lumyte.UI/Lumyte.UI.csproj" />
+    <ProjectReference Include="../Lumyte.UI.Core/Lumyte.UI.Core.csproj" />
     <InternalsVisibleTo Include="Lumyte.UI.Application" />
     <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Automation" />
     <None Update="README.md" Pack="true" PackagePath="/" />

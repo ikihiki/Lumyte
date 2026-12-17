@@ -2,8 +2,8 @@ using Lumyte.Animation;
 using Lumyte.Composition;
 using Lumyte.Core.Time;
 using Lumyte.Signals;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -90,7 +90,7 @@ public static partial class FunctionTestUi
         /// <param name="label">The current concrete label.</param>
         /// <returns>A hand-constructed button.</returns>
         [Composable(Factory = "FunctionTestUi")]
-        public static Widget Handwritten(string label) => new Lumyte.UI.Compose.Definitions.Button { AutomationName = label };
+        public static Widget Handwritten(string label) => new Lumyte.UI.Controls.Compose.Definitions.Button { AutomationName = label };
 
         /// <summary>Builds a leaf from a concrete animation-compatible parameter.</summary>
         /// <param name="width">The evaluated width.</param>
@@ -172,7 +172,7 @@ public static partial class FunctionTestUi
         }
     }
 
-    private sealed class ReentrantPanel(Action reconciled) : Lumyte.UI.Compose.Definitions.Panel
+    private sealed class ReentrantPanel(Action reconciled) : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         internal Action Reconciled { get; } = reconciled;
 

@@ -14,7 +14,7 @@ public sealed partial class CoreUiBenchmarkTests
     public void DeclarationMountLifetimesAreIndependent(int count)
     {
         using var workload = new UiTreeWorkload(count);
-        Compose.Definitions.Widget declaration = workload.Declare();
+        Widget declaration = workload.Declare();
         using var first = new UiSurface(declaration);
         using var second = new UiSurface(declaration);
         Assert.Equal(count + 2, UiTreeWorkload.CountElements(first.RootElement));

@@ -15,7 +15,7 @@ public sealed partial class AutoPaletteIntegrationTests
     public void PropertiesAndGeneratedFactoriesAcceptNormalizedPalette()
     {
         SRgba<float> red = SRgba<float>.Red;
-        var direct = new Compose.Definitions.Rectangle { Fill = SRgba<float>.Red };
+        var direct = new CoreCompose.Definitions.Rectangle { Fill = SRgba<float>.Red };
         Assert.Equal(red, direct.Fill);
         Assert.Equal(red, Compose.Rectangle(fill: red).Fill);
         Assert.Equal(red, Compose.Rectangle(SRgba<float>.Red).Fill);
@@ -56,7 +56,7 @@ public sealed partial class AutoPaletteIntegrationTests
     [InlineData(2f)]
     public void RawColorsStillFailBeforeStateChanges(float invalid)
     {
-        var rectangle = new Compose.Definitions.Rectangle { Fill = SRgba<float>.Red };
+        var rectangle = new CoreCompose.Definitions.Rectangle { Fill = SRgba<float>.Red };
         var raw = new SRgba<float>(invalid, 0, 0, 1);
         Assert.Throws<ArgumentOutOfRangeException>(() => rectangle.Fill = raw);
         Assert.Equal(SRgba<float>.Red, rectangle.Fill);

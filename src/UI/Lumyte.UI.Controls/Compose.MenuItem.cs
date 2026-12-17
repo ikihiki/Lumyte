@@ -1,7 +1,6 @@
 using System.Numerics;
 using Lumyte.Composition;
 using Lumyte.Mathematics.Colors;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Controls;
 
@@ -12,7 +11,7 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>A keyed menu command, checkable command, or submenu anchor.</summary>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class MenuItem : Widget
         {
             /// <summary>Initializes a new instance of the <see cref="MenuItem"/> class.</summary>

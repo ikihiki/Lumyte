@@ -41,7 +41,7 @@ public class BusyIndicatorElement : UiElement<BusyWidget>
     protected override bool IsAutomationIndeterminate => true;
 
     /// <inheritdoc/>
-    protected override bool CanReuseTransitionCapture(Lumyte.UI.Compose.Definitions.Widget other) => false;
+    protected override bool CanReuseTransitionCapture(Lumyte.UI.Widget other) => false;
 
     /// <inheritdoc/>
     protected override UiInvalidation CompareConfiguration(BusyWidget previous, BusyWidget next) => previous.Color == next.Color ? UiInvalidation.None : UiInvalidation.Visual;

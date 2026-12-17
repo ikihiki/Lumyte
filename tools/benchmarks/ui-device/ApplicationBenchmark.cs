@@ -5,8 +5,8 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Signals;
 using Lumyte.UI.Application;
 using Lumyte.UI.Application.Desktop;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.CoreCompose;
+using Widget = Lumyte.UI.Widget;
 
 internal static class ApplicationBenchmark
 {

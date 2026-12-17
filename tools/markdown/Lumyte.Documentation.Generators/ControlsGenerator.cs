@@ -100,13 +100,24 @@ public sealed partial class ControlsGenerator : IIncrementalGenerator
             ?? throw new InvalidOperationException($"No {name}(...) in the first drawing example.");
         var factory = (SimpleNameSyntax)call.Expression;
         string metadata = name + (factory.Arity == 0 ? string.Empty : "`" + factory.Arity);
-        INamedTypeSymbol type = root.Usings.Select(u => compilation.GetTypeByMetadataName(u.Name + "+Definitions+" + metadata))
+        INamedTypeSymbol type = root.Usings.Where(u => u.StaticKeyword.IsKind(SyntaxKind.StaticKeyword))
+            .SelectMany(u =>
+            {
+                INamedTypeSymbol? owner = compilation.GetTypeByMetadataName(u.Name!.ToString());
+                IEnumerable<INamedTypeSymbol?> results = owner?.GetMembers(name).Select(member => member switch
+                {
+                    IMethodSymbol method when method.Arity == factory.Arity => method.ReturnType as INamedTypeSymbol,
+                    IPropertySymbol property when factory.Arity == 0 => (property.Type as INamedTypeSymbol)?.DelegateInvokeMethod?.ReturnType as INamedTypeSymbol,
+                    _ => null,
+                }) ?? Enumerable.Empty<INamedTypeSymbol?>();
+                return results.Prepend(compilation.GetTypeByMetadataName(u.Name + "+Definitions+" + metadata));
+            })
             .FirstOrDefault(t => t is not null && Has(t, "Lumyte.Composition.ComposableAttribute"))
             ?? throw new InvalidOperationException($"No [Composable] declaration for {name} in the static imports.");
         if (factory is GenericNameSyntax generic)
         {
             SemanticModel model = compilation.AddSyntaxTrees(tree).GetSemanticModel(tree);
-            type = type.Construct(generic.TypeArgumentList.Arguments.Select(argument =>
+            type = type.OriginalDefinition.Construct(generic.TypeArgumentList.Arguments.Select(argument =>
                 model.GetTypeInfo(argument).Type is { TypeKind: not TypeKind.Error } resolved
                     ? resolved : throw new InvalidOperationException($"Cannot resolve type argument {argument}.")).ToArray());
         }
@@ -151,6 +162,40 @@ public sealed partial class ControlsGenerator : IIncrementalGenerator
                 }
 
                 string kind = Kind(value);
+                if (kind == "readonly" && SettingsConstructor(value) is { } constructor)
+                {
+                    string qualifiedSettings = value.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    string fresh = $"new {qualifiedSettings}()";
+                    string access = $"seed.@{member.Name}";
+                    string enabled = nullable ? $"{access} is null ? null : \"true\"" : "\"true\"";
+                    string defaultEnabled = nullable ? $"api.@{member.Name} is null ? null : \"true\"" : "\"true\"";
+                    string objectInfo = $"{Quote(key)}, {Quote(displayed)}, {Quote(owner.Name)}, \"object\", {Bool(nullable)}, {Bool(parameters.Contains(key))}, {Bool(mandatory)}";
+                    controls.Add($"new({objectInfo}, {defaultEnabled}, {enabled}, [{string.Join(", ", constructor.Parameters.Select(p => Quote(p.Name)))}])");
+                    imports.Add(value.ContainingNamespace.ToDisplayString());
+                    var settingsArguments = new List<string>();
+                    foreach (IParameterSymbol parameter in constructor.Parameters)
+                    {
+                        IPropertySymbol property = value.GetMembers().OfType<IPropertySymbol>().Single(p => string.Equals(p.Name, parameter.Name, StringComparison.OrdinalIgnoreCase));
+                        string childKey = key + "." + parameter.Name;
+                        string childKind = Kind(parameter.Type);
+                        string[] childChoices = parameter.Type.TypeKind == TypeKind.Enum
+                            ? parameter.Type.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue).Select(f => f.Name).ToArray()
+                            : Array.Empty<string>();
+                        if (childKind == "enum")
+                        {
+                            imports.Add(parameter.Type.ContainingNamespace.ToDisplayString());
+                        }
+
+                        string initialAccess = nullable ? $"({access} ?? {fresh})" : access;
+                        controls.Add($"new({Quote(childKey)}, {Quote(parameter.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat))}, {Quote(owner.Name)}, {Quote(childKind)}, false, false, false, Playground.Format(({fresh}).@{property.Name}), Playground.Format({initialAccess}.@{property.Name}), [{string.Join(", ", childChoices.Select(Quote))}])");
+                        settingsArguments.Add($"@{parameter.Name}: {Read(parameter.Type, childKind, childKey, false, childChoices)}");
+                    }
+
+                    string create = $"new {qualifiedSettings}({string.Join(", ", settingsArguments)})";
+                    bindings.Add(key, nullable ? $"@{key}: (args.IsNull({Quote(key)}) ? ({qualifiedSettings}?)null : {create})" : $"@{key}: {create}");
+                    continue;
+                }
+
                 if (kind == "strings" && key != "expandedKeys")
                 {
                     kind = "readonly";
@@ -178,7 +223,9 @@ public sealed partial class ControlsGenerator : IIncrementalGenerator
                     }
 
                     controls.Add($"new({info}, null, null, [])");
-                    if (value is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 })
+                    if (value is INamedTypeSymbol { DelegateInvokeMethod: { ReturnsVoid: true, Parameters.Length: 1 } invoke }
+                        && invoke.Parameters[0].RefKind == RefKind.None
+                        && invoke.Parameters[0].Type is not INamedTypeSymbol { IsRefLikeType: true })
                     {
                         callbacks.Add(key);
                     }
@@ -209,6 +256,13 @@ public sealed partial class ControlsGenerator : IIncrementalGenerator
         Bind("onChanged", "value", "isChecked", "isOn", "isExpanded", "selectedKey");
         Bind("onSelectionChanged", "selectedKey");
         Bind("onExpandedChanged", "expandedKeys");
+        foreach (string callback in callbacks.OrderBy(c => c, StringComparer.Ordinal))
+        {
+            if (!parameters.Contains(callback) && !arguments.Any(a => a.StartsWith(callback + ":", StringComparison.Ordinal)))
+            {
+                arguments.Add($"{callback}: v => args.Observe({Quote(callback)}, v)");
+            }
+        }
 
         void Bind(string callback, params string[] candidates)
         {
@@ -262,6 +316,7 @@ public sealed partial class ControlsGenerator : IIncrementalGenerator
             imports.Remove(directive.Name!.ToString());
         }
 
+        imports.ExceptWith(root.Usings.Where(u => u.Alias is null && !u.StaticKeyword.IsKind(SyntaxKind.StaticKeyword)).Select(u => u.Name!.ToString()));
         template = string.Concat(imports.Select(ns => $"using {ns};\n")) + template;
 
         var file = new StringBuilder("// <auto-generated/>\n#nullable enable\n");
@@ -307,6 +362,40 @@ public sealed partial class ControlsGenerator : IIncrementalGenerator
         }
 
         return choices.Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    // Expand only immutable settings whose complete optional constructor maps to public scalar properties.
+    // Providers, callbacks, required dependencies and recursive graphs stay reference-only.
+    private static IMethodSymbol? SettingsConstructor(ITypeSymbol value)
+    {
+        if (value is not INamedTypeSymbol { IsRecord: true, IsAbstract: false, IsValueType: false, IsGenericType: false, ContainingType: null, DeclaredAccessibility: Accessibility.Public } named)
+        {
+            return null;
+        }
+
+        IMethodSymbol[] constructors = named.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public).ToArray();
+        if (constructors.Length != 1 || constructors[0].Parameters.Length == 0)
+        {
+            return null;
+        }
+
+        IMethodSymbol constructor = constructors[0];
+        foreach (IParameterSymbol parameter in constructor.Parameters)
+        {
+            IPropertySymbol[] properties = named.GetMembers().OfType<IPropertySymbol>().Where(p => string.Equals(p.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (!parameter.HasExplicitDefaultValue || parameter.RefKind != RefKind.None
+                || Kind(parameter.Type) is not ("boolean" or "number" or "enum" or "text")
+                || parameter.Type.NullableAnnotation == NullableAnnotation.Annotated
+                || properties.Length != 1 || properties[0].IsStatic
+                || properties[0].GetMethod?.DeclaredAccessibility != Accessibility.Public
+                || properties[0].SetMethod is { IsInitOnly: false }
+                || !SymbolEqualityComparer.Default.Equals(properties[0].Type, parameter.Type))
+            {
+                return null;
+            }
+        }
+
+        return constructor;
     }
 
     private static string Kind(ITypeSymbol value) => value.SpecialType switch

@@ -23,6 +23,7 @@
   </ItemGroup>
   <ItemGroup Condition="'$(LumyteTestCategory)' == 'Gpu'">
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Application/Lumyte.UI.Application.csproj" />
+    <ProjectReference Include="../../../src/UI/Lumyte.UI.Charts/Lumyte.UI.Charts.csproj" />
     <Compile Include="../Lumyte.Graphics.Tests/Shared/IntegrationGpuFactAttribute.cs" Link="Fixtures/IntegrationGpuFactAttribute.cs" />
   </ItemGroup>
 </Project>

@@ -1,7 +1,6 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Input.Abstractions;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Charts;
 
@@ -13,6 +12,8 @@ internal sealed class ChartInspector
     private ChartViewport? _viewport;
     private ChartSeries[] _series = [];
     private Rect2D _plot;
+
+    internal Rect2D Plot => _plot;
 
     internal ChartSelection? Selection => _state.Selection;
 

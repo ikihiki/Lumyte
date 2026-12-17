@@ -2,7 +2,7 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.Application.Headless;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Application.Tests;
 
@@ -81,7 +81,7 @@ public sealed partial class VisualResourceTests
     [InlineData(3)]
     public void C1CaptureReuseRejectsChangedVisualConfiguration(int change)
     {
-        Definitions.SizedBox Create(bool changed) => SizedBox(width: 20, height: 20, with: [Border.Stroke(changed && change == 3 ? new(0, 1, 0, 1) : new(1, 0, 0, 1), 1)])[Separator(color: changed && change == 0 ? new SRgba<float>(0, 1, 0, 1) : new SRgba<float>(1, 0, 0, 1), thickness: changed && change == 1 ? 2 : 1, orientation: changed && change == 2 ? UiOrientation.Vertical : UiOrientation.Horizontal)];
+        Lumyte.UI.CoreCompose.Definitions.SizedBox Create(bool changed) => SizedBox(width: 20, height: 20, with: [Border.Stroke(changed && change == 3 ? new(0, 1, 0, 1) : new(1, 0, 0, 1), 1)])[Separator(color: changed && change == 0 ? new SRgba<float>(0, 1, 0, 1) : new SRgba<float>(1, 0, 0, 1), thickness: changed && change == 1 ? 2 : 1, orientation: changed && change == 2 ? UiOrientation.Vertical : UiOrientation.Horizontal)];
         using var before = new UiSurface(Create(false));
         using var same = new UiSurface(Create(false));
         using var changed = new UiSurface(Create(true));
@@ -103,7 +103,7 @@ public sealed partial class VisualResourceTests
     [Fact]
     public void C1CaptureEquivalenceIncludesLayerOnlyGeometry()
     {
-        Definitions.SizedBox Create() => SizedBox(width: 10, height: 8, with: [Align.At(0, 0), Border.Stroke(new(1, 0, 0, 1), 2), Align.At(0, 0)]);
+        Lumyte.UI.CoreCompose.Definitions.SizedBox Create() => SizedBox(width: 10, height: 8, with: [Align.At(0, 0), Border.Stroke(new(1, 0, 0, 1), 2), Align.At(0, 0)]);
         using var first = new UiSurface(Create());
         using var second = new UiSurface(Create());
         first.SetViewport(new(100, 80));
@@ -143,7 +143,7 @@ public sealed partial class VisualResourceTests
     [InlineData(true)]
     public void SharedRectangleResizeWithModifiersRejectsChangedGeometry(bool border)
     {
-        Action<Definitions.Widget>[] modifiers = border ? [Border.Stroke(new(1, 0, 0, 1), 2)] : [Padding.All(2)];
+        Action<Lumyte.UI.Widget>[] modifiers = border ? [Border.Stroke(new(1, 0, 0, 1), 2)] : [Padding.All(2)];
         using var before = new UiSurface(Rectangle(fill: new SRgba<float>(1, 0, 0, 0.5f), with: modifiers));
         using var after = new UiSurface(Rectangle(fill: new SRgba<float>(1, 0, 0, 0.5f), with: modifiers));
         before.SetViewport(new(40, 40));

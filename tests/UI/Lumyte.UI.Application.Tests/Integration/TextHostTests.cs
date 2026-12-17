@@ -30,7 +30,7 @@ public sealed partial class TextHostTests
                 root: context =>
                 {
                     main = context;
-                    return TextBox(text: "first", layoutProvider: provider, width: 120, height: 24, testId: "first");
+                    return Lumyte.UI.TextEditing.UiEditorTextContext.Provide(provider, TextBox(text: "first", width: 120, height: 24, testId: "first"));
                 });
             UiWindowDeclaration additional = Window(
                 "child",
@@ -38,7 +38,7 @@ public sealed partial class TextHostTests
                 root: context =>
                 {
                     child = context;
-                    return TextBox(text: value, layoutProvider: provider, width: 120, height: 24, testId: "second", onTextChanged: change => value = change.Text);
+                    return Lumyte.UI.TextEditing.UiEditorTextContext.Provide(provider, TextBox(text: value, width: 120, height: 24, testId: "second", onTextChanged: change => value = change.Text));
                 },
                 initialClientSize: new(220, 100));
             return [primary, additional];

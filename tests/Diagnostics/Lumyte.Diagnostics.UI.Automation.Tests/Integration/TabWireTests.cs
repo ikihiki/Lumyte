@@ -1,10 +1,10 @@
 using System.Text.Json;
 using Lumyte.Diagnostics.UI.Automation.Client;
 using Lumyte.Diagnostics.UI.Automation.Contracts;
-using Lumyte.UI.Controls;
+using Lumyte.UI;
 using Xunit;
-using static Lumyte.UI.Compose;
 using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.Diagnostics.UI.Automation.Tests;
 

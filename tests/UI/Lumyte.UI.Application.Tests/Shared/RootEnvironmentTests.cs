@@ -1,6 +1,5 @@
 using Lumyte.Signals;
 using Xunit;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Application.Tests;
 
@@ -73,9 +72,9 @@ public sealed partial class RootEnvironmentTests
 
         protected override Widget Build()
         {
-            probe.Contexts.Add(Lumyte.UI.Compose.UseContext(_context));
+            probe.Contexts.Add(Lumyte.UI.CoreCompose.UseContext(_context));
             _ = probe.Revision.Value;
-            return Lumyte.UI.Compose.Button(width: 40, height: 20);
+            return Lumyte.UI.Controls.Compose.Button(width: 40, height: 20);
         }
     }
 
@@ -95,7 +94,7 @@ public sealed partial class RootEnvironmentTests
                 Values.Add(context.Id, value);
             }
 
-            return Lumyte.UI.Compose.Provide(_context, value, root);
+            return Lumyte.UI.CoreCompose.Provide(_context, value, root);
         }
 
         public void OpenWindow(UiApplicationWindowContext context)

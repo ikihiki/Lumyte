@@ -5,7 +5,7 @@ using Lumyte.Tests;
 using Lumyte.UI.Charts;
 using Lumyte.UI.Windowing;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Application.Tests;
 

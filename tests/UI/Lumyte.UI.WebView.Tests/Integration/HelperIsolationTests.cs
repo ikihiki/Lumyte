@@ -195,7 +195,7 @@ public sealed partial class HelperIsolationTests
     [Fact]
     public async Task NativeUiOwnerContinuesAfterHelperFailureAsync()
     {
-        UiApplicationBuilder builder = UiApplication.CreateBuilder().UseHeadless().UseRoot(_ => Lumyte.UI.Compose.Panel());
+        UiApplicationBuilder builder = UiApplication.CreateBuilder().UseHeadless().UseRoot(_ => Lumyte.UI.CoreCompose.Panel());
         await using UiApplication app = builder.Build();
         Task run = app.RunAsync();
         await WaitAsync(() => app.State == UiApplicationState.Running);
@@ -241,7 +241,7 @@ public sealed partial class HelperIsolationTests
             return;
         }
 
-        UiApplicationBuilder builder = UiApplication.CreateBuilder().UseHeadless().UseRoot(_ => Lumyte.UI.Compose.Panel());
+        UiApplicationBuilder builder = UiApplication.CreateBuilder().UseHeadless().UseRoot(_ => Lumyte.UI.CoreCompose.Panel());
         await using UiApplication app = builder.Build();
         Task run = app.RunAsync();
         await WaitAsync(() => app.State == UiApplicationState.Running);

@@ -10,7 +10,7 @@ public static partial class Compose
     {
         /// <summary>A read-only Cartesian X/Y scatter plot; labels and controls compose outside its body.</summary>
         [Composable]
-        public partial class ScatterChart : Lumyte.UI.Compose.Definitions.Widget
+        public partial class ScatterChart : Lumyte.UI.Widget
         {
             private IReadOnlyList<ChartSeries> _series = Array.Empty<ChartSeries>();
 
@@ -19,6 +19,14 @@ public static partial class Compose
             {
                 ClipToBounds = true;
             }
+
+            /// <summary>Gets or sets optional mouse/touch pan, wheel zoom and pinch settings.</summary>
+            [ComposeParameter]
+            public ChartNavigation? Navigation { get; set; }
+
+            /// <summary>Gets or sets a callback after a user gesture changes the owned viewport.</summary>
+            [ComposeParameter]
+            public Action<ChartViewport>? OnViewportChanged { get; set; }
 
             /// <summary>Gets or sets optional hover and keyboard point inspection.</summary>
             [ComposeParameter]

@@ -2,9 +2,8 @@ using Lumyte.Animation;
 using Lumyte.Core.Time;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.Tests.FunctionTestUi;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Tests;
 
@@ -96,7 +95,7 @@ public sealed partial class FunctionWidgetTests
         right.Value = "updated";
         surface.UpdateTree();
         Assert.Equal("updated", Body(surface.RootElement).AutomationName);
-        Lumyte.UI.Compose.Definitions.Button lastBody = Body(surface.RootElement);
+        Lumyte.UI.Controls.Compose.Definitions.Button lastBody = Body(surface.RootElement);
         surface.Dispose();
         right.Value = "detached";
         Assert.Equal("updated", lastBody.AutomationName);
@@ -156,7 +155,7 @@ public sealed partial class FunctionWidgetTests
     [Fact]
     public void ConnectedEmptySlotsAcceptFunctions()
     {
-        Lumyte.UI.Compose.Definitions.Panel panel = Panel();
+        Lumyte.UI.CoreCompose.Definitions.Panel panel = Panel();
         using var surface = new UiSurface(panel);
         panel.Children.Initialize(Counter("unmounted configuration"));
         Assert.Empty(surface.RootElement.Children);

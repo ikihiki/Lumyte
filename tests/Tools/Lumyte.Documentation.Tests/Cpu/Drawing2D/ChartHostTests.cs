@@ -1,6 +1,9 @@
 using System.Numerics;
 using Lumyte.Documentation.Examples;
+using Lumyte.UI;
+using Lumyte.UI.Charts;
 using Xunit;
+using static Lumyte.UI.Charts.Compose;
 
 namespace Lumyte.Documentation.Tests.Drawing2D;
 
@@ -38,5 +41,35 @@ public sealed class ChartHostTests
         using DrawingExample2D replacement = DrawingExampleCatalog.Create(Document + "shared-dashboard");
         Assert.Equal(Vector2.Zero, replacement.Snapshot.Position);
         Assert.Equal(0, replacement.Snapshot.Revision);
+    }
+
+    /// <summary>Raw preview input preserves contact identity and reaches the mounted chart.</summary>
+    [Fact]
+    public void PreviewForwardsTouchAndWheelWithoutRecreatingChart()
+    {
+        ChartViewport initial = new(0, 10, 0, 100);
+        ChartViewport? changed = null;
+        using DrawingExample2D example = UiPreview.Show(() => LineChart(
+            viewport: initial,
+            navigation: new ChartNavigation(),
+            onViewportChanged: value => changed = value,
+            width: 320,
+            height: 180));
+        Assert.True(example.AcceptsInput);
+        example.Dispatch(new UiPointerInput(11, UiPointerPhase.Down, new(100, 90)) { Device = UiPointerDevice.Touch });
+        example.Dispatch(new UiPointerInput(22, UiPointerPhase.Down, new(220, 90)) { Device = UiPointerDevice.Touch });
+        example.Dispatch(new UiPointerInput(11, UiPointerPhase.Move, new(70, 90)) { Device = UiPointerDevice.Touch });
+        example.Dispatch(new UiPointerInput(22, UiPointerPhase.Move, new(250, 90)) { Device = UiPointerDevice.Touch });
+        Assert.NotNull(changed);
+        Assert.True(changed.MaximumX - changed.MinimumX < 10);
+        example.Dispatch(new UiFocusLostInput());
+        ChartViewport afterCancel = changed;
+        example.Dispatch(new UiPointerInput(11, UiPointerPhase.Move, new(20, 90)) { Device = UiPointerDevice.Touch });
+        Assert.Equal(afterCancel, changed);
+        example.Dispatch(new UiWheelInput(new(160, 90), new(0, 100)));
+        Assert.NotEqual(afterCancel, changed);
+        _ = example.Record();
+        example.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => example.Dispatch(new UiFocusLostInput()));
     }
 }
