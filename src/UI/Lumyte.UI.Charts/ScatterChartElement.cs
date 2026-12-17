@@ -7,6 +7,8 @@ namespace Lumyte.UI.Charts;
 /// <summary>Owns the visible range and composes a scale with a scatter plot.</summary>
 public class ScatterChartElement : UiElement<ChartWidget>
 {
+    private readonly ChartInspector _inspector = new();
+
     /// <summary>Initializes a new instance of the <see cref="ScatterChartElement"/> class.</summary>
     /// <param name="widget">The initial declaration.</param>
     protected internal ScatterChartElement(ChartWidget widget)
@@ -17,11 +19,17 @@ public class ScatterChartElement : UiElement<ChartWidget>
     /// <summary>Gets the range owned by this mounted chart.</summary>
     public ChartViewport? Viewport { get; private set; }
 
-    /// <inheritdoc/>
-    protected override bool CanReceiveFocus => false;
+    /// <summary>Gets the currently inspected observation, or null.</summary>
+    public ChartSelection? Selection => _inspector.Selection;
 
     /// <inheritdoc/>
-    protected override UiAutomationActions AutomationActions => UiAutomationActions.None;
+    protected override bool ObservePointerPresence => Widget.Inspection is not null;
+
+    /// <inheritdoc/>
+    protected override bool CanReceiveFocus => Widget.Inspection is not null;
+
+    /// <inheritdoc/>
+    protected override UiAutomationActions AutomationActions => Widget.Inspection is null ? UiAutomationActions.None : UiAutomationActions.Focus;
 
     /// <inheritdoc/>
     protected override UiElementContent? BuildContent(Widget next, UiElementBuildContext context)
@@ -40,12 +48,16 @@ public class ScatterChartElement : UiElement<ChartWidget>
                 labels: UiArgument<Lumyte.UI.Media.ITextLayoutProvider?>.Constant(chart.Legend.Labels),
                 showLines: false,
                 showMarkers: true)];
-        return new(content, () => Viewport = viewport);
+        return new(_inspector.Wrap(content, chart.Inspection), () =>
+        {
+            Viewport = viewport;
+            _inspector.Configure(chart.Inspection, viewport, chart.Series);
+        });
     }
 
     /// <inheritdoc/>
     protected override UiInvalidation CompareConfiguration(ChartWidget previous, ChartWidget next) =>
-        previous.Viewport == next.Viewport && ReferenceEquals(previous.Axes, next.Axes) && ReferenceEquals(previous.Legend, next.Legend) && previous.Series.SequenceEqual(next.Series) && previous.MarkerSize == next.MarkerSize
+        previous.Viewport == next.Viewport && ReferenceEquals(previous.Axes, next.Axes) && ReferenceEquals(previous.Legend, next.Legend) && ReferenceEquals(previous.Inspection, next.Inspection) && previous.Series.SequenceEqual(next.Series) && previous.MarkerSize == next.MarkerSize
             ? UiInvalidation.None : UiInvalidation.Layout | UiInvalidation.Visual;
 
     /// <inheritdoc/>
@@ -58,6 +70,16 @@ public class ScatterChartElement : UiElement<ChartWidget>
             SetChildOffset(child, Vector2.Zero);
         }
 
+        _inspector.Layout(this);
         return size;
     }
+
+    /// <inheritdoc/>
+    protected override UiInputResult OnInput(in UiInputContext context) => _inspector.Input(in context);
+
+    /// <inheritdoc/>
+    protected override void OnPointerPresenceChanged(UiPointerPresenceState state) => _inspector.Presence(state);
+
+    /// <inheritdoc/>
+    protected override void OnUnmounted() => _inspector.Clear();
 }

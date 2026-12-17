@@ -37,7 +37,12 @@
 | [Image](components/image.md) | `.Media.Compose` | `source`、`placeholderSize`、`stretch` | [宣言](../../../src/UI/Lumyte.UI.Media/Compose.Image.cs) |
 | [ImeCandidateView](components/ime-candidate-view.md) | `.TextEditing.Compose` | `candidates`、`layoutProvider`、`style`、`onAction` | [宣言](../../../src/UI/Lumyte.UI.TextEditing/Compose.ImeCandidateView.cs) |
 | [ItemsRepeater](components/items-repeater.md) | `.Collections.Compose` | `items`、`keySelector`、`itemTemplate`、`orientation`、`Item` | [宣言](../../../src/UI/Lumyte.UI.Collections/Compose.ItemsRepeater.cs) |
-| [LineChart](components/line-chart.md) | `.Charts.Compose` | `viewport`、`series`、`strokeWidth` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.LineChart.cs) |
+| [LineChart](components/line-chart.md) | `.Charts.Compose` | `viewport`、`series`、`strokeWidth`、`axes`、`legend`、`inspection` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.LineChart.cs) |
+| [ScatterChart](components/scatter-chart.md) | `.Charts.Compose` | `viewport`、`series`、`markerSize`、`axes`、`legend`、`inspection` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.ScatterChart.cs) |
+| [ChartScale](components/chart-scale.md) | `.Charts.Compose` | `viewport`、`axes`、`[]`でPlotを重ねる | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.ChartScale.cs) |
+| [LinePlot](components/line-plot.md) | `.Charts.Compose` | `series`、`strokeWidth` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.LinePlot.cs) |
+| [ScatterPlot](components/scatter-plot.md) | `.Charts.Compose` | `series`、`markerSize` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.ScatterPlot.cs) |
+| [ChartLegend](components/chart-legend.md) | `.Charts.Compose` | `series`、`labels`、`showLines`、`showMarkers` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.ChartLegend.cs) |
 | [ListBox](components/list-box.md) | `.Collections.Compose` | `selectedKey`、`onSelectionChanged`、`itemEnabled`、`itemVisible`、`virtualization` | [宣言](../../../src/UI/Lumyte.UI.Collections/Compose.ListBox.cs) |
 | [Menu](components/menu.md) | `.Controls.Compose` | `popupHost` | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.Menu.cs) |
 | [MenuItem](components/menu-item.md) | `.Controls.Compose` | `onInvoke`、`createSubmenu`、`isCheckable`、`isChecked`、`onChanged` | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.MenuItem.cs) |
@@ -76,3 +81,9 @@
 - `onSelectionChanged`：選択した項目のキー。選択がない場合も扱います。
 
 [コンポーネントカタログ](components.md) ／ [Signal 入門](../signals/README.md) ／ [UI の内部契約](contracts.md)
+
+## チャートのデータと設定
+
+[チャートAPIリファレンス](charts/reference.md)で、Factoryの既定値と制約、
+`ChartPoint`・`ChartSeries`・`ChartViewport`、`ChartAxes`・`ChartTicks`、
+`ChartLegendOptions`・`ChartInspection`・`ChartSelection`をまとめて確認できます。

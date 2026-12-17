@@ -301,7 +301,7 @@ try {
     await call('Page.navigate', {url:origin+'/guides/ui/components/'});
     await wait(`document.querySelector('.component-count') && !document.querySelector('#search-query').disabled`, 'UI catalog and search');
     const entries = await evaluate(`[...document.querySelectorAll('.component-grid a')].map(a => a.pathname)`);
-    assert.equal(entries.length, 44, 'All UI components are listed');
+    assert.equal(entries.length, 49, 'All UI components are listed');
     assert.ok(entries.includes('/guides/ui/components/button/'));
     assert.equal(new Set(entries).size, entries.length, 'Each component appears once');
     await evaluate(`(() => {

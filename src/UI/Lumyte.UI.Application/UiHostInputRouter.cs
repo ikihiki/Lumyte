@@ -11,7 +11,7 @@ namespace Lumyte.UI.Application;
 internal sealed class UiHostInputRouter
 {
     private readonly IWindowInputSource _map;
-    private readonly Func<InputWindowId, InputDeviceId?, UiInput, bool>? _dispatch;
+    private readonly Func<UiSurface, InputWindowId, InputDeviceId?, UiInput, bool>? _dispatch;
     private readonly Dictionary<UiSurface, Target> _targets = [];
     private readonly Dictionary<InputWindowId, Target> _keyboardTargets = [];
 
@@ -26,7 +26,7 @@ internal sealed class UiHostInputRouter
     private ulong _sequence;
     private InputDeviceId? _currentDevice;
 
-    internal UiHostInputRouter(IOrderedInputSource source, IWindowInputSource windowMap, Func<InputWindowId, InputDeviceId?, UiInput, bool>? dispatch = null)
+    internal UiHostInputRouter(IOrderedInputSource source, IWindowInputSource windowMap, Func<UiSurface, InputWindowId, InputDeviceId?, UiInput, bool>? dispatch = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(windowMap);
@@ -165,9 +165,13 @@ internal sealed class UiHostInputRouter
         }
 
         InputWindowId? origin = input.WindowId;
-        if (input.Data is MouseMoveData move && origin is InputWindowId positionOrigin)
+        if (input.Data is MouseMoveData move)
         {
-            _positions[(input.DeviceId, positionOrigin)] = (move.Position, input.Capture, input.Sequence);
+            if (origin is InputWindowId positionOrigin)
+            {
+                _positions[(input.DeviceId, positionOrigin)] = (move.Position, input.Capture, input.Sequence);
+            }
+
             return PointerEvent(input, 0, 0, UiPointerPhase.Move, move.Position);
         }
 
@@ -305,7 +309,7 @@ internal sealed class UiHostInputRouter
         _targets.Add(surface, new(window, node, surface, origin));
     }
 
-    private bool Deliver(Target target, UiInput input) => _dispatch is null ? target.Surface.Dispatch(input) : _dispatch(target.Origin, _currentDevice, input);
+    private bool Deliver(Target target, UiInput input) => _dispatch is null ? target.Surface.Dispatch(input) : _dispatch(target.Surface, target.Origin, _currentDevice, input);
 
     private bool PointerEvent(InputRecord input, int kind, ulong contact, UiPointerPhase phase, Vector2 position, bool keepMouseSeries = false)
     {
@@ -328,6 +332,11 @@ internal sealed class UiHostInputRouter
 
             try
             {
+                if (kind == 0 && phase == UiPointerPhase.Move)
+                {
+                    SetHoverTarget(pointer, owner is not null && Live(owner) && input.WindowId == owner.Origin ? owner : null);
+                }
+
                 if (owner is not null)
                 {
                     if (!Live(owner) || input.WindowId != owner.Origin)
@@ -350,6 +359,11 @@ internal sealed class UiHostInputRouter
             }
             finally
             {
+                if (phase == UiPointerPhase.Cancel && kind == 0)
+                {
+                    SetHoverTarget(pointer, null);
+                }
+
                 if (terminal && kind != 0)
                 {
                     _pointers.Remove(identity);
@@ -361,6 +375,11 @@ internal sealed class UiHostInputRouter
 
         if (phase is not (UiPointerPhase.Down or UiPointerPhase.Move) || input.WindowId is not InputWindowId origin)
         {
+            if (kind == 0 && phase is UiPointerPhase.Move or UiPointerPhase.Cancel)
+            {
+                SetHoverTarget(pointer, null);
+            }
+
             if (terminal && kind != 0)
             {
                 _pointers.Remove(identity);
@@ -372,10 +391,20 @@ internal sealed class UiHostInputRouter
         Target? selected = Select(origin, position);
         if (selected is null)
         {
+            if (kind == 0)
+            {
+                SetHoverTarget(pointer, null);
+            }
+
             return false;
         }
 
         (Vector2 point, bool inside) = Local(selected, position);
+        if (kind == 0)
+        {
+            SetHoverTarget(pointer, inside ? selected : null);
+        }
+
         if (!inside)
         {
             return false;
@@ -404,6 +433,21 @@ internal sealed class UiHostInputRouter
         }
 
         return consumed;
+    }
+
+    private void SetHoverTarget(Pointer pointer, Target? target)
+    {
+        Target? previous = pointer.HoverTarget;
+        if (ReferenceEquals(previous, target))
+        {
+            return;
+        }
+
+        pointer.HoverTarget = target;
+        if (previous is not null)
+        {
+            Deliver(previous, new UiPointerPresenceLostInput(pointer.Id));
+        }
     }
 
     private bool KeyEvent(InputRecord input, KeyData key)
@@ -530,6 +574,11 @@ internal sealed class UiHostInputRouter
     {
         foreach (Pointer pointer in _pointers.Values)
         {
+            if (pointer.HoverTarget == target)
+            {
+                pointer.HoverTarget = null;
+            }
+
             if (pointer.Target == target)
             {
                 pointer.Target = null;
@@ -576,6 +625,19 @@ internal sealed class UiHostInputRouter
         {
             try
             {
+                if (pointer.HoverTarget is { } hovered)
+                {
+                    pointer.HoverTarget = null;
+                    Deliver(hovered, new UiPointerPresenceLostInput(pointer.Id));
+                }
+            }
+            catch (Exception error)
+            {
+                errors.Add(error);
+            }
+
+            try
+            {
                 if (pointer.Target is { } target)
                 {
                     Deliver(target, new UiPointerInput(pointer.Id, UiPointerPhase.Cancel, default));
@@ -619,6 +681,8 @@ internal sealed class UiHostInputRouter
         internal bool Consumed { get; set; }
 
         internal Target? Target { get; set; }
+
+        internal Target? HoverTarget { get; set; }
     }
 
     private sealed class KeyOwner(InputWindowId origin, Target? target)
