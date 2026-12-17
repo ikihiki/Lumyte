@@ -16,16 +16,23 @@ public sealed partial class RunnerTests
         Assert.Empty(error);
         string[] ids = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(SampleProgramCatalog.Keys, ids);
-        Assert.Equal(207, ids.Length);
+        Assert.Equal(230, ids.Length);
         Assert.Equal("signals", SampleProgramCatalog.PreviewKind("features/execution/README.md#buffer-return"));
         Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/animation/player.md#player"));
-        foreach (string drawing in new[] { "strokes", "curves", "paths", "gradients", "transform", "clip", "layers" })
+        foreach (string drawing in new[]
+        {
+            "rect", "rounded-rect", "paint", "line", "strokes", "curves", "paths", "mesh",
+            "transform", "clip", "clip-path", "gradients", "layers",
+            "image", "mask", "distance-field", "content", "packets",
+            "text", "text-fonts", "text-wrap", "text-align", "text-spacing", "text-bounds",
+            "text-style", "text-run", "text-glyphs", "text-bidi", "text-features", "text-color", "text-selection",
+        })
         {
             Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind($"features/graphics/drawing2d/{drawing}.md#{drawing}"));
         }
 
         Assert.Contains("features/resources/settings.md#save", ids);
-        foreach (string id in new[] { "game/README.md#coin-run", "game/movement.md#move", "animation/easing.md#race", "graphics/drawing2d/paint.md#paint" })
+        foreach (string id in new[] { "game/README.md#coin-run", "game/movement.md#move", "animation/easing.md#race" })
         {
             Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/" + id));
         }

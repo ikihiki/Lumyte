@@ -14,6 +14,7 @@ namespace Lumyte.Documentation.Examples;
 /// <param name="caption">Readable game or experiment state.</param>
 /// <param name="tap">Optional point-specific activation, distinct from a keyboard click.</param>
 /// <param name="timeline">Optional transport controls for animation lessons.</param>
+/// <param name="texture">Optional sampled image uploaded before recording and owned by this example.</param>
 public sealed class DrawingExample2D(
     Action<Canvas2D> record,
     Func<DrawingExampleState> snapshot,
@@ -24,9 +25,13 @@ public sealed class DrawingExample2D(
     Func<bool>? playing = null,
     Func<string>? caption = null,
     Action<Vector2>? tap = null,
-    DrawingTimeline? timeline = null) : IDisposable
+    DrawingTimeline? timeline = null,
+    PreviewTexture2D? texture = null) : IDisposable
 {
     private bool _disposed;
+
+    /// <summary>Gets the optional image used by this example.</summary>
+    public PreviewTexture2D? Texture { get; } = texture;
 
     /// <summary>Gets optional controls for sampling a finite animation.</summary>
     public DrawingTimeline? Timeline { get; } = timeline;
@@ -111,6 +116,7 @@ public sealed class DrawingExample2D(
         if (!_disposed)
         {
             _disposed = true;
+            Texture?.Dispose();
             dispose?.Invoke();
         }
     }

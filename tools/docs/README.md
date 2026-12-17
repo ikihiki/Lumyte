@@ -88,10 +88,10 @@ JavaScript無効時は、通常のコードブロックと説明をそのまま�
 
 [線の太さ・線端・接合](../../docs/features/graphics/drawing2d/strokes.md)を最小の雛形にする。UI の属性を参照する部品見本とは異なり、描画は最初の `kind=drawing2d` の C# に書いた変数から編集欄を作る。任意の C# をブラウザーでコンパイルしない。
 
-1. `docs/features/graphics/drawing2d/<slug>.md` に `## Playground` と操作説明を 1 段落、その下に独立した実行例と `lumyte:verify` を書く。このディレクトリは共有 props から登録される。既存の `shapes.md` だけは従来どおり別に登録する。
-2. using の後は編集する初期値を 1 変数ずつ型付きで宣言する。対応するのは `int`、`float`、`bool`、`SRgba<float>` と `Lumyte.Graphics.Drawing2D` の列挙型。初期値は単独で評価できるリテラル、列挙値、色の生成式を使う。日本語名と数値の範囲は `Assets/playground.js` の `hints` と `limits` に足す。
-3. 次に `void Draw(Canvas2D canvas)` の本体を書き、操作回数など描画に不要な変数は関数の後に宣言する。最後は `return new DrawingExample2D(record: Draw, ...)` で終える。`ControlsGenerator.Drawing.cs` が編集値と C# の変数を接続し、「描画のみ」には宣言と関数の中身、「プレビュー全体」には実行例全体を出力する。入力で値を変える場合も同じ変数を使う。
-4. `SiteNavigation` の「描画 Playground」、基本図形、サンプル一覧から案内する。`drawing-guides.mjs` に変更する変数と期待する C# リテラルを追加する。`--capture-previews` で得た `controls.json` の最初の画像を一覧・編集欄で共有する。画面の操作、コードの更新、リセット前後の一致と WebGPU なしでの編集を検査する。変更後のコピー用コードは `artifacts/documentation-browser-tests/drawing-sources.json` で確認できる。
+1. `docs/features/graphics/drawing2d/<slug>.md` に `## Playground` と操作説明を 1 段落、その下に独立した実行例と `lumyte:verify` を書く。このディレクトリは共有 props から登録される。`shapes.md` は独立した入力の教材として別に登録し、実行例のない `text-quality.md` は除外する。Playground から実行例までに別の見出しを挟まない。掲載した C# は JavaScript が利用できない場合にも読めるように残し、初期化に成功した場合は同じ位置に編集欄と同期するコードだけを表示する。
+2. using の後は編集する初期値を 1 変数ずつ型付きで宣言する。対応するのは `int`、`float`、`bool`、`string`、`SRgba<float>` と `Lumyte.Graphics.Drawing2D` / `Lumyte.Graphics.Text.Parley` の列挙型。初期値は単独で評価できるリテラル、列挙値、色の生成式を使う。日本語名と数値の範囲は `Assets/playground.js` の `hints` と `limits` に足す。
+3. 初期化が必要な場合、最後の編集用変数の後に `var` で始まる準備処理を置く。フォントを用意して `dispose:`、または画像を用意して `texture:` を渡した見本では、この部分は「プレビュー全体」にのみ入る。画像を使う例の CPU 検証は `example.Texture.Pixels` と入力状態、GPU 上の描画結果は Chrome 検証で確認する。次に `void Draw(Canvas2D canvas)` の本体を書き、操作回数など描画に不要な変数は関数の後に宣言する。最後は `return new DrawingExample2D(record: Draw, ...)` で終える。`ControlsGenerator.Drawing.cs` が編集値と C# の変数を接続し、「描画のみ」には宣言と関数の中身、「プレビュー全体」には実行例全体を出力する。入力で値を変える場合も同じ変数を使う。
+4. `SiteNavigation` の該当グループ、基本図形か文字システムの目次、サンプル一覧から案内する。`Assets/drawing-terms.js` に命令名と利用目的の両方を入れ、目次の絞り込みと検索で共用する。`drawing-guides.mjs` に変更する変数と期待する C# リテラルを追加する。`--capture-previews` で得た `controls.json` の最初の画像を一覧・編集欄で共有する。画面の操作、コードの更新、リセット前後の一致と WebGPU なしでの編集を検査する。変更後のコピー用コードは `artifacts/documentation-browser-tests/drawing-sources.json` で確認できる。
 
 ### 部品の Playground
 

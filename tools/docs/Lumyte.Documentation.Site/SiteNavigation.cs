@@ -53,18 +53,52 @@ public static class SiteNavigation
             ("maps/openfreemap", "通信と帰属の条件を確認して東京駅を表示する"),
             ("signals/async", "値を残したまま通知を止める"),
         ]),
-        ("描画 Playground", [
-            ("graphics/drawing2d/paint", "基準の円と半径や色を比べる"),
-            ("graphics/drawing2d/strokes", "端と角の形を切り替える"),
-            ("graphics/drawing2d/curves", "制御点を動かして弧を描く"),
-            ("graphics/drawing2d/paths", "内枠の向きで穴を開ける"),
+        ("基本図形とパス", [
+            ("graphics/drawing2d/rect", "矩形を塗る"),
+            ("graphics/drawing2d/rounded-rect", "角を丸める"),
+            ("graphics/drawing2d/paint", "円の半径と色を変える"),
+            ("graphics/drawing2d/line", "始点と終点を決めて線を引く"),
+            ("graphics/drawing2d/strokes", "線の幅・端・接合を比べる"),
+            ("graphics/drawing2d/curves", "制御点で曲がり方を変える"),
+            ("graphics/drawing2d/paths", "塗り規則で穴を開ける"),
+            ("graphics/drawing2d/mesh", "三角形の頂点と濃さを変える"),
+        ]),
+        ("変換と塗り", [
+            ("graphics/drawing2d/transform", "原点を移して回転・拡大する"),
+            ("graphics/drawing2d/clip", "矩形の窓から風景をのぞく"),
+            ("graphics/drawing2d/clip-path", "複数の窓を一つの範囲にする"),
             ("graphics/drawing2d/gradients", "色の位置と繰り返しを変える"),
-            ("graphics/drawing2d/transform", "矢印を回転・拡大・反転する"),
-            ("graphics/drawing2d/clip", "固定した窓の奥で図形を動かす"),
             ("graphics/drawing2d/layers", "重なりの色と不透明度を比べる"),
         ]),
-        ("画像と文字", [
-            ("graphics/text-browser", "フォントと折り返しを確認する"),
+        ("画像と描画の再利用", [
+            ("graphics/drawing2d/image", "画像の一部を切り出して配置する"),
+            ("graphics/drawing2d/mask", "濃淡を使って塗りを見せる"),
+            ("graphics/drawing2d/distance-field", "輪郭までの距離から描く"),
+            ("graphics/drawing2d/content", "一度記録した絵を並べる"),
+            ("graphics/drawing2d/packets", "絵を登録し、準備の単位を決める"),
+        ]),
+        ("文字システム", [
+            ("graphics/text-browser", "フォントの登録から段落の配置、描画までを知る"),
+            ("graphics/drawing2d/text-quality", "同じ文字の再利用と距離場の準備を選ぶ"),
+        ]),
+        ("文字を配置する", [
+            ("graphics/drawing2d/text", "文字を指定位置に置く"),
+            ("graphics/drawing2d/text-fonts", "日本語と英数字で書体を使い分ける"),
+            ("graphics/drawing2d/text-wrap", "行の幅を決めて自動改行する"),
+            ("graphics/drawing2d/text-align", "見出しや数値を左右・中央に揃える"),
+            ("graphics/drawing2d/text-spacing", "文字と行の間隔を調整する"),
+            ("graphics/drawing2d/text-bounds", "輪郭と空白を含む範囲を測る"),
+        ]),
+        ("文字を装飾・解析する", [
+            ("graphics/drawing2d/text-style", "一部だけ色やサイズを変える"),
+            ("graphics/drawing2d/text-run", "背景から浮き上がる縁を付ける"),
+            ("graphics/drawing2d/text-glyphs", "同じ字形の列を別の倍率で使う"),
+            ("graphics/drawing2d/text-bidi", "右から左へ読む文章を並べる"),
+            ("graphics/drawing2d/text-features", "合字と字詰めを切り替える"),
+            ("graphics/drawing2d/text-color", "カラーグリフの色を変える"),
+            ("graphics/drawing2d/text-selection", "キャレットと選択範囲を描く"),
+        ]),
+        ("画像と SVG", [
             ("graphics/rendering", "図形から画像・SVG・レイヤーへ進む"),
         ]),
         ("GPU プログラミング", [
@@ -278,7 +312,7 @@ public static class SiteNavigation
             landing.AppendLine(category.Key switch
             {
                 "ui" => "初めての方はクイックスタートでボタンを押し、次に設定画面を作ってみましょう。各例は前のページのコードなしで試せます。",
-                "graphics" => "まずは基本図形から。描画 Playground では値を変えると C# と描画が連動します。WebGPU がない環境でも公開サイトでコードを試せます。画面に届く仕組みは GPU プログラミングで説明します。",
+                "graphics" => "[基本図形](drawing2d/shapes/index.md)から始めるか、[文字システム](text-browser/index.md)でフォントと行の配置を学びましょう。各 Playground では見本と C# が一緒に変わります。WebGPU が使えないときも初期画像とコードを確認できます。",
                 _ => "目的に合う項目を選んでください。各例は単独で読めます。",
             }).AppendLine();
             if (ui)

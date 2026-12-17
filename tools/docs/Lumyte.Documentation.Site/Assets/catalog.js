@@ -50,12 +50,16 @@ function enhanceCatalog() {
         }
         groups.push({list, heading});
     }
+    installFilter(groups, '部品', '音量、Button');
+}
+
+function installFilter(groups, type, examples) {
     if (!groups.length) return;
     const search = document.createElement('input');
     search.type = 'search';
     search.className = 'form-control';
-    search.placeholder = '部品を探す（例：音量、Button）';
-    search.setAttribute('aria-label', '部品を絞り込む');
+    search.placeholder = type + 'を探す（例：' + examples + '）';
+    search.setAttribute('aria-label', type + 'を絞り込む');
     const count = document.createElement('output');
     count.className = 'component-count';
     groups[0].heading.before(search, count);
@@ -66,13 +70,13 @@ function enhanceCatalog() {
         for (const {list, heading} of groups) {
             const before = hits;
             for (const item of list.children) {
-                const content = normalize(item.textContent);
+                const content = normalize(item.textContent + ' ' + (item.dataset.terms || ''));
                 item.hidden = !words.every(w => content.includes(w));
                 if (!item.hidden) hits++;
             }
             heading.hidden = list.hidden = before === hits;
         }
-        count.textContent = hits ? hits + ' 件の部品' : '一致する部品がありません。別の名前や用途を入力してください。';
+        count.textContent = hits ? (type === '部品' ? hits + ' 件の部品' : hits + ' 件') : '一致する' + type + 'がありません。別の名前や用途を入力してください。';
     }
     search.addEventListener('input', filter);
     filter();
@@ -123,24 +127,34 @@ window.addEventListener('hashchange', followMovedExample);
 
 // Reuse the initial C# frames. Browsing this gallery must never start WebGPU.
 function drawingGallery() {
-    if (!/^\/guides\/graphics\/(?:drawing2d\/shapes\/)?(?:index\.html)?$/.test(location.pathname)) return;
-    const list = document.querySelector('article #描画-playground + ul, article #描画-playground + p + ul');
-    if (!list) return;
-    list.classList.add('drawing-grid');
-    for (const item of list.children) {
-        const link = item.querySelector('a');
-        if (!link || link.origin !== location.origin) continue;
-        const caption = document.createElement('span');
-        caption.textContent = item.textContent.slice(link.textContent.length).replace(/^\s*—\s*/, '');
-        link.append(caption);
-        item.replaceChildren(link);
-        fetch(new URL('controls.json', link.href)).then(r => r.ok ? r.json() : null).then(story => {
-            if (!story?.Poster?.startsWith('data:image/png;base64,')) return;
-            const image = new Image(320, 180);
-            image.alt = '';
-            image.src = story.Poster;
-            link.prepend(image);
-        }).catch(() => { /* The ordinary link works even without the optional poster. */ });
+    if (!/^\/guides\/graphics\/(?:drawing2d\/shapes\/|text-browser\/)?(?:index\.html)?$/.test(location.pathname)) return;
+    const groups = [];
+    for (const list of document.querySelectorAll('article h2 + ul, article h3 + ul')) {
+        const items = Array.from(list.children);
+        if (!items.length || !items.every(item => {
+            const link = item.querySelector('a');
+            return link?.origin === location.origin &&
+                /^\/guides\/graphics\/drawing2d\/(?!shapes\/|text-quality\/)[\w-]+\/(?:index\.html)?$/.test(link.pathname);
+        })) continue;
+        list.classList.add('drawing-grid');
+        groups.push({list, heading:list.previousElementSibling});
+        for (const item of items) {
+            const link = item.querySelector('a');
+            const route = link.pathname.replace(/^\/guides\//, '').replace(/\/(index\.html)?$/, '');
+            item.dataset.terms = (drawingTerms[route] || []).join(' ');
+            const caption = document.createElement('span');
+            caption.textContent = item.textContent.slice(link.textContent.length).replace(/^\s*—\s*/, '');
+            link.append(caption);
+            item.replaceChildren(link);
+            fetch(new URL('controls.json', link.href)).then(r => r.ok ? r.json() : null).then(story => {
+                if (!story?.Poster?.startsWith('data:image/png;base64,')) return;
+                const image = new Image(320, 180);
+                image.alt = '';
+                image.src = story.Poster;
+                link.prepend(image);
+            }).catch(() => { /* Keep the ordinary link without the optional poster. */ });
+        }
     }
+    installFilter(groups, '見本', location.pathname.includes('/text-browser/') ? '行間、DrawText' : '角丸、FillRect');
 }
 drawingGallery();

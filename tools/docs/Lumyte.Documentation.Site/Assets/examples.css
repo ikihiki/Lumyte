@@ -505,6 +505,9 @@ article :is(.lesson-hint, .lesson-answer, .lesson-source)[open] { padding-bottom
     article :is(.lesson-hint, .lesson-answer, .lesson-source) { padding-inline: .5rem; }
 }
 
+.drawing-story { scroll-margin-top: 100px; }
+.pg-context { color: var(--docs-muted); font-size: 12px; padding: 8px 14px; margin: 0; }
+article .drawing-grid[hidden], .drawing-grid li[hidden] { display: none; }
 article .drawing-grid {
   padding: 0; list-style: none; display: grid; gap: 14px;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));

@@ -34,7 +34,13 @@ export async function verifyGuideLinks(root) {
         }
     }
     for (const [path, { article }] of pages) {
-        if (article.includes('data-example-src=')) assert.ok(samples.has(path), 'Missing from samples: ' + path);
+        if (article.includes('data-drawing-key=')) {
+            const slug = path.split('/').at(-2);
+            assert.ok(article.includes(`data-drawing-key="features/graphics/drawing2d/${slug}.md#${slug}"`), path);
+            assert.ok(!article.includes('data-example-src='), 'Duplicate launch card: ' + path);
+            assert.equal((article.match(/class="drawing-story"/gu) || []).length, 1, path);
+        }
+        if (article.includes('data-example-src=') || article.includes('data-drawing-key=')) assert.ok(samples.has(path), 'Missing from samples: ' + path);
     }
     console.log('PASS: guide links, headings and sample index (' + pages.size + ' pages)');
 }

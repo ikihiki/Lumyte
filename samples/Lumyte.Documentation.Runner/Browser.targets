@@ -115,9 +115,7 @@
     <EmbeddedResource Include="Assets/graphics-contracts/Shaders/binding-layout.slang" LogicalName="Lumyte.Shaders.binding-layout.slang" />
     <EmbeddedResource Include="Assets/graphics-contracts/Shaders/binding-compute.slang" LogicalName="Lumyte.Shaders.binding-compute.slang" />
     <EmbeddedResource Include="Assets/graphics-contracts/Shaders/increment.slang" LogicalName="Lumyte.Shaders.increment.slang" />
-    <EmbeddedResource Include="Assets/text-browser/Fonts/DejaVuSans.ttf" LogicalName="Lumyte.Parley.Sample.DejaVuSans.ttf" />
     <EmbeddedResource Include="Assets/text-browser/Fonts/NotoSansJP.subset.ttf" LogicalName="Lumyte.Parley.Sample.NotoSansJP.ttf" />
-    <EmbeddedResource Include="Assets/text-browser/Fonts/ColorFontTest.ttf" LogicalName="Lumyte.Parley.Sample.ColorFontTest.ttf" />
     <EmbeddedResource Include="../../tests/Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/NotoSansKhmer-Regular.ttf" LogicalName="Lumyte.Parley.Sample.NotoSansKhmer.ttf" />
     <Compile Remove="Host/Native/**/*.cs" />
   </ItemGroup>
