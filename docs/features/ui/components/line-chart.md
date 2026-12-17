@@ -34,11 +34,6 @@ if (example.Record().Count == 0)
 }
 ```
 
-## Playground
-
-`strokeWidth` で線の太さ、`width`／`height` で表示寸法を変更できます。
-Controlsで変更した値は見本とC#コードへ反映されます。
-
 ## 軸と凡例を付ける
 
 `axes` で値の目盛り、`legend` で系列名を表示します。単位はラベルの書式で指定します。
@@ -112,7 +107,12 @@ if (example.Record().Count <= initial)
 選択中の観測値はmounted `LineChartElement.Selection`から参照できます。
 選択を外部へ通知するイベントはありません。
 
-## 主な引数
+## Playground
+
+`strokeWidth` で線の太さ、`width`／`height` で表示寸法を変更できます。
+Controlsで変更した値は見本とC#コードへ反映されます。
+
+## 主なプロパティ
 
 - `viewport`：必須。有限なX/Y範囲を指定します。
 - `series`：既定は空。系列キーはチャート内で一意にします。

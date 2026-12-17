@@ -32,13 +32,13 @@ if (example.Record().Count == 0)
 }
 ```
 
-## Playground
-
-`strokeWidth` で線幅を変えます。単独では使えないため、見本もChartScaleの中へ配置します。
-
 ## 状態とイベント
 
 範囲は親ChartScaleから受け取ります。Plot自身にviewport引数や選択状態はありません。
+
+## Playground
+
+`strokeWidth` で線幅を変えます。単独では使えないため、見本もChartScaleの中へ配置します。
 
 ## 主なプロパティ
 

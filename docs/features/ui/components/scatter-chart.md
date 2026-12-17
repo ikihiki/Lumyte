@@ -31,13 +31,13 @@ if (example.Record().Count == 0)
 }
 ```
 
-## Playground
-
-`markerSize` で点の直径を変えます。点同士は線でつなぎません。
-
 ## 状態とイベント
 
 表示範囲と選択はScatterChartが管理します。系列・範囲を更新するときは新しい値またはSignalを渡します。
+
+## Playground
+
+`markerSize` で点の直径を変えます。点同士は線でつなぎません。
 
 ## 主なプロパティ
 

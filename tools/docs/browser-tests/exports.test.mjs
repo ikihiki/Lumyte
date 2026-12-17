@@ -48,3 +48,14 @@ test('chart components are grouped and linked from all reference entry points', 
         assert.ok(api.includes(`components/${slug}.md`), slug);
     }
 });
+
+test('chart playgrounds follow the examples and precede properties like other components', async () => {
+    for (const slug of ['line-chart', 'scatter-chart', 'chart-scale', 'line-plot', 'scatter-plot', 'chart-legend']) {
+        const source = await readFile(new URL(`docs/features/ui/components/${slug}.md`, root), 'utf8');
+        const headings = [...source.matchAll(/^## (.+)$/gmu)].map(match => match[1]);
+        const index = headings.indexOf('Playground');
+        assert.ok(index >= 0, slug);
+        assert.equal(headings[index + 1], '主なプロパティ', slug);
+        assert.ok(source.lastIndexOf('<!-- lumyte:example') < source.indexOf('## Playground'), slug);
+    }
+});
