@@ -1,7 +1,6 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Input.Abstractions;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Charts;
 

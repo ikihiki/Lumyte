@@ -3,10 +3,9 @@ using Lumyte.Signals;
 using Lumyte.UI.Collections;
 using Lumyte.UI.Controls;
 using Xunit;
-using static Lumyte.UI.Compose;
 using static Lumyte.UI.Controls.Compose;
 using static Lumyte.UI.Controls.Windowing.DialogCompose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Windowing.Tests;
 
@@ -186,7 +185,7 @@ public sealed class DialogTests
         UiDialogOpened first = Assert.Single(fixture.Dialogs.CaptureDialogs());
         Assert.True(fixture.Dialogs.TryGetSurface(first.DialogId, out UiSurface? content));
         UiAutomationNode button = content!.CaptureAutomationSnapshot().Nodes.Single(node => node.Role == UiRole.Button);
-        var old = (Lumyte.UI.Compose.Definitions.Button)content.FindElement(button.Id)!.Widget;
+        var old = (Lumyte.UI.Controls.Compose.Definitions.Button)content.FindElement(button.Id)!.Widget;
         var point = new System.Numerics.Vector2(button.ActionableBounds.X + 1, button.ActionableBounds.Y + 1);
         fixture.Base.Popups.Dispatch(content, new UiPointerInput(300, UiPointerPhase.Down, point));
         fixture.Base.Popups.Dispatch(content, new UiPointerInput(300, UiPointerPhase.Up, point));

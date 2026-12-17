@@ -1,12 +1,9 @@
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
-
 namespace Lumyte.UI.Tests;
 
 /// <summary>Checks custom runtime child indexes and proposed configuration validation.</summary>
 public sealed partial class WidgetReplacementContractTests
 {
-    private sealed class CachedParent : Definitions.Panel
+    private sealed class CachedParent : CoreCompose.Definitions.Panel
     {
         internal CachedParent(Widget child)
         {

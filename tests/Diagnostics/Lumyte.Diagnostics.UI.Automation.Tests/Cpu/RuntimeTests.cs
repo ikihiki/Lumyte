@@ -16,7 +16,7 @@ public sealed partial class RuntimeTests
     {
         using var controller = new ScrollController();
         using var h = new Harness();
-        h.Surface.Rebuild(Lumyte.UI.Compose.ScrollView(controller: controller, testId: "viewport")[Lumyte.UI.Compose.SizedBox(height: 600)]);
+        h.Surface.Rebuild(Lumyte.UI.CoreCompose.ScrollView(controller: controller, testId: "viewport")[Lumyte.UI.CoreCompose.SizedBox(height: 600)]);
         h.Surface.UpdateLayout();
         var plan = new UiRemotePlan(5, "scroll", [new("test-id", "viewport")], Position: new(0, 50));
         Assert.Equal("invalid-plan", h.Start(plan).Code);

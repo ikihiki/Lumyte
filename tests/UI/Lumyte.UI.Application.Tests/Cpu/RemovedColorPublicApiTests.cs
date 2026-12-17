@@ -36,7 +36,9 @@ public sealed partial class RemovedColorPublicApiTests
             }
         }
 
-        Assert.Contains("Lumyte.UI", assemblies.Keys);
+        Assert.Contains("Lumyte.UI.Core", assemblies.Keys);
+        Assert.Contains("Lumyte.UI.ControlPrimitives", assemblies.Keys);
+        Assert.Contains("Lumyte.UI.Styling", assemblies.Keys);
         Assert.Contains("Lumyte.UI.TextEditing", assemblies.Keys);
         Assert.Contains("Lumyte.Graphics.Drawing2D", assemblies.Keys);
         Assert.Contains("Lumyte.Mathematics", assemblies.Keys);
@@ -92,7 +94,7 @@ public sealed partial class RemovedColorPublicApiTests
         }
 
         Assert.DoesNotContain(typeof(PaintGraph2D).Assembly.GetExportedTypes().SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)), method => method.Name == "FromSrgbRgba8");
-        Assert.Equal(typeof(SRgba<float>), typeof(Lumyte.UI.Compose.Definitions.Rectangle).GetProperty("Fill")!.PropertyType);
+        Assert.Equal(typeof(SRgba<float>), typeof(Lumyte.UI.CoreCompose.Definitions.Rectangle).GetProperty("Fill")!.PropertyType);
         Assert.Equal(typeof(SRgba<float>), typeof(UiApplicationOptions).GetProperty("Background")!.PropertyType);
         Assert.Equal(typeof(SRgba<float>), typeof(ColorStop2D).GetProperty("Color")!.PropertyType);
     }

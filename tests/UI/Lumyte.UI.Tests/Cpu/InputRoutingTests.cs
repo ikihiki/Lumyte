@@ -1,6 +1,7 @@
 using System.Numerics;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -75,7 +76,7 @@ public sealed partial class InputRoutingTests
 
             return UiInputResult.Handled;
         };
-        Definitions.Button button = Button(onClick: () => clicks++)[editor];
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(onClick: () => clicks++)[editor];
         using UiSurface surface = Surface(Stack()[Panel(height: 10), button]);
         Assert.True(Send(surface, UiPointerPhase.Down, new(2, 12)));
         Assert.False(Pressed(button));
@@ -365,7 +366,7 @@ public sealed partial class InputRoutingTests
     [Fact]
     public void FailedClickDoesNotCancelReentrantNewPointerSeries()
     {
-        Definitions.Button button = Button()[Panel(width: 20, height: 10)];
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button()[Panel(width: 20, height: 10)];
         using UiSurface surface = Surface(Panel()[button]);
         button.OnClick = () =>
         {

@@ -1,11 +1,9 @@
-using static Lumyte.UI.Compose;
-
 namespace Lumyte.UI.Tests;
 
 /// <summary>Checks input and logical identity integrate with the foundational tree reconciliation.</summary>
 public sealed partial class RebuildInputTests : UiElementTestBase
 {
-    private UiSurface Surface(Definitions.Widget root)
+    private UiSurface Surface(Lumyte.UI.Widget root)
     {
         UiSurface surface = Mount(root);
         surface.SetViewport(new(100, 100));
@@ -13,7 +11,7 @@ public sealed partial class RebuildInputTests : UiElementTestBase
         return surface;
     }
 
-    private sealed class ClosingButton : Definitions.Button
+    private sealed class ClosingButton : Lumyte.UI.Controls.Compose.Definitions.Button
     {
         internal Action? Closed { get; set; }
 
@@ -32,7 +30,7 @@ public sealed partial class RebuildInputTests : UiElementTestBase
         }
     }
 
-    private sealed class CancelButton : Definitions.Button
+    private sealed class CancelButton : Lumyte.UI.Controls.Compose.Definitions.Button
     {
         internal bool Cancel { get; init; }
 
@@ -41,7 +39,7 @@ public sealed partial class RebuildInputTests : UiElementTestBase
 
     private sealed class CancelElement(CancelButton widget) : ButtonElement(widget)
     {
-        protected override Action? PrepareUpdate(Definitions.Button next, UiElementUpdateContext context)
+        protected override Action? PrepareUpdate(Lumyte.UI.Controls.Compose.Definitions.Button next, UiElementUpdateContext context)
         {
             if (((CancelButton)next).Cancel)
             {

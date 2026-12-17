@@ -10,13 +10,12 @@
 ```csharp
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: "アカウント", layoutProvider: font),
-        Text(value: "通知", layoutProvider: font),
-        Text(value: "プライバシー", layoutProvider: font)
+        Text(value: "アカウント"),
+        Text(value: "通知"),
+        Text(value: "プライバシー")
     ]);
 ```
 
@@ -61,4 +60,4 @@ if (example.Record().Count == 0)
 
 [Flex](flex.md) ／ [Wrap](wrap.md) ／ [Grid](grid.md) ／ [使い方を組み合わせる](../layout.md) ／ [部品一覧](../components.md)
 
-[APIリファレンス](../api.md) · [`Lumyte.UI` の Stack 定義](../../../../src/UI/Lumyte.UI/Compose.Stack.cs)
+[APIリファレンス](../api.md) · [`Lumyte.UI` の Stack 定義](../../../../src/UI/Lumyte.UI.Core/Compose.Stack.cs)

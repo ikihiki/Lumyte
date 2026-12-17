@@ -2,7 +2,6 @@ using System.Globalization;
 using Lumyte.Graphics.Text.Parley;
 using Lumyte.Platform.TextInput.Abstractions;
 using Lumyte.TextEditing;
-using Lumyte.UI.Controls;
 using Lumyte.UI.TextEditing.Parley;
 using Lumyte.UI.Windowing;
 using Lumyte.UI.Windowing.Tests;
@@ -16,7 +15,7 @@ namespace Lumyte.UI.TextEditing.Tests;
 [Trait("Execution", "Integration")]
 public sealed partial class ConnectionTests
 {
-    private static TextBoxElement Element(UiSurface surface, Lumyte.UI.Compose.Definitions.Widget declaration)
+    private static TextBoxElement Element(UiSurface surface, Lumyte.UI.Widget declaration)
     {
         var pending = new Stack<UiElement>();
         pending.Push(surface.RootElement);
@@ -55,27 +54,26 @@ public sealed partial class ConnectionTests
             using Stream font = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fonts/DejaVuSans.ttf"));
             string family = _engine.AddFont(font);
             Provider = new ParleyUiTextLayoutProvider(_engine, new() { FontFamily = family });
-            Compose.Definitions.TextBox editor = numeric ?? new Compose.Definitions.TextBox()
+            Compose.Definitions.TextBox editor = numeric ?? Lumyte.UI.TextEditing.UiEditorTextContext.Provide(Provider, new Compose.Definitions.TextBox()
             {
                 Text = string.Empty,
-                LayoutProvider = Provider,
                 TestId = "editor",
                 OnTextChanged = change =>
                 {
                     Changes++;
                     LastOrigin = change.Origin;
                 },
-            };
-            editor.LayoutProvider = Provider;
+            });
+            Lumyte.UI.TextEditing.UiEditorTextContext.Provide(Provider, editor);
             editor.TestId = "editor";
-            var other = new Compose.Definitions.TextBox { Text = string.Empty, LayoutProvider = Provider, TestId = "other" };
+            Compose.Definitions.TextBox other = Lumyte.UI.TextEditing.UiEditorTextContext.Provide(Provider, new Compose.Definitions.TextBox { Text = string.Empty, TestId = "other" });
             if (decorated)
             {
-                Lumyte.UI.Compose.Padding.Sides(13, 7, 2, 3)(editor);
-                Lumyte.UI.Compose.Border.Stroke(new(1, 0, 0, 1), 0)(editor);
+                Lumyte.UI.CoreCompose.Padding.Sides(13, 7, 2, 3)(editor);
+                Lumyte.UI.CoreCompose.Border.Stroke(new(1, 0, 0, 1), 0)(editor);
             }
 
-            Surface = new(virtualized ? Collections.Compose.ListBox<int>(items: Enumerable.Range(0, 1000).ToArray(), keySelector: item => item.ToString(CultureInfo.InvariantCulture), itemTemplate: item => item == 0 ? editor : Lumyte.UI.Compose.SizedBox(height: 20), height: 60, virtualization: new Collections.UiItemVirtualization(20, 0)) : scrolled ? Lumyte.UI.Compose.ScrollView(controller: Scroll)[Lumyte.UI.Compose.Stack()[editor, Lumyte.UI.Compose.SizedBox(height: 600)]] : multipleEditors ? Lumyte.UI.Compose.Stack()[editor, other] : editor);
+            Surface = new(virtualized ? Collections.Compose.ListBox<int>(items: Enumerable.Range(0, 1000).ToArray(), keySelector: item => item.ToString(CultureInfo.InvariantCulture), itemTemplate: item => item == 0 ? editor : Lumyte.UI.CoreCompose.SizedBox(height: 20), height: 60, virtualization: new Collections.UiItemVirtualization(20, 0)) : scrolled ? Lumyte.UI.CoreCompose.ScrollView(controller: Scroll)[Lumyte.UI.CoreCompose.Stack()[editor, Lumyte.UI.CoreCompose.SizedBox(height: 600)]] : multipleEditors ? Lumyte.UI.CoreCompose.Stack()[editor, other] : editor);
             if (panel != 0)
             {
                 Surface.Dispose();

@@ -193,7 +193,7 @@ public static class SiteNavigation
         ("レイアウトとスタイリング", [
             ("layout", "余白を取り、部品を並べる"),
             ("concepts/layout", "サイズとクリック範囲を揃える"),
-            ("styling", "文字・配色・枠・余白を調整する"),
+            ("styling", "テーマとStyleの継承"),
         ]),
         ("レシピ集", [
             ("recipes", "複数の部品を組み合わせる"),

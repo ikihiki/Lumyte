@@ -13,9 +13,7 @@
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 var notify = Signal.Create(false);
 var alert = Signal.Create(65d);
@@ -24,15 +22,15 @@ return UiPreview.WithText(font =>
 {
     Widget Volume(string name, Signal<double> level) =>
         Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
-            Text(value: $"{name} {level.Value}%", width: 124, layoutProvider: font),
+            Text(value: $"{name} {level.Value}%", width: 124),
             Slider(max: 100, step: 5, width: 156, height: 26, value: level.Value,
                 automationName: name, onChanged: v => level.Value = v)];
 
     return Stack(spacing: 6, with: [Padding.All(10)])[
-        Text(value: notify.Value ? "設定" : "設定（通知オフ）", height: 22, layoutProvider: font),
+        Text(value: notify.Value ? "設定" : "設定（通知オフ）", height: 22),
         Switch(isOn: notify.Value, onChanged: v => notify.Value = v,
             height: 26, width: 208, automationName: "通知")[
-            Text(value: notify.Value ? "通知：オン" : "通知：オフ", layoutProvider: font)],
+            Text(value: notify.Value ? "通知：オン" : "通知：オフ")],
         Volume("通知音", alert),
         Volume("音楽", music)];
 });

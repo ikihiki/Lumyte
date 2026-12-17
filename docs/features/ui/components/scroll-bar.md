@@ -11,7 +11,6 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 var scroll = new ScrollController();
 return UiPreview.Show(() =>

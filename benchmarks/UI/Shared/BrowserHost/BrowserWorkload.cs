@@ -4,7 +4,7 @@ using Lumyte.Signals;
 using Lumyte.UI.Application;
 using Lumyte.UI.Application.Browser;
 using Lumyte.UI.Automation;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.BrowserBenchmarkHost;
 
@@ -102,11 +102,11 @@ public static partial class BrowserWorkload
         builder.UseRoot(context =>
         {
             _context = context;
-            Definitions.Stack root = Stack();
-            var rows = new List<Definitions.Widget>();
+            Lumyte.UI.CoreCompose.Definitions.Stack root = Stack();
+            var rows = new List<Lumyte.UI.Widget>();
             for (int row = 0; row < elements / 20; row++)
             {
-                Definitions.Stack line = Stack(orientation: UiOrientation.Horizontal);
+                Lumyte.UI.CoreCompose.Definitions.Stack line = Stack(orientation: UiOrientation.Horizontal);
                 line.Children.Initialize(Enumerable.Range(0, 20).Select(column => Rectangle(
                     width: 20,
                     height: 10,

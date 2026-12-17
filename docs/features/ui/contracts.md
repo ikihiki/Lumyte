@@ -42,6 +42,7 @@ frame ownerはpreparedとrendererだけを所有します。GPU完了後、comma
 
 <!-- lumyte:declarations -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Input.Abstractions;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.Automation;
@@ -58,7 +59,7 @@ internal static class UiAutomationExercise
         surface = new(Build());
         return surface;
 
-        Definitions.Widget Build() => Panel()[Stack(spacing: 8)[Button(testId: "save", automationName: "保存", width: 160, height: 80, onClick: Save)[Rectangle(width: 160, height: 80, fill: new SRgba<float>(0.2f, 0.5f, 0.9f, 1))], new UiSavedIndicator { IsVisible = saved }]];
+        Widget Build() => Panel()[Stack(spacing: 8)[Button(testId: "save", automationName: "保存", width: 160, height: 80, onClick: Save)[Rectangle(width: 160, height: 80, fill: new SRgba<float>(0.2f, 0.5f, 0.9f, 1))], new UiSavedIndicator { IsVisible = saved }]];
 
         void Save()
         {
@@ -89,6 +90,7 @@ internal static class UiAutomationExercise
 
 <!-- lumyte:declarations -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
@@ -125,7 +127,7 @@ internal static class UiGraphExercise
             byte[]? first = null;
             for (int frame = 0; frame < 3; frame++)
             {
-                Definitions.Widget root = frame == 2 ? Panel() : Panel()[Stack(orientation: UiOrientation.Horizontal)[Rectangle(width: frame == 0 ? 8 : 28, height: 12), Rectangle(width: 16, height: 12, fill: new SRgba<float>(1, 0, 0, 0.5f))]];
+                Widget root = frame == 2 ? Panel() : Panel()[Stack(orientation: UiOrientation.Horizontal)[Rectangle(width: frame == 0 ? 8 : 28, height: 12), Rectangle(width: 16, height: 12, fill: new SRgba<float>(1, 0, 0, 0.5f))]];
                 using var surface = new UiSurface(root);
                 surface.SetViewport(new(64, 32));
                 surface.UpdateLayout();
@@ -1333,6 +1335,7 @@ internal sealed class UiHostedDrawingSource(Func<UiWindowSourceSnapshot> capture
 
 <!-- lumyte:declarations -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Input.Abstractions;
@@ -1442,7 +1445,7 @@ internal sealed class UiPopupExercise : IAsyncDisposable
             Console.WriteLine($"Popup clicks: {Clicks}");
         }
 
-        Definitions.Widget BuildChild() => Button(width: 90, height: 30, testId: "child-save", onClick: Save)[Rectangle(width: 90, height: 30, fill: new SRgba<float>(1, 0, 0, 1))];
+        Widget BuildChild() => Button(width: 90, height: 30, testId: "child-save", onClick: Save)[Rectangle(width: 90, height: 30, fill: new SRgba<float>(1, 0, 0, 1))];
 
         void OpenChild()
         {
@@ -1452,7 +1455,7 @@ internal sealed class UiPopupExercise : IAsyncDisposable
             }
         }
 
-        Definitions.Widget BuildMenu() => Stack(orientation: UiOrientation.Vertical)[
+        Widget BuildMenu() => Stack(orientation: UiOrientation.Vertical)[
             Button(width: 160, height: 32, testId: "popup-save", automationName: "Popup save", onClick: Save)[Rectangle(width: 160, height: 32, fill: new SRgba<float>(0, 1, 0, 1))],
             Button(width: 160, height: 32, testId: "submenu", onClick: OpenChild)[Rectangle(width: 160, height: 32, fill: new SRgba<float>(0.8f, 0.4f, 0, 1))]];
 
@@ -1958,7 +1961,7 @@ using Lumyte.Mathematics.Colors;
 namespace Lumyte.UI.SampleSupport;
 
 // Passive indicator configuration; callers rebuild the declaration when visibility changes.
-internal sealed class UiSavedIndicator : Compose.Definitions.Rectangle
+internal sealed class UiSavedIndicator : CoreCompose.Definitions.Rectangle
 {
     internal UiSavedIndicator()
     {

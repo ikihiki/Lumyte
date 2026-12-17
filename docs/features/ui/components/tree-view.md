@@ -8,17 +8,16 @@
 
 <!-- lumyte:example id=try-tree-view kind=drawing2d -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.UI.Collections;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     TreeView<string>(roots: new[] { "資料" }, keySelector: item => item,
         hasChildren: item => item == "資料",
         childrenSelector: _ => new[] { "見積書.pdf", "請求書.pdf" }, height: 144)[
         TreeViewFactory<string>().Item()[
-            (item, _) => Text(value: item, height: 36, layoutProvider: font)]
+            (item, _) => Text(value: item, height: 36)]
     ]);
 ```
 

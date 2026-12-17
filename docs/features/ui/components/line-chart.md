@@ -13,7 +13,6 @@ using Lumyte.UI.Charts;
 using static Lumyte.UI.Charts.Compose;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var orders = new ChartSeries("orders", "注文数", new ChartPoint[] {
     new(1, 20), new(2, 8), new(3, 24)
@@ -53,8 +52,8 @@ var orders = new ChartSeries("orders", "注文数", new ChartPoint[] {
 return UiPreview.WithLabels((light, dark) =>
     LineChart(viewport: new ChartViewport(1, 3, 0, 30),
         series: new[] { orders }, width: 300, height: 164,
-        axes: new ChartAxes(light.ConstantValue!, formatY: value => $"{value:G3}件"),
-        legend: new ChartLegendOptions(light.ConstantValue!),
+        axes: new ChartAxes(light!, formatY: value => $"{value:G3}件"),
+        legend: new ChartLegendOptions(light!),
         with: [Align.Center()]));
 ```
 
@@ -85,7 +84,7 @@ var orders = new ChartSeries("orders", "注文数", new ChartPoint[] {
 return UiPreview.WithLabels((light, dark) =>
     LineChart(viewport: new ChartViewport(1, 3, 0, 30),
         series: new[] { orders }, width: 320, height: 180,
-        inspection: new ChartInspection(dark.ConstantValue!,
+        inspection: new ChartInspection(dark!,
             format: point => $"{point.SeriesName}: {point.Y:G3}件")));
 ```
 

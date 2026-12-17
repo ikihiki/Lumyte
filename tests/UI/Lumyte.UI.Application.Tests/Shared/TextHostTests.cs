@@ -34,7 +34,7 @@ public sealed partial class TextHostTests
         }
     }
 
-    private sealed class SignalChildren : Lumyte.UI.Compose.Definitions.Panel
+    private sealed class SignalChildren : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         private readonly UiArgument<bool> _show;
         private bool _showValue;
@@ -52,7 +52,7 @@ public sealed partial class TextHostTests
 
         protected override bool RebuildsChildren => true;
 
-        protected override Lumyte.UI.Compose.Definitions.Widget RebuildDeclaration(UiWidgetRebuildContext context) => new SignalChildren(_show);
+        protected override Lumyte.UI.Widget RebuildDeclaration(UiWidgetRebuildContext context) => new SignalChildren(_show);
     }
 
     private sealed class Driver(Backend backend) : UiApplicationDriver
@@ -209,7 +209,7 @@ public sealed partial class TextHostTests
 
     private sealed class LayoutProvider : IUiTextLayoutProvider
     {
-        public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth) => new Layout(document);
+        public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null) => new Layout(document);
     }
 
     private sealed class Layout(TextDocumentSnapshot document) : UiTextLayout

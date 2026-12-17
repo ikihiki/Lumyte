@@ -13,16 +13,15 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var first = Signal.Create(0);
 var second = Signal.Create(0);
 return UiPreview.WithText(font =>
 {
-    Lumyte.UI.Compose.Definitions.Widget Order(string item, Signal<int> count) =>
+    Lumyte.UI.Widget Order(string item, Signal<int> count) =>
         Button(width: 208, height: 44, onClick: () => count.Value++)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.43f, 0.4f, 1))],
-            Text(value: $"{item}　{count.Value} 点　＋", layoutProvider: font, with: [Align.Center()])];
+            Text(value: $"{item}　{count.Value} 点　＋", with: [Align.Center()])];
 
     return Stack(spacing: 12, with: [Padding.All(12)])[
         Order("ノート", first), Order("鉛筆", second)];
@@ -136,10 +135,11 @@ void Check(string expected)
 
 <!-- lumyte:declarations -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Composition;
 using Lumyte.Signals;
 using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.UI.Functions.Sample;
 

@@ -1,7 +1,7 @@
 using Lumyte.Signals;
 using Xunit;
 using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Collections.Tests;
 
@@ -15,7 +15,7 @@ public sealed class DataGridTests
         var height = Signal.Create<float?>(100);
         var owners = new List<Compose.Definitions.DataGrid<int>>();
         int cells = 0;
-        Lumyte.UI.Compose.Definitions.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
+        Lumyte.UI.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
         {
             owners.Add(owner);
             cells++;
@@ -52,8 +52,8 @@ public sealed class DataGridTests
     public void StableProjectionDoesNotMutateSource()
     {
         int[] source = [3, 1, 2];
-        Lumyte.UI.Compose.Definitions.Widget Header(DataGridColumn<int> column, Compose.Definitions.DataGrid<int> owner) => SizedBox();
-        Lumyte.UI.Compose.Definitions.Widget Cell(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner) => SizedBox();
+        Lumyte.UI.Widget Header(DataGridColumn<int> column, Compose.Definitions.DataGrid<int> owner) => SizedBox();
+        Lumyte.UI.Widget Cell(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner) => SizedBox();
         Compose.Definitions.DataGrid<int> declaration = DataGrid<int>(items: source, keySelector: value => value.ToString(System.Globalization.CultureInfo.InvariantCulture), columns: new[] { new DataGridColumn<int>("value", "Value", comparer: Comparer<int>.Default) })[
             DataGridFactory<int>().Header()[Header],
             DataGridFactory<int>().Cell()[Cell]];
@@ -105,7 +105,7 @@ public sealed class DataGridTests
         var height = Signal.Create<float?>(100);
         var selection = Signal.Create<string?>("2");
         var owners = new List<Compose.Definitions.DataGrid<int>>();
-        Lumyte.UI.Compose.Definitions.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
+        Lumyte.UI.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
         {
             owners.Add(owner);
             return SizedBox();
@@ -143,7 +143,7 @@ public sealed class DataGridTests
         bool fail = false;
         int sorts = 0;
         int widths = 0;
-        Lumyte.UI.Compose.Definitions.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner) => fail ? throw new InvalidOperationException("cell") : SizedBox();
+        Lumyte.UI.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner) => fail ? throw new InvalidOperationException("cell") : SizedBox();
         Compose.Definitions.DataGrid<int> declaration = DataGrid<int>(items: new[] { 2, 1, 0 }, keySelector: Key, columns: Columns(), onSortChanged: _ => sorts++, onColumnWidthChanged: (_, _) => widths++)[
             DataGridFactory<int>().Header()[Header], DataGridFactory<int>().Cell()[Render]];
         using var surface = new UiSurface(declaration);
@@ -173,7 +173,7 @@ public sealed class DataGridTests
     [Fact]
     public void ConstantTemplatesRespectExclusiveOwnership()
     {
-        Lumyte.UI.Compose.Definitions.Widget fixedCell = SizedBox();
+        Lumyte.UI.Widget fixedCell = SizedBox();
         Compose.Definitions.DataGrid<int> declaration = DataGrid<int>(items: new[] { 0, 1 }, keySelector: Key, columns: Columns())[
             DataGridFactory<int>().Header()[Header], DataGridFactory<int>().Cell()[fixedCell]];
         using var surface = new UiSurface(declaration);
@@ -262,7 +262,7 @@ public sealed class DataGridTests
     public void CellRevealClipsColumnsAndRollsBackBothAxesOnFactoryFailure()
     {
         bool fail = false;
-        Lumyte.UI.Compose.Definitions.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner) => fail && cell.Row >= 990 ? throw new InvalidOperationException("row") : SizedBox();
+        Lumyte.UI.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner) => fail && cell.Row >= 990 ? throw new InvalidOperationException("row") : SizedBox();
         Compose.Definitions.DataGrid<int> declaration = DataGrid<int>(items: Enumerable.Range(0, 1000).ToArray(), keySelector: Key, columns: new[] { new DataGridColumn<int>("first", "First", 160), new DataGridColumn<int>("last", "Last", 160) }, height: 100, virtualization: new UiItemVirtualization(20, 0))[
             DataGridFactory<int>().Header()[Header], DataGridFactory<int>().Cell()[Render]];
         using var surface = new UiSurface(declaration);
@@ -295,7 +295,7 @@ public sealed class DataGridTests
     public void ZeroViewportDoesNotConstructCells(float width, float height)
     {
         int cells = 0;
-        Lumyte.UI.Compose.Definitions.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
+        Lumyte.UI.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
         {
             cells++;
             return SizedBox();
@@ -384,7 +384,7 @@ public sealed class DataGridTests
     public void CellRevealBeforeInitialViewportUsesOnlyFinalRange()
     {
         int cells = 0;
-        Lumyte.UI.Compose.Definitions.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
+        Lumyte.UI.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
         {
             cells++;
             return SizedBox();
@@ -419,7 +419,7 @@ public sealed class DataGridTests
     public void DuplicateColumnsAndOverflowRejectBeforeFactories()
     {
         int factories = 0;
-        Lumyte.UI.Compose.Definitions.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
+        Lumyte.UI.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
         {
             factories++;
             return SizedBox();
@@ -438,7 +438,7 @@ public sealed class DataGridTests
     public void EmptyRowsHaveNoCellRealizations()
     {
         int cells = 0;
-        Lumyte.UI.Compose.Definitions.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
+        Lumyte.UI.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
         {
             cells++;
             return SizedBox();
@@ -470,7 +470,7 @@ public sealed class DataGridTests
             return Key(value);
         }
 
-        Lumyte.UI.Compose.Definitions.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
+        Lumyte.UI.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
         {
             realized.Add(cell.Row);
             Assert.Equal("original", cell.Column.Key);
@@ -494,7 +494,7 @@ public sealed class DataGridTests
     {
         var height = Signal.Create<float?>(100);
         var owners = new List<Compose.Definitions.DataGrid<int>>();
-        Lumyte.UI.Compose.Definitions.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
+        Lumyte.UI.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
         {
             owners.Add(owner);
             return SizedBox();
@@ -554,7 +554,7 @@ public sealed class DataGridTests
         var rows = Signal.Create<IReadOnlyList<int>>(new[] { 2, 1, 0 });
         var owners = new List<Compose.Definitions.DataGrid<int>>();
         var values = new List<int>();
-        Lumyte.UI.Compose.Definitions.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
+        Lumyte.UI.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
         {
             owners.Add(owner);
             values.Add(cell.Row);
@@ -639,7 +639,7 @@ public sealed class DataGridTests
     public void CellContentSignalKeepsFocusedCellAndAcceptedOrdering()
     {
         var content = Signal.Create<float?>(10);
-        Lumyte.UI.Compose.Definitions.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
+        Lumyte.UI.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner)
         {
             bool initial = content.Value == 10;
             return initial ? SizedBox(height: 10) : Rectangle(fill: new Lumyte.Mathematics.Colors.SRgba<float>(1, 0, 0, 1), height: 12);
@@ -660,7 +660,7 @@ public sealed class DataGridTests
         surface.UpdateLayout();
         UiAutomationNode focused = Assert.Single(surface.CaptureAutomationSnapshot().Nodes, node => node.IsFocused);
         Assert.Equal(new UiGridCellState("1", "second", 1, 1), focused.GridCell);
-        Assert.IsType<Lumyte.UI.Compose.Definitions.Rectangle>(surface.FindElement(focused.Id)!.Children[0].Children[0].Children[0].Widget);
+        Assert.IsType<Lumyte.UI.CoreCompose.Definitions.Rectangle>(surface.FindElement(focused.Id)!.Children[0].Children[0].Children[0].Widget);
         Assert.Equal("1", grid.SelectedKey);
         Assert.Equal(DataGridSortDirection.Ascending, grid.Sort.Direction);
     }
@@ -765,7 +765,7 @@ public sealed class DataGridTests
     {
         bool fail = false;
         var headerHeight = Signal.Create(28f);
-        Lumyte.UI.Compose.Definitions.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner) => fail ? throw new InvalidOperationException("cell") : SizedBox();
+        Lumyte.UI.Widget Render(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner) => fail ? throw new InvalidOperationException("cell") : SizedBox();
         Compose.Definitions.DataGrid<int> declaration = DataGrid<int>(items: Enumerable.Range(0, 1000).ToArray(), keySelector: Key, columns: Columns(), height: 100, headerHeight: headerHeight, virtualization: new UiItemVirtualization(20, 1))[
             DataGridFactory<int>().Header()[Header], DataGridFactory<int>().Cell()[Render]];
         using var surface = new UiSurface(declaration);
@@ -841,7 +841,7 @@ public sealed class DataGridTests
     public void HeaderTemplateSignalUpdatesOwnedDisplayWithoutInferringNames()
     {
         var mode = Signal.Create(false);
-        Lumyte.UI.Compose.Definitions.Widget RenderHeader(DataGridColumn<int> column, Compose.Definitions.DataGrid<int> owner)
+        Lumyte.UI.Widget RenderHeader(DataGridColumn<int> column, Compose.Definitions.DataGrid<int> owner)
         {
             bool filled = mode.Value;
             return filled ? Rectangle(fill: new Lumyte.Mathematics.Colors.SRgba<float>(1, 0, 0, 1)) : SizedBox();
@@ -856,7 +856,7 @@ public sealed class DataGridTests
         surface.UpdateLayout();
         UiAutomationNode header = Assert.Single(surface.CaptureAutomationSnapshot().Nodes, node => node.Role == UiRole.Button);
         Assert.Equal("Stable name", header.Name);
-        Assert.IsType<Lumyte.UI.Compose.Definitions.Rectangle>(surface.FindElement(header.Id)!.Children[0].Children[0].Children[0].Widget);
+        Assert.IsType<Lumyte.UI.CoreCompose.Definitions.Rectangle>(surface.FindElement(header.Id)!.Children[0].Children[0].Children[0].Widget);
         Assert.Equal(100, Assert.IsType<DataGridElement<int>>(surface.RootElement).ColumnWidths[0]);
     }
 
@@ -864,9 +864,9 @@ public sealed class DataGridTests
 
     private static DataGridColumn<int>[] Columns() => [new("first", "First", 100, comparer: Comparer<int>.Default), new("second", "Second", 100)];
 
-    private static Lumyte.UI.Compose.Definitions.Widget Header(DataGridColumn<int> column, Compose.Definitions.DataGrid<int> owner) => SizedBox();
+    private static Lumyte.UI.Widget Header(DataGridColumn<int> column, Compose.Definitions.DataGrid<int> owner) => SizedBox();
 
-    private static Lumyte.UI.Compose.Definitions.Widget Cell(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner) => SizedBox();
+    private static Lumyte.UI.Widget Cell(DataGridCellContext<int> cell, Compose.Definitions.DataGrid<int> owner) => SizedBox();
 
     private static Compose.Definitions.DataGrid<int> CreateGrid() => DataGrid<int>(items: Enumerable.Range(0, 1000).ToArray(), keySelector: Key, columns: Columns(), height: 100, virtualization: new UiItemVirtualization(20, 1))[
         DataGridFactory<int>().Header()[Header], DataGridFactory<int>().Cell()[Cell]];

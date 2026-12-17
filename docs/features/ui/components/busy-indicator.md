@@ -10,7 +10,6 @@
 ```csharp
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.Show(() =>
     BusyIndicator(automationName: "読み込み中", width: 40, height: 40,

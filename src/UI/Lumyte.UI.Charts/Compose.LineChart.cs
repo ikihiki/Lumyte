@@ -10,7 +10,7 @@ public static partial class Compose
     {
         /// <summary>A read-only Cartesian X/Y line plot; labels and controls compose outside its body.</summary>
         [Composable]
-        public partial class LineChart : Lumyte.UI.Compose.Definitions.Widget
+        public partial class LineChart : Lumyte.UI.Widget
         {
             private IReadOnlyList<ChartSeries> _series = Array.Empty<ChartSeries>();
 

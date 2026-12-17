@@ -48,9 +48,7 @@ using Lumyte.UI;
 using Lumyte.UI.Application;
 using Lumyte.UI.Media;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.Documentation.Examples;
 
@@ -63,7 +61,7 @@ internal sealed class SettingsScreen
         Signal.Create((Notify: false, Alert: 65d, Music: 30d));
     private readonly Signal<bool> review = Signal.Create(false);
 
-    internal Widget Build(UiArgument<ITextLayoutProvider?> font)
+    internal Widget Build(ITextLayoutProvider font)
     {
         var draft = (Notify: notify.Value, Alert: alert.Value, Music: music.Value);
         bool dirty = draft != saved.Value;
@@ -73,20 +71,20 @@ internal sealed class SettingsScreen
                 Button.Background()[Rectangle(fill: enabled
                     ? new SRgba<float>(0.06f, 0.41f, 0.46f, 1)
                     : new SRgba<float>(0.22f, 0.25f, 0.3f, 1))],
-                Text(value: caption, layoutProvider: font, with: [Align.Center()])];
+                Lumyte.UI.Media.UiTextContext.Provide(font, Text(value: caption, with: [Align.Center()]))];
 
         Widget Volume(string name, Signal<double> level) =>
             Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
-                Text(value: $"{name} {level.Value}%", width: 124, layoutProvider: font),
+                Lumyte.UI.Media.UiTextContext.Provide(font, Text(value: $"{name} {level.Value}%", width: 124)),
                 Slider(max: 100, step: 5, width: 156, height: 26, value: level.Value,
                     automationName: name, onChanged: v => level.Value = v)];
 
         if (review.Value)
         {
             return Stack(spacing: 8, with: [Padding.All(10)])[
-                Text(value: "この内容で保存しますか？", layoutProvider: font),
-                Text(value: draft.Notify ? "通知：オン" : "通知：オフ", layoutProvider: font),
-                Text(value: $"通知音 {draft.Alert}% ／ 音楽 {draft.Music}%", layoutProvider: font),
+                Lumyte.UI.Media.UiTextContext.Provide(font, Text(value: "この内容で保存しますか？")),
+                Lumyte.UI.Media.UiTextContext.Provide(font, Text(value: draft.Notify ? "通知：オン" : "通知：オフ")),
+                Lumyte.UI.Media.UiTextContext.Provide(font, Text(value: $"通知音 {draft.Alert}% ／ 音楽 {draft.Music}%")),
                 Stack(orientation: UiOrientation.Horizontal, spacing: 10)[
                     ActionButton("保存", () => { saved.Value = draft; review.Value = false; }),
                     ActionButton("戻る", () => review.Value = false)]
@@ -94,10 +92,10 @@ internal sealed class SettingsScreen
         }
 
         return Stack(spacing: 6, with: [Padding.All(10)])[
-            Text(value: dirty ? "設定：変更あり" : "設定：保存済み", height: 22, layoutProvider: font),
+            Lumyte.UI.Media.UiTextContext.Provide(font, Text(value: dirty ? "設定：変更あり" : "設定：保存済み", height: 22)),
             Switch(isOn: notify.Value, onChanged: v => notify.Value = v,
                 height: 26, width: 208, automationName: "通知")[
-                Text(value: notify.Value ? "通知：オン" : "通知：オフ", layoutProvider: font)],
+                Lumyte.UI.Media.UiTextContext.Provide(font, Text(value: notify.Value ? "通知：オン" : "通知：オフ"))],
             Volume("通知音", alert),
             Volume("音楽", music),
             Stack(orientation: UiOrientation.Horizontal, spacing: 10)[
@@ -116,7 +114,7 @@ internal sealed class SettingsScreen
                 settings.Build(font),
                 Button(width: 128, height: 36, automationName: "終了", onClick: context.RequestStop)[
                     Button.Background()[Rectangle(fill: new SRgba<float>(0.23f, 0.28f, 0.33f, 1))],
-                    Text(value: "終了", layoutProvider: font, with: [Align.Center()])]]
+                    Lumyte.UI.Media.UiTextContext.Provide(font, Text(value: "終了", with: [Align.Center()]))]]
         ];
     }
 }

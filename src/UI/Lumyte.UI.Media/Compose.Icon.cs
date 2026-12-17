@@ -9,8 +9,8 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>A noninteractive icon; set AutomationName explicitly for meaningful content.</summary>
-        [Composable]
-        public partial class Icon : Lumyte.UI.Compose.Definitions.Widget
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
+        public partial class Icon : Lumyte.UI.Widget
         {
             /// <summary>Initializes a new instance of the <see cref="Icon"/> class.</summary>
             public Icon()

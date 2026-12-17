@@ -1,11 +1,9 @@
-using static Lumyte.UI.Compose;
-
 namespace Lumyte.UI.Tests;
 
 /// <summary>Checks the shared partial-publication foundation before automatic signal subscriptions are introduced.</summary>
 public sealed partial class ElementSubtreeTests
 {
-    private sealed class ChoicePanel : Definitions.Panel
+    private sealed class ChoicePanel : CoreCompose.Definitions.Panel
     {
         protected override UiElement CreateElement() => new ChoiceElement(this);
     }
@@ -27,7 +25,7 @@ public sealed partial class ElementSubtreeTests
         }
     }
 
-    private sealed class UniquePanel : Definitions.Panel
+    private sealed class UniquePanel : CoreCompose.Definitions.Panel
     {
         protected override void ValidateDeclaration(UiWidgetValidationContext context)
         {

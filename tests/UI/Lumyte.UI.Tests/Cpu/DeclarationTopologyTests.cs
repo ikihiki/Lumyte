@@ -1,6 +1,5 @@
 using Xunit;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -13,7 +12,7 @@ public sealed partial class DeclarationTopologyTests
     {
         System.Reflection.ParameterInfo parameter = Assert.Single(Panel.Method.GetParameters(), item => item.Name == "key");
         Assert.Equal(typeof(Lumyte.Composition.Optional<string>), parameter.ParameterType);
-        Assert.Contains(typeof(System.Runtime.CompilerServices.IsExternalInit), typeof(Definitions.Widget).GetProperty("Key")!.SetMethod!.ReturnParameter.GetRequiredCustomModifiers());
+        Assert.Contains(typeof(System.Runtime.CompilerServices.IsExternalInit), typeof(Lumyte.UI.Widget).GetProperty("Key")!.SetMethod!.ReturnParameter.GetRequiredCustomModifiers());
     }
 
     /// <summary>Checks a declaration shared by separate parent branches is validated in each receiver's topology.</summary>
@@ -22,8 +21,8 @@ public sealed partial class DeclarationTopologyTests
     {
         var observed = new List<Widget?>();
         var child = new ParentObserver(observed.Add);
-        Definitions.Panel first = Panel()[child];
-        Definitions.Panel second = Panel()[child];
+        CoreCompose.Definitions.Panel first = Panel()[child];
+        CoreCompose.Definitions.Panel second = Panel()[child];
         using var surface = new UiSurface(Panel()[first, second]);
         Assert.Equal(new Widget[] { first, second }, observed);
         Assert.NotSame(surface.RootElement.Children[0].Children[0], surface.RootElement.Children[1].Children[0]);

@@ -12,8 +12,6 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using Lumyte.UI.Controls;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.Show(() =>
     RangeSlider(value: new SliderRange(0.2, 0.8), width: 240, height: 32,
@@ -69,14 +67,12 @@ using Lumyte.Signals;
 using Lumyte.UI.Controls;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var price = Signal.Create(new SliderRange(200, 800));
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: $"{price.Value.Lower} 円 ～ {price.Value.Upper} 円", layoutProvider: font),
+        Text(value: $"{price.Value.Lower} 円 ～ {price.Value.Upper} 円"),
         RangeSlider(min: 0, max: 1000, step: 50, value: price.Value,
             onChanged: v => price.Value = v, automationName: "価格帯", width: 256, height: 40)
     ]);

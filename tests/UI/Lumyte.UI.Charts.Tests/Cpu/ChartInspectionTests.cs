@@ -205,7 +205,7 @@ public sealed class ChartInspectionTests
     {
         internal List<string> Values { get; } = [];
 
-        public TextLayout2D CreateLayout(string value, float maximumWidth)
+        public TextLayout2D CreateLayout(string value, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null)
         {
             Values.Add(value);
             return TextLayout2D.FromDrawings(value, new(0, 0, Math.Min(80, maximumWidth), 12), new(0, 0, Math.Min(80, maximumWidth), 12), 1, Array.Empty<TextDrawing2D>());

@@ -13,7 +13,6 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 using Lumyte.Documentation.Examples;
 
 var person = Signal.Create("A");
@@ -21,13 +20,13 @@ var version = Signal.Create(1);
 return UiPreview.WithText(font =>
     Stack(spacing: 8, with: [Padding.All(12)])[
         LessonUi.Score(person.Value, version.Value,
-            label => Text(value: label, layoutProvider: font, with: [Align.Center()]),
+            label => Text(value: label, with: [Align.Center()]),
             key: person.Value),
         Button(width: 220, height: 36, onClick: () => version.Value++)[
-            Text(value: "同じ人の表示を更新", layoutProvider: font)],
+            Text(value: "同じ人の表示を更新")],
         Button(width: 220, height: 36,
             onClick: () => person.Value = person.Value == "A" ? "B" : "A")[
-            Text(value: "別の人に交代", layoutProvider: font)]
+            Text(value: "別の人に交代")]
     ]);
 ```
 
@@ -65,7 +64,6 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 using Lumyte.Documentation.Examples;
 
 var user = new UiContextKey<string>();
@@ -73,10 +71,10 @@ var name = Signal.Create("青木");
 return UiPreview.WithText(font =>
     Provide(user, name.Value,
         Stack(spacing: 12, with: [Padding.All(16)])[
-            LessonUi.Greeting(user, text => Text(value: text, layoutProvider: font)),
+            LessonUi.Greeting(user, text => Text(value: text)),
             Button(width: 160, height: 40, onClick: () =>
                 name.Value = name.Value == "青木" ? "田中" : "青木")[
-                Text(value: "利用者を切り替える", layoutProvider: font)]
+                Text(value: "利用者を切り替える")]
         ]));
 ```
 
@@ -105,7 +103,7 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.Documentation.Examples;
 

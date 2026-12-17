@@ -6,7 +6,6 @@ using Lumyte.UI.Application.WebView.Cef;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Lumyte.UI.WebView.UiWebViewHooks;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.WebView.Tests;
 
@@ -186,7 +185,7 @@ public sealed partial class UseWebViewTests
         int closed = 0;
         UiApplicationBuilder builder = Builder();
         builder.UseWindows(_ => [
-            Lumyte.UI.Application.Compose.Window("main", "Main", root: _ => Lumyte.UI.Compose.Panel()),
+            Lumyte.UI.Application.Compose.Window("main", "Main", root: _ => Lumyte.UI.CoreCompose.Panel()),
             Lumyte.UI.Application.Compose.Window(
                 "child",
                 "Child",

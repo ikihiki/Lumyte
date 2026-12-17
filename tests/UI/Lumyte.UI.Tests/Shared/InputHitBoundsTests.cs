@@ -1,6 +1,4 @@
 using System.Numerics;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Tests;
 
@@ -17,7 +15,7 @@ public sealed partial class InputHitBoundsTests
 
     private static bool Down(UiSurface surface, Vector2 position) => surface.Dispatch(new UiPointerInput(0, UiPointerPhase.Down, position));
 
-    private sealed class Target : Definitions.Widget
+    private sealed class Target : Lumyte.UI.Widget
     {
         public TargetElement Runtime { get; private set; } = null!;
 
@@ -42,7 +40,7 @@ public sealed partial class InputHitBoundsTests
         }
     }
 
-    private sealed class OffsetPanel(Vector2 offset) : Definitions.Panel
+    private sealed class OffsetPanel(Vector2 offset) : CoreCompose.Definitions.Panel
     {
         public Vector2 Offset { get; private set; } = offset;
 

@@ -11,14 +11,13 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         Separator(color: SRgba<float>.Gray),
         Image(placeholderSize: new System.Numerics.Vector2(120, 48)),
         Separator(color: SRgba<float>.Gray),
-        Text(value: "画像の読み込み待ち", layoutProvider: font)
+        Text(value: "画像の読み込み待ち")
     ]);
 ```
 

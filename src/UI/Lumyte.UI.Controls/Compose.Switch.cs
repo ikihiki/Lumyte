@@ -1,6 +1,5 @@
 using Lumyte.Composition;
 using Lumyte.Mathematics.Colors;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Controls;
 
@@ -11,7 +10,7 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>A passive Switch declaration.</summary>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class Switch : Widget
         {
             /// <summary>Initializes a new instance of the <see cref="Switch"/> class.</summary>

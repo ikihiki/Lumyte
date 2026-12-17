@@ -6,7 +6,7 @@ using Lumyte.Graphics.RenderGraph;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.SampleSupport;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.UI.IntegrationTests;

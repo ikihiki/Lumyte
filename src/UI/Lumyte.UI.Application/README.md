@@ -29,7 +29,7 @@ Windows Desktop の Direct3D 12 では、`MaximumFramesInFlight` が 2 以上（
 
 Navigationは任意の[Application.Navigation](../Lumyte.UI.Application.Navigation/README.md) packageで提供します。標準Application、各driver、基本DiagnosticsはNavigationを参照しません。
 
-TextBoxはstringとonTextChangedを受け取ります。`UseTextInput`へfont設定済みのIUiTextLayoutProviderを登録すると、hostが対応するWindows TSF/Browser textareaを接続します。OS serviceを各TextBoxへ渡しません。interface型providerのComposition引数は`layoutProvider: new(context.TextLayoutProvider)`と指定します。Linux/Headlessの編集backendは初期対応に含みません。候補表示の方針は`UiApplicationOptions.ImeCandidates`で指定します。
+TextBoxはstringとonTextChangedを受け取ります。`UseTextInput`へfont設定済みのIUiTextLayoutProviderを登録すると、hostが対応するWindows TSF/Browser textareaを接続します。OS serviceを各TextBoxへ渡しません。編集サービスはウィンドウ配下へ継承するため、各TextBoxへの指定は不要です。Linux/Headlessの編集backendは初期対応に含みません。候補表示の方針は`UiApplicationOptions.ImeCandidates`で指定します。
 
 `context.Automation`は通常入力と同じ経路のUiAutomationPageへ渡せます。Popupは`context.PopupOwner`で開き、開いたIDから`GetPopupAutomation(id)`を取得します。Desktop/BrowserのPNG取得は要求時に実際の合成フレームをreadbackし、その対象の可視領域を切り出します。提示imageのCopySourceまたはRGBA8 sRGB中間画像のreadbackが利用できない場合はUnsupportedを返します。
 

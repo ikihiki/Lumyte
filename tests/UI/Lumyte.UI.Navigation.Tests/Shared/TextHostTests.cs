@@ -44,15 +44,15 @@ public sealed partial class TextHostTests
 
         private sealed class Editor(UiPageActivationContext context, LayoutProvider provider) : IUiPageActivation
         {
-            private Definitions.TextBox? _root;
+            private Lumyte.UI.TextEditing.Compose.Definitions.TextBox? _root;
 
             public bool IsPrepared => _root is not null;
 
-            public Lumyte.UI.Compose.Definitions.Widget Root => _root ?? throw new InvalidOperationException();
+            public Lumyte.UI.Widget Root => _root ?? throw new InvalidOperationException();
 
             public IUiPageLeaveGuard? LeaveGuard => null;
 
-            public async ValueTask PrepareAsync(CancellationToken cancellationToken) => _root = await context.Dispatcher.InvokeAsync(() => TextBox(text: context.Destination.Route, layoutProvider: provider), cancellationToken);
+            public async ValueTask PrepareAsync(CancellationToken cancellationToken) => _root = await context.Dispatcher.InvokeAsync(() => Lumyte.UI.TextEditing.UiEditorTextContext.Provide(provider, TextBox(text: context.Destination.Route)), cancellationToken);
 
             public ValueTask RetireAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
 
@@ -157,7 +157,7 @@ public sealed partial class TextHostTests
 
     private sealed class LayoutProvider : IUiTextLayoutProvider
     {
-        public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth) => new Layout(document);
+        public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null) => new Layout(document);
     }
 
     private sealed class Layout(TextDocumentSnapshot document) : UiTextLayout

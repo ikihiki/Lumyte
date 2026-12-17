@@ -1,5 +1,4 @@
 using Lumyte.Composition;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Collections.Tests;
 
@@ -13,7 +12,7 @@ public static partial class OwnershipFunctions
         /// <param name="context">The explicitly provided context key.</param>
         /// <returns>The context-bearing item content.</returns>
         [Composable(Factory = "OwnershipFunctions")]
-        public static Widget ReadContext(UiContextKey<string> context) => Lumyte.UI.Compose.SizedBox(automationName: Lumyte.UI.Compose.UseContext(context), height: 20);
+        public static Widget ReadContext(UiContextKey<string> context) => Lumyte.UI.CoreCompose.SizedBox(automationName: Lumyte.UI.CoreCompose.UseContext(context), height: 20);
 
         /// <summary>Evaluates an application factory during actual subtree preparation.</summary>
         /// <param name="build">The body factory.</param>

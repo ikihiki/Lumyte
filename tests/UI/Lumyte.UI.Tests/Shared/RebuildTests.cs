@@ -1,11 +1,9 @@
-using static Lumyte.UI.Compose;
-
 namespace Lumyte.UI.Tests;
 
 /// <summary>Checks state identity, preparation and lifecycle independently of rendering services.</summary>
 public sealed partial class RebuildTests
 {
-    private class StatefulPanel : Definitions.Panel
+    private class StatefulPanel : CoreCompose.Definitions.Panel
     {
         internal Action? Prepared { get; init; }
 

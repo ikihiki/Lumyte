@@ -3,8 +3,9 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Lumyte.UI;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
+using Widget = Lumyte.UI.Widget;
 
 string label = args.Length > 0 ? args[0] : "current";
 string? output = args.Length > 1 ? args[1] : null;

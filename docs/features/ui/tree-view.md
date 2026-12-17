@@ -10,17 +10,16 @@
 
 <!-- lumyte:example id=branches kind=drawing2d -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.UI.Collections;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     TreeView<string>(roots: new[] { "注文書" }, keySelector: key => key,
         hasChildren: key => key == "注文書",
         childrenSelector: _ => new[] { "東京.pdf", "大阪.pdf" }, height: 144)[
         TreeViewFactory<string>().Item()[
-            (key, _) => Text(value: key, height: 32, layoutProvider: font)]
+            (key, _) => Text(value: key, height: 32)]
     ]);
 ```
 
@@ -55,8 +54,7 @@ using Lumyte.UI.Automation;
 using Lumyte.UI.Collections;
 using Lumyte.UI.Media.Parley;
 using static Lumyte.UI.Application.Compose;
-using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Media.Compose;
+using static Lumyte.UI.Compose;
 
 if (args.Length != 1)
 {
@@ -91,10 +89,10 @@ builder.UseWindows(_ => [Window(
     root: value =>
     {
         context = value;
-        Lumyte.UI.Compose.Definitions.Widget Render(string key, Lumyte.UI.Collections.Compose.Definitions.TreeView<string> owner)
+        Lumyte.UI.Widget Render(string key, Lumyte.UI.Collections.Compose.Definitions.TreeView<string> owner)
         {
             templates++;
-            return Text(value: key, layoutProvider: provider, height: 24);
+            return Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: key, height: 24));
         }
 
         return TreeView<string>(

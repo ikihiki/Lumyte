@@ -1,6 +1,6 @@
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
 
 namespace Lumyte.UI.Tests;
 
@@ -17,7 +17,7 @@ public sealed partial class AsyncSignalTests
         Computed<string?> caption = Signal.Computed(() => signal.Value.HasValue ? signal.Value.Result : "loading");
         var dispatcher = new Dispatcher();
         using var surface = new UiSurface(Button(automationName: caption), dispatcher);
-        Definitions.Widget before = surface.Root;
+        Lumyte.UI.Widget before = surface.Root;
         Assert.Equal("loading", before.AutomationName);
         pending.SetResult("ready");
         await signal.Completion.WaitAsync(TimeSpan.FromSeconds(10));
