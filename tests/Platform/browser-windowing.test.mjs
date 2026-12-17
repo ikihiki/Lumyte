@@ -11,6 +11,7 @@ class Canvas {
         this.tabIndex = -1;
         this.isConnected = true;
         this.listeners = new Map();
+        this.captureListeners = new Map();
         this.gpu = {};
         this.capturedPointers = new Set();
     }
@@ -26,12 +27,27 @@ class Canvas {
     addEventListener(name, callback, options) {
         this.listenerOptions ??= new Map();
         this.listenerOptions.set(name, options);
-        const callbacks = this.listeners.get(name) ?? new Set();
+        const listeners = options === true || options?.capture ? this.captureListeners : this.listeners;
+        const callbacks = listeners.get(name) ?? new Set();
         callbacks.add(callback);
-        this.listeners.set(name, callbacks);
+        listeners.set(name, callbacks);
     }
-    removeEventListener(name, callback) { this.listeners.get(name)?.delete(callback); }
-    dispatch(name, event = {}) { for (const callback of this.listeners.get(name) ?? []) callback(event); }
+    removeEventListener(name, callback, options) {
+        const listeners = options === true || options?.capture ? this.captureListeners : this.listeners;
+        listeners.get(name)?.delete(callback);
+    }
+    dispatch(name, event = {}) {
+        event.type ??= name;
+        event.preventDefault ??= () => {};
+        let stopped = false;
+        event.stopImmediatePropagation = () => { stopped = true; };
+        for (const listeners of [this.captureListeners, this.listeners]) {
+            for (const callback of listeners.get(name) ?? []) {
+                if (stopped) return;
+                callback(event);
+            }
+        }
+    }
     getClientRects() { return this.style.display === "none" ? [] : [this.getBoundingClientRect()]; }
     getBoundingClientRect() { return { left: 10, top: 20, width: this.clientWidth, height: this.clientHeight }; }
     focus() { document.activeElement = this; this.dispatch("focus"); }
@@ -347,4 +363,37 @@ test("detach releases every touch capture and clears the retired input queue", (
     assert.equal(canvas.hasPointerCapture(1), false);
     assert.equal(canvas.hasPointerCapture(2), false);
     assert.deepEqual(JSON.parse(api.drainInput(handle)), []);
+});
+
+
+test("rejected touch Down retires capture and suppresses the physical series until a new Down", () => {
+    for (const busy of [false, true]) {
+        const canvas = new Canvas();
+        const handle = api.attach(canvas, "bridge", 100, 50, true);
+        touchEvent(canvas, "pointerdown", 2);
+        const accepted = JSON.parse(api.drainInput(handle)).find(e => e.type === 7);
+        api.setTextFocusBridge(handle, () => false);
+        handle.textBridgeBusy = busy;
+        touchEvent(canvas, "pointerdown", 1);
+        assert.equal(canvas.hasPointerCapture(1), false);
+        assert.equal(canvas.hasPointerCapture(2), true);
+        assert.deepEqual(JSON.parse(api.drainInput(handle)), []);
+        handle.textBridgeBusy = false;
+        api.setTextFocusBridge(handle, () => true);
+        touchEvent(canvas, "pointermove", 1);
+        touchEvent(canvas, "pointerup", 1);
+        assert.deepEqual(JSON.parse(api.drainInput(handle)), []);
+        touchEvent(canvas, "pointermove", 2);
+        touchEvent(canvas, "pointerup", 2);
+        const retained = JSON.parse(api.drainInput(handle)).filter(e => e.type === 7);
+        assert.deepEqual(retained.map(e => e.phase), [1, 2]);
+        assert.ok(retained.every(e => e.contact === accepted.contact));
+        touchEvent(canvas, "pointerdown", 1);
+        touchEvent(canvas, "pointerup", 1);
+        const fresh = JSON.parse(api.drainInput(handle)).filter(e => e.type === 7);
+        assert.deepEqual(fresh.map(e => e.phase), [0, 2]);
+        assert.notEqual(fresh[0].contact, accepted.contact);
+        api.detach(handle);
+        assert.equal([...canvas.captureListeners.values()].reduce((sum, entries) => sum + entries.size, 0), 0);
+    }
 });
