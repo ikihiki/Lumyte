@@ -99,6 +99,30 @@ class GpuLaneTests(unittest.TestCase):
         self.assertFalse((root / 'UI/Lumyte.UI.Benchmark.Tests/Lumyte.UI.Benchmark.Tests.Gpu.csproj').exists())
         self.assertTrue((root / 'Graphics/Lumyte.Graphics.Presentation.Benchmark.Tests/Lumyte.Graphics.Presentation.Benchmark.Tests.Gpu.csproj').exists())
 
+    def test_fake2d_is_a_shared_backend_neutral_project(self):
+        project = 'tests/Lumyte.Tests.Fake2D/Lumyte.Tests.Fake2D.csproj'
+        source = (ROOT / project).read_text()
+        self.assertEqual(1, source.count('<ProjectReference '))
+        self.assertIn('Lumyte.Graphics.Drawing2D.csproj', source)
+        self.assertIn('<IsTestProject>false</IsTestProject>', source)
+        self.assertIn(project, (ROOT / 'Lumyte.slnx').read_text())
+        self.assertFalse((ROOT / 'tests/Shared/Fake2D.cs').exists())
+        for name in ('Maps/Lumyte.Maps.Session.Tests/Lumyte.Maps.Session.Tests.props',
+                     'Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.props',
+                     'UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.props'):
+            with self.subTest(project=name):
+                props = (ROOT / 'tests' / name).read_text()
+                self.assertIn('Lumyte.Tests.Fake2D.csproj', props)
+                self.assertNotIn('Shared/Fake2D.cs', props)
+
+    def test_ui_cpu_project_does_not_reference_backends_or_sample_hosts(self):
+        props = (ROOT / 'tests/UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.props').read_text()
+        self.assertIn('docs/features/ui/capture-diagnostics.md', props)
+        self.assertIn('Documentation.Declarations.targets', props)
+        for name in ('Lumyte.Graphics.Pipelines.csproj', 'Lumyte.Graphics.Wgpu.csproj',
+                     'Lumyte.Documentation.Runner.csproj'):
+            self.assertNotIn(name, props)
+
     def test_warp_requires_pinned_release_and_software_selection(self):
         self.assertIn('Include="Microsoft.Direct3D.WARP" Version="1.0.23"',
                       (ROOT / 'Directory.Packages.props').read_text())

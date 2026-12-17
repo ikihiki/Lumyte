@@ -1,7 +1,11 @@
 # CPU 2D contract tests
 
-Fake2D is a test-only DrawingCanvas2D spy. It records immutable Drawing2D
-commands, including explicit opacity/blend group boundaries. It does not
+Fake2D is a test-only DrawingCanvas2D spy in the non-test library project
+`tests/Lumyte.Tests.Fake2D/Lumyte.Tests.Fake2D.csproj`. Map session, SVG and UI
+application test projects reference this assembly rather than compiling linked
+copies. Its only direct product reference is `Lumyte.Graphics.Drawing2D`; it does
+not reference Drawing2D.RenderGraph, Pipelines, a GPU backend or a sample host.
+It records immutable Drawing2D commands, including explicit opacity/blend group boundaries. It does not
 rasterize, run shaders, create a native device, or manufacture pixel values.
 
 Upper-layer tests assert the contract sent to Drawing2D: geometry and contours,
@@ -41,3 +45,29 @@ array element contains a complete frame's ordered command descriptions; no
 geometry or paint data is dropped. Inspect with gzip -dc <fixture>. Normal tests
 check both each frame and the final frame count, so omitted iterations cannot
 silently leave unused expected frames.
+
+## Host and render-graph dependencies
+
+The test spy's dependency boundary is narrower than that of the subjects under
+test. `Lumyte.Maps` and `Lumyte.Graphics.Svg` use Drawing2D directly. Map session
+tests also cover `Lumyte.Maps.UI`, whose `MapTileLayer` creates a
+`DrawingPipelineBuilder2D`, and scene/component builder tests exercise actual
+render-graph submission. Their Drawing2D.RenderGraph reference is not required
+by Fake2D.
+
+`Lumyte.UI.Application` owns presentation and image-layer composition.
+`UiImageLayerRenderer` builds the 2D pipeline and appends `DrawingTarget2D` work;
+UI tests also exercise RenderTargetBinding2D/DrawingTargetInfo2D palette
+admission. These contracts require Drawing2D.RenderGraph, not only the command
+model in Drawing2D. Frame lifetime and preview submission tests use
+Graphics.Pipelines through the host's transitive references. Removing a direct
+test ProjectReference does not remove that production dependency.
+
+UI application tests have no direct ProjectReference to Graphics.Pipelines,
+Graphics.Wgpu or Documentation.Runner. Wgpu was unused. Profiling tests
+exercise the observer declared in `docs/features/ui/capture-diagnostics.md`;
+the CPU project compiles only that declaration through the existing
+Documentation.Declarations.targets/compiler tool, rather than referencing the
+entire runnable sample host. Neither Wgpu nor Documentation.Runner is needed
+in the restored dependency graph. Drawing2D.RenderGraph and Graphics.Pipelines
+remain transitive host implementation dependencies; Fake2D does not conceal or emulate them.

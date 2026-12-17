@@ -178,7 +178,9 @@
     <Project Path="src/UI/Lumyte.UI.Windowing/Lumyte.UI.Windowing.csproj" />
     <Project Path="src/UI/Lumyte.UI/Lumyte.UI.csproj" />
   </Folder>
-  <Folder Name="/tests/" />
+  <Folder Name="/tests/">
+    <Project Path="tests/Lumyte.Tests.Fake2D/Lumyte.Tests.Fake2D.csproj" />
+  </Folder>
   <Folder Name="/tests/Platform/">
     <Project Path="tests/Platform/Lumyte.Platform.Windows.TextInput.Tests/Lumyte.Platform.Windows.TextInput.Tests.Integration.csproj" />
     <Project Path="tests/Platform/Lumyte.Platform.Tests/Lumyte.Platform.Tests.csproj" />

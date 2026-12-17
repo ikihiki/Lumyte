@@ -7,6 +7,6 @@
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Svg/Lumyte.Graphics.Svg.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../../Shared/Fake2D.cs" Link="Fixtures/Fake2D.cs" />
+    <ProjectReference Include="../../Lumyte.Tests.Fake2D/Lumyte.Tests.Fake2D.csproj" />
   </ItemGroup>
 </Project>

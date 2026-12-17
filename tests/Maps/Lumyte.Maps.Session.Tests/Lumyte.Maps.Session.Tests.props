@@ -28,7 +28,7 @@
     <ProjectReference Include="../../../src/Core/Lumyte.Resources.Execution/Lumyte.Resources.Execution.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../../Shared/Fake2D.cs" Link="Fixtures/Fake2D.cs" />
+    <ProjectReference Include="../../Lumyte.Tests.Fake2D/Lumyte.Tests.Fake2D.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Condition="'$(LumyteTestCategory)' == 'Cpu'" Include="Fixtures/Fake2D/*.verified.json.gz" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

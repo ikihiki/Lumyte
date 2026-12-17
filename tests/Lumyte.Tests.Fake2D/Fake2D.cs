@@ -8,60 +8,23 @@ namespace Lumyte.Tests;
 
 /// <summary>Records the upper-layer 2D contract without creating a device, preparing shaders or submitting work.</summary>
 /// <remarks>This is a command spy, not a rasterizer: pixel conformance belongs to the Drawing2D GPU suite.</remarks>
-internal sealed class Fake2D : DrawingCanvas2D, IBlendLayerCanvas2D
+public sealed class Fake2D : DrawingCanvas2D, IBlendLayerCanvas2D
 {
     private readonly Stack<LayerFrame> _layers = [];
 
     /// <inheritdoc/>
     protected override int SaveBoundary => _layers.TryPeek(out LayerFrame? layer) ? layer.SaveDepth : 0;
 
-    /// <inheritdoc/>
-    public void BeginOpacityLayer(Rect2D bounds, float opacity) => BeginBlendLayer(bounds, opacity, CompositeMode2D.SrcOver);
-
-    /// <inheritdoc/>
-    public void BeginBlendLayer(Rect2D bounds, float opacity, CompositeMode2D mode)
-    {
-        RequireRecording();
-        if (!float.IsFinite(opacity) || opacity < 0 || opacity > 1 || !Enum.IsDefined(mode))
-        {
-            throw new ArgumentOutOfRangeException(nameof(opacity));
-        }
-
-        var rectangle = new PathBuilder2D();
-        rectangle.MoveTo(new(bounds.X, bounds.Y));
-        rectangle.LineTo(new(bounds.X + bounds.Width, bounds.Y));
-        rectangle.LineTo(new(bounds.X + bounds.Width, bounds.Y + bounds.Height));
-        rectangle.LineTo(new(bounds.X, bounds.Y + bounds.Height));
-        rectangle.Close();
-        AddCommand(new BeginLayer(bounds, opacity, mode, State));
-        _layers.Push(new(State, SaveDepth));
-        State = new(State.Transform, new ClipStack2D([new(rectangle.Build(), State.Transform, FillRule2D.NonZero)]));
-    }
-
-    /// <inheritdoc/>
-    public void EndOpacityLayer()
-    {
-        RequireRecording();
-        if (!_layers.TryPeek(out LayerFrame? layer) || SaveDepth != layer.SaveDepth)
-        {
-            throw new InvalidOperationException("Layer scopes and their inner saves must be balanced.");
-        }
-
-        _layers.Pop();
-        AddCommand(new EndLayer(layer.State));
-        State = layer.State;
-    }
-
     /// <summary>Describes drawing values, excluding preparation identities and redundant axis-aligned clips.</summary>
     /// <param name="command">The command to compare.</param>
     /// <returns>A structural value snapshot, not a rasterized image.</returns>
-    internal static string Describe(DrawingCommand2D command) => Describe(command, false);
+    public static string Describe(DrawingCommand2D command) => Describe(command, false);
 
     /// <summary>Describes commands with an optional normalization of redundant rectangular intersections.</summary>
     /// <param name="command">The drawing command.</param>
     /// <param name="normalizeClips">Whether to compare rectangular clips by their effective intersection.</param>
     /// <returns>The structural drawing contract.</returns>
-    internal static string Describe(DrawingCommand2D command, bool normalizeClips)
+    public static string Describe(DrawingCommand2D command, bool normalizeClips)
     {
         return JsonSerializer.Serialize(Value(command));
 
@@ -237,11 +200,48 @@ internal sealed class Fake2D : DrawingCanvas2D, IBlendLayerCanvas2D
         }
     }
 
+    /// <inheritdoc/>
+    public void BeginOpacityLayer(Rect2D bounds, float opacity) => BeginBlendLayer(bounds, opacity, CompositeMode2D.SrcOver);
+
+    /// <inheritdoc/>
+    public void BeginBlendLayer(Rect2D bounds, float opacity, CompositeMode2D mode)
+    {
+        RequireRecording();
+        if (!float.IsFinite(opacity) || opacity < 0 || opacity > 1 || !Enum.IsDefined(mode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(opacity));
+        }
+
+        var rectangle = new PathBuilder2D();
+        rectangle.MoveTo(new(bounds.X, bounds.Y));
+        rectangle.LineTo(new(bounds.X + bounds.Width, bounds.Y));
+        rectangle.LineTo(new(bounds.X + bounds.Width, bounds.Y + bounds.Height));
+        rectangle.LineTo(new(bounds.X, bounds.Y + bounds.Height));
+        rectangle.Close();
+        AddCommand(new BeginLayer(bounds, opacity, mode, State));
+        _layers.Push(new(State, SaveDepth));
+        State = new(State.Transform, new ClipStack2D([new(rectangle.Build(), State.Transform, FillRule2D.NonZero)]));
+    }
+
+    /// <inheritdoc/>
+    public void EndOpacityLayer()
+    {
+        RequireRecording();
+        if (!_layers.TryPeek(out LayerFrame? layer) || SaveDepth != layer.SaveDepth)
+        {
+            throw new InvalidOperationException("Layer scopes and their inner saves must be balanced.");
+        }
+
+        _layers.Pop();
+        AddCommand(new EndLayer(layer.State));
+        State = layer.State;
+    }
+
     /// <summary>Applies a retained clip under the recorder's current placement without rasterization.</summary>
     /// <param name="path">The immutable clip path.</param>
     /// <param name="rule">The fill rule.</param>
     /// <param name="transform">The retained clip placement.</param>
-    internal void ApplyClip(Path2D path, FillRule2D rule, Matrix3x2 transform)
+    public void ApplyClip(Path2D path, FillRule2D rule, Matrix3x2 transform)
     {
         RequireRecording();
         State = State with { Clip = State.Clip.Add(new(path, transform * State.Transform, rule)) };
@@ -249,7 +249,7 @@ internal sealed class Fake2D : DrawingCanvas2D, IBlendLayerCanvas2D
 
     /// <summary>Completes an immutable snapshot for assertions on painter order, geometry, paint, transforms and clips.</summary>
     /// <returns>The commands emitted by the subject under test.</returns>
-    internal DrawList2D End() => CompleteRecording();
+    public DrawList2D End() => CompleteRecording();
 
     /// <inheritdoc/>
     protected override void ValidateComplete()
@@ -268,11 +268,11 @@ internal sealed class Fake2D : DrawingCanvas2D, IBlendLayerCanvas2D
     /// <param name="Opacity">Opacity applied once to the completed group.</param>
     /// <param name="Mode">The operation against the completed backdrop.</param>
     /// <param name="State">The caller's transform and clip.</param>
-    internal sealed record BeginLayer(Rect2D Bounds, float Opacity, CompositeMode2D Mode, DrawingState2D State) : DrawingCommand2D(State);
+    public sealed record BeginLayer(Rect2D Bounds, float Opacity, CompositeMode2D Mode, DrawingState2D State) : DrawingCommand2D(State);
 
     /// <summary>The isolated group completes before subsequent ordinary commands.</summary>
     /// <param name="State">The restored caller state.</param>
-    internal sealed record EndLayer(DrawingState2D State) : DrawingCommand2D(State);
+    public sealed record EndLayer(DrawingState2D State) : DrawingCommand2D(State);
 
     private sealed record LayerFrame(DrawingState2D State, int SaveDepth);
 }
