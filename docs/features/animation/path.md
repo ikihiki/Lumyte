@@ -4,7 +4,7 @@
 
 ## 動きを比べる
 
-白い点は両端、水色の小さな点は弧の制御点です。1 秒で「直線にする」を切り替え、コインの高さを比べます。前後の時刻では X も比べてみてください。
+白い点は両端、水色の小さな点は弧の制御点です。スライダーを 1 秒に合わせて「直線にする」を切り替え、コインの高さを比べます。前後の時刻では X も比べてみてください。
 
 <!-- lumyte:example id=path kind=drawing2d -->
 ```csharp
@@ -43,7 +43,7 @@ void Draw(Canvas2D canvas, Vector2 value)
     canvas.FillRoundedRect(new Rect2D(value.X - 2, value.Y - 8, 4, 16), 2, SRgba<float>.White);
 }
 
-return MotionPreview.Create(duration, 1, "直線にする", Sample, Draw,
+return MotionPreview.Create(duration, 0, "直線にする", Sample, Draw,
     value => $"X = {value.X:F1} ・ Y = {value.Y:F1}");
 ```
 

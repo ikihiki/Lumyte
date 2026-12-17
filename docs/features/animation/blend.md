@@ -4,7 +4,7 @@
 
 ## 動きを比べる
 
-白い点は混ぜる前の位置、オレンジは結果です。1 秒で切り替えると X は同じまま、Y だけが変わります。「先頭」と終端ではスイッチを切り替えても差がないことを確かめましょう。
+白い点は混ぜる前の位置、オレンジは結果です。スライダーを 1 秒に合わせて切り替えると、X は同じまま Y だけが変わります。「先頭」と終端ではスイッチを切り替えても差がないことを確かめましょう。
 
 <!-- lumyte:example id=blend kind=drawing2d -->
 ```csharp
@@ -40,7 +40,7 @@ void Draw(Canvas2D canvas, Vector2 value)
     canvas.FillCircle(new Vector2(value.X - 4, value.Y - 4), 4, SRgba<float>.White);
 }
 
-return MotionPreview.Create(duration, 1, "下の経路へゆっくり寄せる", Sample, Draw,
+return MotionPreview.Create(duration, 0, "下の経路へゆっくり寄せる", Sample, Draw,
     value => $"下の重み {(value.Y - 38) / 104:P0} ・ Y = {value.Y:F0}");
 ```
 

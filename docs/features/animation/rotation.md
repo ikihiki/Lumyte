@@ -4,7 +4,7 @@
 
 ## 動きを比べる
 
-中間の 1 秒で針が右を向くのを確認し、「角度をそのまま補間」をオンにしてください。針が反対を向きます。再生すると通る方向の違いが分かります。
+スライダーを 1 秒に合わせ、針が右を向くのを確認してから「角度をそのまま補間」をオンにしてください。針が反対を向きます。「先頭」から再生すると通る方向の違いが分かります。
 
 <!-- lumyte:example id=rotation kind=drawing2d -->
 ```csharp
@@ -41,7 +41,7 @@ void Draw(Canvas2D canvas, Vector2 value)
     canvas.FillCircle(center + value * 60, 9, SRgba<float>.Orange);
 }
 
-return MotionPreview.Create(duration, 1, "角度をそのまま補間", Sample, Draw,
+return MotionPreview.Create(duration, 0, "角度をそのまま補間", Sample, Draw,
     value => $"向き ({value.X:F2}, {value.Y:F2})");
 ```
 

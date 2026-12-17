@@ -4,7 +4,7 @@
 
 ## 動きを比べる
 
-0.75 秒の表示で切り替えると、右は左の 3 分の 1 の高さになります。1.5 秒を過ぎると両方とも同じ高さになります。
+スライダーを 0.75 秒に合わせて切り替えると、右は左の 3 分の 1 の高さになります。1.5 秒を過ぎると両方とも同じ高さになります。
 
 <!-- lumyte:example id=stagger kind=drawing2d -->
 ```csharp
@@ -62,7 +62,7 @@ void Draw(Canvas2D canvas, Vector2 value)
         canvas.FillRect(new Rect2D(153, y, 14, 2), SRgba<float>.White);
 }
 
-return MotionPreview.Create(duration, 0.75, "2 本目を 0.5 秒遅らせる", Sample, Draw,
+return MotionPreview.Create(duration, 0, "2 本目を 0.5 秒遅らせる", Sample, Draw,
     value => $"左 {value.X:F0} ・ 右 {value.Y:F0}");
 ```
 

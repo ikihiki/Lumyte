@@ -4,7 +4,7 @@
 
 ## 動きを比べる
 
-1 秒で「初速を半分にする」をオンにしてください。始点と終点は同じですが、頂点の高さが 100 から 50 になります。
+スライダーを 1 秒に合わせて「初速を半分にする」をオンにしてください。始点と終点は同じですが、頂点の高さが 100 から 50 になります。
 
 <!-- lumyte:example id=hermite kind=drawing2d -->
 ```csharp
@@ -37,7 +37,7 @@ void Draw(Canvas2D canvas, Vector2 value)
     canvas.FillCircle(new Vector2(value.X, 138 - value.Y), 13, SRgba<float>.Orange);
 }
 
-return MotionPreview.Create(duration, 1, "初速を半分にする", Sample, Draw,
+return MotionPreview.Create(duration, 0, "初速を半分にする", Sample, Draw,
     value => $"X = {value.X:F0} ・ 高さ {value.Y:F1}");
 ```
 

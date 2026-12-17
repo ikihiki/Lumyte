@@ -250,7 +250,7 @@ URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作
 
 [アニメーションプレイヤー](../../docs/features/animation/player.md)のように、有限の再生時間を持つ例だけ `timeline: new DrawingTimeline(...)` を指定する。現在位置は C# のサンプル時刻を秒で返し、シークでは停止と値の再評価を一緒に行う。再生速度は C# 側で 1 回だけ適用する。描画面のクリックと操作欄の再生ボタンは同じ `click` を呼ぶ。ゲームはタイムラインを指定せず、矢印キーを移動に使えるようにする。
 
-同じ時刻で 2 通りの動きを比べるには [キーフレームの例](../../docs/features/animation/keyframes.md) を参照。`MotionPreview.Create` へ長さ・初期時刻・切り替え名と、値を求める `Sample`、描画の `Draw`、表示用の説明を渡す。違いの見える時刻で停止し、切り替えでは現在位置を保つ。`lumyte:verify` では切り替え前後・再生・終端の結果を確認する。イベントや状態遷移はシークではなく、`kind=signals` のボタンで `ManualClock` を進める。
+同じ時刻で 2 通りの動きを比べるには [キーフレームの例](../../docs/features/animation/keyframes.md) を参照。`MotionPreview.Create` へ長さ・初期時刻（0 秒）・切り替え名と、値を求める `Sample`、描画の `Draw`、表示用の説明を渡す。0 秒で停止した状態から始め、違いの見える時刻は本文で指定する。検証でもその時刻にシークしてから切り替え、現在位置が変わらないことを確かめる。`lumyte:verify` では切り替え前後・再生・終端の結果を確認する。イベントや状態遷移はシークではなく、`kind=signals` のボタンで `ManualClock` を進める。
 
 `features/animation/` のタイムライン付き描画例では、タッチ端末は最初から、ほかの端末は WebGPU を初期化できない場合に SVG を使う。同じ C# の `Record()` から単色の `FillCircle`、`FillRect`、`FillRoundedRect` を記録順に表示し、補間や時間の計算を JS に複製しない。これ以外の命令、変換やクリップを加える場合は `MotionShape` と `drawing2d/motion.js` も拡張し、両方の表示で再生・シーク・リセットを確認する。
 

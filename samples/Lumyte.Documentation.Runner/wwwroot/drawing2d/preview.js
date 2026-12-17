@@ -115,6 +115,7 @@ export function mount(root, host, parameters, loadRuntime) {
         const seek = document.createElement('input');
         seek.type = 'range';
         seek.min = '0';
+        seek.defaultValue = '0';
         seek.step = '0.01';
         seek.setAttribute('aria-label', '時刻（秒）');
         let requested, seeking = false;

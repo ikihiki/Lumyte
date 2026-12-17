@@ -4,7 +4,7 @@
 
 ## 動きを比べる
 
-下の青は 3 秒かけて等速で進む目印です。スイッチを入れると、上のオレンジは 1 秒で右端に着きます。1〜2 秒をシークして、進んでいるのはどちらか確かめてください。
+下の青は 3 秒かけて等速で進む目印です。スライダーを 1.5 秒に合わせてスイッチを入れると、上のオレンジだけが右端に移ります。1〜2 秒の間でスライダーを動かして、どちらが止まっているか確かめてください。
 
 <!-- lumyte:example id=remap kind=drawing2d -->
 ```csharp
@@ -41,7 +41,7 @@ void Draw(Canvas2D canvas, Vector2 value)
     canvas.FillCircle(new Vector2(value.Y, 126), 12, SRgba<float>.SkyBlue);
 }
 
-return MotionPreview.Create(duration, 1.5, "早送り・停止・巻き戻し", Sample, Draw,
+return MotionPreview.Create(duration, 0, "早送り・停止・巻き戻し", Sample, Draw,
     value => $"上 X = {value.X:F0} ・ 下 X = {value.Y:F0}");
 ```
 
