@@ -135,6 +135,11 @@ export function attach(canvas, title, width, height, preserveFocus, ownWheelDefa
         publishTouch(contact, phase, event);
         if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
     };
+    // Rejected Down was never published: retire it without a terminal event.
+    const discardTouch = pointerId => {
+        if (!touches.delete(pointerId)) return;
+        if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
+    };
     const cancelTouches = () => {
         for (const pointerId of [...touches.keys()]) endTouch(pointerId, 3);
     };
@@ -218,15 +223,20 @@ export function attach(canvas, title, width, height, preserveFocus, ownWheelDefa
     window.addEventListener("resize", handle.capture);
     handle.observer = new ResizeObserver(handle.capture);
     handle.observer.observe(canvas);
+    const rejectTextBoundary = event => {
+        if (event.type === "pointerdown" && event.pointerType === "touch") discardTouch(event.pointerId);
+        handle.input.splice(handle.textBoundaryStart ?? handle.input.length);
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return false;
+    };
     handle.runTextFocusBridge = event => {
         if (!handle.textFocusBridge) return true;
-        if (handle.textBridgeBusy) { event.preventDefault(); event.stopImmediatePropagation(); return false; }
+        if (handle.textBridgeBusy) return rejectTextBoundary(event);
         handle.textBridgeBusy = true;
         try {
             if (!handle.textFocusBridge()) {
-                handle.input.splice(handle.textBoundaryStart ?? handle.input.length);
-                event.preventDefault(); event.stopImmediatePropagation();
-                return false;
+                return rejectTextBoundary(event);
             } else if (event.type.startsWith("pointer") && document.activeElement !== canvas && handle.ownsFocus(document.activeElement)) {
                 event.preventDefault();
             }
