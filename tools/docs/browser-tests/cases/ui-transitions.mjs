@@ -210,6 +210,16 @@ try {
         }
         color(await png(), x, y, expected);
     }
+    await evaluate(`(() => {
+        const events = globalThis.__lumyteTransitionPointerTrace = [];
+        for (const type of ["pointermove", "pointerdown", "pointerup", "pointercancel", "lostpointercapture", "focus", "blur"]) {
+            document.addEventListener(type, event => {
+                events.push({ type, x: event.clientX, y: event.clientY, buttons: event.buttons,
+                    target: event.target.tagName, active: document.activeElement?.tagName, hidden: document.hidden });
+                if (events.length > 24) events.shift();
+            }, true);
+        }
+    })()`);
     async function until(expression) {
         const end = Date.now() + 45000;
         while (Date.now() < end) {
@@ -217,13 +227,18 @@ try {
             if (await evaluate(expression)) return;
             await delay(50);
         }
-        assert.fail(`Wait expired: ${expression}; ${await evaluate(`${probe}.GetState()`)}; owner=${await evaluate(`${probe}.GetPopupOwnerState()`)}; popup=${await evaluate(`${probe}.GetPopupState()`)}; visual=${await evaluate(`${probe}.GetVisual()`)}; disposed=${await evaluate(`${probe}.GetDisposed()`)}`);
+        assert.fail(`Wait expired: ${expression}; ${await evaluate(`${probe}.GetState()`)}; owner=${await evaluate(`${probe}.GetPopupOwnerState()`)}; popup=${await evaluate(`${probe}.GetPopupState()`)}; visual=${await evaluate(`${probe}.GetVisual()`)}; disposed=${await evaluate(`${probe}.GetDisposed()`)}; pointer=${await evaluate("JSON.stringify(globalThis.__lumyteTransitionPointerTrace)")}`);
     }
-    const canvasRect = JSON.parse(await evaluate("JSON.stringify(document.querySelector('canvas').getBoundingClientRect().toJSON())"));
     async function click(id) {
         const point = JSON.parse(await evaluate(`${probe}.PointAsync('${id}')`));
         const gated = await evaluate(`${probe}.IsGatedAsync()`);
-        await command("Input.dispatchMouseEvent", { type: "mousePressed", x: canvasRect.x + point[0], y: canvasRect.y + point[1], button: "left", buttons: 1, clickCount: 1 });
+        const canvasRect = JSON.parse(await evaluate("JSON.stringify(document.querySelector('canvas').getBoundingClientRect().toJSON())"));
+        const position = { x: canvasRect.x + point[0], y: canvasRect.y + point[1] };
+        // Move first, as ordinary pointer automation does. DOM dispatch acknowledgement
+        // alone does not establish that the managed host has consumed the position.
+        await command("Input.dispatchMouseEvent", { type: "mouseMoved", ...position, button: "none", buttons: 0 });
+        if (!gated) await until(`${probe}.IsHoveredAsync('${id}')`);
+        await command("Input.dispatchMouseEvent", { type: "mousePressed", ...position, button: "left", buttons: 1, clickCount: 1 });
         try {
             // CDP acknowledges DOM dispatch, not consumption by the managed input frame.
             // Observe the normal press before releasing; deliberately gated clicks must not acquire it.
