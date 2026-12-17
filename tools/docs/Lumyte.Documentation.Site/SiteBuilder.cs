@@ -199,6 +199,7 @@ public static class SiteBuilder
         File.WriteAllText(Path.Combine(output, "examples.js"), Assets.Examples);
         File.WriteAllText(Path.Combine(output, "catalog.js"), Assets.Catalog);
         File.WriteAllText(Path.Combine(output, "playground.js"), Assets.Playground);
+        Assets.WritePlaygroundModules(output);
         File.WriteAllText(Path.Combine(output, "logo.svg"), Assets.Logo);
 
         // Keep the modern theme's search controls and pagination, replace its tokenizer and ranking.

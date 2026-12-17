@@ -15,7 +15,7 @@ namespace Lumyte.Documentation.Examples;
 /// <param name="tap">Optional point-specific activation, distinct from a keyboard click.</param>
 /// <param name="timeline">Optional transport controls for animation lessons.</param>
 /// <param name="texture">Optional sampled image uploaded before recording and owned by this example.</param>
-public sealed class DrawingExample2D(
+public sealed partial class DrawingExample2D(
     Action<Canvas2D> record,
     Func<DrawingExampleState> snapshot,
     Action<Vector2>? pointerMove = null,
