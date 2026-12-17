@@ -482,11 +482,11 @@ try {
     assert.deepEqual(errors,[],'No JS/.NET/WebGPU errors are allowed');
     const result = {status:'passed',signals:signalResults,rectangle:await state(0),circle:await state(1),source:await evaluate(`document.querySelector('footer').textContent`),errors:[...errors]};
     await call('Page.navigate', {url:origin+'/guides/ui/charts/line-chart/'});
-    await wait(`document.readyState==='complete' && document.querySelectorAll('.example-header').length===3`, 'three chart cards');
+    await wait(`document.readyState==='complete' && document.querySelectorAll('.example-header').length===4`, 'four chart cards');
     await verifySourceCode('docs/features/ui/charts/line-chart.md');
     assert.equal(await evaluate(`document.querySelectorAll('iframe').length`), 0, 'Chart sessions must remain on demand');
     const chartResults = [];
-    for (const [index, id] of ['first-line','gaps-and-order','shared-dashboard'].entries()) {
+    for (const [index, id] of ['first-line','gaps-and-order','shared-dashboard','viewport-navigation'].entries()) {
         await evaluate(`document.querySelectorAll('button[data-example-src]')[${index}].click()`);
         await ready(index);
         const pixel = await capture(index, 'chart-' + id);
@@ -502,6 +502,21 @@ try {
         assert.equal(audit.readback,0);
         chartResults.push({id,colored,state:await state(index)});
     }
+    await click(3, 'canvas');
+    await wait(`${frame(3)}.contentWindow.documentationState.Revision===1`, 'chart wheel zoom replay');
+    const zoomedRange = await state(3);
+    assert.ok(zoomedRange.Y < 30 && zoomedRange.X > 0, 'Wheel replay must zoom the owned X range');
+    await click(3, 'canvas');
+    await wait(`${frame(3)}.contentWindow.documentationState.Revision===2`, 'chart drag pan replay');
+    assert.ok((await state(3)).X < zoomedRange.X, 'Drag replay must pan the X range');
+    await capture(3, 'chart-navigation-pan');
+    await click(3, 'canvas');
+    await wait(`${frame(3)}.contentWindow.documentationState.Revision===3`, 'chart zoom out replay');
+    assert.ok(Math.abs((await state(3)).Y - 30) < 0.001, 'Inverse wheel must restore the span');
+    await click(3, 'canvas');
+    await wait(`${frame(3)}.contentWindow.documentationState.Revision===0`, 'chart explicit range reset');
+    assert.equal((await state(3)).X, 0);
+    assert.equal((await state(3)).Y, 30);
     await move(2,319,0);
     await wait(`${frame(2)}.contentWindow.documentationState.X>29`, 'shared chart range movement');
     await evaluate(`${frame(2)}.contentDocument.querySelector('canvas').focus()`);

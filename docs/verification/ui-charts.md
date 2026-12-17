@@ -222,3 +222,24 @@ Plotの例は直接の親としてScaleを含み、単独動作するという�
 - 実Wasmを再publishし、CSP有効のChrome／SwiftShaderで全Browser検証が成功した。
   49部品のPlayground、128初期プレビューの取得、入力・再起動・資源解放を含む。
   新しい5部品の初期画像も目視確認した。
+
+## X/Y独立のzoom／pan
+
+main `bff6af6eb`を基点に、通常のLineChart／ScatterChartへ任意のChartNavigationを追加した。
+Navigationの既定はnull。panAxes／zoomAxesを独立指定し、プロット内でマウスdragとwheelを扱う。
+具体的Chartが操作後の範囲を所有し、OnViewportChangedで外部Signalへ同期できる。
+異なる明示範囲は優先し、同値の設定を再生成する宣言更新やSignalへの通知のechoではdragを維持する。
+
+- Charts CPU：80件成功。軸マスク、zoom基準点、captureと取消、制御されたdrag、軸・凡例の除外、極端な範囲、pan時のScene命令再利用を含む。
+- Documentation CPU：198件成功。入力再生例のzoom・drag・範囲復帰を検査した。
+- Documentation Integration：33件成功。206実行IDを照合した。
+- Wgpuの通常／hosted retained画素比較：1件成功、skipなし。折れ線・散布図それぞれのzoom／panフレームを追加した。
+  GPU検証はLUMYTE_GRAPHICS_GPU_TESTSとLUMYTE_GRAPHICS_INTEGRATION_TESTSを明示的に有効化して実行した。
+- 公開契約のNodeテスト：42件成功。Markdown lint：601ファイル、指摘なし。
+- 実Wasmを再publishし、DocFXは179ページを警告・エラーなしで生成した。
+- Chrome／SwiftShaderのBrowser検証が成功。49 Playgroundと129初期画像を取得し、追加例の4段階の状態変化と実描画を確認した。
+  このカードは固定入力の再生であり、ブラウザーのwheel／押下・解放イベントを拡張したものではない。
+
+Browser検証後に操作設定を値で比較する再評価耐性を補強し、Charts CPU80件を再実行して成功した。
+マウス以外のpan、pinch、キーによる範囲操作、Scale単独へのNavigation公開は対象外。
+Windows・NativeAOT・全solution CIと負荷測定は今回再実施していない。

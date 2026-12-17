@@ -204,3 +204,5 @@ dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/get
 - [LinePlot](features/ui/components/line-plot.md)：ChartScale内に、観測点を入力順に結ぶ線を描きます。
 - [ScatterPlot](features/ui/components/scatter-plot.md)：ChartScale内に、観測した位置の点マーカーを描きます。
 - [ChartLegend](features/ui/components/chart-legend.md)：系列の色・名前と、線や点の記号を表示します。
+
+- [チャートのzoom／pan入力再生](features/ui/charts/line-chart.md#example-viewport-navigation)：通常のwheel・drag入力と明示的な範囲復帰を4段階で試します。

@@ -64,3 +64,9 @@ if (example.Record().Count == 0)
 [チャートAPIの詳細](../charts/reference.md) ／ [使い方ガイド](../charts/line-chart.md) ／ [部品一覧](../components.md)
 
 [宣言](../../../../src/UI/Lumyte.UI.Charts/Compose.ScatterChart.cs)
+
+## 範囲の操作
+
+`navigation: new ChartNavigation()` でマウスドラッグのpanとホイールzoomを有効にします。
+`panAxes`／`zoomAxes`でX/Yを独立指定し、`onViewportChanged`で現在範囲を受け取れます。
+[範囲操作のガイド](../charts/line-chart.md#表示範囲をzoompanする) ／ [引数の詳細](../charts/reference.md#chartnavigationと範囲変更)

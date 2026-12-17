@@ -146,7 +146,7 @@ public sealed partial class HostedRetainedPixelTests
         UiWindowPresentationView top = view with { Window = new(source.SourceId, 2), BoundsInPresentation = new(5, 6, 10, 10), StackingOrder = 1 };
         await using IUiWindowPresentation one = await source.PreparePresentationAsync(view, surface, default);
         await using IUiWindowPresentation two = await source.PreparePresentationAsync(top, overlay, default);
-        for (int frame = 0; frame < 8; frame++)
+        for (int frame = 0; frame < 12; frame++)
         {
             if (frame == 2)
             {
@@ -207,13 +207,45 @@ public sealed partial class HostedRetainedPixelTests
                 Assert.NotNull(Assert.IsType<LineChartElement>(surface.RootElement).Selection);
             }
 
-            top = top with { IsVisible = frame != 3 && frame != 6 && frame != 7 };
+            if (frame == 8 || frame == 10)
+            {
+                var points = new ChartSeries("navigation", "Navigation", new ChartPoint[] { new(0, 0), new(5, 8), new(10, 2) }, new(0, 0, 1, 1));
+                surface.Rebuild(frame == 8
+                    ? Lumyte.UI.Charts.Compose.LineChart(viewport: new ChartViewport(0, 10, 0, 10), series: new[] { points }, navigation: new ChartNavigation())
+                    : Lumyte.UI.Charts.Compose.ScatterChart(viewport: new ChartViewport(0, 10, 0, 10), series: new[] { points }, navigation: new ChartNavigation()));
+                surface.UpdateLayout();
+                surface.Dispatch(new UiWheelInput(new(30, 20), new(0, -100)));
+                surface.UpdateLayout();
+            }
+
+            if (frame == 9 || frame == 11)
+            {
+                surface.Dispatch(new UiPointerInput(11, UiPointerPhase.Down, new(30, 20)));
+                surface.Dispatch(new UiPointerInput(11, UiPointerPhase.Move, new(36, 24)));
+                surface.UpdateLayout();
+                surface.Dispatch(new UiPointerInput(11, UiPointerPhase.Up, new(36, 24)));
+            }
+
+            ChartViewport? navigated = surface.RootElement switch
+            {
+                LineChartElement line => line.Viewport,
+                ScatterChartElement scatter => scatter.Viewport,
+                _ => null,
+            };
+            top = top with { IsVisible = frame != 3 && frame != 6 && frame < 7 };
             two.Update(top);
             using DrawingSnapshot2D scene = source.RecordRetainedFrame(frame == 4 ? 1ul : 0ul);
             source.CompleteFrame();
             if (frame == 7)
             {
                 Assert.NotNull(Assert.IsType<LineChartElement>(surface.RootElement).Selection);
+            }
+
+            if (frame >= 8)
+            {
+                ChartViewport? published = surface.RootElement is LineChartElement line ? line.Viewport : ((ScatterChartElement)surface.RootElement).Viewport;
+                Assert.Equal(navigated, published);
+                Assert.True(published!.MaximumX - published.MinimumX < 10);
             }
 
             var canvas = new Canvas2D();

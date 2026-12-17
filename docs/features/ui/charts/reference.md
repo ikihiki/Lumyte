@@ -120,6 +120,27 @@ interface型のprovider変数をFactoryへ渡す場合は、
 
 [ChartLegendOptions](../../../../src/UI/Lumyte.UI.Charts/ChartLegendOptions.cs) ／ [ChartLegend](../../../../src/UI/Lumyte.UI.Charts/Compose.ChartLegend.cs)
 
+## ChartNavigationと範囲変更
+
+通常Chartの `navigation` は `ChartNavigation?`、既定nullです。指定しない場合は入力を取り込みません。
+`new ChartNavigation(panAxes: ChartNavigationAxes.Both, zoomAxes: ChartNavigationAxes.Both, zoomSensitivity: 0.0025)` で有効にします。
+
+- `panAxes`／`zoomAxes`：`None`・`X`・`Y`・`Both`。独立して有効にする軸を選びます。
+- `zoomSensitivity`：正の有限な `double`。論理wheel pixelごとの指数倍率です。
+- プロット内のマウスドラッグでpanします。押下時にcaptureし、4論理単位を越えてから範囲を変更します。
+- ホイールのY差分が負ならzoom-in、正ならzoom-outです。ポインター下のデータ座標を基準にします。
+- 軸・凡例・プロット外のwheelは扱いません。Touch／Pen、pinch、キーによる範囲操作は未対応です。
+- オーバーフローやゼロ幅となる範囲は適用しません。倍率の指数は一回の入力で-20〜20に制限します。
+- `onViewportChanged`：`Action<ChartViewport>?`、既定null。操作で変化した範囲を通知します。
+  共通Signalへ書き戻して他Chartと同期できます。異なる外部 `viewport` は操作後の範囲を上書きします。
+- `LineChartElement.Viewport`／`ScatterChartElement.Viewport` から現在範囲を参照できます。
+  宣言の値とは独立した状態であり、入力後の次のtree／layout更新で描画へ反映します。
+
+ChartScale／Plotへはこの引数を追加していません。高度な合成では利用側が共通範囲を管理します。
+既定の読み取り表示とInspectionはそのまま使えます。pan中は古い観測点の選択を解除します。
+
+[ChartNavigation](../../../../src/UI/Lumyte.UI.Charts/ChartNavigation.cs) ／ [軸指定](../../../../src/UI/Lumyte.UI.Charts/ChartNavigationAxes.cs) ／ [入力を再生する例](line-chart.md#表示範囲をzoompanする)
+
 ## ChartInspectionと選択状態
 
 通常Chartの `inspection` に `new ChartInspection(labels, hitRadius: 12, format: null)` を指定します。

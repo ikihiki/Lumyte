@@ -134,7 +134,7 @@ Controlsで変更した値は見本とC#コードへ反映されます。
 - 点は入力順に結びます。Xでの自動ソートはしません。`Y = null`は線を途切れさせます。
 - Inspectionは線上の補間値ではなく、表示範囲内の観測点を選びます。同距離では後の系列・点を優先します。
 - 軸・凡例・描画領域外への移動、フォーカス喪失で選択を解除します。
-- `axes`は線形軸です。対数軸、組み込みのzoom／pan、範囲選択はありません。
+- `axes`は線形軸です。対数軸と範囲選択はありません。zoom／panは `navigation` を指定します。
 - 軸ラベルの寸法に応じて内側のプロットが小さくなります。十分な高さと幅を確保してください。
 
 ## 関連部品
@@ -146,3 +146,9 @@ Controlsで変更した値は見本とC#コードへ反映されます。
 [チャートAPIリファレンス](../charts/reference.md) — 散布図、Scale／Plot、軸・凡例・Inspectionの既定値と制約。
 
 [ScatterChart](scatter-chart.md) ／ [ChartScale](chart-scale.md) ／ [LinePlot](line-plot.md) ／ [ScatterPlot](scatter-plot.md) ／ [ChartLegend](chart-legend.md)
+
+## 範囲の操作
+
+`navigation: new ChartNavigation()` でマウスドラッグのpanとホイールzoomを有効にします。
+`panAxes`／`zoomAxes`でX/Yを独立指定し、`onViewportChanged`で現在範囲を受け取れます。
+[範囲操作のガイド](../charts/line-chart.md#表示範囲をzoompanする) ／ [引数の詳細](../charts/reference.md#chartnavigationと範囲変更)
