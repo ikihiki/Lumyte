@@ -162,7 +162,6 @@ surface ID・element ID・viewport・矩形が一致する出力フレームだ�
 完成出力の上限・上書き禁止・取消時回収は注釈ありでも継続します。
 注釈取得・合成に失敗した場合は完成動画を公開しませんが、UI操作の自動再実行もしません。
 
-
 ### ドラッグのポインター注釈
 
 Annotations.ShowにUiVideoAnnotationFeatures.PointerTrailを明示指定すると、
@@ -172,7 +171,8 @@ UiVideoPointerPhase.Down / Move / Up / Cancelは注釈だけで、UI入力は送
 OSカーソル取得やremoteのdrag命令を追加するAPIではありません。
 
 押下中はオレンジ、解放後は水色のポインターを表示し、直近16点までのドラッグ軌跡を重ねます。
-Cancelや対象geometryの変更で軌跡を破棄し、二秒間新しい観測がない場合は新しい画像への表示を止めます。
+対象geometryの変更では古い軌跡だけを破棄し、押下状態はUpまたはCancelまで保持します。
+Cancelでは押下状態と軌跡を破棄し、二秒間新しい観測がない場合は新しい画像への表示を止めます。
 未消費観測は4096件までで、超過は失敗として報告し、不完全な注釈付き動画を公開しません。
 クリック同様、実描画のsurface・element・viewport・矩形が一致しない場合は位置を推測しません。
 

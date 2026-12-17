@@ -231,6 +231,57 @@ public sealed class VideoAnnotationTests
         Assert.Throws<IOException>(() => session.ObservePointer(target, new(10, 10), UiVideoPointerPhase.Move));
     }
 
+    /// <summary>Checks geometry changes clear old trails without releasing a pressed pointer.</summary>
+    /// <param name="viewportChanges">Whether the viewport rather than the bounds changes.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PointerMovePreservesPressAcrossGeometryChanges(bool viewportChanges)
+    {
+        var options = new UiVideoRecordingOptions { Width = 200, Height = 100, Annotations = new() { Show = UiVideoAnnotationFeatures.PointerTrail } };
+        using var session = new VideoAnnotationSession(options, () => { });
+        var target = new UiRemoteExecutionTarget(Guid.NewGuid(), "12", new(0, 0, 100, 50), 100, 50);
+        Capture(target, new(10, 10), UiVideoPointerPhase.Down);
+        Capture(target, new(15, 12), UiVideoPointerPhase.Move);
+        UiRemoteExecutionTarget changed = viewportChanges ? target with { ViewportWidth = 200, ViewportHeight = 100 } : target with { Bounds = new(5, 5, 80, 40) };
+        Capture(changed, new(20, 20), UiVideoPointerPhase.Move);
+        string first = LastDrawing();
+        Assert.Contains("1c&H0080FF", first);
+        Assert.DoesNotContain("1a&HFF&", first);
+        Capture(changed, new(30, 25), UiVideoPointerPhase.Move);
+        string trail = ReadAss().Split(Environment.NewLine).Last(line => line.Contains("1a&HFF&", StringComparison.Ordinal));
+        Assert.Contains(viewportChanges ? "m 20.00 20.00 l 30.00 25.00" : "m 40.00 40.00 l 60.00 50.00", trail);
+        Capture(changed, new(30, 25), UiVideoPointerPhase.Up);
+        Assert.Contains("1c&HFFFF00", LastDrawing());
+        Capture(changed, new(30, 25), UiVideoPointerPhase.Cancel);
+        Capture(changed, new(35, 25), UiVideoPointerPhase.Move);
+        Assert.Contains("1c&HFFFF00", LastDrawing());
+
+        void Capture(UiRemoteExecutionTarget geometry, UiRemotePoint point, UiVideoPointerPhase phase)
+        {
+            session.ObservePointer(geometry, point, phase);
+            byte[] png = Header(200, 100);
+            session.RememberFrame(png, new(geometry.SurfaceId, geometry.ViewportWidth, geometry.ViewportHeight, [geometry]));
+            session.RecordFrame(png);
+        }
+
+        string LastDrawing() => ReadAss().Split(Environment.NewLine).Last(line => line.StartsWith("Dialogue:", StringComparison.Ordinal));
+
+        string ReadAss()
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                session.WriteAss(path);
+                return File.ReadAllText(path);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
     private static byte[] Header(uint width, uint height)
     {
         byte[] png = new byte[24];
