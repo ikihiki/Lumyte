@@ -141,7 +141,7 @@ public sealed partial class UiAutomationDiagnosticsClient : IAsyncDisposable
         }
 
         await CheckCatalogAsync(token);
-        int timeout = operation is "action-get" or "observe-get" ? Math.Min(1000, Options.RpcTimeoutMilliseconds) : Options.RpcTimeoutMilliseconds;
+        int timeout = operation is "action-get" or "observe-get" or "execution-get" ? Math.Min(1000, Options.RpcTimeoutMilliseconds) : Options.RpcTimeoutMilliseconds;
         var invocation = new OperationInvocation(Guid.NewGuid(), "ui.automation", operation, arguments, revision, timeout);
         byte[] body = JsonSerializer.SerializeToUtf8Bytes(invocation, DiagnosticJson.Context.OperationInvocation);
         for (int attempt = 0; ; attempt++)
@@ -240,7 +240,11 @@ public sealed partial class UiAutomationDiagnosticsClient : IAsyncDisposable
                 throw new UiRemoteAutomationException("unsupported-catalog");
             }
 
-            _subsystemVersion = catalog!.Subsystem.SchemaVersion;
+            _executionSupported = catalog!.Operations.Count(operation => operation.Id == "execution-get") == 1
+                && catalog.Operations.Any(operation => operation.Id == "execution-get" && operation.RequiredPermission == DiagnosticPermission.Observe
+                    && operation.Traffic == DiagnosticOperationTraffic.Stream && !operation.RequiresRevision
+                    && Fields(operation.Arguments, "job-id:s") && Fields(operation.Results, "json:s") && operation.Results[0].MaxLength == 32768);
+            _subsystemVersion = catalog.Subsystem.SchemaVersion;
             _catalogChecked = true;
         }
         finally

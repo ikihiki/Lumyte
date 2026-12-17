@@ -16,7 +16,23 @@ public sealed partial class RunnerTests
         Assert.Empty(error);
         string[] ids = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(SampleProgramCatalog.Keys, ids);
-        Assert.Equal(172, ids.Length);
+        Assert.Equal(193, ids.Length);
+        foreach (string lesson in new[]
+        {
+            "tutorial.md#settings-tour", "tutorial/draft.md#settings-start", "tutorial/draft.md#settings-draft",
+            "tutorial/products.md#products-detail", "tutorial/game.md#game-settings", "tutorial/game.md#game-title",
+            "concepts/state.md#recreated-state",
+            "concepts/declarative.md#slot", "concepts/structure.md#filtered-rows", "concepts/layout.md#width",
+            "concepts/lifecycle.md#identity", "concepts/lifecycle.md#greeting",
+            "concepts/sharing.md#linked-counters", "concepts/sharing.md#derived-total",
+        })
+        {
+            Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/" + lesson));
+        }
+
+        Assert.Equal("signals", SampleProgramCatalog.PreviewKind("features/ui/concepts/input.md#focus-order"));
+        Assert.Equal("signals", SampleProgramCatalog.PreviewKind("features/ui/tutorial/game.md#game-commands"));
+
         foreach (string control in new[] { "button", "switch", "slider", "check-box" })
         {
             Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind($"features/ui/components/{control}.md#look-basic"));

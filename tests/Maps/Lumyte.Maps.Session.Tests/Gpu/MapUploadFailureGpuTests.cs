@@ -12,6 +12,7 @@ public sealed partial class MapVisualTests
     /// <summary>Confirmed completion survives submission-dispose failure, while failed waits retain all destination ownership.</summary>
     /// <returns>Actual submission retry and live/disposed texture checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task UploadFailureRecoveryAsync()
     {

@@ -2,6 +2,7 @@ using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Platform.Abstractions;
 using Lumyte.Platform.TextInput.Abstractions;
+using Lumyte.UI.Automation;
 using Lumyte.UI.Windowing;
 
 namespace Lumyte.UI.Application;
@@ -51,6 +52,8 @@ internal abstract class UiApplicationDriver : IAsyncDisposable
     internal virtual ValueTask<bool> UpdateVisualAsync(UiVisualSnapshot image, DrawList2D commands, IReadOnlyList<UiVisualSnapshot> visuals) => ValueTask.FromResult(false);
 
     internal virtual ValueTask<byte[]> CaptureAsync(UiSurface surface, CancellationToken token) => throw new NotSupportedException("This driver does not provide GPU readback.");
+
+    internal virtual async ValueTask<UiAutomationCapturedFrame> CaptureFrameAsync(UiSurface surface, CancellationToken token) => new(await CaptureAsync(surface, token), null);
 
     internal abstract ValueTask InitializeAsync(UiApplication application, IServiceProvider services, bool textInput, CancellationToken cancellationToken);
 

@@ -13,6 +13,7 @@ public sealed partial class MapVisualTests
     /// <summary>Source painter order, mixed sprite profiles and original-id fitted text survive composition.</summary>
     /// <returns>Real two-owner retirement with bitmap/field overlap and fitted pair pixels at three DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task CompositePreparedSpritePixelsAsync()
     {

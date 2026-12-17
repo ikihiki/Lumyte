@@ -10,6 +10,7 @@ public sealed partial class MapVisualTests
     /// <summary>Analytic round strokes match an independent sixteen-sample capsule-union oracle.</summary>
     /// <returns>The real GPU pixel verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task DynamicStrokeMatchesCapsuleOracleAsync()
     {
@@ -21,6 +22,7 @@ public sealed partial class MapVisualTests
     /// <summary>The same analytic stroke and disjoint-cell route works on native WebGPU.</summary>
     /// <returns>The real GPU pixel verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task DynamicStrokeMatchesWebGpuCapsuleOracleAsync()
     {

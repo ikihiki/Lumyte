@@ -4,25 +4,25 @@
 
 部品の見本：[Slider](components/slider.md) ／ [RangeSlider](components/range-slider.md) ／ [NumericBox](components/numeric-box.md)
 
-## 4段階の長さを選ぶ
+## 文字サイズを4段階から選ぶ
 
-上のトラックの別の位置をクリックしてください。下の青い帯は40ずつ伸び縮みします。
+つまみを動かして、小・中・大・特大のどれが選ばれたか確認します。ここでは設定値を選ぶだけで、ページの文字サイズは変わりません。
 
 <!-- lumyte:example id=levels kind=drawing2d -->
 ```csharp
-using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
 using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.Media.Compose;
 
-var level = Signal.Create(2f);
-
-return UiPreview.Show(() =>
+string[] sizes = ["小", "中", "大", "特大"];
+var level = Signal.Create(2);
+return UiPreview.WithText(font =>
     Stack(spacing: 16, with: [Padding.All(16)])[
-        Slider(min: 1, max: 4, step: 1, value: level.Value,
-            width: 200, height: 36, onChanged: value => level.Value = (float)value),
-        Rectangle(width: level.Value * 40, height: 24, fill: SRgba<float>.Blue)
+        Slider(min: 1, max: 4, step: 1, value: (double)level.Value,
+            width: 200, height: 36, onChanged: value => level.Value = (int)value),
+        Text(value: $"文字サイズ：{sizes[level.Value - 1]}", layoutProvider: font)
     ]);
 ```
 

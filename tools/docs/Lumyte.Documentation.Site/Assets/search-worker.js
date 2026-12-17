@@ -19,6 +19,18 @@ const aliases = {
     'progress-bar': ['プログレスバー'],
 };
 
+const learningTerms = {
+    'concepts/sharing': ['状態の共有', '状態を共有する', '導出値', 'Computed'],
+    'concepts/lifecycle': ['状態を残す', '状態の保持', '状態のリセット', 'UseSignal', 'UseContext', 'Context', 'key'],
+    'concepts/structure': ['条件分岐', '繰り返し', 'リスト表示'],
+    'concepts/state': ['イベント処理', '状態管理'],
+    'tutorial/products': ['商品一覧', '商品検索', '絞り込み'],
+    'tutorial/game': ['ゲームメニュー', 'ポーズ', 'HUD'],
+    'tutorial/draft': ['変更を取り消す', '未保存'],
+    'navigation': ['ページを切り替える', '画面を切り替える'],
+    'getting-started': ['クイックスタート', 'UI入門'],
+};
+
 function normalize(s) {
     return s.normalize('NFKC').toLowerCase()
         .replace(/[ぁ-ゖ]/gu, c => String.fromCharCode(c.charCodeAt(0) + 96));
@@ -27,9 +39,10 @@ function normalize(s) {
 function indexPage(page) {
     const title = normalize(page.title.split(' | ')[0]);
     const slug = page.href.match(/^guides\/ui\/components\/([^/]+)\/index\.html$/)?.[1];
+    const guide = page.href.match(/^guides\/ui\/(.+)\/index\.html$/)?.[1];
     const names = slug
         ? [...title.replace(/^ui:/, '').split(/[()]/), ...(aliases[slug] || []).map(normalize)]
-        : [];
+        : (learningTerms[guide] || []).map(normalize);
     const body = normalize([page.keywords, page.summary].join(' '));
     return { page, title, names, body };
 }

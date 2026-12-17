@@ -265,7 +265,7 @@ internal sealed class UiApplicationDiagnosticsParticipant : IUiApplicationPartic
         public ValueTask DisposeAsync() => replacement.DisposeAsync();
     }
 
-    private sealed class RegistrationHost(UiApplicationWindowContext context, UiSurface surface, IUiAutomationHost host) : IUiAutomationHost, IUiAutomationRoutingHost, IUiAutomationTextHost, IUiAutomationImeHost, IUiAutomationScreenshotHost
+    private sealed class RegistrationHost(UiApplicationWindowContext context, UiSurface surface, IUiAutomationHost host) : IUiAutomationHost, IUiAutomationRoutingHost, IUiAutomationTextHost, IUiAutomationImeHost, IUiAutomationFrameScreenshotHost
     {
         public TimeProvider TimeProvider => host.TimeProvider;
 
@@ -298,5 +298,7 @@ internal sealed class UiApplicationDiagnosticsParticipant : IUiApplicationPartic
         public ValueTask<UiImeCandidateResult> ExecuteImeCandidateAsync(UiImeCandidateCommand command, CancellationToken cancellationToken = default) => (host as IUiAutomationImeHost ?? throw new NotSupportedException()).ExecuteImeCandidateAsync(command, cancellationToken);
 
         public ValueTask<byte[]> CapturePngAsync(CancellationToken cancellationToken = default) => (host as IUiAutomationScreenshotHost ?? throw new NotSupportedException()).CapturePngAsync(cancellationToken);
+
+        public async ValueTask<UiAutomationCapturedFrame> CaptureFrameAsync(CancellationToken cancellationToken = default) => host is IUiAutomationFrameScreenshotHost frames ? await frames.CaptureFrameAsync(cancellationToken) : new(await CapturePngAsync(cancellationToken), null);
     }
 }

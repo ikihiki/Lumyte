@@ -15,6 +15,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Wide spans, holes, coincident crossings and large prefix sums retain all sixteen coverage samples.</summary>
     /// <returns>Readback comparisons on Direct3D12 and Wgpu.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task ScanlineCooperativeIntervalsMatchScalarCoverageAsync()

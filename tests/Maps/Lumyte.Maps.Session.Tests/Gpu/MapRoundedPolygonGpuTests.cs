@@ -13,6 +13,7 @@ public sealed partial class MapVisualTests
     /// <summary>Meter-based style rounding reaches actual polygon/hole rasterization with retained equality.</summary>
     /// <returns>Three native DPI readbacks and retained replays.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task RoundedFillStylePixelsAsync()
     {
@@ -51,6 +52,7 @@ public sealed partial class MapVisualTests
     /// <summary>Rounded outer/hole contours retain winding, corner exclusion and retained replay at three DPI scales.</summary>
     /// <returns>Six actual native readbacks; no claim of MapLibre meter-property integration.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task RoundedPolygonPixelsAsync()
     {

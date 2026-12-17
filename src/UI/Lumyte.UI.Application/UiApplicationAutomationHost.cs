@@ -125,23 +125,25 @@ internal class UiApplicationAutomationHost(UiApplication application, Func<UiSur
         }
     }
 
-    private sealed class ScreenshotHost(UiApplication application, Func<UiSurface?> surface) : UiApplicationAutomationHost(application, surface), IUiAutomationScreenshotHost
+    private sealed class ScreenshotHost(UiApplication application, Func<UiSurface?> surface) : UiApplicationAutomationHost(application, surface), IUiAutomationFrameScreenshotHost
     {
-        public async ValueTask<byte[]> CapturePngAsync(CancellationToken cancellationToken = default)
+        public async ValueTask<byte[]> CapturePngAsync(CancellationToken cancellationToken = default) => (await CaptureFrameAsync(cancellationToken)).Png;
+
+        public async ValueTask<UiAutomationCapturedFrame> CaptureFrameAsync(CancellationToken cancellationToken = default)
         {
             long requestId = UiApplicationProfiling.StartCapture();
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);
             Interlocked.Increment(ref _pending);
             try
             {
-                Task<byte[]> capture = await _application.Dispatcher.InvokeAsync(
+                Task<UiAutomationCapturedFrame> capture = await _application.Dispatcher.InvokeAsync(
                 () =>
                 {
                     UiApplicationProfiling.Capture(requestId, 2);
                     long previous = requestId == 0 ? 0 : UiApplicationProfiling.SetCapture(requestId);
                     try
                     {
-                        return _application.Driver.CaptureAsync(_surface() ?? throw new ObjectDisposedException(nameof(UiSurface)), linked.Token).AsTask();
+                        return _application.Driver.CaptureFrameAsync(_surface() ?? throw new ObjectDisposedException(nameof(UiSurface)), linked.Token).AsTask();
                     }
                     finally
                     {
@@ -152,7 +154,7 @@ internal class UiApplicationAutomationHost(UiApplication application, Func<UiSur
                     }
                 },
                 linked.Token);
-                byte[] result = await capture;
+                UiAutomationCapturedFrame result = await capture;
                 UiApplicationProfiling.Capture(requestId, 8);
                 return result;
             }

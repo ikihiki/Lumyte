@@ -11,7 +11,7 @@ LumyteはC#を中心としたゲームエンジンです。UI、2D描画、入�
 
 ## UIを作る
 
-[設定画面のチュートリアル](features/ui/tutorial.md) ／ [部品の見本一覧](features/ui/components.md) ／ [レシピ集](features/ui/recipes.md) ／ [トラブルシューティング](features/ui/troubleshooting.md)
+[クイックスタート](features/ui/getting-started.md) ／ [設定画面を作る](features/ui/tutorial.md) ／ [完成例を選ぶ](features/ui/showcase.md) ／ [部品の見本一覧](features/ui/components.md) ／ [レシピ集](features/ui/recipes.md) ／ [トラブルシューティング](features/ui/troubleshooting.md)
 
 ## ブラウザーで試す
 

@@ -11,6 +11,7 @@ public sealed partial class MapVisualTests
     /// <summary>Nonuniform clipped source fractions survive direct/opacity graphs and retained affine replay.</summary>
     /// <returns>Twelve real native readbacks at three DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task OriginalSourceGradientPixelsAsync()
     {

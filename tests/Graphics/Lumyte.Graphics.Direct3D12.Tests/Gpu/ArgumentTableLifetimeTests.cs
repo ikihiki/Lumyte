@@ -11,7 +11,7 @@ public sealed partial class ArgumentTableLifetimeTests
     [Trait("Execution", "Gpu")]
     public void TableUpdatesBindingInPlaceAndCommandsRetainItsAllocation()
     {
-        using var device = Direct3D12Device.Create(new() { EnableDebugLayer = true });
+        using var device = Direct3D12Device.Create(new() { UseWarp = true, EnableDebugLayer = true });
         using IGraphicsBuffer<uint> firstBuffer = device.CreateBuffer<uint>(new() { Count = 4, Usage = BufferUsage.ShaderRead });
         using IGraphicsBuffer<uint> secondBuffer = device.CreateBuffer<uint>(new() { Count = 4, Usage = BufferUsage.ShaderRead });
         using var table = new Direct3D12ArgumentTable(device, new() { BufferCapacity = 2 });
@@ -56,7 +56,7 @@ public sealed partial class ArgumentTableLifetimeTests
     [Trait("Execution", "Gpu")]
     public void CachedBindingStillValidatesBorrowedResources()
     {
-        using var device = Direct3D12Device.Create();
+        using var device = Direct3D12Device.Create(new() { UseWarp = true, EnableDebugLayer = true });
         using IGraphicsBuffer<uint> buffer = device.CreateBuffer<uint>(new() { Count = 4, Usage = BufferUsage.ShaderRead });
         using var table = new Direct3D12ArgumentTable(device, new() { BufferCapacity = 1 });
         table.WriteBuffer(0, buffer.SliceElements(0, 4));

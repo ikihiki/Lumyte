@@ -14,6 +14,7 @@ public sealed partial class ProfilingTests
     /// <summary>Checks real presenter terminal counters, owner relation and confirmed retirement.</summary>
     /// <returns>The verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task PresenterTerminalCountersAndOwnerRelationAreUniqueAsync()
     {

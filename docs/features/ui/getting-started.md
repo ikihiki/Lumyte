@@ -1,13 +1,13 @@
-# UI：最初のボタン
+# UI：クイックスタート — 最初のボタン
 
-青いボタンを一つ作ります。押すとオレンジになり、もう一度押すと青に戻ります。
+最初に、操作と表示を一つの値でつなぎます。作るのはボタン一つです。押すとオレンジになり、もう一度押すと青に戻ります。
 WebGPU対応のブラウザーで「実行」を選び、色の付いた部分を押してください。
 
 部品の見本：[Button](components/button.md) ／ [Rectangle](components/rectangle.md)
 
 ## ひとつの値で見た目を決める
 
-必要な状態は「点灯中かどうか」だけです。`Signal.Create(false)` で消灯から始めます。
+状態とは、次の操作まで覚えておく値です。ここで必要なのは「点灯中かどうか」だけです。Signal はその値を保持し、変更を読み手に伝える仕組みです。`Signal.Create(false)` で消灯から始めます。
 `Button` は入力を受け、角括弧の中の `Rectangle` はその状態を色で表します。
 
 <!-- lumyte:example id=light kind=drawing2d -->
@@ -52,5 +52,18 @@ if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
 アプリでは `lit` を画面の状態として保持し、`Button(...)[...]` をルートの構築関数から返します。
 [標準のブラウザーホスト](application-browser.md)ではアプリが入力と描画を担当します。
 
-次は[レイアウト](layout.md)で、複数の部品の間に余白を入れてみましょう。
-状態の仕組みは[Signals入門](../signals/README.md)で試せます。
+## チャレンジ：クリック数も表示するには？
+
+<!-- docs:hint -->
+
+オンとオフだけでは、何回押したかを区別できません。
+
+<!-- docs:answer -->
+
+回数を整数で持ち、奇数か偶数かで色を決めれば、オン・オフを別に保存する必要はありません。[数値を共有する例](concepts/sharing.md#example-linked-counters)を試してください。
+
+<!-- docs:end -->
+
+## 次の一歩
+
+[設定画面の完成版を試して作り始める](tutorial.md) ／ [UI の仕組みを先に読む](overview.md) ／ [部品を探す](components.md)

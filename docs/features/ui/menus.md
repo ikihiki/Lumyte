@@ -6,33 +6,35 @@
 
 ## 選んだコマンドを反映する
 
-上の青かオレンジの項目を押すと、下の帯がその色になります。ここではメニューを常に表示して、項目の動作だけを試します。
+「拡大」「縮小」を選ぶと、その下の倍率が 10% ずつ変わります。メニューを常に表示して、項目の動作だけを試します。
 
 <!-- lumyte:example id=commands kind=drawing2d -->
 ```csharp
-using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using static Lumyte.UI.Compose;
 using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.Media.Compose;
 
-var color = Signal.Create(SRgba<float>.Gray);
-
-return UiPreview.Show(() => Stack(spacing: 8)[
+var zoom = Signal.Create(100);
+return UiPreview.WithText(font => Stack(spacing: 8)[
     Menu()[
-        MenuItem(key: "blue", onInvoke: () => color.Value = SRgba<float>.Blue)[
-            Rectangle(width: 132, height: 32, fill: SRgba<float>.Blue)],
-        MenuItem(key: "orange", onInvoke: () => color.Value = SRgba<float>.Orange)[
-            Rectangle(width: 132, height: 32, fill: SRgba<float>.Orange)]],
-    Rectangle(width: 220, height: 16, fill: color.Value)
+        MenuItem(key: "in", onInvoke: () => zoom.Value = Math.Min(200, zoom.Value + 10))[
+            Text(value: "拡大", width: 128, height: 32, layoutProvider: font)],
+        MenuItem(key: "out", onInvoke: () => zoom.Value = Math.Max(50, zoom.Value - 10))[
+            Text(value: "縮小", width: 128, height: 32, layoutProvider: font)]],
+    Text(value: $"表示倍率：{zoom.Value}%", layoutProvider: font)
 ]);
 ```
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Record().Count == 0)
-{
-    throw new InvalidOperationException("The preview must draw its initial state.");
-}
+if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
+example.MovePointer(new(48, 16));
+example.Click();
+if (example.Record().Count == 0 || example.Snapshot.Revision != 1) throw new InvalidOperationException("Expected click 1: operation.");
+example.MovePointer(new(48, 48));
+example.Click();
+if (example.Record().Count == 0 || example.Snapshot.Revision != 2) throw new InvalidOperationException("Expected click 2: operation.");
 ```
 
 `onInvoke` はコマンドの実行先です。選択後にメニューを閉じる場合は、[ポップアップ](popup.md)の表示状態も更新します。

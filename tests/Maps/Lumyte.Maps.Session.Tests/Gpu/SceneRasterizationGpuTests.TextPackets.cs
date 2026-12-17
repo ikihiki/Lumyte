@@ -15,6 +15,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Both geometry components preserve a prepared label between background and foreground paths.</summary>
     /// <returns>Pixel checks for both builder configurations.</returns>
+    [Trait("GpuBackend", "Direct3D12")]
     [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task PreparedContentKeepsMixedPainterOrderAsync()
@@ -65,6 +66,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>Cold path, partial uploads, shared images, large paths and warm pan preserve visible content.</summary>
     /// <returns>The real-device cache and pixel assertions.</returns>
+    [Trait("GpuBackend", "Direct3D12")]
     [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task TextOwnedMtsdfPacketsPreserveWarmPanAsync()

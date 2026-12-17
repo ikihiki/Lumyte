@@ -9,7 +9,7 @@ try {
     const settings = new URLSearchParams(location.search).has('settings');
     if (settings) {
         document.title = 'Lumyte UI：通知と音量の設定';
-        document.querySelector('p').textContent = '通知と音量を変えて「保存」を押し、表示を確認します。「終了」で停止します。';
+        document.querySelector('p').textContent = '通知や音量を変更し、「確認へ」→「保存」と進みます。「取り消す」で保存した値に戻り、「終了」で停止します。';
     }
     await runtime.runMain(runtime.getConfig().mainAssemblyName, settings ? ['--settings'] : []);
     globalThis.lumyteApplicationFinished = true;

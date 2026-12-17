@@ -1,5 +1,4 @@
-using Lumyte.Graphics.Vulkan;
-using Lumyte.Graphics.Wgpu;
+using Lumyte.Graphics.Abstractions;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -7,23 +6,14 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Checks finite float-image values outside factory-color bounds through unit-opacity lowering.</summary>
 public sealed partial class Drawing2DTests
 {
-    /// <summary>Checks HDR, negative and small half-float image values with analytic expectations on wgpu.</summary>
+    /// <summary>Checks HDR, negative and small half-float image values with analytic expectations on every contract backend.</summary>
     /// <returns>The asynchronous pixel verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuContract", "Common")]
     [GpuFact]
-    public async Task WgpuUnitOpacityFloatImageAsync()
+    public async Task ContractUnitOpacityFloatImageAsync()
     {
-        using var device = WgpuDevice.Create();
-        await CheckUnitOpacityFloatImageAsync(device);
-    }
-
-    /// <summary>Checks HDR, negative and small half-float image values with analytic expectations on Vulkan.</summary>
-    /// <returns>The asynchronous pixel verification.</returns>
-    [Trait("Execution", "Gpu")]
-    [GpuFact]
-    public async Task VulkanUnitOpacityFloatImageAsync()
-    {
-        using var device = VulkanDevice.Create();
+        using IDisposable deviceOwner = GpuContractDevice.Create(out IGraphicDevice device);
         await CheckUnitOpacityFloatImageAsync(device);
     }
 }

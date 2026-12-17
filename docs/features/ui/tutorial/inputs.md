@@ -1,12 +1,12 @@
-# UI：5. 入力部品を追加する
+# UI：5. 音量を調整する
 
-設定画面を作る · 5 / 8
+設定画面を作る · 5 / 9
 
-通知と音量をそれぞれ専用の部品に置き換えます。このページだけで試せます。
+一緒に変わる数字とつまみは状態を共有し、独立して変わる通知と音量は分けます。
 
 ## 操作と結果
 
-スイッチを押してから、スライダーの右端を押します。通知はオンのまま、音量だけが変わります。
+通知をオンにしてスライダーの右端を押します。通知はオンのまま、数値が 100% になります。
 
 <!-- lumyte:example id=settings-inputs kind=drawing2d -->
 ```csharp
@@ -17,37 +17,48 @@ using static Lumyte.UI.Controls.Compose;
 using static Lumyte.UI.Media.Compose;
 
 var notify = Signal.Create(false);
-var volume = Signal.Create(65d);
-
+var alert = Signal.Create(65d);
 return UiPreview.WithText(font =>
-    Stack(spacing: 12, with: [Padding.All(16)])[
-        Switch(isOn: notify.Value, height: 32, onChanged: v => notify.Value = v,
-            automationName: "通知")[
+    Stack(spacing: 6, with: [Padding.All(10)])[
+        Text(value: notify.Value ? "設定" : "設定（消音中）", height: 22, layoutProvider: font),
+        Switch(isOn: notify.Value, onChanged: v => notify.Value = v,
+            height: 26, width: 208, automationName: "通知")[
             Text(value: notify.Value ? "通知：オン" : "通知：オフ", layoutProvider: font)],
-        Text(value: $"音量 {volume.Value}%", layoutProvider: font),
-        Slider(max: 100, step: 5, value: volume.Value, height: 32, width: 240,
-            automationName: "音量", onChanged: v => volume.Value = v)
+        Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
+            Text(value: $"通知音 {alert.Value}%", width: 124, layoutProvider: font),
+            Slider(max: 100, step: 5, width: 156, height: 26, value: alert.Value,
+                automationName: "通知音", onChanged: v => alert.Value = v)]
     ]);
 ```
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Record().Count == 0)
+if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
+foreach (var point in new System.Numerics.Vector2[] { new(30, 51), new(294, 83) })
 {
-    throw new InvalidOperationException("Expected a visible initial drawing.");
+    example.MovePointer(point);
+    example.Click();
+    if (example.Record().Count == 0) throw new InvalidOperationException("Missing drawing after input.");
 }
-example.MovePointer(new(30, 30));
-example.Click();
-if (example.Snapshot.Revision == 0 || example.Record().Count == 0)
-{
-    throw new InvalidOperationException("Expected the control to handle the click and render.");
-}
+if (example.Snapshot.Revision != 2) throw new InvalidOperationException("Not all controls responded.");
 ```
 
 ## コードの読み方
 
-`onChanged` は新しい値を受け取ります。操作完了時だけ保存するなら [Slider の確定例](../components/slider.md)で `onCommitted` との違いを確認してください。
+前回の固定値 65 を `Signal.Create(65d)` に置き換えました。`step: 5` で音量を 5 刻みにします。ここでは編集するだけで、保存はまだ行いません。
+
+## チャレンジ：ドラッグ中に何度も保存しないには？
+
+<!-- docs:hint -->
+
+値の変更と、操作を終える瞬間は別のイベントです。
+
+<!-- docs:answer -->
+
+表示は `onChanged`、操作を終えたときの処理は [onCommitted](../numeric.md#example-commit) に分けられます。今回は複数項目をまとめて保存するので、次の回以降で保存ボタンを用意します。
+
+<!-- docs:end -->
 
 ## 学習を続ける
 
-[前へ：Signalで状態を管理する](state.md) ／ [全8回の目次](../tutorial.md) ／ [次へ：部品を関数に分ける](reuse.md)
+[前へ：一つの状態で二か所を変える](state.md) ／ [全9回の目次](../tutorial.md) ／ [次へ：二つの音量を部品化する](reuse.md)

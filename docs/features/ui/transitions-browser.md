@@ -28,7 +28,7 @@ Chromiumを用意し、`node tools/docs/browser-tests/cases/ui-transitions.mjs a
 
 画面の操作ボタンはBrowser probeを通してアプリの時計を進めるか、Automationで次のページへ進むボタンを押します。Surfaceの更新や描画は直接呼び出しません。PNGは通常のAutomation screenshotを使います。実装と登録は[共通scene](transitions.md)を参照してください。
 
-`--sequential`を検証scriptの末尾に付けると、同じsceneをExitThenEnterで実行し、旧ページのfade後に新ページがfadeする画素も検査します。ヘッドレスChromiumにはフォーカスを明示し、注入したHosted managerのWindow準備時計だけを固定します。これはSwiftShaderの初回描画が既存の2秒期限へ影響しないための検証設定で、アニメーションの準備・最大寿命は通常の実時間で測ります。
+`--sequential`を検証scriptの末尾に付けると、同じsceneをExitThenEnterで実行し、旧ページのfade後に新ページがfadeする画素も検査します。ヘッドレスChromiumにはフォーカスを明示し、実際のクリック後にDOMとWindow snapshotのactive状態を観測してからPopupを開きます。固定枚数のPNGを準備待ちには使いません。注入したHosted managerのWindow準備時計だけを固定します。これはSwiftShaderの初回描画が既存の2秒期限へ影響しないための検証設定で、アニメーションの準備・最大寿命は通常の実時間で測ります。
 
 画素検証のviewportは240×180です。汎用2D shaderによる全画面画像の合成はSwiftShaderでは重いため、実GPUでのframe性能測定とは分けています。完全透明なlayerは描画commandとGPU借用を生成しません。
 
@@ -177,6 +177,19 @@ public static partial class BrowserProbe
         UiAutomationNode node = snapshot.Nodes.Single(node => node.TestId == id);
         return FormattableString.Invariant($"[{node.Bounds.X + (node.Bounds.Width / 2)},{node.Bounds.Y + (node.Bounds.Height / 2)}]");
     }
+
+    /// <summary>Gets whether the real popup owner is visible, active and sized.</summary>
+    /// <returns>Whether normal popup admission can use the owner.</returns>
+    [JSExport]
+    public static bool IsPopupOwnerReady() => Scene?.Context?.Windows.CaptureWindows().Any(window =>
+        window.Role == Lumyte.UI.Windowing.UiWindowRole.Normal && window.IsVisible && window.IsActive && window.ClientSize.X > 0 && window.ClientSize.Y > 0) == true;
+
+    /// <summary>Reads owner window state without changing focus or presentation.</summary>
+    /// <returns>The observed owner state for failure diagnostics.</returns>
+    [JSExport]
+    public static string GetPopupOwnerState() => string.Join("|", Scene?.Context?.Windows.CaptureWindows()
+        .Where(window => window.Role == Lumyte.UI.Windowing.UiWindowRole.Normal)
+        .Select(window => $"{window.State};visible={window.IsVisible};active={window.IsActive};size={window.ClientSize}") ?? []);
 
     /// <summary>Requests a controlled Hosted popup.</summary>
     /// <param name="open">The model's visibility intention.</param>

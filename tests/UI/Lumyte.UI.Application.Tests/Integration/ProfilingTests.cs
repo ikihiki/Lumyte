@@ -9,6 +9,71 @@ namespace Lumyte.UI.Application.Tests;
 /// <summary>Category-specific test cases.</summary>
 public sealed partial class ProfilingTests
 {
+    /// <summary>Checks semantic frame geometry is copied after retained preparation changes layout.</summary>
+    /// <param name="profiled">Whether frame profiling is enabled.</param>
+    /// <returns>The verification.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AutomationMetadataFollowsRetainedPreparationAsync(bool profiled)
+    {
+        using Capture? listener = profiled ? new Capture((EventKeywords)7) : null;
+        var driver = new CaptureDriver();
+        UiApplicationWindowContext? context = null;
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        UiApplicationBuilder builder = UiApplication.CreateBuilder().Configure(new() { FrameInterval = TimeSpan.FromMilliseconds(1) });
+        builder.UseDriver(() => driver);
+        builder.UseWindows(_ => [Lumyte.UI.Application.Compose.Window(
+            "main",
+            "Geometry",
+            root: value =>
+            {
+                context = value;
+                return Panel()[Button(width: 8, height: 6, testId: "target")];
+            },
+            onOpened: _ => ready.TrySetResult())]);
+        await using UiApplication app = builder.Build();
+        Task running = app.RunAsync();
+        try
+        {
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var captured = new TaskCompletionSource<UiAutomationSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+            await context!.Automation.RunOnUiThreadAsync(surface =>
+            {
+                TestWindow window = driver.Window!;
+                bool pending = true;
+                UiAutomationSnapshot? metadata = null;
+                window.Source.ValidateSurface = value =>
+                {
+                    if (pending)
+                    {
+                        pending = false;
+                        value.Rebuild(Panel()[Button(width: 12, height: 8, testId: "target")]);
+                    }
+                };
+                window.OnAutomationFrame = () => metadata = surface.CaptureAutomationSnapshot();
+                driver.OnDraw = () =>
+                {
+                    if (!pending && metadata is not null)
+                    {
+                        captured.TrySetResult(metadata);
+                    }
+                };
+
+                return true;
+            });
+            UiAutomationSnapshot frame = await captured.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            UiAutomationNode target = Assert.Single(frame.Nodes, node => node.TestId == "target");
+            Assert.Equal(12, target.Bounds.Width);
+            Assert.Equal(8, target.Bounds.Height);
+        }
+        finally
+        {
+            await app.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            await running.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+    }
+
     /// <summary>Checks the real host preserves supplied cancellation through a held driver request.</summary>
     /// <returns>The verification.</returns>
     [Trait("Execution", "Integration")]

@@ -13,6 +13,7 @@ public sealed partial class MapVisualTests
     /// <summary>Missing/blocked members and padded source edges follow strict camera booleans without changing source ownership.</summary>
     /// <returns>Complete literal/expression equivalence and expected ink pixels at three DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task CameraPairPolicyPixelsAsync()
     {

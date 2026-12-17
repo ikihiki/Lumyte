@@ -11,6 +11,7 @@ public sealed partial class NativeDeviceLossTests
     /// <summary>Native WebGPU destruction delivers loss and fails submitted work without freeing callback storage early.</summary>
     /// <returns>Completion of native retirement confirmation.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [NativeGpuFact]
     public async Task NativeWebGpuLossInvalidatesWorkAndConfirmsRetirementAsync()
     {
@@ -41,6 +42,7 @@ public sealed partial class NativeDeviceLossTests
     /// <summary>An injected fatal result uses real Vulkan idle confirmation and preserves explicit child disposal.</summary>
     /// <returns>Completion of native retirement confirmation.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [NativeGpuFact]
     public async Task VulkanLossFailsPendingWorkAndRequiresRetirementAsync()
     {
@@ -63,6 +65,7 @@ public sealed partial class NativeDeviceLossTests
     /// <summary>Already released WebGPU resources remain idempotent while live resources still require retirement.</summary>
     /// <returns>Completion of native retirement confirmation.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [NativeGpuFact]
     public async Task NativeWebGpuRepeatedDisposalAfterLossIsIdempotentAsync()
     {
@@ -73,6 +76,7 @@ public sealed partial class NativeDeviceLossTests
     /// <summary>Already released Vulkan resources remain idempotent while live resources still require retirement.</summary>
     /// <returns>Completion of native retirement confirmation.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [NativeGpuFact]
     public async Task VulkanRepeatedDisposalAfterLossIsIdempotentAsync()
     {

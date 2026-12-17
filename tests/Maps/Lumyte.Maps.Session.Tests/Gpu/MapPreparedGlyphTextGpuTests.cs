@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Positioned glyph fields follow dynamic size/rotation/color/opacity/halo without being replaced by solid rectangles.</summary>
     /// <returns>Seventy-two immediate/retained software-Vulkan readbacks with confirmed atlas retirement.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task PreparedGlyphTextPixelsAsync()
     {

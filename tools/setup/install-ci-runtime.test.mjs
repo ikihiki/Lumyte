@@ -21,6 +21,7 @@ function run(args = [], overrides = {}) {
       'const fs = require("node:fs"); const args = process.argv.slice(2);\n' +
       'fs.appendFileSync(process.env.TEST_LOG, JSON.stringify({args, frontend: process.env.DEBIAN_FRONTEND}) + "\\n");\n' +
       'if (args.includes(process.env.TEST_FAIL)) process.exit(42);\n');
+    fake('sleep', '#!/bin/bash\nexit 0\n');
     for (const tool of ['dotnet', 'mise', 'cmake', 'ninja', 'make', 'cargo', 'gcc', 'g++']) {
       fake(tool, '#!/bin/bash\ntouch "$TEST_FORBIDDEN"\nexit 99\n');
     }
@@ -88,10 +89,10 @@ test('optional role defaults to native fixtures', () => {
   assert.deepEqual(result.calls[1].args.slice(-5), ['libopenal1', 'xvfb', 'xauth', 'dbus-daemon', 'libglib2.0-bin']);
 });
 for (const failure of ['update', 'install']) {
-  test(failure + ' failure stops provisioning', () => {
+  test(failure + ' failure stops provisioning after bounded retries', () => {
     const result = run(['native'], { TEST_FAIL: failure });
     assert.equal(result.status, 42, result.stderr);
-    assert.equal(result.calls.length, failure === 'update' ? 1 : 2);
+    assert.equal(result.calls.length, failure === 'update' ? 3 : 6);
     assert.equal(result.built, false);
   });
 }

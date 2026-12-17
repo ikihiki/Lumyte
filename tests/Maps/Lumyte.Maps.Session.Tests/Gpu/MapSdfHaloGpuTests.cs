@@ -13,6 +13,7 @@ public sealed partial class MapVisualTests
     /// <summary>Analytic rectangle distance data render red halo then green fill at both rotations and DPI scales.</summary>
     /// <returns>Completed actual Vulkan interior/exterior readback assertions under an atlas-use fence.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task SdfHaloPixelsAsync()
     {

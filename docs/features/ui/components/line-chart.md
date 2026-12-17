@@ -137,3 +137,5 @@ if (example.Record().Count <= initial)
 [DataGrid](data-grid.md) ／ [ProgressBar](progress-bar.md) ／ [使い方を組み合わせる](../charts/line-chart.md) ／ [部品一覧](../components.md)
 
 [APIリファレンス](../api.md) · [`Lumyte.UI.Charts` の LineChart 定義](../../../../src/UI/Lumyte.UI.Charts/Compose.LineChart.cs)
+
+[チャートAPIリファレンス](../charts/reference.md) — 散布図、Scale／Plot、軸・凡例・Inspectionの既定値と制約。

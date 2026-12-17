@@ -10,7 +10,10 @@ export function loadRuntime() {
 
 async function createRuntime() {
     const { dotnet } = await import('./_framework/dotnet.js');
-    const runtime = await dotnet.create();
+    // .NET 10.0.14: after repeated text-heavy redraws, optimized traces can
+    // corrupt glyph data (see the product round-trip test in verify.mjs).
+    // Scope the workaround to this preview runtime, not standalone apps.
+    const runtime = await dotnet.withRuntimeOptions(['--no-jiterpreter-traces-enabled']).create();
     const exports = (await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName)).Lumyte.Documentation;
     const drawing = exports.Drawing2D.Browser.Program;
     const signals = exports.Signals.Browser.Program;

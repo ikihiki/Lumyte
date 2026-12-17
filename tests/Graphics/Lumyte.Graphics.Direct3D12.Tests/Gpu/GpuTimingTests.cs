@@ -17,7 +17,7 @@ public sealed partial class GpuTimingTests
         string? previous = Environment.GetEnvironmentVariable("LUMYTE_DIRECT3D12_GPU_TIMINGS");
         try
         {
-            using var device = Direct3D12Device.Create(new() { EnableDebugLayer = true });
+            using var device = Direct3D12Device.Create(new() { UseWarp = true, EnableDebugLayer = true });
             using IGraphicsBuffer<byte> upload = device.CreateBuffer<byte>(new() { Count = 256, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload });
             using IGraphicsBuffer<byte> readback = device.CreateBuffer<byte>(new() { Count = 256, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
             byte[] expected = Enumerable.Range(0, 256).Select(index => (byte)index).ToArray();

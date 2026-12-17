@@ -111,7 +111,7 @@ if (device is not null)
 }
 
 var host = new UiQueuedAutomationHost(surface);
-IUiAutomationHost published = device is null ? host : new UiSampleScreenshotHost(host, CaptureAsync);
+IUiAutomationHost published = device is null ? host : new UiSampleScreenshotHost(host, CaptureAsync, CaptureFrameAsync);
 using UiAutomationDiagnosticRegistration registration = runtime.Register("settings", surface, published, new() { AllowInput = true, AllowScreenshots = device is not null });
 game.GetRequiredService<DiagnosticTelemetry>().Start();
 pump.Activate();
@@ -154,6 +154,12 @@ finally
     pump.Deactivate();
     agent.DisposeAsync().AsTask().GetAwaiter().GetResult();
     Console.WriteLine("UI diagnostic cleanup completed.");
+}
+
+async ValueTask<UiAutomationCapturedFrame> CaptureFrameAsync(CancellationToken cancellationToken)
+{
+    ValueTask<UiAutomationCapturedFrame> capture = await host.RunOnUiThreadAsync(target => UiSampleScreenshot.CaptureFrameAsync(device!, target, Vector2.One, cancellationToken), cancellationToken);
+    return await capture;
 }
 
 async ValueTask<byte[]> CaptureAsync(CancellationToken cancellationToken)

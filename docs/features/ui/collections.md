@@ -4,38 +4,36 @@
 
 部品別の使い方：[ListBox](components/list-box.md) ／ [ComboBox](components/combo-box.md)
 
-## 色を一つ選ぶ
+## 配送先を一つ選ぶ
 
-青とオレンジのどちらかを押すと、下の細い帯が選んだ色に変わります。
+「東京」と「大阪」を押し分け、下の配送先が変わることを確かめます。項目を選ぶだけで、まだ注文は確定しません。
 
 <!-- lumyte:example id=palette kind=drawing2d -->
 ```csharp
-using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI.Collections;
+using Lumyte.UI;
 using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
+using static Lumyte.UI.Media.Compose;
 
-var selected = Signal.Create<string?>("blue");
-SRgba<float> Color(string? key) =>
-    key == "blue" ? SRgba<float>.Blue : SRgba<float>.Orange;
-
-return UiPreview.Show(() =>
-    Stack(spacing: 12)[
-        ListBox<string>(items: new[] { "blue", "orange" },
-            keySelector: key => key, selectedKey: selected.Value,
-            onSelectionChanged: key => selected.Value = key, height: 100,
-            itemTemplate: key => Rectangle(width: 120, height: 38, fill: Color(key))),
-        Rectangle(width: 240, height: 16, fill: Color(selected.Value))
+var selected = Signal.Create<string?>("東京");
+return UiPreview.WithText(font =>
+    Stack(spacing: 12, with: [Padding.All(12)])[
+        ListBox<string>(items: new[] { "東京", "大阪" },
+            keySelector: city => city, selectedKey: selected.Value,
+            onSelectionChanged: city => selected.Value = city, height: 88,
+            itemTemplate: city => Text(value: city, height: 38, layoutProvider: font)),
+        Text(value: $"配送先：{selected.Value}", layoutProvider: font)
     ]);
 ```
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Record().Count == 0)
-{
-    throw new InvalidOperationException("The preview must draw its initial state.");
-}
+if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
+example.MovePointer(new(32, 68));
+example.Click();
+if (example.Record().Count == 0 || example.Snapshot.Revision != 1) throw new InvalidOperationException("Expected click 1: operation.");
 ```
 
 選択は行番号ではなく `keySelector` が返すキーで覚えます。並べ替えても同じ項目を指せるよう、一意で変化しない値を使います。

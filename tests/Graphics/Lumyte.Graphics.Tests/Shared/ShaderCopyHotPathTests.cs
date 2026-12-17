@@ -3,7 +3,6 @@ using System.Reflection.Emit;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Shaders;
 using Lumyte.Graphics.Shared;
-using Lumyte.Graphics.Vulkan;
 using Lumyte.Graphics.Wgpu;
 using Xunit;
 
@@ -29,7 +28,7 @@ public sealed partial class ShaderCopyHotPathTests
     /// <returns>The existing mapped bytes.</returns>
     private delegate Span<byte> MappedUpload(ulong offset, int length);
 
-    private delegate ShaderRootArguments VulkanRoot<T>(VulkanDevice owner, in T value, Span<byte> bytes)
+    private delegate ShaderRootArguments SpanRoot<T>(IGraphicDevice owner, in T value, Span<byte> bytes)
         where T : struct, IShaderArguments;
 
     private delegate IDisposable WgpuRoot<T>(WgpuDevice owner, in T value)
@@ -218,7 +217,13 @@ public sealed partial class ShaderCopyHotPathTests
     private static IDisposable? CreateRoot<T>(IGraphicDevice device, in T value, out ShaderRootArguments arguments)
         where T : struct, IShaderArguments
     {
-        string backend = device is WgpuDevice ? "Wgpu" : "Vulkan";
+        string backend = device.Caps.ShaderTarget switch
+        {
+            ShaderTarget.Wgsl => "Wgpu",
+            ShaderTarget.SpirV => "Vulkan",
+            ShaderTarget.Dxil => "Direct3D12",
+            _ => throw new NotSupportedException("Unknown native shader target."),
+        };
         Type transfer = device.GetType().Assembly.GetType($"Lumyte.Graphics.{backend}.{backend}ShaderTransfer", true)!;
         MethodInfo create = transfer.GetMethod("CreateRoot", BindingFlags.Static | BindingFlags.NonPublic)!.MakeGenericMethod(typeof(T));
         if (device is WgpuDevice wgpu)
@@ -230,20 +235,23 @@ public sealed partial class ShaderCopyHotPathTests
         }
 
         var adapter = new DynamicMethod(
-            "CreateVulkanRootArguments",
+            "CreateNativeRootArguments",
             typeof(ShaderRootArguments),
-            [typeof(VulkanDevice), typeof(T).MakeByRefType(), typeof(Span<byte>)],
+            [typeof(IGraphicDevice), typeof(T).MakeByRefType(), typeof(Span<byte>)],
             typeof(ShaderCopyHotPathTests).Module,
             skipVisibility: true);
         ILGenerator il = adapter.GetILGenerator();
         il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Castclass, device.GetType());
         il.Emit(OpCodes.Ldarg_1);
         il.Emit(OpCodes.Ldarg_2);
         il.Emit(OpCodes.Call, create);
         il.Emit(OpCodes.Ldfld, create.ReturnType.GetField("Item1")!);
         il.Emit(OpCodes.Ret);
-        VulkanRoot<T> vulkanWrite = adapter.CreateDelegate<VulkanRoot<T>>();
-        arguments = vulkanWrite((VulkanDevice)device, in value, new byte[T.TransferSize]);
+        SpanRoot<T> writeRoot = adapter.CreateDelegate<SpanRoot<T>>();
+        arguments = writeRoot(device, in value, new byte[T.TransferSize]);
+
+        // Vulkan and Direct3D12 return the borrowed source table, not an owned upload.
         return null;
     }
 

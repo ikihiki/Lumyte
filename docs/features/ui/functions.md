@@ -4,36 +4,40 @@
 
 ## 同じ関数、別々の値
 
-上下のボタンを別々に押してください。押した方の幅だけが変わります。
-まずは普通のC#の関数に、呼び出し元で作った2つの `Signal` を一つずつ渡します。
+「ノート」と「鉛筆」を別々に押してください。押した商品の数量だけが増えます。
+まずは普通の C# の関数に、呼び出し元で作った二つの `Signal` を一つずつ渡します。
 
 <!-- lumyte:example id=two-buttons kind=drawing2d -->
 ```csharp
 using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
+using Lumyte.UI;
 using static Lumyte.UI.Compose;
+using static Lumyte.UI.Media.Compose;
 
-var first = Signal.Create(false);
-var second = Signal.Create(false);
-
-Lumyte.UI.Compose.Definitions.Widget Bar(Signal<bool> expanded)
+var first = Signal.Create(0);
+var second = Signal.Create(0);
+return UiPreview.WithText(font =>
 {
-    float width = expanded.Value ? 240 : 100;
-    return Button(width: width, height: 52, onClick: () => expanded.Value = !expanded.Value)[
-        Rectangle(width: width, height: 52, fill: SRgba<float>.Orange)];
-}
+    Lumyte.UI.Compose.Definitions.Widget Order(string item, Signal<int> count) =>
+        Button(width: 208, height: 44, onClick: () => count.Value++)[
+            Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.43f, 0.4f, 1))],
+            Text(value: $"{item}　{count.Value} 点　＋", layoutProvider: font, with: [Align.Center()])];
 
-return UiPreview.Show(() => Stack(spacing: 12)[Bar(first), Bar(second)]);
+    return Stack(spacing: 12, with: [Padding.All(12)])[
+        Order("ノート", first), Order("鉛筆", second)];
+});
 ```
 
 <!-- lumyte:verify -->
 ```csharp
+if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
 example.MovePointer(new(36, 24));
 example.Click();
-if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
-{
-    throw new InvalidOperationException("The widget must receive the click and draw its result.");
-}
+if (example.Record().Count == 0 || example.Snapshot.Revision != 1) throw new InvalidOperationException("Expected click 1: operation.");
+example.MovePointer(new(36, 82));
+example.Click();
+if (example.Record().Count == 0 || example.Snapshot.Revision != 2) throw new InvalidOperationException("Expected click 2: operation.");
 ```
 
 ## 親に渡す状態と部品に閉じる状態
@@ -42,7 +46,7 @@ if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
 `[Composable]` を付けた関数の中で `UseSignal` を呼びます。普通のヘルパー関数と違い、同じ部品として再構築される限り初期値は使い直されません。
 別の対象へ切り替えて状態をリセットしたいときは `key` を変えます。
 
-次は[選択と切り替え](controls.md)で専用の入力部品を使います。
+[得点ボタンを実行](concepts/lifecycle.md#example-identity)すると、同じキーの再構築と、別のキーに切り替えた場合を比較できます。親が状態を管理する実例は[二つの音量](tutorial/reuse.md)です。
 
 ## 手元での実行と検証
 

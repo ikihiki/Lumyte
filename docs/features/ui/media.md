@@ -6,7 +6,7 @@
 
 ## 完了数を割合に変える
 
-オレンジのボタンを押すたびに4件中1件が完了し、バーが4分の1ずつ伸びます。満杯の次は空に戻ります。
+「1 件完了」を押すたびに処理済みの枚数とバーが一緒に増えます。4 件終えると「最初から」に変わります。
 
 <!-- lumyte:example id=progress kind=drawing2d -->
 ```csharp
@@ -17,11 +17,12 @@ using static Lumyte.UI.Compose;
 using static Lumyte.UI.Media.Compose;
 
 var done = Signal.Create(0);
-
-return UiPreview.Show(() =>
+return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
-        Button(width: 88, height: 40, onClick: () => done.Value = (done.Value + 1) % 5)[
-            Rectangle(width: 88, height: 40, fill: SRgba<float>.Orange)],
+        Button(width: 144, height: 40, onClick: () => done.Value = (done.Value + 1) % 5)[
+            Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.43f, 0.4f, 1))],
+            Text(value: done.Value == 4 ? "最初から" : "1 件完了", layoutProvider: font, with: [Align.Center()])],
+        Text(value: $"写真の取り込み　{done.Value} / 4", layoutProvider: font),
         ProgressBar(width: 240, height: 20, value: done.Value / 4f)
     ]);
 ```

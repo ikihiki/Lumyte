@@ -13,6 +13,7 @@ public sealed partial class MapVisualTests
     /// <summary>Fractional zoom cannot switch image names before integer zoom, while opacity continues interpolating.</summary>
     /// <returns>Thirty-six readbacks covering three pattern types, zoom1.5/2 and DPI1/1.5/2 with retained equality.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task TypedAvailablePatternCameraPixelsAsync()
     {

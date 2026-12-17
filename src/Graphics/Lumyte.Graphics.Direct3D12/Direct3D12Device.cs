@@ -177,6 +177,11 @@ public sealed partial class Direct3D12Device : IGraphicDevice, IDisposable
             throw new FileNotFoundException("The pinned Agility SDK runtime is missing from the application output.", Path.Combine(sdkPath, "D3D12Core.dll"));
         }
 
+        if (desc.UseWarp)
+        {
+            RequireWarpRuntime();
+        }
+
         int result = NativeMethods.DeviceCreate(desc.AdapterIndex, desc.UseWarp ? 1 : 0, desc.EnableDebugLayer ? 1 : 0, desc.EnablePartialGraphicsPrograms ? 1 : 0, sdkPath, out nint native);
         if (desc.EnablePartialGraphicsPrograms && result == unchecked((int)0x887A0004))
         {

@@ -1,12 +1,12 @@
-# UI：2. 文字とボタンを表示する
+# UI：3. ボタンで通知を切り替える
 
-設定画面を作る · 2 / 8
+設定画面を作る · 3 / 9
 
-操作とその結果を区別します。このページだけで試せます。
+操作しても覚えておきたい値を「状態」と呼びます。`Signal.Create(false)` はオフから始まる状態を一つ作ります。
 
 ## 操作と結果
 
-「保存」を押すと文言だけが変わります。実ファイルは作りません。
+「通知：オフ」を押してオンにします。もう一度押すとオフに戻ります。
 
 <!-- lumyte:example id=settings-actions kind=drawing2d -->
 ```csharp
@@ -16,37 +16,48 @@ using Lumyte.UI;
 using static Lumyte.UI.Compose;
 using static Lumyte.UI.Media.Compose;
 
-var saved = Signal.Create(false);
-
+var notify = Signal.Create(false);
 return UiPreview.WithText(font =>
-    Stack(spacing: 12, with: [Padding.All(16)])[
-        Button(width: 128, height: 40, automationName: "保存",
-            onClick: () => saved.Value = true)[
-            Button.Background()[Rectangle(fill: new SRgba<float>(0.10f, 0.36f, 0.65f, 1))],
-            Text(value: "保存", layoutProvider: font, with: [Align.Center()])
-        ],
-        Text(value: saved.Value ? "保存しました" : "未保存", layoutProvider: font)
+    Stack(spacing: 6, with: [Padding.All(10)])[
+        Text(value: "設定", height: 22, layoutProvider: font),
+        Button(width: 164, height: 32, automationName: "通知",
+            onClick: () => notify.Value = !notify.Value)[
+            Button.Background()[Rectangle(fill: new SRgba<float>(0.1f, 0.36f, 0.65f, 1))],
+            Text(value: notify.Value ? "通知：オン" : "通知：オフ",
+                layoutProvider: font, with: [Align.Center()])],
+        Text(value: "通知音 65%", layoutProvider: font)
     ]);
 ```
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Record().Count == 0)
+if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
+foreach (var point in new System.Numerics.Vector2[] { new(48, 52), new(48, 52) })
 {
-    throw new InvalidOperationException("Expected a visible initial drawing.");
+    example.MovePointer(point);
+    example.Click();
+    if (example.Record().Count == 0) throw new InvalidOperationException("Missing drawing after input.");
 }
-example.MovePointer(new(40, 32));
-example.Click();
-if (example.Snapshot.Revision == 0 || example.Record().Count == 0)
-{
-    throw new InvalidOperationException("Expected the control to handle the click and render.");
-}
+if (example.Snapshot.Revision != 2) throw new InvalidOperationException("Not all controls responded.");
 ```
 
 ## コードの読み方
 
-`Button.Background()` に背景、通常の子に文字を渡します。`onClick` が保存結果を更新します。文字を押しても背景を押しても同じボタンが処理します。
+クリック時に `onClick` が `notify.Value` を反転します。次の組み立てで `Text` がその値を読みます。ボタンの文言を直接書き換える処理はありません。
+`Button.Background()` は背景のためのスロットです。入力を受けるのは外側のボタンです。
+
+## チャレンジ：常にオフに戻るのはなぜ？
+
+<!-- docs:hint -->
+
+もし `Signal.Create(false)` を画面を組み立てるラムダの中に書いたらどうなるでしょう。
+
+<!-- docs:answer -->
+
+組み立てのたびに別の初期値を読んでしまいます。例のように作成を外に出し、読み取りだけを内側に置きます。
+
+<!-- docs:end -->
 
 ## 学習を続ける
 
-[前へ：最初の画面を作る](screen.md) ／ [全8回の目次](../tutorial.md) ／ [次へ：配置と余白を整える](layout.md)
+[前へ：項目名と値を揃える](layout.md) ／ [全9回の目次](../tutorial.md) ／ [次へ：一つの状態で二か所を変える](state.md)
