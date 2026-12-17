@@ -200,9 +200,11 @@ CPUの検証は `dotnet run --project samples/Lumyte.Documentation.Runner -- --i
 - `/development/`と`/design/`：開発手順と設計記録への入口。詳細文書はコミット固定のGitHubへ案内する。
 
 分類名・順序・各ページの区分は`SiteNavigation`で定義する。
-UIの目次は `SiteNavigation._uiSections` にページ、目的、読む順を記載し、未分類のページも末尾に表示する。ほかの機能では「概要・基本」「機能・使い方」「実行環境・連携」を分ける。
+UI は `SiteNavigation._uiSections`、それ以外の機能は `_guideSections` にページ、目的、読む順を記載する。未分類のページも各目次の末尾に表示する。
+機能名以外の言葉でも探せるよう、`Assets/search-worker.js` の `guideTerms` に利用目的を追加する。該当する検索語で最初のリンクが正しいページを指すことを `browser-tests/verify.mjs` で確認する。
 未知の機能フォルダーも末尾に自動掲載し、文書追加だけで目次から漏れないようにする。
-Signalsへ統合済みの旧入門ページは目次に重複掲載しないが、既存リンクからは引き続き読める。
+Signalsへ統合済みの旧入門ページは目次や検索結果に重複掲載しないが、既存リンクからは引き続き読める。
+公開前のブラウザーテストは `browser-tests/guide-links.mjs` で生成済みの本文リンク・見出し、GitHub を指す相対リンクのリポジトリ内のパス、実行例のあるページとサンプル一覧の対応を検査する。リポジトリのルートから実行する。
 
 旧`/features/`のURLは、サイト生成後に静的な移転案内を作る。
 同一originの外部スクリプトで新URLへ移動し、クエリーとアンカーを引き継ぐ。
@@ -222,6 +224,11 @@ URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作
 4. 追加したMarkdownをRunnerのNative.targets、Browser.targets、テストの共通propsに登録する。ローカル専用の宣言や通常の実行例が同居する場合、Browser.targetsでは `LumyteDocumentationPreviewsOnly="true"` にしてカードだけをコンパイルする。Aot／Probe／Helperにはカードを含めない。
 5. 専用画面が必要な例はRunnerの `wwwroot/<分野>/<例>/index.html` へMarkdownの相対リンクを張る。サイトでは `/interactive/` 配下に解決する。音声開始のように利用者の操作が必要なら明記する。
 6. [サンプル一覧](../../docs/samples.md)から案内し、Runnerの `--list` と `--verify`、生成サイトの操作結果を確認する。実行IDはソースのパスとマーカーの組で、プレビューの種類は生成カタログで決まる。既存のSignals・2D・チャートの単独URLは `kind` がなくても開ける。
+
+### 時間で動く 2D の例
+
+[コインラン](../../docs/features/game/README.md)のように、`DrawingExample2D` の `advance` に方向と経過秒数を受け取る更新処理を渡し、`playing` で次のフレームが必要かを返す。停止中は描画を続けず、ポインターやキーの入力で再開する。描画処理 `record` 自体では時間を進めない。
+操作の結果は `caption` で表示し、`lumyte:verify` では経過秒数を明示して再現する。キーボード操作、実際の画素、再生後の状態は `browser-tests/engine-guides.mjs` でも確かめる。
 
 ### UI の学習ページと演習
 
