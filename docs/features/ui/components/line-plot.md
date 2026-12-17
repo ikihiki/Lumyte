@@ -1,0 +1,65 @@
+# UI：折れ線プロット（LinePlot）
+
+ChartScale内に、観測点を入力順に結ぶ線を描きます。
+
+## 線の太さ
+
+`strokeWidth` で線幅を変えます。単独では使えないため、見本もChartScaleの中へ配置します。
+
+<!-- lumyte:example id=look-line-plot kind=drawing2d -->
+```csharp
+using Lumyte.UI;
+using Lumyte.UI.Charts;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Charts.Compose;
+
+var values = new ChartSeries("samples", "Samples", new ChartPoint[] {
+    new(0, 20), new(1, 50), new(2, 35), new(3, 80)
+}, new(0.15f, 0.45f, 0.85f, 1));
+
+return UiPreview.Show(() =>
+    ChartScale(viewport: new ChartViewport(0, 3, 0, 100),
+        width: 280, height: 140, with: [Align.Center()])[
+        LinePlot(series: new[] { values }, strokeWidth: 3)
+    ]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("Expected a visible chart component.");
+}
+```
+
+## 状態とイベント
+
+範囲は親ChartScaleから受け取ります。Plot自身にviewport引数や選択状態はありません。
+
+## Playground
+
+`strokeWidth` で線幅を変えます。単独では使えないため、見本もChartScaleの中へ配置します。
+
+## 主なプロパティ
+
+| 引数 | 既定値 | 役割 |
+| --- | --- | --- |
+| `series` | 空 | 描画する系列 |
+| `strokeWidth` | 1 | 正の有限な線幅。論理単位 |
+
+## キーボードとアクセシビリティ
+
+Plot単独ではフォーカスや観測値のキー操作を提供しません。LineChartのInspectionを利用してください。
+値の一覧が必要な場合はTextやDataGridも併置してください。
+
+## 注意点
+
+直接の親はChartScaleが必要です。Yがnullなら線を切り、Xで自動ソートしません。系列キーはPlot内で一意にします。
+
+## 関連部品
+
+[LineChart](line-chart.md) ／ [ScatterChart](scatter-chart.md) ／ [ChartScale](chart-scale.md) ／ [ScatterPlot](scatter-plot.md) ／ [ChartLegend](chart-legend.md)
+
+[チャートAPIの詳細](../charts/reference.md) ／ [使い方ガイド](../charts/line-chart.md) ／ [部品一覧](../components.md)
+
+[宣言](../../../../src/UI/Lumyte.UI.Charts/Compose.LinePlot.cs)

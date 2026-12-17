@@ -16,7 +16,7 @@ public sealed partial class RunnerTests
         Assert.Empty(error);
         string[] ids = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(SampleProgramCatalog.Keys, ids);
-        Assert.Equal(248, ids.Length);
+        Assert.Equal(255, ids.Length);
         Assert.Equal("signals", SampleProgramCatalog.PreviewKind("features/execution/README.md#buffer-return"));
         Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/animation/player.md#player"));
         foreach (string lesson in new[]
@@ -88,6 +88,20 @@ public sealed partial class RunnerTests
         foreach (string chart in new[] { "first-line", "gaps-and-order", "shared-dashboard" })
         {
             Assert.Contains("features/ui/charts/line-chart.md#" + chart, ids);
+        }
+
+        foreach (string chart in new[] { "try-line-chart", "axes-and-legend", "inspect-point" })
+        {
+            string id = "features/ui/components/line-chart.md#" + chart;
+            Assert.Contains(id, ids);
+            Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind(id));
+        }
+
+        foreach (string component in new[] { "scatter-chart", "chart-scale", "line-plot", "scatter-plot", "chart-legend" })
+        {
+            string id = $"features/ui/components/{component}.md#look-{component}";
+            Assert.Contains(id, ids);
+            Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind(id));
         }
 
         Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());

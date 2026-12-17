@@ -16,6 +16,11 @@
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/image.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/items-repeater.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/line-chart.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/scatter-chart.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/chart-scale.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/line-plot.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/scatter-plot.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/chart-legend.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/list-box.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/menu.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/panel.md" />

@@ -88,7 +88,7 @@ public sealed class BrowserPlatform : IPlatform
         }
 
         _window?.SetInputEnabled(false);
-        _source = new BufferedInputSource(CheckMutation, _ => _source = null, () => _window is null ? [] : new IWindow[] { _window, }, "Browser", () => _window?.SetInputEnabled(false), () => _window?.SetInputEnabled(true));
+        _source = new BufferedInputSource(CheckMutation, _ => _source = null, () => _window is null ? [] : new IWindow[] { _window, }, "Browser", () => _window?.SetInputEnabled(false), () => _window?.SetInputEnabled(true), enableTouch: true);
         return _source;
     }
 
@@ -291,6 +291,9 @@ public sealed class BrowserPlatform : IPlatform
                         _ => MouseButton.X2,
                     };
                     _source?.Mouse(_window!.Id, new MouseButtonCanceledData(canceled), capture);
+                    break;
+                case 7:
+                    _source?.Touch(_window!.Id, new TouchData(new TouchContactId(data.Contact), (TouchPhase)data.Phase, new Vector2((float)data.X, (float)data.Y), data.Pressure), capture);
                     break;
                 case 6:
                     if (_source is not null)

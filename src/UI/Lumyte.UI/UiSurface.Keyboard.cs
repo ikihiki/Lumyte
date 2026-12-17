@@ -281,6 +281,15 @@ public sealed partial class UiSurface
         _focusChange++;
         _inputReset++;
         List<Exception>? failures = null;
+        try
+        {
+            ClearPointerPresence();
+        }
+        catch (Exception failure)
+        {
+            (failures ??= []).Add(failure);
+        }
+
         foreach ((long pointerId, PointerCapture capture) in pointers)
         {
             try
