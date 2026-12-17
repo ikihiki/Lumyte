@@ -27,7 +27,6 @@ public static class SiteNavigation
             ("audio/browser", "効果音を鳴らし、音量とループを変える"),
             ("maps/browser", "外部サービスに接続せずにパンとズームを試す"),
             ("input/README", "ジャンプのキー割り当てを変える"),
-            ("animation/README", "時間と透明度の関係を数値で確かめる"),
             ("composition/README", "親のグリッドと子の配置を切り分ける"),
             ("mathematics/README", "8 ビットの色を描画用の値に直す"),
             ("signals/README", "値の変更から購読までを5つの例で試す"),
@@ -43,15 +42,44 @@ public static class SiteNavigation
             ("game/collection", "距離で当たりを判定し、得点を一度だけ増やす"),
             ("game/worlds", "ポーズ中は更新だけを止める"),
             ("execution/ownership", "非同期処理が読み終わるまでバッファを保持する"),
-            ("animation/easing", "同じ時間で異なる動きを比べる"),
-            ("animation/player", "再生・一時停止・シークと速度変更を試す"),
-            ("animation/state-machine", "再生の終了を次の状態への合図にする"),
             ("audio/openal", "デスクトップで再生する"),
             ("resources/images", "ファイルから描画までの手順を追う"),
             ("resources/settings", "音量を保存して次の起動で読み込む"),
             ("maps/README", "ローカルの地図を起動する"),
             ("maps/openfreemap", "通信と帰属の条件を確認して東京駅を表示する"),
             ("signals/async", "値を残したまま通知を止める"),
+        ]),
+        ("時刻と値", [
+            ("animation/README", "時刻から透明度を求め、表示に反映する流れを知る"),
+            ("animation/player", "再生・一時停止・シークと速度変更を試す"),
+            ("animation/channels", "型付きの出力から位置と表示名を受け取る"),
+        ]),
+        ("補間と軌道", [
+            ("animation/easing", "同じ時間で異なる動きを比べる"),
+            ("animation/keyframes", "時刻ごとに高さを指定し、頂点を変える"),
+            ("animation/hold", "連続した値と段階的な値を見比べる"),
+            ("animation/timing", "時間に対する進みとオーバーシュートを読む"),
+            ("animation/path", "制御点で移動経路の曲がり方を変える"),
+            ("animation/hermite", "秒あたりの接線で動きのつながりを調整する"),
+            ("animation/rotation", "角度の境目をまたいで短い側へ回す"),
+        ]),
+        ("動きの組み合わせ", [
+            ("animation/sequence", "横移動と上昇の開始時刻を組み替える"),
+            ("animation/stagger", "別々の開始位置に同じ伸縮アニメーションを配置する"),
+            ("animation/reverse", "先頭に戻して繰り返す動きと、戻りも再生する動きを比べる"),
+            ("animation/remap", "再生時刻から元のアニメーションのどこを読むかを決める"),
+            ("animation/blend", "同じ時刻の 2 つの位置と重みから結果を作る"),
+        ]),
+        ("再生とイベント", [
+            ("animation/controls", "一時停止・中断・再開で位置と出力がどう変わるか調べる"),
+            ("animation/loop", "再生位置・完了フラグ・状態を周期の境界で読む"),
+            ("animation/fill", "トラックの終了直後と次の更新で、値の有無を比較する"),
+            ("animation/markers", "歩行の左右の足音を、時刻を飛び越えても順番に受け取る"),
+        ]),
+        ("状態遷移", [
+            ("animation/state-machine", "再生の終了を次の状態への合図にする"),
+            ("animation/transitions", "移動中にジャンプを優先し、地上に戻ったら再判定する"),
+            ("animation/state-events", "着地の発生時刻、待機を観測した時刻、遷移後の値を見分ける"),
         ]),
         ("基本図形とパス", [
             ("graphics/drawing2d/rect", "矩形を塗る"),
@@ -312,6 +340,7 @@ public static class SiteNavigation
             landing.AppendLine(category.Key switch
             {
                 "ui" => "初めての方はクイックスタートでボタンを押し、次に設定画面を作ってみましょう。各例は前のページのコードなしで試せます。",
+                "animation" => "[時刻と値の入門](overview/index.md)から始めるか、[プレイヤー](player/index.md)で動きを止めてみましょう。画像付きの例は WebGPU で再生でき、数値の例は WebGPU なしで 1 ステップずつ試せます。",
                 "graphics" => "[基本図形](drawing2d/shapes/index.md)から始めるか、[文字システム](text-browser/index.md)でフォントと行の配置を学びましょう。各 Playground では見本と C# が一緒に変わります。WebGPU が使えないときも初期画像とコードを確認できます。",
                 _ => "目的に合う項目を選んでください。各例は単独で読めます。",
             }).AppendLine();

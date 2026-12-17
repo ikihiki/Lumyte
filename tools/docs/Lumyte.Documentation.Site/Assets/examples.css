@@ -518,6 +518,7 @@ article .drawing-grid a {
   border-radius: 10px; text-decoration: none; font-weight: 600; color: var(--docs-fg);
 }
 article .drawing-grid a:is(:hover,:focus-visible) { border-color: var(--docs-accent); background: var(--docs-soft); }
+.drawing-grid .motion-steps { margin-bottom: 10px; color: var(--docs-accent); font-weight: 600; }
 .drawing-grid img { display: block; width: 100%; height: auto; margin-bottom: 10px; border-radius: 6px; }
 .drawing-grid span { display: block; font-weight: normal; color: var(--docs-muted); font-size: .85rem; }
 .pg-drawing .pg-source pre { max-height: 22rem; }

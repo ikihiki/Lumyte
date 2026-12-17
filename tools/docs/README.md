@@ -247,6 +247,10 @@ URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作
 
 [アニメーションプレイヤー](../../docs/features/animation/player.md)のように、有限の再生時間を持つ例だけ `timeline: new DrawingTimeline(...)` を指定する。現在位置は C# のサンプル時刻を秒で返し、シークでは停止と値の再評価を一緒に行う。再生速度は C# 側で 1 回だけ適用する。描画面のクリックと操作欄の再生ボタンは同じ `click` を呼ぶ。ゲームはタイムラインを指定せず、矢印キーを移動に使えるようにする。
 
+同じ時刻で 2 通りの動きを比べるには [キーフレームの例](../../docs/features/animation/keyframes.md) を参照。`MotionPreview.Create` へ長さ・初期時刻・切り替え名と、値を求める `Sample`、描画の `Draw`、表示用の説明を渡す。違いの見える時刻で停止し、切り替えでは現在位置を保つ。`lumyte:verify` では切り替え前後・再生・終端の結果を確認する。イベントや状態遷移はシークではなく、`kind=signals` のボタンで `ManualClock` を進める。
+
+アニメーションの追加時は `SiteNavigation.cs` と `Assets/animation-terms.js` に用途と API 名を登録する。描画例は `Assets/catalog.js` の `motionPosters` にも追加し、初期画像と実行 ID の対応を `browser-tests/animation-guides.mjs` で確認する。
+
 ### UI の学習ページと演習
 
 - チュートリアルでは、まず完成した画面と試す操作を示す。各段階は前のコードに依存させず、実行時に状態を作る。実行例を追加したら `tools/markdown/Documentation.UiExamples.props` に登録し、操作後の結果も検証する。

@@ -72,7 +72,7 @@ document.addEventListener('visibilitychange', () => {
 // Both the standalone and embedded hosts load this module. Only seekable
 // examples get a transport; C# remains the source of the current time.
 let transport;
-function createTransport() {
+function createTransport(optionLabel) {
     const controls = document.createElement('div');
     controls.className = 'timeline';
     controls.setAttribute('role', 'group');
@@ -107,9 +107,22 @@ function createTransport() {
     const label = document.createElement('span');
     controls.append(rewind, toggle, seek, label, rate);
     canvas.after(controls);
+    let option;
+    if (optionLabel) {
+        const compare = document.createElement('label');
+        compare.className = 'motion-option';
+        option = document.createElement('input');
+        option.type = 'checkbox';
+        option.onchange = () => input('option', Number(option.checked));
+        compare.append(option, optionLabel);
+        controls.after(compare);
+    }
     status.setAttribute('aria-live', 'off');
     return (state, action) => {
-        if (action === 'reset') rate.value = '1';
+        if (action === 'reset') {
+            rate.value = '1';
+            if (option) option.checked = false;
+        }
         toggle.textContent = state.Playing ? '一時停止' : state.Position >= state.Duration ? 'もう一度' : '再生';
         seek.max = String(state.Duration);
         if (requested === undefined) seek.value = String(state.Position);
@@ -129,7 +142,7 @@ function input(action, x = 0, y = 0) {
         const state = JSON.parse(await session.input(action, x, y, width, height));
         globalThis.documentationState = state;
         if (state.Duration > 0) {
-            transport ??= createTransport();
+            transport ??= createTransport(state.OptionLabel);
             transport(state, action);
         }
         status.dataset.result = 'ready';

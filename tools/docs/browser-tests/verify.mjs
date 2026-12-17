@@ -10,6 +10,7 @@ import { PNG } from 'pngjs';
 import { verifySourceCopy } from './copy-source.mjs';
 import { verifyGuideLinks } from './guide-links.mjs';
 import { verifyDrawingGuides } from './drawing-guides.mjs';
+import { verifyAnimationGuides } from './animation-guides.mjs';
 import { verifyEngineGuides } from './engine-guides.mjs';
 import { capturePreviews } from './capture-previews.mjs';
 import { browserGpuArguments, installBrowserGpuAudit, verifySoftwareWebGpu } from '../../graphics/browser-gpu.mjs';
@@ -320,6 +321,9 @@ try {
         ['キー割り当て','input/overview'], ['画像を読み込む','resources/images'], ['設定を保存','resources/settings'],
         ['Signals','signals/overview'], ['コインラン','game/overview'], ['当たり判定','game/collection'],
         ['ゲームメニュー','ui/tutorial/game'], ['ポーズの仕組み','game/worlds'], ['更新を止める','game/worlds'],
+        ['アニメーション','animation'], ['アニメーション 繰り返し','animation/reverse'], ['アニメーション 一時停止','animation/controls'],
+        ['キーフレーム','animation/keyframes'], ['逆再生','animation/reverse'], ['ブレンド','animation/blend'],
+        ['Hermite','animation/hermite'], ['足音','animation/markers'], ['優先順位','animation/transitions'],
         ['シーク','animation/player'], ['線の太さ','graphics/drawing2d/strokes'], ['塗り規則','graphics/drawing2d/paths'],
         ['クリッピング','graphics/drawing2d/clip'], ['グラデーション','graphics/drawing2d/gradients'],
         ['FillRoundedRect','graphics/drawing2d/rounded-rect'], ['DrawLine','graphics/drawing2d/line'],
@@ -340,7 +344,7 @@ try {
         await wait(`document.querySelector('.search-list')?.textContent.includes(${JSON.stringify(term)})`, 'search for ' + term);
         assert.equal(await evaluate(`document.querySelector('.sr-item a')?.pathname`), '/guides/' + route + '/index.html', term);
     }
-    for (const [category, first] of [['graphics', 'drawing2d/shapes'], ['audio', 'browser'], ['maps', 'browser'], ['game', 'overview']]) {
+    for (const [category, first] of [['graphics', 'drawing2d/shapes'], ['animation', 'overview'], ['audio', 'browser'], ['maps', 'browser'], ['game', 'overview']]) {
         await call('Page.navigate', {url:origin+'/guides/'+category+'/'});
         await wait(`location.pathname==='/guides/${category}/' && document.readyState==='complete' && document.querySelector('article li a')`, category+' guide order');
         assert.equal(await evaluate("document.querySelector('article li a').pathname"), '/guides/'+category+'/'+first+'/index.html');
@@ -410,6 +414,7 @@ try {
     }
     await verifyDrawingGuides({ origin, call, evaluate, wait, output });
     await verifyEngineGuides({ origin, call, evaluate, wait, ready, click, move, capture, state });
+    await verifyAnimationGuides({ origin, call, evaluate, wait, ready, capture, state });
     await verifySignals();
     await evaluate(`document.querySelector('iframe').scrollIntoView({block:'center',behavior:'instant'})`);
     const signalScreenshot = await call('Page.captureScreenshot', {format:'png',fromSurface:true});

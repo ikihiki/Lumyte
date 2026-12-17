@@ -185,7 +185,13 @@ function enhanceExamples() {
         placeholder.append(element('strong', '', 'このサンプルを試す'));
         placeholder.append(element('span', '', hint?.textContent || 'WebGPU対応ブラウザーで実行できます。'));
         preview.append(placeholder);
-        if (location.pathname.startsWith('/guides/ui/')) {
+        const motion = location.pathname.startsWith('/guides/animation/');
+        if (motion || location.pathname.startsWith('/guides/ui/')) {
+            if (motion) {
+                // A single disclosure reveals the full, runnable source.
+                editor.classList.add('is-expanded');
+                expand.remove();
+            }
             const disclosure = element('details', 'guide-source');
             disclosure.append(element('summary', '', 'C# コードを表示'), header, editor);
             section.replaceChildren(previewHeader, preview, status, disclosure);
