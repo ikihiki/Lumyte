@@ -6,7 +6,7 @@ namespace Lumyte.Graphics.Drawing2D;
 internal sealed class DrawRecordResources2D(IGraphicDevice device, long poolBudget) : IDisposable
 {
     private readonly List<IDisposable> _owned = [];
-    private readonly Dictionary<int, IGraphicsPipeline> _pipelines = [];
+    private readonly Dictionary<(int Mode, bool MaskLeaf), IGraphicsPipeline> _pipelines = [];
 
     internal DrawNumericPool2D NumericPool { get; } = new(device, poolBudget);
 
@@ -133,9 +133,15 @@ internal sealed class DrawRecordResources2D(IGraphicDevice device, long poolBudg
     internal static bool CanInstance<TMetadata>(DeviceCaps caps)
         => caps.SupportsOrderedInstanceBlending && (typeof(TMetadata) == typeof(DrawBasicMetadata2D) || caps.SupportsNonUniformTextureIndexing);
 
-    internal IGraphicsPipeline GetPipeline(int mode)
+    // The general mask shader includes the full paint-graph stack. Avoid compiling
+    // it for leaves on browser WGSL (SwiftShader can exceed its LLVM stack limit).
+    internal static bool CanUseMaskLeaf(DeviceCaps caps, int mode, IReadOnlyList<DrawDirectoryEntry2D> paints) =>
+        mode == 1 && caps.ShaderTarget == ShaderTarget.Wgsl && paints.All(paint => paint.Kind <= 5);
+
+    internal IGraphicsPipeline GetPipeline(int mode, IReadOnlyList<DrawDirectoryEntry2D>? paints = null)
     {
-        if (_pipelines.TryGetValue(mode, out IGraphicsPipeline? existing))
+        bool maskLeaf = OperatingSystem.IsBrowser() && paints is not null && CanUseMaskLeaf(device.Caps, mode, paints);
+        if (_pipelines.TryGetValue((mode, maskLeaf), out IGraphicsPipeline? existing))
         {
             return existing;
         }
@@ -143,7 +149,7 @@ internal sealed class DrawRecordResources2D(IGraphicDevice device, long poolBudg
         string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 8 => "-leaf", 9 => "-stroke", 10 => "-glyph", 12 => "-basic-small", 13 => "-basic-medium", 15 => "-image-opacity", 16 => "-image-graph", 17 => "-solid-path", _ => string.Empty };
         string name = mode == 11 ? "distance-field-rect-batch" : "draw-records" + variant;
         IGraphicsShader vertex = Own(device.CreateShader(DrawingShaders2D.Get(name + "-vertex")));
-        IGraphicsShader fragment = Own(device.CreateShader(DrawingShaders2D.Get(name + "-fragment")));
+        IGraphicsShader fragment = Own(device.CreateShader(DrawingShaders2D.Get(name + (maskLeaf ? "-leaf-fragment" : "-fragment"))));
         if (mode == 11)
         {
             DistanceFieldRectangleAbi2D.Validate(vertex.Artifact, device.Caps);
@@ -156,7 +162,7 @@ internal sealed class DrawRecordResources2D(IGraphicDevice device, long poolBudg
         }
 
         IGraphicsPipeline pipeline = Own(device.CreateGraphicsPipeline(new() { VertexShader = vertex, FragmentShader = fragment }));
-        _pipelines.Add(mode, pipeline);
+        _pipelines.Add((mode, maskLeaf), pipeline);
         return pipeline;
     }
 

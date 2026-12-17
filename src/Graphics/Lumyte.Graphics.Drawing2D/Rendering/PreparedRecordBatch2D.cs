@@ -521,7 +521,7 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
                 }
             }
 
-            _pipeline = _batch._resources.GetPipeline(_mode);
+            _pipeline = _batch._resources.GetPipeline(_mode, Cpu.Paints);
             _records = Create<DrawRecord2D>(Cpu.Records.Count, 96);
             if (_mode != 4)
             {

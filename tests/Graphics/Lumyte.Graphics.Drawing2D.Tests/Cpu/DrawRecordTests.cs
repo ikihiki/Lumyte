@@ -85,6 +85,25 @@ public sealed partial class DrawRecordTests
         Assert.DoesNotContain("array<u32, i32(256)>", source, StringComparison.Ordinal);
     }
 
+    /// <summary>Small browser masks keep the mask ABI and never discard a composite paint.</summary>
+    [Fact]
+    public void MaskLeavesRetainTheMaskAbiAndExcludePaintGraphs()
+    {
+        var caps = new DeviceCaps { ShaderTarget = ShaderTarget.Wgsl };
+        DrawDirectoryEntry2D[] paints = [default, new(1, 0, 1, 0), new(2, 0, 1, 0)];
+        Assert.True(DrawRecordResources2D.CanUseMaskLeaf(caps, 1, paints));
+        Assert.False(DrawRecordResources2D.CanUseMaskLeaf(caps, 3, paints));
+        Assert.False(DrawRecordResources2D.CanUseMaskLeaf(caps, 0, paints));
+        Assert.False(DrawRecordResources2D.CanUseMaskLeaf(caps, 1, [.. paints, new(6, 0, 1, 0)]));
+        Assert.False(DrawRecordResources2D.CanUseMaskLeaf(new DeviceCaps { ShaderTarget = ShaderTarget.SpirV }, 1, paints));
+
+        ShaderArtifact shader = DrawingShaders2D.Get("draw-records-mask-leaf-fragment");
+        DrawRecordAbi2D.Validate(shader, caps, 1);
+        string source = Encoding.UTF8.GetString(shader.GetTarget(ShaderTarget.Wgsl).Code);
+        Assert.DoesNotContain("shadeGraph", source, StringComparison.Ordinal);
+        Assert.Contains("textureSample", source, StringComparison.Ordinal);
+    }
+
     /// <summary>Only solid paths and basic shapes on WGSL can skip the general leaf pipeline.</summary>
     [Fact]
     public void SolidPathsPreserveTheBasicAbiAndRejectUnsupportedRecords()
