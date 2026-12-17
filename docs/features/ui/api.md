@@ -37,7 +37,7 @@
 | [Grid](components/grid.md) | `.Compose` | `rows`、`columns`、`rowSpacing`、`columnSpacing` | [宣言](../../../src/UI/Lumyte.UI.Core/Compose.Grid.cs) |
 | [Icon](components/icon.md) | `.Media.Compose` | `source`、`size` | [宣言](../../../src/UI/Lumyte.UI.Media/Compose.Icon.cs) |
 | [Image](components/image.md) | `.Media.Compose` | `source`、`placeholderSize`、`stretch` | [宣言](../../../src/UI/Lumyte.UI.Media/Compose.Image.cs) |
-| [ImeCandidateView](components/ime-candidate-view.md) | `.TextEditing.Compose` | `candidates`、`layoutProvider`、`style`、`onAction` | [宣言](../../../src/UI/Lumyte.UI.TextEditing/Compose.ImeCandidateView.cs) |
+| [ImeCandidateView](components/ime-candidate-view.md) | `.TextEditing.Compose` | `candidates`、`style`、`onAction` | [宣言](../../../src/UI/Lumyte.UI.TextEditing/Compose.ImeCandidateView.cs) |
 | [ItemsRepeater](components/items-repeater.md) | `.Collections.Compose` | `items`、`keySelector`、`itemTemplate`、`orientation`、`Item` | [宣言](../../../src/UI/Lumyte.UI.Collections/Compose.ItemsRepeater.cs) |
 | [LineChart](components/line-chart.md) | `.Charts.Compose` | `viewport`、`series`、`strokeWidth`、`axes`、`legend`、`inspection` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.LineChart.cs) |
 | [ScatterChart](components/scatter-chart.md) | `.Charts.Compose` | `viewport`、`series`、`markerSize`、`axes`、`legend`、`inspection` | [宣言](../../../src/UI/Lumyte.UI.Charts/Compose.ScatterChart.cs) |
