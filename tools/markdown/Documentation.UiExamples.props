@@ -33,6 +33,17 @@
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/toggle-button.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/tree-view.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/wrap.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/concepts/declarative.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/concepts/input.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/concepts/layout.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/concepts/lifecycle.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/concepts/sharing.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/concepts/state.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/concepts/structure.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/draft.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/game.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/products.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/actions.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/inputs.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/launch.md" />

@@ -7,7 +7,7 @@
 
 ## 1画面ずつ送る
 
-上の緑のボタンを押すと、下の枠が青からオレンジへ切り替わります。もう一度押すと先頭に戻ります。
+「ページを送る」を押すと、配送先から注文内容へ移動します。もう一度押すと先頭に戻ります。
 
 <!-- lumyte:example id=scroll-page kind=drawing2d -->
 ```csharp
@@ -15,17 +15,19 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
 using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.Media.Compose;
 
 var scroll = new ScrollController();
-return UiPreview.Show(() =>
-    Stack(spacing: 8)[
-        Button(width: 96, height: 40,
+return UiPreview.WithLabels((font, _) =>
+    Stack(spacing: 8, with: [Padding.All(12)])[
+        Button(width: 160, height: 40,
             onClick: () => scroll.ScrollTo(scroll.Offset == 0 ? 80 : 0))[
-            Rectangle(width: 96, height: 40, fill: SRgba<float>.Green)],
-        ScrollView(controller: scroll, width: 200, height: 80)[
+            Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.43f, 0.4f, 1))],
+            Text(value: "ページを送る", layoutProvider: font, with: [Align.Center()])],
+        ScrollView(controller: scroll, width: 248, height: 80)[
             Stack()[
-                Rectangle(width: 200, height: 80, fill: SRgba<float>.Blue),
-                Rectangle(width: 200, height: 80, fill: SRgba<float>.Orange)]]
+                Text(value: "1 / 2　配送先：東京", height: 80, layoutProvider: font),
+                Text(value: "2 / 2　注文：ノート 3 点", height: 80, layoutProvider: font)]]
     ], resource: scroll);
 ```
 

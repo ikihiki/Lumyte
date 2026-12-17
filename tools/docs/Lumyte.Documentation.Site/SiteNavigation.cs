@@ -22,33 +22,95 @@ public static class SiteNavigation
     private static readonly (string Name, (string Page, string Task)[] Topics)[] _uiSections =
     [
         ("はじめに", [
-            ("getting-started", "ボタンを押して色を変える"),
+            ("getting-started", "最初のクリックから表示の更新まで"),
+            ("overview", "Widget・Element・ホストの役割を知る"),
+            ("showcase", "動く完成例から題材を選ぶ"),
+        ]),
+        ("チュートリアル：設定画面", [
+            ("tutorial", "完成版を触ってから全9回で作る"),
+            ("tutorial/screen", "見出しと項目を置く"),
+            ("tutorial/layout", "外周と列の余白を分ける"),
+            ("tutorial/actions", "イベントで Signal に書き込む"),
+            ("tutorial/state", "通知と消音の表示を揃える"),
+            ("tutorial/inputs", "数値とつまみを同期する"),
+            ("tutorial/reuse", "通知音と音楽の調整を分ける"),
+            ("tutorial/draft", "保存と取り消しを作る"),
+            ("tutorial/navigation", "入力を残して表示を切り替える"),
+            ("tutorial/launch", "同じ画面を二つの環境で実行する"),
+        ]),
+        ("チュートリアル：応用", [
+            ("tutorial/products", "在庫と検索、並べ替え、詳細をつなぐ"),
+            ("tutorial/game", "HUD からポーズと設定へ移る"),
+        ]),
+        ("UI の記述", [
+            ("concepts/declarative", "引数、子とスロットを読み解く"),
+            ("concepts/structure", "データを絞り込んで行を作る"),
+            ("functions", "普通の関数と関数コンポーネントを使い分ける"),
+        ]),
+        ("インタラクション", [
+            ("concepts/state", "イベントで表示を変える"),
+            ("concepts/input", "フォーカスを移して決定する"),
+        ]),
+        ("状態の管理", [
+            ("concepts/sharing", "独立・共有・導出を比べる"),
+            ("concepts/lifecycle", "状態の保持・リセットと Context を試す"),
+        ]),
+        ("レイアウトとスタイリング", [
             ("layout", "余白を取り、部品を並べる"),
-            ("functions", "状態を持つ部品を再利用する"),
-        ]),
-        ("目的から探す", [
-            ("tutorial", "設定画面を作る全8回"),
-            ("components", "見た目と名前で選ぶ"),
-            ("recipes", "複数の部品を組み合わせる"),
-            ("styling", "文字・配色・枠・余白を調整する"),
-            ("troubleshooting", "症状と対処を確認する"),
-            ("api", "引数と宣言を名前から引く"),
-        ]),
-        ("チュートリアル", [
-            ("tutorial/screen", "画面と見出し"),
-            ("tutorial/actions", "保存の結果"),
-            ("tutorial/layout", "操作欄の余白"),
-            ("tutorial/state", "通知の状態"),
-            ("tutorial/inputs", "通知と音量"),
-            ("tutorial/reuse", "二つの音量"),
-            ("tutorial/navigation", "編集と確認"),
-            ("tutorial/launch", "実アプリへの移行"),
-        ]),
-        ("基本概念", [
-            ("concepts/declarative", "宣言とスロットを読み解く"),
-            ("concepts/state", "ボタンと表示をつなぐ"),
             ("concepts/layout", "サイズとクリック範囲を揃える"),
-            ("concepts/lifecycle", "状態と資源の寿命を決める"),
+            ("styling", "文字・配色・枠・余白を調整する"),
+        ]),
+        ("レシピ集", [
+            ("recipes", "複数の部品を組み合わせる"),
+        ]),
+        ("入力と表示", [
+            ("controls", "オンとオフを切り替える"),
+            ("numeric", "数値の範囲と刻みを決める"),
+            ("media", "画像や進捗を表示する"),
+            ("charts/line-chart", "複数の値を折れ線で比較する"),
+            ("text-editing", "Windowsで文字を入力する"),
+        ]),
+        ("一覧と大量データ", [
+            ("collections", "候補から一つ選ぶ"),
+            ("scroll", "表示範囲を移動する"),
+            ("virtualization", "見える行だけを作る"),
+            ("tree-view", "階層を展開する"),
+            ("data-grid", "列を揃えて表を作る"),
+        ]),
+        ("表示の切り替えと重ね合わせ", [
+            ("tabs", "タブで内容を切り替える"),
+            ("popup", "一時的な表示とフォーカスを管理する"),
+            ("menus", "操作の候補やヒントを見せる"),
+            ("dialogs", "確認を求める、結果を知らせる"),
+        ]),
+        ("ページと遷移", [
+            ("navigation", "ホームから詳細画面へ進む"),
+            ("navigation-browser", "ブラウザーでページを切り替える"),
+            ("pages", "画面ごとに必要なサービスを渡す"),
+            ("pages-browser", "設定を引き継いだまま詳細ページを開く"),
+            ("transitions", "画面の出入りをアニメーションにする"),
+            ("transitions-browser", "ブラウザーで遷移の途中を確認する"),
+        ]),
+        ("アプリケーションとホスト", [
+            ("application-browser", "ブラウザーで標準ホストを使う"),
+            ("desktop", "デスクトップで起動する"),
+            ("webview", "準備前の要求を保留する"),
+            ("webview-cef", "CEF でページを埋め込む"),
+        ]),
+        ("テストとデバッグ", [
+            ("headless", "ウィンドウなしで入力と配置を確かめる"),
+            ("automation-host", "自動操作を実行する"),
+            ("capture-diagnostics", "描画診断を受け取る"),
+            ("troubleshooting", "症状と対処を確認する"),
+        ]),
+        ("高度なトピック", [
+            ("browser", "ブラウザーの入力と描画を自分でつなぐ"),
+            ("rendering", "ネイティブの描画ループに組み込む"),
+            ("contracts", "ホストが共有する型を調べる"),
+        ]),
+        ("リファレンス", [
+            ("components", "見た目と名前で選ぶ"),
+            ("api", "引数と宣言を名前から引く"),
         ]),
         ("部品：基本と表示", [
             ("components/button", "保存や送信などの操作を実行します"),
@@ -104,48 +166,6 @@ public static class SiteNavigation
             ("components/toast-host", "ToastController に追加した通知を画面に配置します"),
             ("components/web-view", "Web コンテンツをアプリの中に組み込みます"),
         ]),
-        ("入力と表示", [
-            ("controls", "オンとオフを切り替える"),
-            ("numeric", "数値の範囲と刻みを決める"),
-            ("media", "画像や進捗を表示する"),
-            ("charts/line-chart", "複数の値を折れ線で比較する"),
-            ("text-editing", "Windowsで文字を入力する"),
-        ]),
-        ("一覧と大量データ", [
-            ("collections", "候補から一つ選ぶ"),
-            ("scroll", "表示範囲を移動する"),
-            ("virtualization", "見える行だけを作る"),
-            ("tree-view", "階層を展開する"),
-            ("data-grid", "列を揃えて表を作る"),
-        ]),
-        ("表示の切り替えと重ね合わせ", [
-            ("tabs", "タブで内容を切り替える"),
-            ("popup", "一時的な表示とフォーカスを管理する"),
-            ("menus", "操作の候補やヒントを見せる"),
-            ("dialogs", "確認を求める、結果を知らせる"),
-        ]),
-        ("ページと遷移", [
-            ("navigation", "ホームから詳細画面へ進む"),
-            ("navigation-browser", "ブラウザーでページを切り替える"),
-            ("pages", "画面ごとに必要なサービスを渡す"),
-            ("pages-browser", "設定を引き継いだまま詳細ページを開く"),
-            ("transitions", "画面の出入りをアニメーションにする"),
-            ("transitions-browser", "ブラウザーで遷移の途中を確認する"),
-        ]),
-        ("アプリを動かす", [
-            ("application-browser", "標準ホストでブラウザーアプリを起動する"),
-            ("desktop", "デスクトップで起動する"),
-            ("headless", "描画せずにクリック数と幅を確かめる"),
-            ("browser", "ブラウザーの入力と描画を自分でつなぐ"),
-            ("rendering", "ネイティブの描画ループに組み込む"),
-            ("webview-cef", "CEFでWebページを埋め込む"),
-        ]),
-        ("実装資料・診断", [
-            ("automation-host", "自動操作を実行する"),
-            ("capture-diagnostics", "描画診断を受け取る"),
-            ("contracts", "ホストが共有する型を調べる"),
-            ("webview", "準備前の要求がいつ送られるか確認する"),
-        ]),
     ];
 
     /// <summary>Writes section and category landing pages and their nested DocFX tables of contents.</summary>
@@ -183,11 +203,12 @@ public static class SiteNavigation
             bool ui = category.Key == "ui";
             var landing = new StringBuilder("# " + name + "\n\n");
             landing.AppendLine(ui
-                ? "最初の3ページでは、ボタンを作り、並べ、繰り返し使える部品にします。途中から読む場合は、作りたい画面に近い項目を選んでください。各例は前のページのコードなしで試せます。"
+                ? "初めての方はクイックスタートでボタンを押し、次に設定画面を作ってみましょう。各例は前のページのコードなしで試せます。"
                 : "各ページの説明・C#の利用例・固有の注意点を確認できます。実行ボタンがある例はブラウザー内でも試せます。").AppendLine();
             if (ui)
             {
-                landing.AppendLine("[順に学ぶ](tutorial/index.md) ／ [部品を見た目で探す](components/index.md) ／ [API名で引く](api/index.md) ／ [症状から調べる](troubleshooting/index.md)").AppendLine();
+                landing.AppendLine("[クイックスタート](getting-started/index.md) ／ [仕組みを知る](overview/index.md) ／ [部品を探す](components/index.md) ／ [API](api/index.md) ／ [症状から調べる](troubleshooting/index.md)").AppendLine();
+                landing.AppendLine("**作って学ぶ**　[設定画面](tutorial/index.md) → [商品管理アプリ](tutorial/products/index.md) → [ゲームメニュー](tutorial/game/index.md)").AppendLine();
             }
 
             var localToc = new StringBuilder("- name: この機能の目次\n  href: index.md\n");

@@ -6,43 +6,50 @@
 
 ## 1件の通知を表示する
 
-青いボタンを押すとオレンジの通知が現れます。もう一度押して閉じてください。
+「通知を切り替え」を押すと「ダウンロード完了」と表示されます。同じボタンでもう一度押すまで残ります。実際の通信は行いません。
 
 <!-- lumyte:example id=notice kind=drawing2d -->
 ```csharp
 using Lumyte.Core.Time;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.Controls;
+using Lumyte.UI;
 using static Lumyte.UI.Compose;
 using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.Media.Compose;
 
 var notices = new ToastController(new ManualClock());
 ToastId id = default;
-void Toggle()
+return UiPreview.WithLabels((font, _) =>
 {
-    if (notices.CaptureSnapshot().Count == 0)
-        id = notices.Enqueue(() => Toast(onDismissRequested: () => notices.Dismiss(id))[
-            Toast.Content()[Rectangle(width: 112, height: 32, fill: SRgba<float>.Orange)]
-        ], TimeSpan.Zero);
-    else
-        notices.Dismiss(id);
-}
+    void Toggle()
+    {
+        if (notices.CaptureSnapshot().Count == 0)
+            id = notices.Enqueue(() => Toast(onDismissRequested: () => notices.Dismiss(id))[
+                Toast.Content()[Text(value: "ダウンロード完了", layoutProvider: font)]
+            ], TimeSpan.Zero);
+        else
+            notices.Dismiss(id);
+    }
 
-return UiPreview.Show(() => Stack(spacing: 8)[
-    Button(width: 100, height: 40, onClick: Toggle)[
-        Rectangle(width: 100, height: 40, fill: SRgba<float>.Blue)],
-    ToastHost(notices, width: 220, height: 96)
-], resource: notices);
+    return Stack(spacing: 8)[
+        Button(width: 184, height: 40, onClick: Toggle)[
+            Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.43f, 0.4f, 1))],
+            Text(value: "通知を切り替え", layoutProvider: font, with: [Align.Center()])],
+        ToastHost(notices, width: 264, height: 96)
+    ];
+}, resource: notices);
 ```
 
 <!-- lumyte:verify -->
 ```csharp
+if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
 example.MovePointer(new(36, 22));
 example.Click();
-if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
-{
-    throw new InvalidOperationException("The widget must receive the click and draw its result.");
-}
+if (example.Record().Count == 0 || example.Snapshot.Revision != 1) throw new InvalidOperationException("Expected click 1: operation.");
+example.MovePointer(new(36, 22));
+example.Click();
+if (example.Record().Count == 0 || example.Snapshot.Revision != 2) throw new InvalidOperationException("Expected click 2: operation.");
 ```
 
 `TimeSpan.Zero` は自動で閉じない指定です。表示した通知のIDを覚えておくと、ほかの通知に影響せず閉じられます。

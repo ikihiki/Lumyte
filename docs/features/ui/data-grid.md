@@ -4,44 +4,56 @@
 
 部品別の使い方：[DataGrid](components/data-grid.md)
 
-## 左右の列で色を変える
+## 店舗ごとの在庫を読む
 
-グレーの見出しの下で、左列は青、右列はオレンジになります。2行目は1行目の2倍の長さです。行を押すと、選んだ行の棒が緑に変わります。
+上段は商品と店舗の見出しです。「ノート」と「鉛筆」の行を押し分けて、選んだ行の先頭に `*` が付くことを確かめます。
 
 <!-- lumyte:example id=bars kind=drawing2d -->
 ```csharp
-using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI.Collections;
 using Lumyte.UI;
 using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
+using static Lumyte.UI.Media.Compose;
 
 var selected = Signal.Create<string?>(null);
 var columns = new[] {
-    new DataGridColumn<int>("a", "A", 120),
-    new DataGridColumn<int>("b", "B", 140)
+    new DataGridColumn<string>("item", "商品", 104),
+    new DataGridColumn<string>("tokyo", "東京", 96),
+    new DataGridColumn<string>("osaka", "大阪", 96)
 };
+string Stock(string item, string key) =>
+    (item, key) switch
+    {
+        (_, "item") => item,
+        ("ノート", "tokyo") => "8 点",
+        ("ノート", _) => "3 点",
+        (_, "tokyo") => "2 点",
+        _ => "6 点"
+    };
 
-return UiPreview.Show(() =>
-    DataGrid<int>(items: new[] { 1, 2 }, keySelector: n => n.ToString(),
+return UiPreview.WithText(font =>
+    DataGrid<string>(items: new[] { "ノート", "鉛筆" }, keySelector: item => item,
         columns: columns, height: 144, selectedKey: selected.Value,
         onSelectionChanged: key => selected.Value = key)[
-        DataGridFactory<int>().Header()[
-            (_, _) => Rectangle(with: [Padding.All(2)], fill: SRgba<float>.Gray)],
-        DataGridFactory<int>().Cell()[
-            (cell, _) => Rectangle(width: cell.Row * 42, height: 20, with: [Align.At(0, 0.5f)],
-                fill: selected.Value == cell.Row.ToString() ? SRgba<float>.Green :
-                    cell.Column.Key == "a" ? SRgba<float>.Blue : SRgba<float>.Orange)]
+        DataGridFactory<string>().Header()[
+            (column, _) => Text(value: column.Name, layoutProvider: font)],
+        DataGridFactory<string>().Cell()[
+            (cell, _) => Text(value: (selected.Value == cell.Row ? "* " : "") +
+                Stock(cell.Row, cell.Column.Key), layoutProvider: font)]
     ]);
 ```
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Record().Count == 0)
-{
-    throw new InvalidOperationException("The preview must draw its initial state.");
-}
+if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
+example.MovePointer(new(40, 48));
+example.Click();
+if (example.Record().Count == 0 || example.Snapshot.Revision != 1) throw new InvalidOperationException("Expected click 1: operation.");
+example.MovePointer(new(40, 80));
+example.Click();
+if (example.Record().Count == 0 || example.Snapshot.Revision != 2) throw new InvalidOperationException("Expected click 2: operation.");
 ```
 
 列のキーは見出しの文字列と別にします。表示名を変えても `cell.Column.Key` による描き分けが崩れません。

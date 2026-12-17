@@ -322,4 +322,4 @@ if (example.Snapshot.Revision == 0 || example.Record().Count == 0)
 }
 ```
 
-[保存とキャンセルを横に並べる](../tutorial/layout.md) — ボタンの役割はそのままに、結果を一つのラベルにまとめます。
+[保存と取り消しを横に並べる](../tutorial/draft.md) — 変更があるときだけボタンを有効にします。

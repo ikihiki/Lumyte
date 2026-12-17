@@ -4,7 +4,11 @@
 
 **[ブラウザーで実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/ui/navigation-browser/index.html)**（WebGPU対応）
 
-左上のボタンを押すと、ホームの灰色から詳細の青へ変わります。ウィンドウは増えません。
+「青ペン」か「ノート」を選びます。詳細には選んだ商品名と「終了」が表示されます。再読み込みしてもう一方を選ぶと、同じ詳細ページに別の商品名が渡ります。
+
+## 一回だけ渡すデータ
+
+商品名は今回の移動の引数です。`RequestNavigate(Details, new(name))` で渡し、詳細側で `GetArguments<DetailArguments>()` から受け取ります。ページをまたいで更新する値は[共有モデル](pages.md)と比較してください。
 
 最初にホームを登録し、クリック時に `RequestNavigate` で詳細を要求します。要求した瞬間と切り替えが確定した瞬間は別です。画面固有のサービスは[ページ登録](pages.md)、見た目の変化は[遷移の演出](transitions.md)に分けます。
 
@@ -74,7 +78,7 @@ using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Navigation.SampleSupport;
 
-internal sealed class ExamplePages(Action requestStop) : IUiPageActivationProvider
+internal sealed class ExamplePages(Action requestStop, Func<string, Widget>? caption = null) : IUiPageActivationProvider
 {
     internal static UiPageKey<UiNoArgs> Home { get; } = new("/");
 
@@ -91,11 +95,11 @@ internal sealed class ExamplePages(Action requestStop) : IUiPageActivationProvid
         throw new ArgumentException("Unknown route or argument type.", nameof(key));
     }
 
-    public IUiPageActivation Create(UiPageActivationContext context) => new Page(context, requestStop);
+    public IUiPageActivation Create(UiPageActivationContext context) => new Page(context, requestStop, caption);
 
     internal sealed record DetailArguments(string Message);
 
-    private sealed class Page(UiPageActivationContext context, Action requestStop) : IUiPageActivation
+    private sealed class Page(UiPageActivationContext context, Action requestStop, Func<string, Widget>? caption) : IUiPageActivation
     {
         private Widget? _root;
 
@@ -113,13 +117,20 @@ internal sealed class ExamplePages(Action requestStop) : IUiPageActivationProvid
 
         private Widget Build()
         {
+            Widget Link(string id, string title, SRgba<float> color, Action click) =>
+                Button(width: 160, height: 48, testId: id, automationName: title, onClick: click)[
+                    Button.Background()[Rectangle(fill: color)],
+                    caption?.Invoke(title) ?? Panel()];
+
             if (context.Destination.Route == Home.Value)
             {
-                return Button(width: 160, height: 48, testId: "next", onClick: () => context.Navigation.RequestNavigate(Details, new("Prepared details")))[Rectangle(width: 160, height: 48, fill: new SRgba<float>(0.5f, 0.5f, 0.5f, 1))];
+                Widget Item(string id, string name) => Link(id, name, new SRgba<float>(0.5f, 0.5f, 0.5f, 1),
+                    () => context.Navigation.RequestNavigate(Details, new(name)));
+                return Stack(spacing: 8)[Item("next", "青ペン"), Item("notebook", "ノート")];
             }
 
-            _ = context.Destination.GetArguments<DetailArguments>();
-            return Button(width: 160, height: 48, testId: "quit", onClick: requestStop)[Rectangle(width: 160, height: 48, fill: new SRgba<float>(0.25f, 0.5f, 0.75f, 1))];
+            string item = context.Destination.GetArguments<DetailArguments>().Message;
+            return Link("quit", $"{item} 終了", new SRgba<float>(0.25f, 0.5f, 0.75f, 1), requestStop);
         }
     }
 }

@@ -6,32 +6,38 @@
 
 ## 見出しと中身を対応させる
 
-左側に縦に並ぶ、青とオレンジの見出しを交互に押してください。右の大きな面が見出しと同じ色になります。
+左に並ぶ「配送先」と「配送日」を交互に押してください。右側にそれぞれの設定内容が表示されます。
 
 <!-- lumyte:example id=panels kind=drawing2d -->
 ```csharp
-using Lumyte.Mathematics.Colors;
 using Lumyte.UI.Controls;
 using static Lumyte.UI.Compose;
 using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.Media.Compose;
 
-Lumyte.UI.Controls.Compose.Definitions.TabItem Tab(string key, SRgba<float> color) =>
-    TabItem(key: key)[
-        TabItem.Header()[Rectangle(width: 112, height: 36, fill: color)],
-        TabItem.Content()[Rectangle(width: 224, height: 88, fill: color)]
-    ];
+return UiPreview.WithText(font =>
+{
+    Lumyte.UI.Controls.Compose.Definitions.TabItem Tab(string key, string title, string value) =>
+        TabItem(key: key)[
+            TabItem.Header()[Text(value: title, layoutProvider: font)],
+            TabItem.Content()[Text(value: value, layoutProvider: font)]
+        ];
 
-return UiPreview.Show(() => TabView(selectedKey: "sky")[
-    Tab("sky", SRgba<float>.Blue), Tab("sun", SRgba<float>.Orange)
-]);
+    return TabView(selectedKey: "address", headerWidth: 112, headerHeight: 40)[
+        Tab("address", "配送先", "東京・自宅"),
+        Tab("date", "配送日", "明日の午前中")];
+});
 ```
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Record().Count == 0)
-{
-    throw new InvalidOperationException("The preview must draw its initial state.");
-}
+if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
+example.MovePointer(new(48, 62));
+example.Click();
+if (example.Record().Count == 0 || example.Snapshot.Revision != 1) throw new InvalidOperationException("Expected click 1: operation.");
+example.MovePointer(new(48, 20));
+example.Click();
+if (example.Record().Count == 0 || example.Snapshot.Revision != 2) throw new InvalidOperationException("Expected click 2: operation.");
 ```
 
 最初に選ぶタブは `selectedKey` で指定します。キーは各タブに一つずつ付け、見出しと内容を同じ `TabItem` に入れます。

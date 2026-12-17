@@ -1,47 +1,51 @@
-# UI：3. 配置と余白を整える
+# UI：2. 項目名と値を揃える
 
-設定画面を作る · 3 / 8
+設定画面を作る · 2 / 9
 
-画面の外周、見出しと操作欄、二つのボタンの間に別々の余白を取ります。このページだけで試せます。
+画面は縦に積み、通知音の行だけ横に並べます。
 
 ## 操作と結果
 
-下のボタンを交互に押し、どちらの処理が呼ばれたか確認してください。
+「65%」が「通知音」のすぐ後ろではなく、値の列から始まることを確認します。
 
 <!-- lumyte:example id=settings-layout kind=drawing2d -->
 ```csharp
-using Lumyte.Mathematics.Colors;
-using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
 using static Lumyte.UI.Media.Compose;
 
-var status = Signal.Create("設定");
-
 return UiPreview.WithText(font =>
-    Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: status.Value, layoutProvider: font),
+    Stack(spacing: 6, with: [Padding.All(10)])[
+        Text(value: "設定", height: 22, layoutProvider: font),
+        Text(value: "通知：オフ", height: 26, layoutProvider: font),
         Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
-            Button(width: 108, height: 40, onClick: () => status.Value = "保存しました")[
-                Button.Background()[Rectangle(fill: new SRgba<float>(0.1f, 0.36f, 0.65f, 1))],
-                Text(value: "保存", layoutProvider: font, with: [Align.Center()])],
-            Button(width: 124, height: 40, onClick: () => status.Value = "変更なし")[
-                Text(value: "キャンセル", layoutProvider: font, with: [Align.Center()])]]
+            Text(value: "通知音", width: 124, layoutProvider: font),
+            Text(value: "65%", layoutProvider: font)]
     ]);
 ```
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Record().Count == 0)
-{
-    throw new InvalidOperationException("Expected a visible initial drawing.");
-}
+if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
 ```
 
 ## コードの読み方
 
-外側は `Padding.All(16)`、縦の間隔は12、横の間隔は8です。幅を割り振る場合は [Flex](../components/flex.md) に置き換えます。
+外側の `Padding.All(10)` は画面の縁、`spacing: 6` は行と行の間です。横の行だけ `UiOrientation.Horizontal` を使います。
+内側の幅は 320 − 20 = 300。項目名を 124、隙間を 8 にすると、残り 168 に後でスライダーを置けます。
+
+## チャレンジ：値の左端はどこ？
+
+<!-- docs:hint -->
+
+外周、項目名の幅、項目間の余白を足します。
+
+<!-- docs:answer -->
+
+左端から 10 + 124 + 8 = 142 です。[余白を切り替える例](../layout.md#example-columns)で、外周を変えずに間隔だけを変えられます。
+
+<!-- docs:end -->
 
 ## 学習を続ける
 
-[前へ：文字とボタンを表示する](actions.md) ／ [全8回の目次](../tutorial.md) ／ [次へ：Signalで状態を管理する](state.md)
+[前へ：画面を部品に分ける](screen.md) ／ [全9回の目次](../tutorial.md) ／ [次へ：ボタンで通知を切り替える](actions.md)

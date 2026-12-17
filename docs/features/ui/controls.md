@@ -6,25 +6,23 @@
 
 ## スイッチで表示を変える
 
-スイッチを押すと、その下の帯がグレーから緑に変わります。
-入力を受ける部品と結果を表示する部品が、同じ `enabled` を読んでいます。
+「省電力」をオンにすると画面の明るさが 50% と表示され、オフで 100% に戻ります。ここで変わるのは表示のみで、端末の設定は変更しません。
 
 <!-- lumyte:example id=power kind=drawing2d -->
 ```csharp
-using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
 using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.Media.Compose;
 
 var enabled = Signal.Create(false);
-
-return UiPreview.Show(() =>
+return UiPreview.WithText(font =>
     Stack(spacing: 16, with: [Padding.All(16)])[
         Switch(isOn: enabled, onChanged: value => enabled.Value = value,
-            width: 96, height: 36, automationName: "Power"),
-        Rectangle(width: 180, height: 32,
-            fill: enabled.Value ? SRgba<float>.Green : SRgba<float>.Gray)
+            width: 200, height: 36, automationName: "省電力")[
+            Text(value: "省電力", layoutProvider: font)],
+        Text(value: enabled.Value ? "明るさ 50%" : "明るさ 100%", layoutProvider: font)
     ]);
 ```
 

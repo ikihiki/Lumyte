@@ -305,9 +305,13 @@ try {
         filter.dispatchEvent(new Event('input'));
     })()`);
     assert.ok(await evaluate(`document.querySelector('.component-grid li:not([hidden]) a').pathname.endsWith('/slider/')`));
-    for (const [term, slug] of [
+    const componentQueries = [
         ['ボタン','button'], ['Button','button'], ['チェックボックス','check-box'], ['ラジオボタン','radio-group'],
         ['すいっち','switch'], ['ｽﾗｲﾀﾞｰ','slider'], ['音量 確定','slider'], ['トースト','toast'],
+    ];
+    for (const [term, route] of [
+        ...componentQueries.map(([term, slug]) => [term, 'components/' + slug]),
+        ['状態を残す','concepts/lifecycle'], ['状態の共有','concepts/sharing'], ['商品検索','tutorial/products'],
     ]) {
         await evaluate(`(() => {
             const input = document.querySelector('#search-query');
@@ -315,10 +319,29 @@ try {
             input.dispatchEvent(new Event('input'));
         })()`);
         await wait(`document.querySelector('.search-list')?.textContent.includes(${JSON.stringify(term)})`, 'search for ' + term);
-        assert.equal(await evaluate(`document.querySelector('.sr-item a')?.pathname`), '/guides/ui/components/' + slug + '/index.html', term);
+        assert.equal(await evaluate(`document.querySelector('.sr-item a')?.pathname`), '/guides/ui/' + route + '/index.html', term);
+    }
+    const tutorial = origin + '/guides/ui/tutorial/';
+    await call('Page.navigate', {url:tutorial});
+    await wait(`document.querySelector('#example-settings-tour .example-header')`, 'working example before the first lesson');
+    for (const step of ['screen','layout','actions','state','inputs','reuse','draft','navigation','launch']) {
+        assert.ok(await evaluate(`Boolean(document.querySelector('article a[href="/guides/ui/tutorial/${step}/"]'))`), step);
+    }
+    await call('Page.navigate', {url:tutorial+'draft/'});
+    await wait(`document.querySelector('.lesson-answer #example-settings-draft .example-header')`, 'runnable solution');
+    assert.equal(await evaluate(`document.querySelector('.lesson-hint').open`), false);
+    await evaluate(`document.querySelector('.lesson-hint summary').click()`);
+    assert.ok(await evaluate(`document.querySelector('.lesson-hint').open && !document.querySelector('.lesson-answer').open`));
+    await evaluate(`document.querySelector('.lesson-answer summary').click()`);
+    assert.ok(await evaluate(`document.querySelector('#example-settings-draft button[data-example-src]').getClientRects().length > 0`));
+    for (const [page, example] of [['products','products-detail'],['game','game-settings']]) {
+        await call('Page.navigate', {url:tutorial+page+'/#example-'+example});
+        await wait(`document.querySelector('.lesson-answer[open] #example-${example} .example-header')`, page + ' solution deep link');
     }
     await call('Page.navigate', {url:origin+'/guides/ui/tutorial/launch/'});
     await wait(`document.querySelector('#example-settings-launch .example-header')`, 'settings tutorial');
+    assert.ok(await evaluate(`document.querySelector('details.lesson-source:not([open]) code')?.textContent.includes('class SettingsScreen')`));
+    assert.ok(await evaluate(`!document.querySelector('article a[href$="?settings"]').closest('details')`));
     assert.equal(await evaluate(`document.querySelector('article a[href$="?settings"]')?.href`),
         origin+'/interactive/ui/application-browser/index.html?settings', 'Launch the published settings app, not the source page');
     await call('Page.navigate', {url:origin+'/features/signals/?from=legacy#最初のsignal'});
@@ -490,6 +513,59 @@ try {
     await wait(`${frame(0)}.contentWindow.documentationState.Revision===1`, 'UI pointer input');
     const after = (await capture(0, 'button-after'))(40, 30);
     assert.ok(after[0]>240 && Math.abs(after[1]-165)<=3 && after[2]<10, 'Button turns orange: ' + after);
+    await call('Page.navigate', {url:tutorial+'launch/'});
+    await wait(`document.querySelector('#example-settings-launch .example-header')`, 'shared settings screen');
+    await evaluate(`document.querySelector('#example-settings-launch button[data-example-src]').click()`);
+    await ready(0);
+    const initial = await capture(0, 'settings-saved');
+    const saved = initial(20, 145);
+    async function clickLesson(x, y, revision) {
+        await click(0, 'canvas', x, y);
+        await wait(`${frame(0)}.contentWindow.documentationState.Revision===${revision}`, 'lesson click ' + revision);
+    }
+    await clickLesson(30, 51, 1);
+    const dirty = (await capture(0, 'settings-edited'))(20, 145);
+    assert.notDeepEqual(dirty, saved, 'Changing the switch enables the review button');
+    await clickLesson(210, 150, 2);
+    assert.deepEqual((await capture(0, 'settings-cancelled'))(20, 145), saved, 'Cancelling discards the draft');
+    await clickLesson(250, 115, 3);
+    await clickLesson(50, 150, 4);
+    await clickLesson(50, 119, 5);
+    const committed = await capture(0, 'settings-committed');
+    assert.deepEqual(committed(20, 145), saved, 'Saving finishes editing');
+    assert.notDeepEqual(committed(189, 115), initial(189, 115), 'Saving keeps the edited volume');
+    // Repeat real clicks past the point where .NET 10.0.14's optimized traces
+    // lost glyphs. Checking selectedKey or the background alone misses this.
+    await call('Page.navigate', {url:tutorial+'products/#example-products-detail'});
+    await wait(`document.querySelector('.lesson-answer[open] #example-products-detail .example-header')`, 'product lesson');
+    await evaluate(`document.querySelector('#example-products-detail button[data-example-src]').click()`);
+    await ready(0);
+    let action = 0;
+    for (const [x,y] of [[56,22],[150,54],[264,22],[264,150],[76,122],[56,22],[150,86],[56,22],[56,22]]) {
+        await clickLesson(x, y, ++action);
+    }
+    function listTextPixels(pixel) {
+        let count = 0;
+        for (let y = 40; y < 132; y++) {
+            for (let x = 20; x < 300; x++) {
+                const [r,g,b] = pixel(x,y);
+                if (r > 205 && g > 205 && b > 205) count++;
+            }
+        }
+        return count;
+    }
+    const selectedRow = await capture(0, 'products-selected');
+    const textPixels = listTextPixels(selectedRow);
+    assert.ok(textPixels > 250, 'Item names, prices and stock must be legible');
+    assert.ok(selectedRow(12, 80)[1] > selectedRow(12, 48)[1], 'Second row remains selected after filtering');
+    for (let round = 0; round < 6; round++) {
+        await clickLesson(264, 150, ++action);
+        await clickLesson(76, 122, ++action);
+    }
+    const returned = await capture(0, 'products-returned');
+    assert.deepEqual(returned(12, 80), selectedRow(12, 80), 'Keep the selected product');
+    assert.ok(listTextPixels(returned) >= textPixels * 0.95, 'Keep the labels after repeatedly rebuilding the list');
+
     for (const component of ['button', 'switch', 'check-box', 'slider']) {
         await call('Page.navigate', {url:origin+'/guides/ui/components/'+component+'/'});
         await wait("document.querySelectorAll('.swatch').length===5 && document.readyState==='complete'", component + ' swatches');
@@ -641,9 +717,12 @@ try {
     errors.length = 0;
     await call('Page.addScriptToEvaluateOnNewDocument', {source:"Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true});"});
     // UI input and host contracts can also run as value-only examples without a GPU.
-    for (const [page, id, initial, changed] of [
+    for (const [page, id, initial, changed, last = changed] of [
         ['headless', 'hit-test', {'クリック数':'0', 'ボタンの幅':'80'}, {'クリック数':'1', 'ボタンの幅':'160'}],
         ['webview', 'ready', {'状態':'Creating', '送信数':'0'}, {'状態':'Ready', '送信数':'1'}],
+        ['concepts/input', 'focus-order', {'フォーカス':'なし', '実行結果':'未実行'},
+            {'フォーカス':'保存', '実行結果':'未実行'}, {'フォーカス':'保存', '実行結果':'保存'}],
+        ['tutorial/game', 'game-commands', {'状態':'プレイ中'}, {'状態':'ポーズ中'}, {'状態':'プレイ中'}],
     ]) {
         await call('Page.navigate', {url:origin+'/guides/ui/'+page+'/'});
         await wait(`document.querySelector('#example-${id} .example-header')`, page);
@@ -652,9 +731,9 @@ try {
         await wait(`${frame(0)}?.contentWindow?.signalDocumentationState?.Values`, page+' initial state');
         assert.equal(await evaluate(`${preview}.navigator.gpu === undefined`), true);
         assert.deepEqual(await evaluate(`${preview}.signalDocumentationState.Values`), initial);
-        for (const button of ['first-child', 'last-child']) {
+        for (const [button, expected] of [['first-child', changed], ['last-child', last]]) {
             await evaluate(`${preview}.document.querySelector('#actions button:${button}').click(); ${preview}.documentationPending`);
-            assert.deepEqual(await evaluate(`${preview}.signalDocumentationState.Values`), changed, page + ' ' + button);
+            assert.deepEqual(await evaluate(`${preview}.signalDocumentationState.Values`), expected, page + ' ' + button);
         }
     }
     assert.deepEqual(errors, [], 'Value-only UI samples must not require a graphics adapter');
