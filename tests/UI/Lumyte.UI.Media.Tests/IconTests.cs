@@ -2,7 +2,7 @@ using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.Media.Compose;
 
 namespace Lumyte.UI.Media.Tests;

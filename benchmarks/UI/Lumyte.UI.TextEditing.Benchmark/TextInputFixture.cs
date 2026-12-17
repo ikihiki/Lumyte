@@ -23,14 +23,13 @@ public sealed class TextInputFixture : IDisposable
     /// <summary>Initializes a new instance of the <see cref="TextInputFixture"/> class over a hosted CPU manager.</summary>
     public TextInputFixture()
     {
-        Surface = new(new Compose.Definitions.TextBox
+        Surface = new(Lumyte.UI.TextEditing.UiEditorTextContext.Provide(new ProtocolLayoutProvider(), new Compose.Definitions.TextBox
         {
             Text = "seed",
             Key = "editor",
-            LayoutProvider = new ProtocolLayoutProvider(),
             OnTextChanged = _ => TextEvents++,
             OnCompositionChanged = _ => CompositionEvents++,
-        });
+        }));
         Surface.SetViewport(new(320, 32));
         Surface.UpdateLayout();
         _registration = _windows.Register(new Source());
@@ -217,7 +216,7 @@ public sealed class TextInputFixture : IDisposable
 
     private sealed class ProtocolLayoutProvider : IUiTextLayoutProvider
     {
-        public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth) => new ProtocolLayout(document);
+        public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null) => new ProtocolLayout(document);
     }
 
     private sealed class ProtocolLayout(TextDocumentSnapshot document) : UiTextLayout

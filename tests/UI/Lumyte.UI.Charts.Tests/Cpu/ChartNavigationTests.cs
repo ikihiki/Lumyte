@@ -5,7 +5,6 @@ using Lumyte.Signals;
 using Lumyte.UI.Media;
 using Xunit;
 using static Lumyte.UI.Charts.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Charts.Tests;
 
@@ -249,7 +248,7 @@ public sealed class ChartNavigationTests
             ? ScatterChart(viewport: _bounds, navigation: new ChartNavigation(), width: 200, height: 300)
             : LineChart(viewport: _bounds, navigation: new ChartNavigation(), width: 200, height: 300);
         using var controller = new ScrollController();
-        using var surface = new UiSurface(Lumyte.UI.Compose.ScrollView(controller: controller, height: 100)[chart]);
+        using var surface = new UiSurface(Lumyte.UI.CoreCompose.ScrollView(controller: controller, height: 100)[chart]);
         surface.SetViewport(new(200, 100));
         surface.UpdateLayout();
         controller.ScrollTo(50);
@@ -305,6 +304,6 @@ public sealed class ChartNavigationTests
 
     private sealed class Labels : ITextLayoutProvider
     {
-        public TextLayout2D CreateLayout(string value, float maximumWidth) => TextLayout2D.FromDrawings(value, new(0, 0, Math.Min(80, maximumWidth), 12), new(0, 0, Math.Min(80, maximumWidth), 12), 1, Array.Empty<TextDrawing2D>());
+        public TextLayout2D CreateLayout(string value, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null) => TextLayout2D.FromDrawings(value, new(0, 0, Math.Min(80, maximumWidth), 12), new(0, 0, Math.Min(80, maximumWidth), 12), 1, Array.Empty<TextDrawing2D>());
     }
 }

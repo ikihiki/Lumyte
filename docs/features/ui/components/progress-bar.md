@@ -11,7 +11,6 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 220, height: 36, spacing: 12,
@@ -66,18 +65,17 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var count = Signal.Create(1);
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: $"完了 {count.Value} / 4", layoutProvider: font),
+        Text(value: $"完了 {count.Value} / 4"),
         ProgressBar(value: count.Value / 4d, width: 240, height: 12),
         Button(width: 128, height: 40, automationName: "次の項目",
             onClick: () => count.Value = (count.Value + 1) % 5)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.10f, 0.36f, 0.65f, 1))],
-            Text(value: "次の項目", layoutProvider: font, with: [Align.Center()])
+            Text(value: "次の項目", with: [Align.Center()])
         ]
     ]);
 ```

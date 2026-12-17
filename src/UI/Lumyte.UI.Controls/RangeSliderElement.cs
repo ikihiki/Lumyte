@@ -1,4 +1,5 @@
 using Lumyte.Mathematics.Colors;
+using Lumyte.UI.ControlPrimitives;
 using ControlWidget = Lumyte.UI.Controls.Compose.Definitions.RangeSlider;
 
 namespace Lumyte.UI.Controls;
@@ -58,7 +59,7 @@ public sealed class RangeSliderElement(ControlWidget widget) : SliderElementBase
     protected override bool HasThumbVisualAt(int index) => Widget.ThumbTemplate is not null || (index == 0 ? Widget.LowerThumbTemplate : Widget.UpperThumbTemplate) is not null;
 
     /// <inheritdoc/>
-    protected override UiElementContent? BuildContent(Lumyte.UI.Compose.Definitions.Widget next, UiElementBuildContext context)
+    protected override UiElementContent? BuildContent(Lumyte.UI.Widget next, UiElementBuildContext context)
     {
         var proposed = (ControlWidget)next;
         if (proposed.TrackTemplate is null && proposed.ThumbTemplate is null && proposed.LowerThumbTemplate is null && proposed.UpperThumbTemplate is null)

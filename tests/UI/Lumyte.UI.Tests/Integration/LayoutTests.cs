@@ -1,6 +1,6 @@
 using System.Numerics;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -14,7 +14,7 @@ public sealed partial class LayoutTests
     public async Task LayoutCanMoveAcrossThreadsSequentiallyAsync()
     {
         var leaf = new Leaf(new(10, 10));
-        Definitions.Panel root = Panel()[leaf];
+        CoreCompose.Definitions.Panel root = Panel()[leaf];
         using var surface = new UiSurface(root);
         await Task.Run(() =>
         {

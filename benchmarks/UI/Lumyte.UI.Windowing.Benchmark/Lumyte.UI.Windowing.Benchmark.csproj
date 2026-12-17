@@ -7,6 +7,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../src/UI/Lumyte.UI.Controls/Lumyte.UI.Controls.csproj" />
     <PackageReference Include="BenchmarkDotNet" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Windowing/Lumyte.UI.Windowing.csproj" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Windowing.WindowSystem/Lumyte.UI.Windowing.WindowSystem.csproj" />

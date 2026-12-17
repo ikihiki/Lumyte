@@ -2,8 +2,8 @@ using System.Numerics;
 using Lumyte.Input.Abstractions;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
 using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Controls.Tests;
 
@@ -321,7 +321,7 @@ public sealed class TabExpanderTests
         Assert.False(surface.TryFocus(editor));
     }
 
-    private static UiSurface Surface(Lumyte.UI.Compose.Definitions.Widget widget)
+    private static UiSurface Surface(Lumyte.UI.Widget widget)
     {
         var surface = new UiSurface(widget);
         surface.SetViewport(new(200, 200));
@@ -335,7 +335,7 @@ public sealed class TabExpanderTests
         surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Up, point));
     }
 
-    private sealed class BlurButton : Lumyte.UI.Compose.Definitions.Button
+    private sealed class BlurButton : Lumyte.UI.Controls.Compose.Definitions.Button
     {
         internal BlurButton(Action blur)
         {

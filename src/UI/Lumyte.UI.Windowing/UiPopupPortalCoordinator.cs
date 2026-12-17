@@ -1,6 +1,5 @@
 using System.Numerics;
 using Popup = Lumyte.UI.Windowing.Compose.Definitions.Popup;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Windowing;
 
@@ -13,6 +12,7 @@ public sealed class UiPopupPortalCoordinator : IDisposable
     private readonly UiSurface _surface;
     private readonly Dictionary<string, Session> _sessions = new(StringComparer.Ordinal);
     private PopupElement[] _portals = [];
+
     private Dictionary<string, UiElement[]> _anchors = new(StringComparer.Ordinal);
     private ulong _structureRevision;
     private bool _disposed;
@@ -179,13 +179,6 @@ public sealed class UiPopupPortalCoordinator : IDisposable
 
     internal void SetUpdatesEnabled(bool enabled) => _enabled = enabled;
 
-    private static Widget BuildContent(Popup declaration)
-    {
-        UiDeclarationRecipe[] recipes = declaration.Content.Select(child => UiDeclarationRecipe.Capture(child)
-            ?? throw new InvalidOperationException("Declarative popup content requires generated composition factories.")).ToArray();
-        return Lumyte.UI.Compose.Panel()[recipes.Select(recipe => recipe.Build()).ToArray()];
-    }
-
     private static UiWindowPolicy Policy(PopupPresentation presentation) => presentation switch
     {
         PopupPresentation.Hosted => UiWindowPolicy.HostedOnly,
@@ -202,6 +195,15 @@ public sealed class UiPopupPortalCoordinator : IDisposable
     };
 
     private static bool End(PopupPlacement placement) => placement is PopupPlacement.BottomEnd or PopupPlacement.TopEnd;
+
+    private Widget BuildContent(Popup declaration)
+    {
+        UiDeclarationRecipe[] recipes = declaration.Content.Select(child => UiDeclarationRecipe.Capture(child)
+            ?? throw new InvalidOperationException("Declarative popup content requires generated composition factories.")).ToArray();
+        Widget root = Lumyte.UI.CoreCompose.Panel()[recipes.Select(recipe => recipe.Build()).ToArray()];
+        root.ProvidedContexts = _portals.FirstOrDefault(portal => ReferenceEquals(portal.Widget, declaration))?.Contexts ?? _surface.RootElement.Contexts;
+        return root;
+    }
 
     private void RefreshIndex()
     {

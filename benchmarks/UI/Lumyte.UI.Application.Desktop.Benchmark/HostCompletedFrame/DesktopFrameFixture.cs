@@ -2,7 +2,7 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI.Automation;
 using Lumyte.UI.Windowing;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Application.Desktop.Benchmark.HostCompletedFrame;
 
@@ -42,11 +42,11 @@ public sealed class DesktopFrameFixture : IAsyncDisposable
             root: context =>
         {
             _context = context;
-            Definitions.Stack root = Stack();
-            var rows = new List<Definitions.Widget>();
+            Lumyte.UI.CoreCompose.Definitions.Stack root = Stack();
+            var rows = new List<Lumyte.UI.Widget>();
             for (int offset = 0; offset < itemCount; offset += 25)
             {
-                Definitions.Stack row = Stack(orientation: UiOrientation.Horizontal, height: 8);
+                Lumyte.UI.CoreCompose.Definitions.Stack row = Stack(orientation: UiOrientation.Horizontal, height: 8);
                 row.Children.Initialize(Enumerable.Range(offset, Math.Min(25, itemCount - offset)).Select(index => Rectangle(width: _widths[index], height: 8, fill: _colors[index])).ToArray());
                 rows.Add(row);
             }

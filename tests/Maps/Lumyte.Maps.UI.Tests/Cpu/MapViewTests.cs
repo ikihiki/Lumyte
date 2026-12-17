@@ -90,7 +90,7 @@ public sealed partial class MapViewTests
         await using ServiceProvider services = Services();
         await using MapSession map = Create(services);
         map.SetCamera(new(179, 20, 1));
-        using var surface = new UiSurface(Compose.Stack()[Compose.Panel(height: 20), new MapView { Session = map, Width = 200, Height = 80 }]);
+        using var surface = new UiSurface(CoreCompose.Stack()[CoreCompose.Panel(height: 20), new MapView { Session = map, Width = 200, Height = 80 }]);
         surface.SetViewport(new(200, 100));
         surface.UpdateLayout();
         (double x, double y) = map.Camera.Project();
@@ -115,7 +115,7 @@ public sealed partial class MapViewTests
         await using ServiceProvider services = Services();
         await using MapSession map = Create(services);
         int clicks = 0;
-        using var surface = new UiSurface(Compose.Panel()[new MapView { Session = map }, Compose.Button(onClick: () => clicks++)[Compose.Rectangle(width: 40, height: 40)]]);
+        using var surface = new UiSurface(CoreCompose.Panel()[new MapView { Session = map }, Lumyte.UI.Controls.Compose.Button(onClick: () => clicks++)[CoreCompose.Rectangle(width: 40, height: 40)]]);
         surface.SetViewport(new(200, 100));
         surface.UpdateLayout();
         MapCamera initial = map.Camera;
@@ -190,9 +190,9 @@ public sealed partial class MapViewTests
         await using MapSession map = Create(services);
         using var outer = new ScrollController();
         using var inner = new ScrollController();
-        using var surface = new UiSurface(Compose.ScrollView(controller: outer)[Compose.Stack()[
-            Compose.ScrollView(controller: inner, height: 100)[new MapView { Session = map, Height = 300 }],
-            Compose.SizedBox(height: 300)]]);
+        using var surface = new UiSurface(CoreCompose.ScrollView(controller: outer)[CoreCompose.Stack()[
+            CoreCompose.ScrollView(controller: inner, height: 100)[new MapView { Session = map, Height = 300 }],
+            CoreCompose.SizedBox(height: 300)]]);
         surface.SetViewport(new(200, 100));
         surface.UpdateLayout();
         map.SetCamera(new(0, 0, 1));
@@ -235,21 +235,21 @@ public sealed partial class MapViewTests
         await using ServiceProvider services = Services();
         await using MapSession map = Create(services);
         var view = new MapView { Session = map };
-        Compose.Definitions.Widget root;
+        Widget root;
         if (layout == 0)
         {
-            Compose.Grid.Cell()(view);
-            Compose.Padding.All(10)(view);
-            root = Compose.Grid()[view];
+            CoreCompose.Grid.Cell()(view);
+            CoreCompose.Padding.All(10)(view);
+            root = CoreCompose.Grid()[view];
         }
         else if (layout == 1)
         {
-            Compose.Flex.Expanded()(view);
-            root = Compose.Flex()[Compose.SizedBox(height: 20), view];
+            CoreCompose.Flex.Expanded()(view);
+            root = CoreCompose.Flex()[CoreCompose.SizedBox(height: 20), view];
         }
         else
         {
-            root = layout == 2 ? Compose.Flex()[view] : Compose.ScrollView()[view];
+            root = layout == 2 ? CoreCompose.Flex()[view] : CoreCompose.ScrollView()[view];
         }
 
         using var surface = new UiSurface(root);

@@ -11,13 +11,12 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: "設定", layoutProvider: font),
+        Text(value: "設定"),
         Separator(width: 240, color: new SRgba<float>(0.4f, 0.55f, 0.7f, 1)),
-        Text(value: "通知", layoutProvider: font)
+        Text(value: "通知")
     ]);
 ```
 
@@ -63,4 +62,4 @@ if (example.Record().Count == 0)
 
 [Stack](stack.md) ／ [Rectangle](rectangle.md) ／ [使い方を組み合わせる](../layout.md) ／ [部品一覧](../components.md)
 
-[APIリファレンス](../api.md) · [`Lumyte.UI` の Separator 定義](../../../../src/UI/Lumyte.UI/Compose.Separator.cs)
+[APIリファレンス](../api.md) · [`Lumyte.UI` の Separator 定義](../../../../src/UI/Lumyte.UI.Core/Compose.Separator.cs)

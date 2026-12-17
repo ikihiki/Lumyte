@@ -1,7 +1,6 @@
 using System.Numerics;
 using Lumyte.Input.Abstractions;
 using Lumyte.Signals;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Collections;
 

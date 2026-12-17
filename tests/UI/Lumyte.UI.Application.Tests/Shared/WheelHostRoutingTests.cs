@@ -3,14 +3,14 @@ using Lumyte.Input.Abstractions;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Platform.Tests;
 using Lumyte.UI.IntegrationTests;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Application.Tests;
 
 /// <summary>Exercises the production application's ordered wheel routing, not the legacy sample router.</summary>
 public sealed partial class WheelHostRoutingTests
 {
-    private sealed class WheelWidget(List<UiWheelInput> events, List<UiPointerInput>? pointerEvents) : Definitions.Panel
+    private sealed class WheelWidget(List<UiWheelInput> events, List<UiPointerInput>? pointerEvents) : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         internal List<UiWheelInput> Events { get; } = events;
 
@@ -56,10 +56,10 @@ public sealed partial class WheelHostRoutingTests
             Platform.PumpEvents();
             Source.Windows.Add(Window.Id, Origin);
             Router = new(Source, Source);
-            Definitions.Button declaration = Lumyte.UI.Compose.Button(onClick: () => Clicks++)[Rectangle(width: 100, height: 100, fill: new SRgba<float>(1, 1, 1, 1))];
+            Lumyte.UI.Controls.Compose.Definitions.Button declaration = Lumyte.UI.Controls.Compose.Button(onClick: () => Clicks++)[Rectangle(width: 100, height: 100, fill: new SRgba<float>(1, 1, 1, 1))];
             if (wheelEvents is not null || pointerEvents is not null)
             {
-                declaration = Lumyte.UI.Compose.Button(onClick: () => Clicks++)[new WheelWidget(wheelEvents ?? [], pointerEvents) { Width = 100, Height = 100 }];
+                declaration = Lumyte.UI.Controls.Compose.Button(onClick: () => Clicks++)[new WheelWidget(wheelEvents ?? [], pointerEvents) { Width = 100, Height = 100 }];
             }
 
             Surface = new(declaration);

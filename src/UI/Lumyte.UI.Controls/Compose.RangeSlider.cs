@@ -1,6 +1,6 @@
 using Lumyte.Composition;
 using Lumyte.Mathematics.Colors;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Lumyte.UI.ControlPrimitives;
 
 namespace Lumyte.UI.Controls;
 
@@ -11,7 +11,7 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>A passive RangeSlider declaration with per-surface accepted state.</summary>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class RangeSlider : Widget
         {
             /// <summary>Initializes a new instance of the <see cref="RangeSlider"/> class.</summary>

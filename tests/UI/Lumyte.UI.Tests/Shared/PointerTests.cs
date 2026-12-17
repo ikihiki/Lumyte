@@ -1,14 +1,14 @@
 using System.Numerics;
 using Xunit;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
 /// <summary>Checks logical pointer routing, component-defined input traversal, capture and callback lifetime.</summary>
 public sealed partial class PointerTests : UiElementTestBase
 {
-    private static Definitions.Button MakeButton(Action? callback = null) => Button(onClick: callback)[Panel(width: 20, height: 10)];
+    private static Lumyte.UI.Controls.Compose.Definitions.Button MakeButton(Action? callback = null) => Button(onClick: callback)[Panel(width: 20, height: 10)];
 
     private static bool Send(UiSurface surface, UiPointerPhase phase, Vector2? position = null, long id = 0) =>
         surface.Dispatch(new UiPointerInput(id, phase, position ?? new(1, 1)));
@@ -29,7 +29,7 @@ public sealed partial class PointerTests : UiElementTestBase
 
     private sealed record UnknownInput : UiInput;
 
-    private sealed class EqualButton : Definitions.Button
+    private sealed class EqualButton : Lumyte.UI.Controls.Compose.Definitions.Button
     {
         /// <inheritdoc/>
         public override bool Equals(object? obj) => obj is EqualButton;
@@ -38,7 +38,7 @@ public sealed partial class PointerTests : UiElementTestBase
         public override int GetHashCode() => 0;
     }
 
-    private sealed class OffsetPanel(Vector2 offset) : Definitions.Panel
+    private sealed class OffsetPanel(Vector2 offset) : CoreCompose.Definitions.Panel
     {
         public Vector2 Offset { get; private set; } = offset;
 
@@ -70,7 +70,7 @@ public sealed partial class PointerTests : UiElementTestBase
         }
     }
 
-    private sealed class FaultPanel : Definitions.Panel
+    private sealed class FaultPanel : CoreCompose.Definitions.Panel
     {
         public FaultElement Runtime { get; private set; } = null!;
 
@@ -105,7 +105,7 @@ public sealed partial class PointerTests : UiElementTestBase
         }
     }
 
-    private sealed class ThrowingCaptureButton : Definitions.Button
+    private sealed class ThrowingCaptureButton : Lumyte.UI.Controls.Compose.Definitions.Button
     {
         protected override UiElement CreateElement() => new ThrowingCaptureElement(this);
     }

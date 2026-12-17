@@ -3,7 +3,8 @@ using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.Graphics.Drawing2D.Tests;
 
@@ -47,8 +48,8 @@ public sealed partial class UiRecordingTests
     [Fact]
     public void DeclarationSettersDoNotInspectTheRecordingPhase()
     {
-        Definitions.Rectangle rectangle = Rectangle(fill: _red, width: 10, height: 10);
-        Definitions.Stack stack = Stack()[rectangle];
+        Lumyte.UI.CoreCompose.Definitions.Rectangle rectangle = Rectangle(fill: _red, width: 10, height: 10);
+        Lumyte.UI.CoreCompose.Definitions.Stack stack = Stack()[rectangle];
         CallbackPanel? root = null;
         UiSurface? surface = null;
         root = new CallbackPanel(_ =>
@@ -75,7 +76,7 @@ public sealed partial class UiRecordingTests
     [Fact]
     public void RectangleFactoriesExposeInheritedParametersAndDefaultToTransparent()
     {
-        Definitions.Rectangle rectangle = Rectangle(width: 12, height: 8, clipToBounds: true);
+        Lumyte.UI.CoreCompose.Definitions.Rectangle rectangle = Rectangle(width: 12, height: 8, clipToBounds: true);
         using var surface = new UiSurface(Panel()[rectangle]);
         surface.SetViewport(new(100, 100));
         Assert.Empty(Record(surface).Commands);
@@ -137,8 +138,8 @@ public sealed partial class UiRecordingTests
     [InlineData(true)]
     public void OverflowRetainsTheSecondChildsSize(bool clip)
     {
-        Definitions.Rectangle second = Rectangle(fill: _blue, height: 80, width: 20);
-        Definitions.Stack stack = Stack(width: 40, height: 100, clipToBounds: clip)[Rectangle(fill: _red, height: 80, width: 20), second];
+        Lumyte.UI.CoreCompose.Definitions.Rectangle second = Rectangle(fill: _blue, height: 80, width: 20);
+        Lumyte.UI.CoreCompose.Definitions.Stack stack = Stack(width: 40, height: 100, clipToBounds: clip)[Rectangle(fill: _red, height: 80, width: 20), second];
         using var surface = new UiSurface(Panel()[stack]);
         surface.SetViewport(new(200, 200));
         FillRectCommand2D command = Assert.IsType<FillRectCommand2D>(Record(surface).Commands[1]);

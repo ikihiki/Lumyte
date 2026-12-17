@@ -50,7 +50,7 @@ if (example.Record().Count == 0)
 
 [ボタンでスクロール位置を変える](../scroll.md#example-try-scroll-view) ／ [ScrollBar](scroll-bar.md) ／ [Stack](stack.md) ／ [使い方を組み合わせる](../scroll.md) ／ [部品一覧](../components.md)
 
-[APIリファレンス](../api.md) · [`Lumyte.UI` の ScrollView 定義](../../../../src/UI/Lumyte.UI/Compose.ScrollView.cs)
+[APIリファレンス](../api.md) · [`Lumyte.UI` の ScrollView 定義](../../../../src/UI/Lumyte.UI.Core/Compose.ScrollView.cs)
 
 <!-- docs:guide-examples -->
 

@@ -10,7 +10,7 @@
 
 ## 基本の使い方
 
-`TextBox(text: initial, layoutProvider: editor, onTextChanged: SaveEdit)` に編集用レイアウトと入力セッションを用意します。Windows の IME を使う例はローカル実行です。
+`TextBox(text: initial, onTextChanged: SaveEdit)` の文字サービスと入力セッションはホストが供給します。Windows の IME を使う例はローカル実行です。
 
 [実装と検証手順](../text-editing.md)。
 

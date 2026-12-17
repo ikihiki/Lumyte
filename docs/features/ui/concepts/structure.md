@@ -13,10 +13,8 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 using System.Linq;
-using static Lumyte.UI.Controls.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 var onlyReady = Signal.Create(false);
 var tasks = new[] { ("原稿", true), ("校正", false), ("入稿", false) };
@@ -24,11 +22,11 @@ var tasks = new[] { ("原稿", true), ("校正", false), ("入稿", false) };
 return UiPreview.WithText(font =>
 {
     Widget Row(string name, bool ready) =>
-        Text(key: name, value: ready ? $"{name}：完了" : $"{name}：作業中", layoutProvider: font);
+        Text(key: name, value: ready ? $"{name}：完了" : $"{name}：作業中");
     var visible = tasks.Where(t => !onlyReady.Value || t.Item2);
     return Stack(spacing: 10, with: [Padding.All(12)])[
         Switch(isOn: onlyReady.Value, height: 32, onChanged: v => onlyReady.Value = v)[
-            Text(value: "完了のみ", layoutProvider: font)],
+            Text(value: "完了のみ")],
         Stack(spacing: 6)[visible.Select(t => Row(t.Item1, t.Item2)).ToArray()]
     ];
 });

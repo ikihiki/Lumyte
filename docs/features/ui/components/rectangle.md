@@ -11,7 +11,6 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.Show(() =>
     Rectangle(width: 120, height: 10, fill: new SRgba<float>(0.1f, 0.8f, 0.66f, 1),
@@ -60,4 +59,4 @@ if (example.Record().Count == 0)
 
 [Button](button.md) ／ [Panel](panel.md) ／ [使い方を組み合わせる](../getting-started.md) ／ [部品一覧](../components.md)
 
-[APIリファレンス](../api.md) · [`Lumyte.UI` の Rectangle 定義](../../../../src/UI/Lumyte.UI/Compose.Rectangle.cs)
+[APIリファレンス](../api.md) · [`Lumyte.UI` の Rectangle 定義](../../../../src/UI/Lumyte.UI.Core/Compose.Rectangle.cs)

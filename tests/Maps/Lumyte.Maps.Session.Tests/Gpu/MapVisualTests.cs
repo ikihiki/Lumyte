@@ -32,11 +32,11 @@ public sealed partial class MapVisualTests
             ]);
             await using var map = new MapSession(manager, new Tiles(), style, new(), [new(1, 0, 0), new(1, 1, 0)]);
             map.SetCamera(new(scenario.Longitude, 66.51326044311186, 1));
-            Compose.Definitions.Panel panel = Compose.Panel(width: 384, height: 128, clipToBounds: true)[
+            CoreCompose.Definitions.Panel panel = CoreCompose.Panel(width: 384, height: 128, clipToBounds: true)[
                 new MapView { Session = map },
-                Compose.Rectangle(width: 16, height: 16, fill: new SRgba<float>(0, 1, 0, 1)),
+                CoreCompose.Rectangle(width: 16, height: 16, fill: new SRgba<float>(0, 1, 0, 1)),
                 new OverflowWidget()];
-            using var surface = new UiSurface(Compose.Panel()[panel]);
+            using var surface = new UiSurface(CoreCompose.Panel()[panel]);
             surface.SetViewport(new(512, 128));
             var initial = new Canvas2D();
             initial.Begin();

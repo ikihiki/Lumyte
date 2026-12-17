@@ -10,6 +10,8 @@ namespace Lumyte.UI.TextEditing;
 public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidateView>
 {
     private readonly List<Row> _rows = [];
+    private Lumyte.UI.Styling.TextStyle? _textStyle;
+    private IUiTextLayoutProvider? _font;
     private ImeCandidateSnapshot? _candidates;
     private ImeCandidateAction? _pressed;
 
@@ -19,6 +21,19 @@ public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidat
         : base(widget)
     {
     }
+
+    /// <summary>Gets the effective theme typography and inherited local overrides.</summary>
+    public Lumyte.UI.Styling.TextStyle TextStyle
+    {
+        get
+        {
+            Lumyte.UI.Styling.UiTheme theme = ReadContext(Lumyte.UI.Styling.UiThemeContext.Theme, Lumyte.UI.Styling.StandardThemes.Light);
+            return Lumyte.UI.Styling.ThemeTypography.Default.Body.Overlay(theme.Typography.Body).Overlay(ReadContext(Lumyte.UI.Styling.UiStyleContext.Style, Lumyte.UI.Styling.UiStyle.Empty, static (parent, local) => parent.Overlay(local)).Text);
+        }
+    }
+
+    /// <summary>Gets the inherited borrowed text service adopted by this element.</summary>
+    public IUiTextLayoutProvider? Font => ReadContext(UiEditorTextContext.Font, null);
 
     /// <summary>Gets the currently copied candidates.</summary>
     public ImeCandidateSnapshot? Candidates => _candidates;
@@ -38,6 +53,27 @@ public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidat
         _pressed = null;
         InvalidateLayout();
         InvalidateInput();
+    }
+
+    /// <inheritdoc/>
+    protected override Action? PrepareUpdate(Compose.Definitions.ImeCandidateView next, UiElementUpdateContext context)
+    {
+        IUiTextLayoutProvider? font = context.ReadContext(UiEditorTextContext.Font, null);
+        Lumyte.UI.Styling.UiTheme theme = context.ReadContext(Lumyte.UI.Styling.UiThemeContext.Theme, Lumyte.UI.Styling.StandardThemes.Light);
+        Lumyte.UI.Styling.TextStyle style = Lumyte.UI.Styling.ThemeTypography.Default.Body.Overlay(theme.Typography.Body).Overlay(context.ReadContext(Lumyte.UI.Styling.UiStyleContext.Style, Lumyte.UI.Styling.UiStyle.Empty, static (parent, local) => parent.Overlay(local)).Text);
+        if (ReferenceEquals(_font, font) && _textStyle == style)
+        {
+            return null;
+        }
+
+        context.CancelInput();
+        return () =>
+        {
+            _font = font;
+            _textStyle = style;
+            InvalidateLayout();
+            InvalidateDrawing();
+        };
     }
 
     /// <inheritdoc/>
@@ -95,7 +131,7 @@ public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidat
             throw new ArgumentException("Candidate spacing must be finite and nonnegative.");
         }
 
-        if (_candidates is null || Widget.LayoutProvider is null)
+        if (_candidates is null || Font is null)
         {
             return constraints.Constrain(Vector2.Zero);
         }
@@ -110,7 +146,7 @@ public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidat
         for (int index = start; index < end; index++)
         {
             string text = _candidates.Items[index].Text;
-            UiTextLayout layout = Widget.LayoutProvider.CreateLayout(new(0, text, text, default, null), float.PositiveInfinity);
+            UiTextLayout layout = Font.CreateLayout(new(0, text, text, default, null), float.PositiveInfinity, TextStyle);
             float rowHeight = MathF.Max(20, layout.Size.Y);
             if (y + rowHeight > height - Widget.Style.Padding - 26)
             {
@@ -127,7 +163,7 @@ public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidat
         float footerWidth = contentWidth / 4;
         for (int part = 0; part < 4; part++)
         {
-            UiTextLayout layout = Widget.LayoutProvider.CreateLayout(new(0, labels[part], labels[part], default, null), float.PositiveInfinity);
+            UiTextLayout layout = Font.CreateLayout(new(0, labels[part], labels[part], default, null), float.PositiveInfinity, TextStyle);
             _rows.Add(new(new(Widget.Style.Padding + (footerWidth * part), y, footerWidth, MathF.Max(22, layout.Size.Y)), layout, kinds[part], indices[part]));
         }
 

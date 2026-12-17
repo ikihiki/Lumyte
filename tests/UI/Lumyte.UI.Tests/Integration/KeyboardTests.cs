@@ -1,6 +1,5 @@
 using Lumyte.Input.Abstractions;
 using Xunit;
-using static Lumyte.UI.Compose;
 
 namespace Lumyte.UI.Tests;
 
@@ -13,8 +12,8 @@ public sealed partial class KeyboardTests
     [Fact]
     public async Task FocusAndKeysAreSurfaceLocalWithoutThreadAffinityAsync()
     {
-        Definitions.Button first = MakeButton();
-        Definitions.Button second = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button first = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button second = MakeButton();
         using UiSurface a = Surface(first);
         using UiSurface b = Surface(second);
         await Task.Run(() => Tab(a));

@@ -4,7 +4,7 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Tests;
 using Lumyte.Graphics.Wgpu;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Application.Tests;
 

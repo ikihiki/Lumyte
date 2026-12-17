@@ -2,7 +2,7 @@ using Lumyte.UI.Application.Headless;
 using Lumyte.UI.Navigation;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Application.Navigation.Tests;
 

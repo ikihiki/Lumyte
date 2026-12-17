@@ -1,8 +1,7 @@
 using System.Numerics;
 using Xunit;
-using static Lumyte.UI.Compose;
-using PanelWidget = Lumyte.UI.Compose.Definitions.Panel;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.CoreCompose;
+using PanelWidget = Lumyte.UI.CoreCompose.Definitions.Panel;
 
 namespace Lumyte.UI.Tests;
 

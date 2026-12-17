@@ -1,5 +1,5 @@
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -62,7 +62,7 @@ public sealed partial class InputHitBoundsTests
     public void InputSelectionChangesPreserveFrontToBackBlocking()
     {
         var behind = new Target { Width = 10, Height = 10 };
-        var blocker = new Definitions.Panel { Width = 10, Height = 10 };
+        var blocker = new CoreCompose.Definitions.Panel { Width = 10, Height = 10 };
         var parent = new OffsetPanel(new(30, 30)) { Width = 0, Height = 0 };
         parent.Children.Initialize(behind, blocker);
         using UiSurface surface = Surface(Panel()[parent]);

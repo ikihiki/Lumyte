@@ -1,6 +1,6 @@
 using Lumyte.UI;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.Graphics.Drawing2D.Tests;
 
@@ -13,7 +13,7 @@ public sealed partial class UiRecordingTests
     [Fact]
     public async Task RecordingHasNoCreatorThreadAffinityAsync()
     {
-        Definitions.Rectangle rectangle = Rectangle(fill: _red);
+        Lumyte.UI.CoreCompose.Definitions.Rectangle rectangle = Rectangle(fill: _red);
         using var surface = new UiSurface(rectangle);
         surface.SetViewport(new(10, 20));
         var canvas = new Canvas2D();

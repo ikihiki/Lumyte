@@ -4,8 +4,8 @@ using Lumyte.Diagnostics.UI.Automation.Contracts;
 using Lumyte.UI.Controls;
 using Xunit;
 using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Compose;
 using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.Diagnostics.UI.Automation.Tests;
 

@@ -1,12 +1,9 @@
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
-
 namespace Lumyte.UI.Tests;
 
 /// <summary>Checks compatible leaf updates retain coherent validation and publication.</summary>
 public sealed partial class LeafBatchTests
 {
-    private sealed class InspectingPanel(Action<float?[]> observe) : Definitions.Panel
+    private sealed class InspectingPanel(Action<float?[]> observe) : CoreCompose.Definitions.Panel
     {
         protected override void ValidateDeclaration(UiWidgetValidationContext context) => observe(context.Nodes.OfType<Leaf>().Select(widget => widget.Width).ToArray());
     }

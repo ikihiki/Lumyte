@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Benchmark;
 

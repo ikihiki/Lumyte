@@ -1,5 +1,3 @@
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
-
 namespace Lumyte.UI.Collections;
 
 internal delegate UiInputResult ItemNavigation(CollectionItemElement item, in UiInputContext context);

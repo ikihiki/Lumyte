@@ -10,17 +10,16 @@
 
 <!-- lumyte:example id=panels kind=drawing2d -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.UI.Controls;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
 {
     Lumyte.UI.Controls.Compose.Definitions.TabItem Tab(string key, string title, string value) =>
         TabItem(key: key)[
-            TabItem.Header()[Text(value: title, layoutProvider: font)],
-            TabItem.Content()[Text(value: value, layoutProvider: font)]
+            TabItem.Header()[Text(value: title)],
+            TabItem.Content()[Text(value: value)]
         ];
 
     return TabView(selectedKey: "address", headerWidth: 112, headerHeight: 40)[
@@ -81,9 +80,7 @@ using Lumyte.UI.TextEditing;
 using Lumyte.UI.TextEditing.Parley;
 using static Lumyte.UI.Application.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.TextEditing.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 if (args.Length != 1)
 {
@@ -116,7 +113,7 @@ builder.UseWindows(_ => [Window(
     root: value =>
 {
     context = value;
-    Widget editorContent = TextBox(text: "retained", layoutProvider: provider, testId: "editor", width: 180, height: 40);
+    Widget editorContent = Lumyte.UI.TextEditing.UiEditorTextContext.Provide(provider, TextBox(text: "retained", testId: "editor", width: 180, height: 40));
     Widget details = Expander(isExpanded: true, testId: "details", onChanged: _ => expansionChanges++)[Expander.Header()[Rectangle(width: 160, height: 24)], Expander.Content()[editorContent]];
     Widget editTab = TabItem(key: "edit", testId: "edit-tab")[TabItem.Header()[Rectangle(width: 120, height: 24)], TabItem.Content()[details]];
     Widget otherTab = TabItem(key: "other", testId: "other-tab")[TabItem.Header()[Rectangle(width: 120, height: 24)], TabItem.Content()[Rectangle(width: 180, height: 60)]];
@@ -185,6 +182,7 @@ return 0;
 
 <!-- lumyte:declarations -->
 ```csharp
+using Lumyte.UI;
 using System.Diagnostics;
 using System.Text.Json;
 using Lumyte.Diagnostics;
@@ -192,7 +190,7 @@ using Lumyte.Diagnostics.UI.Automation;
 using Lumyte.Diagnostics.UI.Automation.Contracts;
 using Lumyte.UI.Controls;
 using Lumyte.UI.SampleSupport;
-using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.Compose;
 
 namespace Lumyte.UI.Tabs.Sample;
 

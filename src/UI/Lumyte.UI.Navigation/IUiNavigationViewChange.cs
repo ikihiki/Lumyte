@@ -1,5 +1,3 @@
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
-
 namespace Lumyte.UI.Navigation;
 
 /// <summary>Defines the IUiNavigationViewChange lifecycle boundary; operations begin on the UI owner.</summary>

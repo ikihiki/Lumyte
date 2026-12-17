@@ -1,5 +1,5 @@
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -11,7 +11,7 @@ public sealed partial class ElementLifetimeTests
     public void FailedMountCleansTheCompletePublishedTree()
     {
         var instances = new List<LifetimeElement>();
-        Definitions.Panel root = Panel()[new LifetimeWidget(instances) { RejectMount = true }, new LifetimeWidget(instances)];
+        CoreCompose.Definitions.Panel root = Panel()[new LifetimeWidget(instances) { RejectMount = true }, new LifetimeWidget(instances)];
         Assert.Throws<InvalidOperationException>(() => new UiSurface(root));
         Assert.Equal(2, instances.Count);
         Assert.All(instances, element =>

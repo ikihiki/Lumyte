@@ -10,8 +10,8 @@ using Lumyte.Signals;
 using Lumyte.UI;
 using Lumyte.UI.Application;
 using Lumyte.UI.Windowing;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.CoreCompose;
+using Widget = Lumyte.UI.Widget;
 
 bool smoke = args.Contains("--smoke");
 string section = args.FirstOrDefault(arg => arg.StartsWith("--section="))?[10..] ?? "all";
@@ -105,7 +105,7 @@ if (Include("host"))
         {
             var color = Signal.Create(new Color2D(1, 0, 0, 1));
             Widget[] leaves = Enumerable.Range(0, count).Select(i => (Widget)Rectangle(width: 10, height: 10, fill: i == count - 1 ? color : new Color2D(1, 0, 0, 1))).ToArray();
-            Definitions.Panel root = mode == "custom" ? new CustomPanel() : Panel();
+            Lumyte.UI.CoreCompose.Definitions.Panel root = mode == "custom" ? new CustomPanel() : Panel();
             root.Children.Initialize(leaves);
             using var fixture = new HostFixture(root);
             int tick = 0;
@@ -202,8 +202,8 @@ static void Check(bool condition, string message)
     if (!condition) throw new InvalidOperationException(message);
 }
 
-sealed class CustomPanel : Definitions.Panel { }
-sealed class AllocationWidget : Definitions.Widget { }
+sealed class CustomPanel : Lumyte.UI.CoreCompose.Definitions.Panel { }
+sealed class AllocationWidget : Lumyte.UI.Widget { }
 sealed class AllocationElement(AllocationWidget widget) : UiElement<AllocationWidget>(widget) { }
 
 sealed class HostFixture : IDisposable

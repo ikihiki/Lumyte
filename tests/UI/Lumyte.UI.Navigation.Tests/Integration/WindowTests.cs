@@ -5,7 +5,7 @@ using Lumyte.UI.Application.Navigation;
 using Lumyte.UI.Application.Navigation.Diagnostics;
 using Xunit;
 using static Lumyte.UI.Application.Compose;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Navigation.Tests;
 

@@ -8,7 +8,7 @@ using Lumyte.UI.Media;
 using Lumyte.UI.TextEditing;
 using Lumyte.UI.TextEditing.Parley;
 using Lumyte.UI.WebView;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.Documentation.Examples;
 
@@ -31,22 +31,22 @@ public static class UiPreview
     /// <param name="padding">Inset in logical units.</param>
     /// <returns>The button's content.</returns>
     /// <remarks>The plus stays inside its view box; a fractional clip after centering would require the general shader.</remarks>
-    public static Widget ButtonLabel(UiArgument<ITextLayoutProvider?> font, string label, bool icon, float padding) =>
+    public static Widget ButtonLabel(ITextLayoutProvider font, string label, bool icon, float padding) =>
         icon
-            ? Lumyte.UI.Compose.Flex(
+            ? Lumyte.UI.CoreCompose.Flex(
                 orientation: UiOrientation.Horizontal,
                 spacing: 6,
                 mainAxisAlignment: UiMainAxisAlignment.Center,
                 crossAxisAlignment: UiCrossAxisAlignment.Center,
-                with: [Lumyte.UI.Compose.Align.Center(), Lumyte.UI.Compose.Padding.All(padding)])[
-                Lumyte.UI.Media.Compose.Icon(source: PlusIcon, size: 14, clipToBounds: false, with: [Lumyte.UI.Compose.Align.Center()]),
-                Lumyte.UI.Media.Compose.Text(value: label, layoutProvider: font, with: [Lumyte.UI.Compose.Align.Center()])]
-            : Lumyte.UI.Media.Compose.Text(value: label, layoutProvider: font, with: [Lumyte.UI.Compose.Align.Center(), Lumyte.UI.Compose.Padding.All(padding)]);
+                with: [Lumyte.UI.CoreCompose.Align.Center(), Lumyte.UI.CoreCompose.Padding.All(padding)])[
+                Lumyte.UI.Media.Compose.Icon(source: PlusIcon, size: 14, clipToBounds: false, with: [Lumyte.UI.CoreCompose.Align.Center()]),
+                Lumyte.UI.Media.UiTextContext.Provide(font, Lumyte.UI.Media.Compose.Text(value: label, with: [Lumyte.UI.CoreCompose.Align.Center()]))]
+            : Lumyte.UI.Media.UiTextContext.Provide(font, Lumyte.UI.Media.Compose.Text(value: label, with: [Lumyte.UI.CoreCompose.Align.Center(), Lumyte.UI.CoreCompose.Padding.All(padding)]));
 
     /// <summary>Provides a Japanese label font for one self-contained preview.</summary>
     /// <param name="build">Builds the widget tree with the borrowed text provider.</param>
     /// <returns>A preview which owns the font until its surface is disposed.</returns>
-    public static DrawingExample2D WithText(Func<UiArgument<ITextLayoutProvider?>, Widget> build)
+    public static DrawingExample2D WithText(Func<ITextLayoutProvider, Widget> build)
     {
         ArgumentNullException.ThrowIfNull(build);
         return WithLabels((light, _) => build(light));
@@ -56,13 +56,13 @@ public static class UiPreview
     /// <param name="build">Builds the widget tree with light and dark ink, respectively.</param>
     /// <param name="resource">Optional controller owned by the preview.</param>
     /// <returns>A preview owning the shared text engine.</returns>
-    public static DrawingExample2D WithLabels(Func<UiArgument<ITextLayoutProvider?>, UiArgument<ITextLayoutProvider?>, Widget> build, IDisposable? resource = null) =>
+    public static DrawingExample2D WithLabels(Func<ITextLayoutProvider, ITextLayoutProvider, Widget> build, IDisposable? resource = null) =>
         CreateLabels(build, null, resource);
 
     /// <summary>Hosts a real selector or tooltip popup on a separate surface within the preview.</summary>
     /// <param name="build">Builds the anchor using a borrowed popup service and dark label provider.</param>
     /// <returns>A preview owning both surfaces and their font.</returns>
-    public static DrawingExample2D WithPopup(Func<PreviewPopupHost, UiArgument<ITextLayoutProvider?>, Widget> build)
+    public static DrawingExample2D WithPopup(Func<PreviewPopupHost, ITextLayoutProvider, Widget> build)
     {
         ArgumentNullException.ThrowIfNull(build);
         var popup = new PreviewPopupHost();
@@ -72,14 +72,14 @@ public static class UiPreview
     /// <summary>Uses the same preview font with text-editing geometry.</summary>
     /// <param name="build">Builds the tree with the borrowed editor provider.</param>
     /// <returns>A preview owning the text engine.</returns>
-    public static DrawingExample2D WithEditor(Func<UiArgument<IUiTextLayoutProvider?>, Widget> build)
+    public static DrawingExample2D WithEditor(Func<IUiTextLayoutProvider, Widget> build)
     {
         ArgumentNullException.ThrowIfNull(build);
         var engine = new ParleyTextEngine2D();
-        UiArgument<IUiTextLayoutProvider?> editor;
+        IUiTextLayoutProvider editor;
         try
         {
-            editor = UiArgument<IUiTextLayoutProvider?>.Constant(new ParleyUiTextLayoutProvider(engine, new() { FontFamily = LoadFamily(engine), FontSize = 16 }));
+            editor = new ParleyUiTextLayoutProvider(engine, new() { FontFamily = LoadFamily(engine), FontSize = 16 });
         }
         catch
         {
@@ -87,7 +87,7 @@ public static class UiPreview
             throw;
         }
 
-        return Show(() => build(editor), engine);
+        return Show(() => Lumyte.UI.TextEditing.UiEditorTextContext.Provide(editor, build(editor)), engine);
     }
 
     /// <summary>Creates an independent 320 × 180 surface. The preview owns the surface and optional resource.</summary>
@@ -97,20 +97,20 @@ public static class UiPreview
     public static DrawingExample2D Show(Func<Widget> build, IDisposable? resource = null) =>
         ShowCore(build, resource, null);
 
-    internal static UiArgument<ITextLayoutProvider?> CreateLabelFont(ParleyTextEngine2D engine) =>
+    internal static ITextLayoutProvider CreateLabelFont(ParleyTextEngine2D engine) =>
         LightLabel(engine, LoadFamily(engine));
 
-    private static DrawingExample2D CreateLabels(Func<UiArgument<ITextLayoutProvider?>, UiArgument<ITextLayoutProvider?>, Widget> build, PreviewPopupHost? popup, IDisposable? resource)
+    private static DrawingExample2D CreateLabels(Func<ITextLayoutProvider, ITextLayoutProvider, Widget> build, PreviewPopupHost? popup, IDisposable? resource)
     {
         ArgumentNullException.ThrowIfNull(build);
         var engine = new ParleyTextEngine2D();
-        UiArgument<ITextLayoutProvider?> light;
-        UiArgument<ITextLayoutProvider?> dark;
+        ITextLayoutProvider light;
+        ITextLayoutProvider dark;
         try
         {
             string family = LoadFamily(engine);
             light = LightLabel(engine, family);
-            dark = UiArgument<ITextLayoutProvider?>.Constant(new LabelProvider(engine, family, new(0.02f, 0.35f, 0.32f, 1)));
+            dark = new LabelProvider(engine, family, new(0.02f, 0.35f, 0.32f, 1));
         }
         catch
         {
@@ -119,7 +119,7 @@ public static class UiPreview
             throw;
         }
 
-        return ShowCore(() => build(light, dark), resource, popup, engine);
+        return ShowCore(() => UiTextContext.Provide(light, build(light, dark)), resource, popup, engine);
     }
 
     private static DrawingExample2D ShowCore(Func<Widget> build, IDisposable? resource, PreviewPopupHost? popup, ParleyTextEngine2D? engine = null)
@@ -202,8 +202,8 @@ public static class UiPreview
         }
     }
 
-    private static UiArgument<ITextLayoutProvider?> LightLabel(ParleyTextEngine2D engine, string family) =>
-        UiArgument<ITextLayoutProvider?>.Constant(new LabelProvider(engine, family, new(0.96f, 0.98f, 1, 1)));
+    private static ITextLayoutProvider LightLabel(ParleyTextEngine2D engine, string family) =>
+        new LabelProvider(engine, family, new(0.96f, 0.98f, 1, 1));
 
     private static IconSource CreatePlusIcon()
     {
@@ -229,8 +229,18 @@ public static class UiPreview
     {
         private readonly PaintGraph2D _ink = PaintGraph2D.Solid(ink);
 
-        public TextLayout2D CreateLayout(string value, float maximumWidth) => maximumWidth == 0
-            ? TextLayout2D.FromDrawings(value, default, default, 0, [])
-            : engine.CreateLayout(value, new() { FontFamily = family, FontSize = 16, WrappingLength = maximumWidth }, _ink);
+        public TextLayout2D CreateLayout(string value, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null)
+        {
+            var options = new ParleyTextOptions2D
+            {
+                FontFamily = style?.FontFamily ?? family,
+                FontSize = style?.FontSize ?? 16,
+                LineHeight = style?.LineHeight ?? 1.2f,
+                LetterSpacing = style?.LetterSpacing ?? 0,
+                WrappingLength = maximumWidth,
+                TextRuns = value.Length == 0 ? [] : [new() { Start = 0, End = value.Length, FontWeight = style?.FontWeight, Italic = style?.Italic }],
+            };
+            return maximumWidth == 0 ? TextLayout2D.FromDrawings(value, default, default, 0, []) : engine.CreateLayout(value, options, _ink);
+        }
     }
 }

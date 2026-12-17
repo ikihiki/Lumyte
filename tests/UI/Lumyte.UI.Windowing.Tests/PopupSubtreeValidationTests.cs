@@ -1,7 +1,7 @@
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Windowing.Tests;
 
@@ -15,8 +15,8 @@ public sealed class PopupSubtreeValidationTests
         var key = Signal.Create<string?>("other");
         var width = Signal.Create<float?>(10);
         Widget popup = Lumyte.UI.Windowing.Compose.Popup(key: "menu", anchor: "anchor")[Panel()];
-        Lumyte.UI.Compose.Definitions.Panel branch = Panel()[Compute(() => Button(key: key.Value, width: width))];
-        Lumyte.UI.Compose.Definitions.Panel root = Panel()[Panel()[Button(key: "anchor")], branch, popup];
+        Lumyte.UI.CoreCompose.Definitions.Panel branch = Panel()[Compute(() => Button(key: key.Value, width: width))];
+        Lumyte.UI.CoreCompose.Definitions.Panel root = Panel()[Panel()[Button(key: "anchor")], branch, popup];
         using var surface = new UiSurface(root);
         width.Value = 20;
         surface.UpdateTree();

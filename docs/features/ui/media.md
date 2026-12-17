@@ -14,15 +14,14 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var done = Signal.Create(0);
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         Button(width: 144, height: 40, onClick: () => done.Value = (done.Value + 1) % 5)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.43f, 0.4f, 1))],
-            Text(value: done.Value == 4 ? "最初から" : "1 件完了", layoutProvider: font, with: [Align.Center()])],
-        Text(value: $"写真の取り込み　{done.Value} / 4", layoutProvider: font),
+            Text(value: done.Value == 4 ? "最初から" : "1 件完了", with: [Align.Center()])],
+        Text(value: $"写真の取り込み　{done.Value} / 4"),
         ProgressBar(width: 240, height: 20, value: done.Value / 4f)
     ]);
 ```
@@ -95,7 +94,6 @@ using Lumyte.UI.Media;
 using Lumyte.UI.Media.Parley;
 using static Lumyte.UI.Application.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 if (args.Length != 1)
 {
@@ -128,7 +126,7 @@ builder.UseWindows(_ => [Window(
 {
     context = value;
     return Stack(spacing: 4, with: [Padding.All(8)])[
-        Text(value: "A real font paragraph wraps once at its final constrained width.", layoutProvider: provider, width: 180, testId: "text"),
+        Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: "A real font paragraph wraps once at its final constrained width.", width: 180, testId: "text")),
         Image(placeholderSize: new System.Numerics.Vector2(24, 12), testId: "image"),
         Icon(source: icon, size: 20, automationName: "Status", testId: "icon"),
         ProgressBar(value: progress, testId: "progress"),

@@ -1,6 +1,5 @@
 using System.Numerics;
 using Lumyte.Core.Time;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Controls;
 

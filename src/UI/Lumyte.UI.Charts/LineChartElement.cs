@@ -1,6 +1,5 @@
 using System.Numerics;
 using ChartWidget = Lumyte.UI.Charts.Compose.Definitions.LineChart;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Charts;
 
@@ -43,9 +42,9 @@ public class LineChartElement : UiElement<ChartWidget>
         Compose.Definitions.ChartScale scale = Compose.ChartScale(
             viewport: viewport,
             axes: chart.Axes,
-            with: chart.Legend is null ? Array.Empty<Action<Widget>>() : new[] { Lumyte.UI.Compose.Flex.Expanded() })[
+            with: chart.Legend is null ? Array.Empty<Action<Widget>>() : new[] { Lumyte.UI.CoreCompose.Flex.Expanded() })[
             Compose.LinePlot(series: UiArgument<IReadOnlyList<ChartSeries>>.Constant(chart.Series), strokeWidth: chart.StrokeWidth)];
-        Widget content = chart.Legend is null ? scale : Lumyte.UI.Compose.Flex(crossAxisAlignment: UiCrossAxisAlignment.Stretch)[
+        Widget content = chart.Legend is null ? scale : Lumyte.UI.CoreCompose.Flex(crossAxisAlignment: UiCrossAxisAlignment.Stretch)[
             scale,
             Compose.ChartLegend(
                 series: UiArgument<IReadOnlyList<ChartSeries>>.Constant(chart.Series),

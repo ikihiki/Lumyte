@@ -2,14 +2,14 @@ using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Benchmarks.Testing;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Benchmark;
 
 /// <summary>Public UI retained drawing and managed simulated submission, not GPU execution.</summary>
 public sealed class UiDrawingWorkload : IDisposable
 {
-    private readonly Compose.Definitions.Rectangle[] _leaves;
+    private readonly CoreCompose.Definitions.Rectangle[] _leaves;
     private readonly Renderer2D _renderer;
     private readonly IGraphicsTexture _texture;
     private readonly IGraphicsTextureView _view;

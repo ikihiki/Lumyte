@@ -1,20 +1,19 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
-using static Lumyte.UI.Compose;
 
 namespace Lumyte.UI.Tests;
 
 /// <summary>Checks one-pass layout allocation, finite math and transactional declarations.</summary>
 public sealed partial class C4LayoutTests
 {
-    private static T Placed<T>(T widget, Action<Definitions.Widget> operation)
-        where T : Definitions.Widget
+    private static T Placed<T>(T widget, Action<Lumyte.UI.Widget> operation)
+        where T : Lumyte.UI.Widget
     {
         operation(widget);
         return widget;
     }
 
-    private sealed class PortalHost : Definitions.Panel
+    private sealed class PortalHost : CoreCompose.Definitions.Panel
     {
         internal PortalHost()
         {
@@ -33,12 +32,12 @@ public sealed partial class C4LayoutTests
         public bool Record(UiElement widget, DrawingCanvas2D canvas) => false;
     }
 
-    private sealed class SlotObserver(WidgetChildren slot) : Definitions.Panel
+    private sealed class SlotObserver(WidgetChildren slot) : CoreCompose.Definitions.Panel
     {
         protected override void ValidateDeclaration(UiWidgetValidationContext context) => context.GetSlotChildren(slot);
     }
 
-    private sealed class WidthDependent : Definitions.Widget
+    private sealed class WidthDependent : Lumyte.UI.Widget
     {
         internal int Calls { get; private set; }
 
@@ -54,7 +53,7 @@ public sealed partial class C4LayoutTests
         }
     }
 
-    private sealed class ExtraFlex : Definitions.Flex
+    private sealed class ExtraFlex : CoreCompose.Definitions.Flex
     {
         public ExtraFlex()
         {
@@ -64,7 +63,7 @@ public sealed partial class C4LayoutTests
         internal WidgetChildren Extra { get; }
     }
 
-    private sealed class ExtraGrid : Definitions.Grid
+    private sealed class ExtraGrid : CoreCompose.Definitions.Grid
     {
         public ExtraGrid()
         {
@@ -74,7 +73,7 @@ public sealed partial class C4LayoutTests
         internal WidgetChildren Extra { get; }
     }
 
-    private sealed class Probe(Vector2 desired, Action? duringLayout = null) : Definitions.Widget
+    private sealed class Probe(Vector2 desired, Action? duringLayout = null) : Lumyte.UI.Widget
     {
         private readonly Vector2 _desired = desired;
         private readonly Action? _duringLayout = duringLayout;

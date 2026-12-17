@@ -7,7 +7,7 @@ using Lumyte.Platform.Tests;
 using Lumyte.UI.SampleSupport;
 using Lumyte.Windowing;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.IntegrationTests;
 
@@ -202,7 +202,7 @@ public sealed class HostRoutingTests
             Platform.PumpEvents();
             Source.Windows.Add(Window.Id, Origin);
             Router = new(Source, Source);
-            Definitions.Button declaration = Compose.Button(onClick: () => Clicks++)[Rectangle(width: 100, height: 100, fill: new SRgba<float>(1, 1, 1, 1))];
+            Lumyte.UI.Controls.Compose.Definitions.Button declaration = Compose.Button(onClick: () => Clicks++)[Rectangle(width: 100, height: 100, fill: new SRgba<float>(1, 1, 1, 1))];
             Surface = new(declaration);
             Button = (ButtonElement)Surface.RootElement;
             Surface.SetViewport(new(100, 100));

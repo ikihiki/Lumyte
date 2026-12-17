@@ -14,8 +14,8 @@ using static Lumyte.UI.Media.Compose;
 // engineは呼出し元が所有し、先にAddFontでフォントを明示登録する。
 var provider = new ParleyTextLayoutProvider(engine);
 var content = Stack(spacing: 4)[
-    Text(value: "A paragraph", layoutProvider: provider, width: 160,
-        with: [Padding.All(8)]),
+    Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: "A paragraph", width: 160,
+        with: [Padding.All(8)])),
     Image(source: preparedImage, width: 80, height: 40,
         stretch: ImageStretch.Uniform, clipToBounds: true),
     Icon(source: iconSource, size: 20, automationName: "保存"),
@@ -93,3 +93,10 @@ ProgressBar(value: 0.5)[
 ```
 
 Text・Image・Icon は描画末端として従来の契約を維持します。BusyIndicator の phase 駆動テンプレートはこの変更には含めません。
+
+## Inherited fonts
+
+Register the display service in the UI host DI scope. UI declarations use `Stack()[Text(value: "Title"), Text(value: "Body")]` without a service argument.
+Text has no `layoutProvider` construction argument or property. A theme supplies Typography; `Style(new UiStyle { Text = new() { FontSize = 20 } })[...]` overrides values without adding a Widget.
+Replacing typography retains compatible Text elements and invalidates their layout. A separate Surface receives its services from its host.
+The application owns the font engine; neither the scope nor the text element disposes it.

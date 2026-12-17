@@ -18,7 +18,7 @@ internal interface IUiApplicationParticipant
     /// <param name="context">The non-reusable owning window.</param>
     /// <param name="root">A fresh context carrier, not application content.</param>
     /// <returns>The carrier with optional integration context.</returns>
-    Lumyte.UI.Compose.Definitions.Widget ProvideRootContext(UiApplicationWindowContext context, Lumyte.UI.Compose.Definitions.Widget root) => root;
+    Lumyte.UI.Widget ProvideRootContext(UiApplicationWindowContext context, Lumyte.UI.Widget root) => root;
 
     /// <summary>Registers a prepared window.</summary>
     /// <param name="context">The borrowed window context.</param>

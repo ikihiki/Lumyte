@@ -354,3 +354,19 @@ public static partial class Compose
     }
 }
 ```
+
+## 操作拡張の名前空間
+
+部品の factory と宣言型は元の名前空間に置いたまま、Slot と ComposeAction の拡張だけを共通の名前空間へ配置できる。
+`ComposableAttribute.ExtensionsNamespace` に有効な名前空間を指定する。省略時は従来どおり宣言の名前空間を使う。
+
+```csharp
+[Composable(ExtensionsNamespace = "Application.Components")]
+public partial class CustomControl
+{
+    // 部品の設定と Slot の宣言は従来どおり定義する。
+}
+```
+
+この断片は属性の指定例であり、部品は通常どおり公開の static partial factory の Definitions 内に定義する。
+利用側は `using Application.Components;` で操作拡張を参照する。同じ拡張の転送コピーを別の名前空間へ追加する必要はない。
