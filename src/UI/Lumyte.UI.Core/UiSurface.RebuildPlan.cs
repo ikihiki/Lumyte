@@ -81,6 +81,7 @@ public sealed partial class UiSurface
                         if (retainUninitialized && ReferenceEquals(element, changedRoot) && !widget.RebuildsChildTree && (definition is { IsInitialized: false } or { IsRetained: true }) && slotIndex < element.Slots.Count)
                         {
                             slots[slotIndex] = before;
+                            declaredSlots[slotIndex] = before.Select(child => baseline?.Configuration(child) ?? child.Widget).ToArray();
                             unchanged.UnionWith(before);
                             continue;
                         }
