@@ -235,6 +235,49 @@ public sealed class ChartNavigationTests
         Assert.Equal(bounds, Range(surface));
     }
 
+    /// <summary>Pointer focus must not scroll a clipped chart or change the gesture origin.</summary>
+    /// <param name="scatter">Whether to use a scatter chart.</param>
+    /// <param name="touch">Whether to use touch instead of a mouse.</param>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void PointerFocusPreservesScrolledGesture(bool scatter, bool touch)
+    {
+        Widget chart = scatter
+            ? ScatterChart(viewport: _bounds, navigation: new ChartNavigation(), width: 200, height: 300)
+            : LineChart(viewport: _bounds, navigation: new ChartNavigation(), width: 200, height: 300);
+        using var controller = new ScrollController();
+        using var surface = new UiSurface(Lumyte.UI.Compose.ScrollView(controller: controller, height: 100)[chart]);
+        surface.SetViewport(new(200, 100));
+        surface.UpdateLayout();
+        controller.ScrollTo(50);
+        surface.UpdateLayout();
+        UiElement element = Nodes(surface.RootElement).Single(node => node is LineChartElement or ScatterChartElement);
+        ChartViewport Current() => (element is LineChartElement line ? line.Viewport : ((ScatterChartElement)element).Viewport)!;
+        UiPointerDevice device = touch ? UiPointerDevice.Touch : UiPointerDevice.Mouse;
+        Assert.Null(surface.FocusedElement);
+        Assert.True(surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, new(100, 50)) { Device = device }));
+        surface.UpdateLayout();
+        Assert.Same(element, surface.FocusedElement);
+        Assert.Equal(50, controller.Offset);
+        Assert.True(surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Move, new(100, 50)) { Device = device }));
+        Assert.Equal(_bounds, Current());
+        Assert.True(surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Move, new(120, 65)) { Device = device }));
+        surface.UpdateLayout();
+        Assert.Equal(-1, Current().MinimumX, 10);
+        Assert.Equal(9, Current().MaximumX, 10);
+        Assert.Equal(1, Current().MinimumY, 10);
+        Assert.Equal(21, Current().MaximumY, 10);
+        Assert.Equal(50, controller.Offset);
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Up, new(120, 65)) { Device = device });
+        surface.Dispatch(new UiFocusLostInput());
+        Assert.True(surface.TryFocus(element));
+        surface.UpdateLayout();
+        Assert.NotEqual(50, controller.Offset);
+    }
+
     private static IEnumerable<UiElement> Nodes(UiElement node)
     {
         yield return node;

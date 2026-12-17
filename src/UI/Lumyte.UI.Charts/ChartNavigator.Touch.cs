@@ -74,7 +74,7 @@ internal sealed partial class ChartNavigator
 
             _touches.Add(pointer.PointerId, position);
             RebaseTouches(plot);
-            context.RequestFocus();
+            context.RequestFocus(reveal: false);
             return UiInputResult.Handled;
         }
 

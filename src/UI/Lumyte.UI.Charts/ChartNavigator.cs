@@ -107,7 +107,7 @@ internal sealed partial class ChartNavigator
         if (pointer.Phase == UiPointerPhase.Down && options.PanAxes != ChartNavigationAxes.None && Contains(plot, position) && _drag is null && context.CapturePointer())
         {
             _drag = new(pointer.PointerId, position, plot, current);
-            context.RequestFocus();
+            context.RequestFocus(reveal: false);
             return UiInputResult.Handled;
         }
 
