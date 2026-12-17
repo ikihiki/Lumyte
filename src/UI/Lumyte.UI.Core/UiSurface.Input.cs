@@ -224,6 +224,8 @@ public sealed partial class UiSurface
                 }
             }
 
+            RefreshPointerPresence(ref failures);
+
             if (failures is { Count: 1 })
             {
                 ExceptionDispatchInfo.Capture(failures[0]).Throw();

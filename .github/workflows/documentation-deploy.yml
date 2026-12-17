@@ -35,6 +35,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        if: steps.plan.outputs.publish == 'true'
         with:
           github-token: ${{ github.token }}
           run-id: ${{ steps.plan.outputs.run_id }}
@@ -42,14 +43,19 @@ jobs:
           merge-multiple: true
           path: artifacts/cloudflare-upload
       - name: Validate static artifact and apply trusted security headers
+        if: steps.plan.outputs.publish == 'true'
         run: node tools/docs/deploy/validate.mjs artifacts/cloudflare-upload
       - name: Install pinned publishing tool from main
+        if: steps.plan.outputs.publish == 'true'
         run: npm ci --ignore-scripts --prefix tools/docs/deploy
       - name: Recheck freshness immediately before publishing
+        id: freshness
+        if: steps.plan.outputs.publish == 'true'
         run: node tools/docs/deploy/plan.mjs
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Publish prebuilt assets only
+        if: steps.plan.outputs.publish == 'true' && steps.freshness.outputs.publish == 'true'
         shell: bash
         working-directory: ${{ runner.temp }}
         env:
@@ -63,6 +69,7 @@ jobs:
           [[ "$CF_PROJECT" =~ ^[a-z0-9][a-z0-9-]*$ ]] || exit 1
           "$GITHUB_WORKSPACE/tools/docs/deploy/node_modules/.bin/wrangler" pages deploy "$GITHUB_WORKSPACE/artifacts/cloudflare-upload" --project-name "$CF_PROJECT" --branch "$SOURCE_BRANCH" --commit-hash "$SOURCE_SHA" --commit-dirty=false | tee "$RUNNER_TEMP/documentation-deploy.log"
       - name: Link verified deployment
+        if: steps.plan.outputs.publish == 'true' && steps.freshness.outputs.publish == 'true'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           CF_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}

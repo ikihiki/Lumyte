@@ -123,7 +123,11 @@ public sealed partial class UiApplication
         _popups.VisualLifetime = surface => AttachVisuals(surface, () => _popups?.FindWindow(surface));
         if (Driver.InputSource is { } source)
         {
-            _router = new(source, source, (origin, device, input) => !HasInputLease && Popups.Dispatch(new(origin, input, device)));
+            _router = new(
+                source,
+                source,
+                (surface, origin, device, input) => !HasInputLease
+                    && (input is UiPointerPresenceLostInput ? surface.Dispatch(input) : Popups.Dispatch(new(origin, input, device))));
             Driver.DispatchInput = DispatchPhysicalInput;
         }
 

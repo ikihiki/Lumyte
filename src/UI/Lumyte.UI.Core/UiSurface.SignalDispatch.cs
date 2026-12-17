@@ -40,6 +40,13 @@ public sealed partial class UiSurface
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(input);
+        if (input is UiPointerPresenceLostInput presenceLost)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(presenceLost.PointerId);
+            ClearPointerPresence(presenceLost.PointerId);
+            return false;
+        }
+
         if (input is UiCheckInput check)
         {
             if (!float.IsFinite(check.Position.X) || !float.IsFinite(check.Position.Y))
@@ -286,6 +293,7 @@ public sealed partial class UiSurface
 
         try
         {
+            UpdatePointerPresence(pointer);
             if (RoutePan(pointer, out bool panConsumed))
             {
                 return panConsumed;

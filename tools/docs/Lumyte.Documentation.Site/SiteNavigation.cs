@@ -167,6 +167,7 @@ public static class SiteNavigation
         ("リファレンス", [
             ("components", "見た目と名前で選ぶ"),
             ("api", "引数と宣言を名前から引く"),
+            ("charts/reference", "チャートの引数・座標・選択状態を調べる"),
         ]),
         ("部品：基本と表示", [
             ("components/button", "保存や送信などの操作を実行します"),
@@ -177,7 +178,14 @@ public static class SiteNavigation
             ("components/separator", "異なるグループを一本の線で分けます"),
             ("components/busy-indicator", "残り時間や総数がまだ分からないことを示します"),
             ("components/progress-bar", "完了量が分かる処理の進み具合を示します"),
+        ]),
+        ("部品：チャート", [
             ("components/line-chart", "数値の組を線で結び、推移を比較します"),
+            ("components/scatter-chart", "観測したX/Yの組を独立した点として表示します"),
+            ("components/chart-scale", "複数のPlotへ共通のX/Y座標と描画領域を渡します"),
+            ("components/line-plot", "ChartScale内に、観測点を入力順に結ぶ線を描きます"),
+            ("components/scatter-plot", "ChartScale内に、観測した位置の点マーカーを描きます"),
+            ("components/chart-legend", "系列の色・名前と、線や点の記号を表示します"),
         ]),
         ("部品：入力と選択", [
             ("components/switch", "通知など、切り替えると即座に反映される二択です"),

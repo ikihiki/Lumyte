@@ -18,7 +18,7 @@ public sealed partial class UiSurface
 
     private void CancelChangedInput(RebuildPlan plan)
     {
-        if (_pointerCaptures.Count == 0 && _keyCaptures.Count == 0 && _focusedElement is null)
+        if (_pointerCaptures.Count == 0 && _keyCaptures.Count == 0 && _focusedElement is null && _pointerPresence.Count == 0)
         {
             return;
         }
@@ -26,6 +26,8 @@ public sealed partial class UiSurface
         var cancelled = new HashSet<UiElement>(plan.Removed, ReferenceEqualityComparer.Instance);
         cancelled.UnionWith(plan.Updates.Where(update => update.CancelInput).Select(update => update.Element));
         List<Exception>? failures = null;
+        CancelPointerPresence(cancelled, ref failures);
+
         foreach ((long pointerId, PointerCapture capture) in _pointerCaptures.ToArray())
         {
             if (cancelled.Contains(capture.Target) || !AcceptsCurrentInput(capture.Target))

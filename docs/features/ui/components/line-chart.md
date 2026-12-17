@@ -18,12 +18,11 @@ var orders = new ChartSeries("orders", "注文数", new ChartPoint[] {
     new(1, 20), new(2, 8), new(3, 24)
 }, new SRgba<float>(0.3f, 0.8f, 0.7f, 1));
 
-return UiPreview.WithText(font =>
-    Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: "注文数：20 → 8 → 24 件"),
-        LineChart(viewport: new ChartViewport(1, 3, 0, 30),
-            series: new[] { orders }, width: 260, height: 96, strokeWidth: 2)
-    ]);
+return UiPreview.Show(() =>
+    LineChart(viewport: new ChartViewport(1, 3, 0, 30),
+        series: new[] { orders }, width: 260, height: 96, strokeWidth: 2,
+        automationName: "3日間の注文数：20、8、24件",
+        with: [Align.Center()]));
 ```
 
 <!-- lumyte:verify -->
@@ -34,37 +33,115 @@ if (example.Record().Count == 0)
 }
 ```
 
-## Playground
+## 軸と凡例を付ける
 
-`strokeWidth` で折れ線の太さを変えられます。
+`axes` で値の目盛り、`legend` で系列名を表示します。単位はラベルの書式で指定します。
+この例のフォントはサイト用ヘルパーが用意し、例の終了時に破棄します。
 
-## 見本の補足
+<!-- lumyte:example id=axes-and-legend kind=drawing2d -->
+```csharp
+using Lumyte.UI;
+using Lumyte.UI.Charts;
+using static Lumyte.UI.Charts.Compose;
+using static Lumyte.UI.Compose;
 
-3日間の注文数を表示します。X の単位は日、Y の単位は件です。
+var orders = new ChartSeries("orders", "注文数", new ChartPoint[] {
+    new(1, 20), new(2, 8), new(3, 24)
+}, new(0.3f, 0.8f, 0.7f, 1));
 
-[欠測と表示範囲の共有](../charts/line-chart.md) — 欠測区間を挟んだ線や複数系列の比較を試せます。
+return UiPreview.WithLabels((light, dark) =>
+    LineChart(viewport: new ChartViewport(1, 3, 0, 30),
+        series: new[] { orders }, width: 300, height: 164,
+        axes: new ChartAxes(light!, formatY: value => $"{value:G3}件"),
+        legend: new ChartLegendOptions(light!),
+        with: [Align.Center()]));
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("Axes, series and legend must draw.");
+}
+```
+
+## 観測点の値を表示する
+
+`inspection` を指定すると、点の値とクロスヘアを表示できます。
+この見本では中央の点を押してください。アプリではマウスの接近とキー操作でも選べます。
+サイト用の `UiPreview` はクリックを配送するヘルパーで、アプリの全入力経路を再現するものではありません。
+
+<!-- lumyte:example id=inspect-point kind=drawing2d -->
+```csharp
+using Lumyte.UI;
+using Lumyte.UI.Charts;
+using static Lumyte.UI.Charts.Compose;
+
+var orders = new ChartSeries("orders", "注文数", new ChartPoint[] {
+    new(1, 20), new(2, 15), new(3, 24)
+}, new(0.3f, 0.8f, 0.7f, 1));
+
+return UiPreview.WithLabels((light, dark) =>
+    LineChart(viewport: new ChartViewport(1, 3, 0, 30),
+        series: new[] { orders }, width: 320, height: 180,
+        inspection: new ChartInspection(dark!,
+            format: point => $"{point.SeriesName}: {point.Y:G3}件")));
+```
+
+<!-- lumyte:verify -->
+```csharp
+int initial = example.Record().Count;
+example.MovePointer(new(160, 90));
+example.Click();
+if (example.Record().Count <= initial)
+{
+    throw new InvalidOperationException("Clicking an observed point must show its inspection overlay.");
+}
+```
 
 ## 状態とイベント
 
-`viewport` が表示範囲です。複数のチャートに同じ範囲を渡すと数値を比較できます。
+`viewport` はX/Yの表示範囲です。通常は `LineChart` が状態と内側のPlotを管理します。
+更新には新しい系列を渡します。複数Chartの範囲を同期するときは同じSignalを渡します。
+選択中の観測値はmounted `LineChartElement.Selection`から参照できます。
+選択を外部へ通知するイベントはありません。
+
+## Playground
+
+`strokeWidth` で線の太さ、`width`／`height` で表示寸法を変更できます。
+Controlsで変更した値は見本とC#コードへ反映されます。
 
 ## 主なプロパティ
 
-| 引数 | 既定値 | 役割 |
-| --- | --- | --- |
-| `viewport` | 要指定 | 表示範囲 |
-| `strokeWidth` | 1 | 線の太さ |
+- `viewport`：必須。有限なX/Y範囲を指定します。
+- `series`：既定は空。系列キーはチャート内で一意にします。
+- `strokeWidth`：既定は1。正の有限値で、論理単位の線幅です。
+- `axes`／`legend`：既定はnull。フォントのレイアウトproviderを渡して有効にします。
+- `inspection`：既定はnull。`ChartInspection`の選択距離は既定12論理単位です。
 
 ## キーボードとアクセシビリティ
 
-現在、チャート内でのキーによる値の参照には対応していません。数値の要約も表示します。
+`inspection`を指定したChartにはTabやクリックでフォーカスできます。
+右／下矢印で次の点、左／上矢印で前の点、Home／Endで先頭／末尾、Escapeで解除します。
+移動順は系列順・入力順で、欠測と範囲外を飛ばします。未指定ならフォーカスを受けません。
+`automationName`には内容の要約を付けます。全観測値の読み上げ機能ではないため、
+正確な数値の比較が必要なら外側へTextやDataGridを併置してください。
 
 ## 注意点
 
-系列の点は与えた順に結ばれます。欠測をまたぐ場合は別の区間として扱います。
+- X/Yは数値です。日時・単位の変換は利用側で行います。
+- 点は入力順に結びます。Xでの自動ソートはしません。`Y = null`は線を途切れさせます。
+- Inspectionは線上の補間値ではなく、表示範囲内の観測点を選びます。同距離では後の系列・点を優先します。
+- 軸・凡例・描画領域外への移動、フォーカス喪失で選択を解除します。
+- `axes`は線形軸です。対数軸、組み込みのzoom／pan、範囲選択はありません。
+- 軸ラベルの寸法に応じて内側のプロットが小さくなります。十分な高さと幅を確保してください。
 
 ## 関連部品
 
 [DataGrid](data-grid.md) ／ [ProgressBar](progress-bar.md) ／ [使い方を組み合わせる](../charts/line-chart.md) ／ [部品一覧](../components.md)
 
 [APIリファレンス](../api.md) · [`Lumyte.UI.Charts` の LineChart 定義](../../../../src/UI/Lumyte.UI.Charts/Compose.LineChart.cs)
+
+[チャートAPIリファレンス](../charts/reference.md) — 散布図、Scale／Plot、軸・凡例・Inspectionの既定値と制約。
+
+[ScatterChart](scatter-chart.md) ／ [ChartScale](chart-scale.md) ／ [LinePlot](line-plot.md) ／ [ScatterPlot](scatter-plot.md) ／ [ChartLegend](chart-legend.md)
