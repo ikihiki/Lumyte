@@ -70,3 +70,5 @@ if (example.Record().Count == 0)
 `navigation: new ChartNavigation()` でマウスドラッグのpanとホイールzoomを有効にします。
 `panAxes`／`zoomAxes`でX/Yを独立指定し、`onViewportChanged`で現在範囲を受け取れます。
 [範囲操作のガイド](../charts/line-chart.md#表示範囲をzoompanする) ／ [引数の詳細](../charts/reference.md#chartnavigationと範囲変更)
+
+Touchでは1本指でpan、2本指でpinchできます。片方を離すと残った指でpanを続け、Cancelで全接点を解除します。

@@ -295,7 +295,9 @@ Chartが現在範囲を管理し、`onViewportChanged` は操作で範囲が変�
 外部から異なる `viewport` を渡すと、その明示範囲を優先します。
 同じ宣言で別の部品だけを更新しても、操作後の範囲は保持します。
 マウスドラッグは4論理単位の閾値を越えてから範囲を動かし、Up／Cancel／フォーカス喪失で終了します。
-Touch／Penのpan、pinch、キーによるzoom／pan、範囲選択は含みません。
+Touchでは1本指のpanと2本指のpinchに対応します。2本指の距離比でzoomし、中心の移動でpanします。
+片方の指を離した後も、残った指で飛びなくpanを続けられます。Cancelでは2本とも解除します。
+Navigationを指定したChartは親ScrollViewよりTouch操作を優先します。Penのpan、キーによるzoom／pan、範囲選択は含みません。
 
 ## 通常のChartと高度な合成
 

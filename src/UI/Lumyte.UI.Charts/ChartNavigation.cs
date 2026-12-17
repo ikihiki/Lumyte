@@ -1,11 +1,11 @@
 namespace Lumyte.UI.Charts;
 
-/// <summary>Opt-in mouse drag pan and pointer-anchored wheel zoom settings.</summary>
+/// <summary>Opt-in mouse and touch pan, wheel zoom and two-contact pinch settings.</summary>
 public sealed record ChartNavigation
 {
     /// <summary>Initializes a new instance of the <see cref="ChartNavigation"/> class.</summary>
-    /// <param name="panAxes">Axes moved by mouse dragging.</param>
-    /// <param name="zoomAxes">Axes zoomed by wheel input.</param>
+    /// <param name="panAxes">Axes moved by mouse or touch dragging.</param>
+    /// <param name="zoomAxes">Axes zoomed by wheel input or pinch.</param>
     /// <param name="zoomSensitivity">Positive finite exponential scale per logical wheel pixel.</param>
     public ChartNavigation(ChartNavigationAxes panAxes = ChartNavigationAxes.Both, ChartNavigationAxes zoomAxes = ChartNavigationAxes.Both, double zoomSensitivity = 0.0025)
     {

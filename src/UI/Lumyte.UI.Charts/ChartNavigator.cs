@@ -3,7 +3,7 @@ using Lumyte.Graphics.Drawing2D;
 
 namespace Lumyte.UI.Charts;
 
-internal sealed class ChartNavigator
+internal sealed partial class ChartNavigator
 {
     private ChartViewport? _declaration;
     private Drag? _drag;
@@ -30,24 +30,29 @@ internal sealed class ChartNavigator
     {
         _drag = null;
         _panning = false;
+        _touches.Clear();
+        _touchGesture = null;
+        _touchPanning = false;
     }
 
     internal UiInputResult Input(in UiInputContext context, ChartNavigation? options, Rect2D plot, Action<ChartViewport> changed)
     {
         if (context.Input is UiFocusLostInput or UiFocusChangedInput { IsFocused: false }
-            || (context.Input is UiPointerInput { Phase: UiPointerPhase.Cancel } cancelled && cancelled.PointerId == _drag?.Id))
+            || (context.Input is UiPointerInput { Phase: UiPointerPhase.Cancel } cancelled && (cancelled.PointerId == _drag?.Id || _touches.ContainsKey(cancelled.PointerId))))
         {
+            StopTouches(in context);
             Cancel();
             return UiInputResult.Unhandled;
         }
 
-        if (context.IsCaptured && _drag is null)
+        if (context.IsCaptured && _drag is null && context.Input is UiPointerInput orphan && !_touches.ContainsKey(orphan.PointerId))
         {
             context.ReleasePointerCapture();
         }
 
         if (options is null || Viewport is not { } current)
         {
+            StopTouches(in context);
             Cancel();
             if (context.IsCaptured)
             {
@@ -79,8 +84,19 @@ internal sealed class ChartNavigator
                 context.ReleasePointerCapture(captured.Id);
             }
 
+            StopTouches(in context);
             Cancel();
             return Publish(minimumX, maximumX, minimumY, maximumY, changed) ? UiInputResult.Handled : UiInputResult.Unhandled;
+        }
+
+        if (context.Input is UiPointerInput { Device: UiPointerDevice.Touch } contact && context.PointerPosition is { } touchPosition)
+        {
+            return Touch(in context, options, plot, contact, touchPosition, changed);
+        }
+
+        if (_touches.Count != 0)
+        {
+            return UiInputResult.Unhandled;
         }
 
         if (context.Input is not UiPointerInput { Device: UiPointerDevice.Mouse } pointer || context.PointerPosition is not { } position)

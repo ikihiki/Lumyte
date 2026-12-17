@@ -243,3 +243,22 @@ Navigationの既定はnull。panAxes／zoomAxesを独立指定し、プロット
 Browser検証後に操作設定を値で比較する再評価耐性を補強し、Charts CPU80件を再実行して成功した。
 マウス以外のpan、pinch、キーによる範囲操作、Scale単独へのNavigation公開は対象外。
 Windows・NativeAOT・全solution CIと負荷測定は今回再実施していない。
+
+## Touch panと2本指pinch
+
+Navigation指定のLineChart／ScatterChartにTouchの1本指panと2本指pinchを追加した。
+接点の距離比でzoomし、中心移動には独立したpanAxesを使う。
+接点が増減する際は現在の範囲から基準を取り直す。Cancelとフォーカス喪失で全Touch captureを解除し、
+追加接点は既存gestureへ参加させない。親ScrollViewよりChartのgestureを優先する。
+
+- Charts CPU：89件成功。pinch、残った指でのpan、軸マスク、同一点の接点、追加接点、取消、フォーカス喪失、Signalへのechoと親ScrollViewの調停を含む。
+- Documentation CPU：198件成功。Integration：33件成功。
+- Hosted retained／通常描画のWgpu画素比較：1件成功、skipなし。両ChartのTouch pinchと、片指解放後のpan・Cancelを追加した。
+- .NETの独立テストは計321件成功。公開契約のNodeテスト42件、Markdown lint601ファイルも成功した。
+- Wasmを再publishしてDocFX179ページを警告・エラーなしで生成し、CSP有効のChrome／SwiftShaderでBrowser回帰検証が成功した。
+
+mainのUiVideoRecording APIで実Wgpu描画を録画した。Touch入力はUI実行ループへ注入し、接点を丸で表示した。
+両Chartの1本指pan、2本指pinchの拡大・縮小、片指の解放とpan継続、Cancelを含む。
+WebM/VP8、960×720、22.666秒、49取得画像・680出力フレーム。動画は依頼者のスレッドへ添付済み。
+これは実機の指操作や実タッチパネルの検証ではない。Browser回帰検証もタッチパネルの代替ではない。
+Penのpan、回転gesture、キーによる範囲操作、他OS・NativeAOT・全solution CIは今回検証していない。

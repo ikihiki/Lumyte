@@ -103,7 +103,7 @@ public sealed class ChartNavigationTests
         surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Cancel, default));
         surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Move, new(160, 50)));
         Assert.Equal(moved, Range(surface));
-        Assert.False(surface.Dispatch(new UiPointerInput(2, UiPointerPhase.Down, new(100, 50)) { Device = UiPointerDevice.Touch }));
+        Assert.True(surface.Dispatch(new UiPointerInput(2, UiPointerPhase.Down, new(100, 50)) { Device = UiPointerDevice.Touch }));
     }
 
     /// <summary>Explicit application range updates supersede the locally navigated range.</summary>

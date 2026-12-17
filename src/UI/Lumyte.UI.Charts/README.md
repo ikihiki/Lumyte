@@ -90,5 +90,7 @@ wheelのY差分が負ならzoom-in、正ならzoom-out。dragは4論理単位を
 controlledな表示とChart間の範囲同期を組み立てられる。
 
 Navigationの既定はnullで、未指定なら入力を取り込まない。wheelは軸や凡例を除くプロット内だけで扱う。
-Up・Cancel・フォーカス喪失でdragを終了する。Touch／Pen pan、pinch、キーによる範囲操作、
+Up・Cancel・フォーカス喪失でdragを終了する。Touchの1本指pan・2本指pinchにも同じ軸設定を使う。接点が増減した際は現在範囲から基準を取り直す。
+Cancel・フォーカス喪失では全接点を解除する。Navigation指定時は親ScrollViewのTouch gestureより優先する。
+Pen pan、キーによる範囲操作、
 Scale単体のNavigationは提供しない。retainedの線は同じ倍率のpan時に再利用し、zoomで倍率が変われば再構築する。

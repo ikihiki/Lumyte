@@ -27,6 +27,9 @@ public class LineChartElement : UiElement<ChartWidget>
     protected override bool ObservePointerPresence => Widget.Inspection is not null;
 
     /// <inheritdoc/>
+    protected override bool PreservePointerGesture => Widget.Navigation is { } options && (options.PanAxes != ChartNavigationAxes.None || options.ZoomAxes != ChartNavigationAxes.None);
+
+    /// <inheritdoc/>
     protected override bool CanReceiveFocus => Widget.Inspection is not null || Widget.Navigation is not null;
 
     /// <inheritdoc/>

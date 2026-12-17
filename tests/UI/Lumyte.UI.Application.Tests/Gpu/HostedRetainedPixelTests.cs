@@ -146,7 +146,7 @@ public sealed partial class HostedRetainedPixelTests
         UiWindowPresentationView top = view with { Window = new(source.SourceId, 2), BoundsInPresentation = new(5, 6, 10, 10), StackingOrder = 1 };
         await using IUiWindowPresentation one = await source.PreparePresentationAsync(view, surface, default);
         await using IUiWindowPresentation two = await source.PreparePresentationAsync(top, overlay, default);
-        for (int frame = 0; frame < 12; frame++)
+        for (int frame = 0; frame < 16; frame++)
         {
             if (frame == 2)
             {
@@ -207,14 +207,25 @@ public sealed partial class HostedRetainedPixelTests
                 Assert.NotNull(Assert.IsType<LineChartElement>(surface.RootElement).Selection);
             }
 
-            if (frame == 8 || frame == 10)
+            if (frame == 8 || frame == 10 || frame == 12 || frame == 14)
             {
                 var points = new ChartSeries("navigation", "Navigation", new ChartPoint[] { new(0, 0), new(5, 8), new(10, 2) }, new(0, 0, 1, 1));
-                surface.Rebuild(frame == 8
+                surface.Rebuild(frame == 8 || frame == 12
                     ? Lumyte.UI.Charts.Compose.LineChart(viewport: new ChartViewport(0, 10, 0, 10), series: new[] { points }, navigation: new ChartNavigation())
                     : Lumyte.UI.Charts.Compose.ScatterChart(viewport: new ChartViewport(0, 10, 0, 10), series: new[] { points }, navigation: new ChartNavigation()));
                 surface.UpdateLayout();
-                surface.Dispatch(new UiWheelInput(new(30, 20), new(0, -100)));
+                if (frame < 12)
+                {
+                    surface.Dispatch(new UiWheelInput(new(30, 20), new(0, -100)));
+                }
+                else
+                {
+                    surface.Dispatch(new UiPointerInput(21, UiPointerPhase.Down, new(20, 20)) { Device = UiPointerDevice.Touch });
+                    surface.Dispatch(new UiPointerInput(22, UiPointerPhase.Down, new(40, 20)) { Device = UiPointerDevice.Touch });
+                    surface.Dispatch(new UiPointerInput(21, UiPointerPhase.Move, new(10, 20)) { Device = UiPointerDevice.Touch });
+                    surface.Dispatch(new UiPointerInput(22, UiPointerPhase.Move, new(50, 20)) { Device = UiPointerDevice.Touch });
+                }
+
                 surface.UpdateLayout();
             }
 
@@ -224,6 +235,14 @@ public sealed partial class HostedRetainedPixelTests
                 surface.Dispatch(new UiPointerInput(11, UiPointerPhase.Move, new(36, 24)));
                 surface.UpdateLayout();
                 surface.Dispatch(new UiPointerInput(11, UiPointerPhase.Up, new(36, 24)));
+            }
+
+            if (frame == 13 || frame == 15)
+            {
+                surface.Dispatch(new UiPointerInput(22, UiPointerPhase.Up, new(50, 20)) { Device = UiPointerDevice.Touch });
+                surface.Dispatch(new UiPointerInput(21, UiPointerPhase.Move, new(16, 24)) { Device = UiPointerDevice.Touch });
+                surface.UpdateLayout();
+                surface.Dispatch(new UiPointerInput(21, UiPointerPhase.Cancel, default) { Device = UiPointerDevice.Touch });
             }
 
             ChartViewport? navigated = surface.RootElement switch

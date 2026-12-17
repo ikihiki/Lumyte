@@ -20,7 +20,7 @@ public static partial class Compose
                 ClipToBounds = true;
             }
 
-            /// <summary>Gets or sets optional mouse pan and wheel zoom settings.</summary>
+            /// <summary>Gets or sets optional mouse/touch pan, wheel zoom and pinch settings.</summary>
             [ComposeParameter]
             public ChartNavigation? Navigation { get; set; }
 
