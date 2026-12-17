@@ -216,7 +216,11 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             return null;
         }
 
-        context.CancelInput();
+        if (!ReferenceEquals(_font, font))
+        {
+            context.CancelInput();
+        }
+
         return () =>
         {
             _font = font;

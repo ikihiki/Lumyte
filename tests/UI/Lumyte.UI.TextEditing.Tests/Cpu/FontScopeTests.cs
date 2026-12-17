@@ -34,6 +34,38 @@ public sealed class FontScopeTests
         Assert.Same(first, editor.Font);
     }
 
+    /// <summary>Changing only typography retains editor focus, document identity and composition.</summary>
+    /// <param name="numeric">Whether the editor is a NumericBox.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TypographyChangesPreserveFocus(bool numeric)
+    {
+        Widget declaration = numeric ? Compose.NumericBox(value: 12) : Compose.TextBox(text: string.Empty);
+        Widget Build(float size) => Lumyte.UI.Styling.Compose.Style(new() { Text = new() { FontSize = size } })[
+            CoreCompose.Panel()[declaration]];
+        using var surface = new UiSurface(Build(16));
+        surface.SetViewport(new(100));
+        surface.UpdateLayout();
+        TextBoxElement editor = Assert.IsAssignableFrom<TextBoxElement>(surface.RootElement.Children[0]);
+        Lumyte.TextEditing.TextDocument document = editor.Document;
+        Assert.True(surface.TryFocus(editor));
+        using (Lumyte.TextEditing.TextDocumentTransaction transaction = document.BeginEdit(Lumyte.TextEditing.TextEditOrigin.Platform))
+        {
+            transaction.SetComposition(new(Guid.NewGuid(), new(0, 0), []));
+            transaction.Commit();
+        }
+
+        Lumyte.TextEditing.TextCompositionSnapshot? composition = document.CaptureSnapshot().Composition;
+        Assert.NotNull(composition);
+        surface.Rebuild(Build(24));
+        surface.UpdateLayout();
+        Assert.Same(editor, surface.RootElement.Children[0]);
+        Assert.Same(editor, surface.FocusedElement);
+        Assert.Same(document, editor.Document);
+        Assert.Equal(composition, document.CaptureSnapshot().Composition);
+    }
+
     private sealed class FontService : IUiTextLayoutProvider
     {
         public UiTextLayout CreateLayout(Lumyte.TextEditing.TextDocumentSnapshot document, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null) =>

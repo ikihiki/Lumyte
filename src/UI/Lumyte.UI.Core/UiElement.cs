@@ -162,8 +162,29 @@ public partial class UiElement
         InputFocusable = false;
         InputBounds = default;
         InputOrigin = default;
-        previousSurface?.RemovePointerOver(this);
-        OnUnmounted();
+        Exception? hoverFailure = null;
+        try
+        {
+            previousSurface?.RemovePointerOver(this);
+        }
+        catch (Exception failure)
+        {
+            hoverFailure = failure;
+        }
+
+        try
+        {
+            OnUnmounted();
+        }
+        catch (Exception failure) when (hoverFailure is not null)
+        {
+            throw new AggregateException(hoverFailure, failure);
+        }
+
+        if (hoverFailure is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(hoverFailure).Throw();
+        }
     }
 
     /// <summary>Gets this instance's stable runtime view for a slot of its current configuration.</summary>

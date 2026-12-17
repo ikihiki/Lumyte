@@ -51,13 +51,17 @@ public abstract class ButtonElementBase<TWidget>(TWidget widget) : UiElement<TWi
         }
 
         bool before = IsPressed;
-        UiInputResult result = _activation.HandleInput(in context, context.Input is UiPointerInput { Phase: UiPointerPhase.Down } && context.PointerPosition is { } position ? OnProbePointerDown(position) : UiInputResult.Unhandled, Activate);
-        if (before != IsPressed)
+        try
         {
-            OnVisualStateChanged();
+            return _activation.HandleInput(in context, context.Input is UiPointerInput { Phase: UiPointerPhase.Down } && context.PointerPosition is { } position ? OnProbePointerDown(position) : UiInputResult.Unhandled, Activate);
         }
-
-        return result;
+        finally
+        {
+            if (before != IsPressed)
+            {
+                OnVisualStateChanged();
+            }
+        }
     }
 
     /// <inheritdoc/>

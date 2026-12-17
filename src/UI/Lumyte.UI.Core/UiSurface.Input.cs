@@ -190,9 +190,15 @@ public sealed partial class UiSurface
             RebuildFocusCandidates();
             _inputDirty = false;
             RefreshFocusState();
-            UpdatePointerOver(_hoverPosition);
-
             List<Exception>? failures = null;
+            try
+            {
+                UpdatePointerOver(_hoverPosition);
+            }
+            catch (Exception failure)
+            {
+                (failures ??= []).Add(failure);
+            }
 
             // Notifications can invoke component code, so only refresh the captures present at this point.
             foreach ((long pointerId, PointerCapture capture) in _pointerCaptures.ToArray())
