@@ -178,6 +178,16 @@ public static partial class BrowserProbe
         return FormattableString.Invariant($"[{node.Bounds.X + (node.Bounds.Width / 2)},{node.Bounds.Y + (node.Bounds.Height / 2)}]");
     }
 
+    /// <summary>Observes whether a normal action has accepted the physical pointer press.</summary>
+    /// <param name="id">The test identity.</param>
+    /// <returns>Whether the action is currently pressed.</returns>
+    [JSExport]
+    public static async Task<bool> IsPressedAsync(string id)
+    {
+        UiAutomationSnapshot snapshot = await new UiAutomationPage(Scene!.Context!.Automation).SnapshotAsync();
+        return snapshot.Nodes.Any(node => node.TestId == id && node.IsPressed == true);
+    }
+
     /// <summary>Gets whether the real popup owner is visible, active and sized.</summary>
     /// <returns>Whether normal popup admission can use the owner.</returns>
     [JSExport]

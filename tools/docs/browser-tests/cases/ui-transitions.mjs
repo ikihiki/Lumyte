@@ -222,8 +222,14 @@ try {
     const canvasRect = JSON.parse(await evaluate("JSON.stringify(document.querySelector('canvas').getBoundingClientRect().toJSON())"));
     async function click(id) {
         const point = JSON.parse(await evaluate(`${probe}.PointAsync('${id}')`));
-        for (const type of ["mousePressed", "mouseReleased"]) {
-            await command("Input.dispatchMouseEvent", { type, x: canvasRect.x + point[0], y: canvasRect.y + point[1], button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+        const gated = await evaluate(`${probe}.IsGatedAsync()`);
+        await command("Input.dispatchMouseEvent", { type: "mousePressed", x: canvasRect.x + point[0], y: canvasRect.y + point[1], button: "left", buttons: 1, clickCount: 1 });
+        try {
+            // CDP acknowledges DOM dispatch, not consumption by the managed input frame.
+            // Observe the normal press before releasing; deliberately gated clicks must not acquire it.
+            if (!gated) await until(`${probe}.IsPressedAsync('${id}')`);
+        } finally {
+            await command("Input.dispatchMouseEvent", { type: "mouseReleased", x: canvasRect.x + point[0], y: canvasRect.y + point[1], button: "left", buttons: 0, clickCount: 1 });
         }
     }
     console.log("WebGPU host ready");
