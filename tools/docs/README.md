@@ -44,6 +44,12 @@ node tools/docs/deploy/validate.mjs artifacts/documentation-site
 xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site --capture-previews
 ```
 
+CIでは、Native の CPU・統合テストをサイト生成・Browser 検証と別ジョブで並列実行する。
+共有する依存プロジェクトの出力を Native／Browser が上書きしないよう、別ワークスペースを使う。
+Native テストは `dotnet build tools/docs/Documentation.Tests.slnx -c Release` で両方を一括ビルドし、
+各プロジェクトを `dotnet test -c Release --no-build --no-restore` で実行する。
+テストを省略する設定ではなく、公開は両ジョブの成功後だけ行う。新しいコミットが来た場合は古い CI をキャンセルする。
+
 Nodeはここではブラウザー検証とCloudflare配信のために使い、サイトを生成しない。
 Browser検証はChromeと既存のsoftware WebGPU設定を使い、CSPを有効にした状態で、
 実画素・ポインター・クリック・キーボード・独立したリセット・内部の資源解放を確認する。
@@ -240,6 +246,10 @@ URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作
 操作の結果は `caption` で表示し、`lumyte:verify` では経過秒数を明示して再現する。キーボード操作、実際の画素、再生後の状態は `browser-tests/engine-guides.mjs` でも確かめる。
 
 [アニメーションプレイヤー](../../docs/features/animation/player.md)のように、有限の再生時間を持つ例だけ `timeline: new DrawingTimeline(...)` を指定する。現在位置は C# のサンプル時刻を秒で返し、シークでは停止と値の再評価を一緒に行う。再生速度は C# 側で 1 回だけ適用する。描画面のクリックと操作欄の再生ボタンは同じ `click` を呼ぶ。ゲームはタイムラインを指定せず、矢印キーを移動に使えるようにする。
+
+同じ時刻で 2 通りの動きを比べるには [キーフレームの例](../../docs/features/animation/keyframes.md) を参照。`MotionPreview.Create` へ長さ・初期時刻・切り替え名と、値を求める `Sample`、描画の `Draw`、表示用の説明を渡す。違いの見える時刻で停止し、切り替えでは現在位置を保つ。`lumyte:verify` では切り替え前後・再生・終端の結果を確認する。イベントや状態遷移はシークではなく、`kind=signals` のボタンで `ManualClock` を進める。
+
+アニメーションの追加時は `SiteNavigation.cs` と `Assets/animation-terms.js` に用途と API 名を登録する。描画例は `Assets/catalog.js` の `motionPosters` にも追加し、初期画像と実行 ID の対応を `browser-tests/animation-guides.mjs` で確認する。
 
 ### UI の学習ページと演習
 

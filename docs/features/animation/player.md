@@ -127,4 +127,6 @@ if (example.IsPlaying || example.Snapshot.Position.X != 100 || example.Record().
 
 <!-- docs:end -->
 
+仕組みを分けて試す：[出力先](channels.md) ／ [止め方と再開](controls.md) ／ [直列と並列](sequence.md) ／ [ループの境界](loop.md)
+
 [同じ時間でイージングを比べる](easing.md) ／ [完了を次の状態への合図にする](state-machine.md) ／ [ポーズ中の更新を止める](../game/worlds.md)
