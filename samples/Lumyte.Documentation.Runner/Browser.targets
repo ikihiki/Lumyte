@@ -2,6 +2,9 @@
   <PropertyGroup>
     <DefineConstants>$(DefineConstants);LUMYTE_BROWSER_HOST</DefineConstants>
     <EventSourceSupport>true</EventSourceSupport>
+    <!-- Limit the documentation runtime's linear memory on mobile WebKit.
+         https://learn.microsoft.com/aspnet/core/blazor/host-and-deploy/webassembly#decrease-maximum-heap-size-for-some-mobile-device-browsers -->
+    <EmccMaximumHeapSize Condition="'$(EmccMaximumHeapSize)' == ''">268435456</EmccMaximumHeapSize>
   </PropertyGroup>
   <ItemGroup>
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="LumyteDocumentationPreviewsOnly" />

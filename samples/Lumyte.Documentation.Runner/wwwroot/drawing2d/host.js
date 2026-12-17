@@ -4,6 +4,14 @@ const canvas = document.querySelector('canvas');
 const status = document.querySelector('#status');
 const parameters = new URLSearchParams(location.search);
 const key = parameters.get('example');
+const motion = key?.startsWith('features/animation/');
+const surface = motion ? document.createElement('div') : canvas;
+if (motion) {
+    // Keep input, sizing and playback controls stable when switching presenters.
+    surface.className = 'motion-surface';
+    canvas.replaceWith(surface);
+    surface.append(canvas);
+}
 if (parameters.get('swatch') === '1' && key?.startsWith('features/ui/components/')) {
     document.documentElement.classList.add('swatch');
     globalThis.activateSwatch = async (x, y) => {
@@ -22,17 +30,34 @@ function fail(error) {
     console.error(error);
 }
 function dimensions() {
-    const bounds = canvas.getBoundingClientRect();
+    const bounds = surface.getBoundingClientRect();
     const width = Math.max(1, Math.min(4096, Math.round(bounds.width * devicePixelRatio)));
     return { width, height: Math.max(1, Math.round(width * 180 / 320)) };
 }
-const ready = (async () => {
-    if (!navigator.gpu) throw new Error('このブラウザーではWebGPUを利用できません。WebGPU対応ブラウザーとHTTPSが必要です。');
+let present;
+async function start() {
     globalThis.lumyteDocumentationKey = key;
-    const context = canvas.getContext('webgpu');
-    if (!context) throw new Error('GPUCanvasContextを取得できません。');
-    session = await (await loadRuntime()).drawing(key, context);
-})();
+    if (!motion && !navigator.gpu) throw new Error('このブラウザーではWebGPUを利用できません。WebGPU対応ブラウザーとHTTPSが必要です。');
+    // Keep .NET startup outside the GPU fallback: a failed runtime must not
+    // be booted a second time by one tap.
+    const runtime = await loadRuntime();
+    // Touch devices (including iPad in desktop mode) should not have to
+    // initialize the full GPU renderer just to animate circles and rectangles.
+    if (!motion || (navigator.gpu && !navigator.maxTouchPoints)) {
+        try {
+            const context = canvas.getContext('webgpu');
+            if (!context) throw new Error('GPUCanvasContextを取得できません。');
+            session = await runtime.drawing(key, context);
+            return;
+        } catch (error) {
+            // An exposed navigator.gpu does not guarantee an adapter or device.
+            if (!motion) throw error;
+        }
+    }
+    const { createMotionView } = await import('./motion.js');
+    session = await runtime.drawing(key, null);
+    present = createMotionView(canvas);
+}
 
 // Only timed lessons request animation frames. A slow GPU cannot enqueue
 // updates faster than it can present them; other previews remain event-driven.
@@ -61,8 +86,8 @@ function release() {
     keys.clear();
     previous = undefined;
 }
-canvas.addEventListener('blur', release);
-canvas.addEventListener('keyup', event => keys.delete(event.key));
+surface.addEventListener('blur', release, true);
+surface.addEventListener('keyup', event => keys.delete(event.key));
 window.addEventListener('blur', release);
 document.addEventListener('visibilitychange', () => {
     release();
@@ -106,7 +131,7 @@ function createTransport(optionLabel) {
     rate.onchange = () => input('speed', Number(rate.value));
     const label = document.createElement('span');
     controls.append(rewind, toggle, seek, label, rate);
-    canvas.after(controls);
+    surface.after(controls);
     let option;
     if (optionLabel) {
         const compare = document.createElement('label');
@@ -134,12 +159,13 @@ function createTransport(optionLabel) {
 
 function input(action, x = 0, y = 0) {
     queue = queue.then(async () => {
-        await ready;
         if (stopped || failed) return;
+        if (!session) await start();
         const { width, height } = dimensions();
         if (action === 'frame' && lastWidth === width) return;
         lastWidth = width;
         const state = JSON.parse(await session.input(action, x, y, width, height));
+        if (present) present(state.Shapes);
         globalThis.documentationState = state;
         if (state.Duration > 0) {
             transport ??= createTransport(state.OptionLabel);
@@ -148,13 +174,13 @@ function input(action, x = 0, y = 0) {
         status.dataset.result = 'ready';
         status.dataset.frames = String(state.Frames);
         const label = state.Caption ?? `C# / WebGPU · (${state.X}, ${state.Y}) · revision ${state.Revision} · frame ${state.Frames}`;
-        if (status.textContent !== label) status.textContent = label;
+        const caption = present ? 'C# / SVG · ' + label : label;
+        if (status.textContent !== caption) status.textContent = caption;
         schedule();
     }).catch(fail);
     return queue;
 }
 async function stop() {
-    await ready.catch(() => {});
     await queue;
     if (!stopped) {
         resizeObserver.disconnect();
@@ -165,23 +191,24 @@ async function stop() {
         cancelAnimationFrame(tick);
         await session?.stop();
         status.dataset.result = 'stopped';
-        status.textContent = '停止しました。GPU完了後に例と描画資源を解放しました。';
+        status.textContent = '停止しました。描画資源を解放しました。';
     }
 }
+globalThis.stopDocumentationExample = stop;
 globalThis.resetDocumentationExample = () => { release(); return input('reset'); };
 let point, scheduled = false;
 function position(event) {
-    const bounds = canvas.getBoundingClientRect();
+    const bounds = surface.getBoundingClientRect();
     return [(event.clientX - bounds.left) * 320 / bounds.width, (event.clientY - bounds.top) * 180 / bounds.height];
 }
-canvas.addEventListener('pointermove', event => {
+surface.addEventListener('pointermove', event => {
     point = position(event);
     if (!scheduled) {
         scheduled = true;
         requestAnimationFrame(() => { scheduled = false; input('move', ...point); });
     }
 });
-canvas.addEventListener('click', event => {
+surface.addEventListener('click', event => {
     // A tap may not be preceded by a pointermove, or its frame may still be queued.
     if (event.detail) {
         const [x, y] = position(event);
@@ -192,7 +219,7 @@ canvas.addEventListener('click', event => {
     }
     input('click');
 });
-canvas.addEventListener('keydown', event => {
+surface.addEventListener('keydown', event => {
     if (globalThis.documentationState?.Timed && !transport && event.key.startsWith('Arrow')) {
         event.preventDefault();
         keys.add(event.key);
@@ -205,7 +232,7 @@ canvas.addEventListener('keydown', event => {
 // The first ResizeObserver notification normally repeats the initial frame.
 let lastWidth;
 const resizeObserver = new ResizeObserver(resize);
-resizeObserver.observe(canvas);
+resizeObserver.observe(surface);
 function resize() {
     if (dimensions().width !== lastWidth) input('frame');
 }

@@ -25,7 +25,7 @@
 
 ### アニメーション
 
-**動きを見る（WebGPU）**：時刻を止め、スイッチのある見本では設定を切り替えて同じ瞬間を比べられます。
+**動きを見る（WebGPU または SVG）**：時刻を止め、スイッチのある見本では設定を切り替えて同じ瞬間を比べられます。
 
 - 基本：[移動と拡大](features/animation/player.md) ／ [イージング](features/animation/easing.md) ／ [キーフレーム](features/animation/keyframes.md) ／ [コマの切り替え](features/animation/hold.md)
 - 補間：[時間ベジェ](features/animation/timing.md) ／ [空間ベジェ](features/animation/path.md) ／ [Hermite](features/animation/hermite.md) ／ [回転](features/animation/rotation.md)

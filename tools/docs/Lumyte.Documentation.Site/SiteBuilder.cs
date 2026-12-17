@@ -524,7 +524,9 @@ public static class SiteBuilder
                 string key = source.Substring("docs/".Length) + "#" + marker.Groups[1].Value;
                 bool signals = marker.Groups[2].Value == "signals";
                 string url = (signals && !unifiedBrowser ? "/signals-preview/" : "/interactive/") + "index.html?example=" + Uri.EscapeDataString(key) + "&kind=" + marker.Groups[2].Value;
-                string hint = signals ? "独立したC#の実行例です。WebGPUは不要です。" : "独立したC#／WebGPUの実行例です。WebGPU対応ブラウザーが必要です。";
+                string hint = signals ? "独立したC#の実行例です。WebGPUは不要です。"
+                    : key.StartsWith("features/animation/", StringComparison.Ordinal) ? "「実行」でプレイヤーを開き、「再生」で動かします。タッチ端末やWebGPUが使えない環境ではSVGで表示します。"
+                    : "独立したC#／WebGPUの実行例です。WebGPU対応ブラウザーが必要です。";
                 renderer.Write("<section class=\"example\" id=\"example-").Write(marker.Groups[1].Value).Write("\" data-example-kind=\"").Write(signals ? "signals" : "drawing2d").Write("\"><button type=\"button\" data-example-src=\"").WriteEscape(url)
                     .Write("\">実行</button><p>").WriteEscape(hint).Write("</p></section>");
             }

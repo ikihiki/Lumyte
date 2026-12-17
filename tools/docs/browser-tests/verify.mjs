@@ -788,6 +788,21 @@ try {
         }
     }
     assert.deepEqual(errors, [], 'Value-only samples must not require a graphics adapter');
+    // WebKit may not deliver a stopped message from a hidden, failed frame.
+    // Retry without that reply; neither attempt should wait for the 15s timeout.
+    await call('Page.navigate', {url:origin+'/guides/graphics/drawing2d/shapes/'});
+    const retry = "document.querySelector('#example-rectangle button[data-example-src]')";
+    await wait(`document.querySelector('#example-rectangle .example-status')`, 'Unsupported drawing');
+    await evaluate(`window.addEventListener('message', event => {
+        if (event.data?.type === 'lumyte-docs-stopped') event.stopImmediatePropagation();
+    })`);
+    for (let attempt = 1; attempt <= 2; attempt++) {
+        const start = Date.now();
+        await evaluate(retry + '.click()');
+        await wait(`!${retry}.disabled && !document.querySelector('#example-rectangle iframe')
+            && document.querySelector('#example-rectangle .example-status').textContent.includes('WebGPU')`, 'Drawing retry ' + attempt);
+        assert.ok(Date.now() - start < 15000, 'Failed frame must not wait for a postMessage timeout');
+    }
     await call('Page.navigate', {url:origin+'/interactive/index.html?example='+encodeURIComponent('features/graphics/drawing2d/shapes.md#rectangle')});
     await wait(`document.querySelector('#status')?.dataset.result==='failed'`, 'explicit unsupported-WebGPU message');
     result.unavailable = await evaluate(`document.querySelector('#status').textContent`);

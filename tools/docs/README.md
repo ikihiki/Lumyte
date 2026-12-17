@@ -17,13 +17,15 @@ Nativeのテスト後にWasmを再生成する場合も、依存プロジェク�
 
 ## 対話実行
 
-`kind=drawing2d`（WebGPU）と `kind=signals`（テキストと操作ボタン）の明示ブロックに実行ボタンを追加する。
+`kind=drawing2d`（通常はWebGPU）と `kind=signals`（テキストと操作ボタン）の明示ブロックに実行ボタンを追加する。
 ページ内のプレビューは1つの.NET Wasmランタイムを共有する。別画面と専用アプリはそれぞれ単独で起動する。
-例ごとにiframeとC#の状態を分離する。描画例はGPUデバイスとRenderer2Dを共有するが、canvas、描画先、入力は共有しない。
-描画操作はページ単位で順番に実行し、最後の描画例の停止時にデバイスも解放する。
+例ごとにiframeとC#の状態を分離する。WebGPUの描画例はGPUデバイスとRenderer2Dを共有するが、canvas、描画先、入力は共有しない。
+描画操作はページ単位で順番に実行し、最後のWebGPUの描画例の停止時にデバイスも解放する。
 Browser hostはSource Generatorが生成したfactoryを直接呼び、反射で探索しない。
 
-描画プレビューの入力と状態はC#で処理し、Lumyte Renderer2D／WebGPUでsRGBターゲットへ描画する。
+モバイルブラウザーでのメモリ確保を抑えるため、ドキュメントの Browser ビルドでは Wasm の線形メモリ上限を既定で 256 MiB とする。
+
+描画プレビューの入力と状態はC#で処理し、通常はLumyte Renderer2D／WebGPUでsRGBターゲットへ描画する。
 Browser hostはGPUCanvasContextからsurface／swapchainを作り、取得したCanvas textureへGPU描画パスで提示する。
 Renderer2DのsRGBターゲットはGPU上で保持し、表示パスで一度だけsRGBへencodeする。
 CPU readback・GetPixels・ImageData・Canvas2Dへの転送は行わない。
@@ -84,7 +86,7 @@ Browser検証ではSignalsと2Dの各C#ブロックのDOM textContentを正本�
 これはブラウザー内C#エディターではなく、Markdownを正本とする既存のコンパイル済み実行例を表示するUI。
 JavaScript無効時は、通常のコードブロックと説明をそのまま読める。
 プレビューが表示領域の200px以内に入ると、空き時間にランタイムだけを先読みする。
-通信節約モード、低速回線、非表示タブ、WebGPU非対応で描画例しかないページでは先読みしない。
+タッチ端末、通信節約モード、低速回線、非表示タブ、WebGPU非対応で描画例しかないページでは先読みしない。
 例の作成とGPUの初期化は「実行」まで行わない。コードの開閉でもiframeや実行中の状態を作り直さない。
 
 カードの「リセット」はiframeを残したままその例だけ作り直す。
@@ -248,6 +250,8 @@ URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作
 [アニメーションプレイヤー](../../docs/features/animation/player.md)のように、有限の再生時間を持つ例だけ `timeline: new DrawingTimeline(...)` を指定する。現在位置は C# のサンプル時刻を秒で返し、シークでは停止と値の再評価を一緒に行う。再生速度は C# 側で 1 回だけ適用する。描画面のクリックと操作欄の再生ボタンは同じ `click` を呼ぶ。ゲームはタイムラインを指定せず、矢印キーを移動に使えるようにする。
 
 同じ時刻で 2 通りの動きを比べるには [キーフレームの例](../../docs/features/animation/keyframes.md) を参照。`MotionPreview.Create` へ長さ・初期時刻・切り替え名と、値を求める `Sample`、描画の `Draw`、表示用の説明を渡す。違いの見える時刻で停止し、切り替えでは現在位置を保つ。`lumyte:verify` では切り替え前後・再生・終端の結果を確認する。イベントや状態遷移はシークではなく、`kind=signals` のボタンで `ManualClock` を進める。
+
+`features/animation/` のタイムライン付き描画例では、タッチ端末は最初から、ほかの端末は WebGPU を初期化できない場合に SVG を使う。同じ C# の `Record()` から単色の `FillCircle`、`FillRect`、`FillRoundedRect` を記録順に表示し、補間や時間の計算を JS に複製しない。これ以外の命令、変換やクリップを加える場合は `MotionShape` と `drawing2d/motion.js` も拡張し、両方の表示で再生・シーク・リセットを確認する。
 
 アニメーションの追加時は `SiteNavigation.cs` と `Assets/animation-terms.js` に用途と API 名を登録する。描画例は `Assets/catalog.js` の `motionPosters` にも追加し、初期画像と実行 ID の対応を `browser-tests/animation-guides.mjs` で確認する。
 
