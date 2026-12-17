@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { currentPlan, plan, selectArtifact } from './plan.mjs';
+import { currentPlan, deploymentLinks, plan, selectArtifact } from './plan.mjs';
 import { validate } from './validate.mjs';
 const repo = 'ikihiki/Lumyte', sha = 'a'.repeat(40);
 const run = { workflow_id: 1, path: '.github/workflows/documentation-site.yml', status: 'completed', conclusion: 'success', head_repository: { full_name: repo }, head_sha: sha, head_branch: 'example', event: 'pull_request' };
@@ -87,4 +87,40 @@ test('browser documentation transport accepts observed Wasm size but remains bou
     assert.throws(() => selectArtifact([{ ...artifact, expired: true }]));
     assert.throws(() => selectArtifact([artifact, artifact]));
     assert.throws(() => selectArtifact([]));
+});
+
+
+test('PR preview links use the verified stable alias, not the first hash URL', () => {
+    const output = 'Deployment complete! https://69115386.lumyte-docs.pages.dev\nDeployment alias URL: https://pr-242.lumyte-docs.pages.dev';
+    assert.deepEqual(deploymentLinks(output, 'lumyte-docs', 'pr-242'), {
+        url: 'https://pr-242.lumyte-docs.pages.dev', deploymentUrl: 'https://69115386.lumyte-docs.pages.dev',
+    });
+    const updated = output.replaceAll('69115386', 'abcdef12');
+    assert.equal(deploymentLinks(updated, 'lumyte-docs', 'pr-242').url, deploymentLinks(output, 'lumyte-docs', 'pr-242').url);
+    assert.throws(() => deploymentLinks(output, 'lumyte-docs', 'pr-243'));
+    assert.throws(() => deploymentLinks(output.split('\n')[0], 'lumyte-docs', 'pr-242'));
+});
+
+test('Pages links reject foreign hosts, misleading suffixes and unverified output', () => {
+    for (const output of ['', 'https://69115386.other.pages.dev',
+        'https://69115386.lumyte-docs.pages.dev.evil.example',
+        'https://69115386.lumyte-docs.pages.dev@evil.example',
+        'https://69115386.lumyte-docs.pages.dev/path',
+        'https://69115386.lumyte-docs.pages.dev?redirect=evil']) {
+        assert.throws(() => deploymentLinks(output, 'lumyte-docs', 'main'));
+    }
+    assert.throws(() => deploymentLinks('', 'bad/project', 'main'));
+    assert.throws(() => deploymentLinks('', 'lumyte-docs', 'pr-0'));
+    assert.throws(() => deploymentLinks('', 'lumyte-docs', 'feature/arbitrary'));
+    assert.equal(deploymentLinks('https://69115386.lumyte-docs.pages.dev', 'lumyte-docs', 'main').url,
+        'https://lumyte-docs.pages.dev');
+});
+
+
+test('deployment notification passes the trusted planned branch to alias verification', async () => {
+    const workflow = await readFile(new URL('../../../.github/workflows/documentation-deploy.yml', import.meta.url), 'utf8');
+    assert.match(workflow, /SOURCE_BRANCH: \$\{\{ steps\.plan\.outputs\.branch \}\}/u);
+    assert.match(workflow, /deploymentLinks\(output, process\.env\.CF_PROJECT, process\.env\.SOURCE_BRANCH\)/u);
+    assert.match(workflow, /Documentation preview: \$\{url\}/u);
+    assert.match(workflow, /addLink\('This deployment', deploymentUrl\)/u);
 });
