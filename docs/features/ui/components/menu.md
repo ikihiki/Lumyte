@@ -10,13 +10,11 @@
 ```csharp
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithLabels((light, dark) =>
     Menu(with: [Align.Center()])[
-        MenuItem(key: "save")[Text(value: "保存", height: 32, layoutProvider: dark)],
-        MenuItem(key: "print")[Text(value: "印刷", height: 32, layoutProvider: dark)]
+        MenuItem(key: "save")[Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "保存", height: 32))],
+        MenuItem(key: "print")[Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "印刷", height: 32))]
     ]);
 ```
 
@@ -64,8 +62,6 @@ if (example.Record().Count == 0)
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var result = Signal.Create("操作を選択");
 
@@ -73,10 +69,10 @@ return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         Menu()[
             MenuItem(key: "save", onInvoke: () => result.Value = "保存しました")[
-                Text(value: "保存", height: 32, layoutProvider: font)],
+                Text(value: "保存", height: 32)],
             MenuItem(key: "print", onInvoke: () => result.Value = "印刷の準備")[
-                Text(value: "印刷", height: 32, layoutProvider: font)]],
-        Text(value: result.Value, layoutProvider: font)
+                Text(value: "印刷", height: 32)]],
+        Text(value: result.Value)
     ]);
 ```
 

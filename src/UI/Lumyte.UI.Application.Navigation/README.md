@@ -31,7 +31,7 @@ await app.RunAsync();
 
 複数Windowでは`using static Lumyte.UI.Application.Navigation.UiPageWindows;`を追加し、`Window(..., content: Page(pageKey))`または`Page(pageKey, arguments)`を使用します。各Windowは新しいnavigatorとpage scopeを持ち、同じWindow keyの継続宣言では現在ページを保持します。`UseNavigation`はprimary一つの簡易形なので`UseWindows`と同時には設定しません。
 
-`UiPageContext.TextLayoutProvider`はWindowのproviderを借用します。TextBoxには`layoutProvider: context.TextLayoutProvider`として明示します。履歴は行き先と引数だけを保持し、Back／Forwardでもpageとscopeを作り直すので、復元する状態はアプリのmodelに保存してください。
+`UiPageContext.TextLayoutProvider`はWindowのproviderを借用します。TextBoxはウィンドウの文字サービスを継承し、個別指定は不要です。履歴は行き先と引数だけを保持し、Back／Forwardでもpageとscopeを作り直すので、復元する状態はアプリのmodelに保存してください。
 
 独自の`IUiPageActivationProvider`を持つ場合は従来の`UseNavigation(provider, initialKey, arguments)`も利用できます。`UiNavigationApplicationContent`、slotの`CreateNavigationHost`と`CaptureNavigationSnapshot`もこのpackageにあります。標準hostが表示交換・入力・IME・GPU退役を自動管理します。
 

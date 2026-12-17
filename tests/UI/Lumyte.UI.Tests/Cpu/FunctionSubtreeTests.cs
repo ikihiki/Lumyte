@@ -1,9 +1,8 @@
 using Lumyte.Core.Time;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.Tests.FunctionTestUi;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Tests;
 
@@ -16,7 +15,7 @@ public sealed partial class FunctionSubtreeTests
     {
         Signal<int>[] sources = Enumerable.Range(0, 128).Select(_ => Signal.Create(10)).ToArray();
         int[] builds = new int[sources.Length];
-        Lumyte.UI.Compose.Definitions.Panel root = Panel()[sources.Select((source, index) => Observed(source, () => builds[index]++)).ToArray()];
+        Lumyte.UI.CoreCompose.Definitions.Panel root = Panel()[sources.Select((source, index) => Observed(source, () => builds[index]++)).ToArray()];
         using var surface = new UiSurface(root);
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();
@@ -48,7 +47,7 @@ public sealed partial class FunctionSubtreeTests
         int parents = 0;
         int children = 0;
         int siblings = 0;
-        Lumyte.UI.Compose.Definitions.Panel root = Panel()[ObservedParent(parent, child, () => parents++, () => children++), Observed(sibling, () => siblings++)];
+        Lumyte.UI.CoreCompose.Definitions.Panel root = Panel()[ObservedParent(parent, child, () => parents++, () => children++), Observed(sibling, () => siblings++)];
         using var surface = new UiSurface(root);
         Signal.Batch(() =>
         {
@@ -96,7 +95,7 @@ public sealed partial class FunctionSubtreeTests
         var first = Signal.Create(10);
         var second = Signal.Create(10);
         int clicks = 0;
-        Lumyte.UI.Compose.Definitions.Stack root = Stack()[Observed(first, () => { }, () => clicks++), Observed(second, () => { })];
+        Lumyte.UI.CoreCompose.Definitions.Stack root = Stack()[Observed(first, () => { }, () => clicks++), Observed(second, () => { })];
         using var surface = new UiSurface(root);
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();
@@ -118,7 +117,7 @@ public sealed partial class FunctionSubtreeTests
         var value = Signal.Create(10);
         var fail = Signal.Create(false);
         int builds = 0;
-        Lumyte.UI.Compose.Definitions.Panel root = Panel()[Observed(value, () => builds++), Fallible(fail)];
+        Lumyte.UI.CoreCompose.Definitions.Panel root = Panel()[Observed(value, () => builds++), Fallible(fail)];
         using var surface = new UiSurface(root);
         Widget[] before = surface.RootElement.Children.Select(child => child.Widget).ToArray();
         Signal.Batch(() =>
@@ -158,7 +157,7 @@ public sealed partial class FunctionSubtreeTests
     public void ReentrantRootRequestWinsOverPreparedFunctions()
     {
         var value = Signal.Create(10);
-        Lumyte.UI.Compose.Definitions.Panel last = Panel();
+        Lumyte.UI.CoreCompose.Definitions.Panel last = Panel();
         UiSurface? owner = null;
         using var surface = new UiSurface(Panel()[ReentrantBody(value, () => owner!.Rebuild(last))]);
         owner = surface;
@@ -182,7 +181,7 @@ public sealed partial class FunctionSubtreeTests
     {
         var value = Signal.Create(10);
         int builds = 0;
-        Lumyte.UI.Compose.Definitions.Panel root = Panel()[Observed(value, () => builds++), Observed(value, () => builds++), Observed(value, () => builds++)];
+        Lumyte.UI.CoreCompose.Definitions.Panel root = Panel()[Observed(value, () => builds++), Observed(value, () => builds++), Observed(value, () => builds++)];
         using var surface = new UiSurface(root);
         surface.SetSignalUpdatesEnabled(!paused);
         UiSignalRevision before = surface.SignalRevision;
@@ -204,7 +203,7 @@ public sealed partial class FunctionSubtreeTests
         var target = Signal.Create<float?>(10);
         var version = Signal.Create(0);
         var clock = new ManualClock();
-        Lumyte.UI.Compose.Definitions.Panel root = Panel()[AnimatedFunction(target, version)];
+        Lumyte.UI.CoreCompose.Definitions.Panel root = Panel()[AnimatedFunction(target, version)];
         using var surface = new UiSurface(root);
         surface.SetAnimationClock(clock);
         surface.AdvanceAnimations();

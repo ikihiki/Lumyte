@@ -1,5 +1,5 @@
 using System.Numerics;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Lumyte.UI.ControlPrimitives;
 
 namespace Lumyte.UI.Controls;
 

@@ -41,7 +41,7 @@ dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id feat
 
 viewportごとに描画先全体をClearしてUIを描きます。連続frameでも前frameのUIに重ね続けず、そのframeの背景を再構成してください。同じtargetへ複数surfaceを重ねる場合は、最初だけClearし、残りは同じCanvasへ追記するかLoadで描画します。Record自身はClearしません。
 
-[UIの利用方法](../../../src/UI/Lumyte.UI/README.md)／[描画のADR](../../adr/ui/UI-0004-drawing-and-clipping.md)
+[UIの利用方法](../../../src/UI/Lumyte.UI.Core/README.md)／[描画のADR](../../adr/ui/UI-0004-drawing-and-clipping.md)
 
 ### キーボードだけの確認
 
@@ -168,12 +168,12 @@ if (args is not ["record-only"] and not ["pointer-only"] and not ["keyboard-only
 }
 
 int clicks = 0;
-Definitions.Rectangle accent = Rectangle(width: 72, height: 28, fill: new SRgba<float>(1, 0.3f, 0.1f, 0.7f));
-Definitions.Rectangle header = Rectangle(width: 160, height: 24, fill: new SRgba<float>(0.2f, 0.6f, 1, 1));
-Definitions.Button button = Button(onClick: () => clicks++)[accent, Button.Background()[Rectangle(fill: new SRgba<float>(0.1f, 0.2f, 0.4f, 1))]];
-Definitions.Rectangle overflow = Rectangle(width: 220, height: 200, fill: new SRgba<float>(0.3f, 1, 0.5f, 0.5f));
-Definitions.Stack column = Stack(spacing: 12)[header, button, overflow];
-Definitions.Panel root = Panel(clipToBounds: true)[column];
+Lumyte.UI.CoreCompose.Definitions.Rectangle accent = Rectangle(width: 72, height: 28, fill: new SRgba<float>(1, 0.3f, 0.1f, 0.7f));
+Lumyte.UI.CoreCompose.Definitions.Rectangle header = Rectangle(width: 160, height: 24, fill: new SRgba<float>(0.2f, 0.6f, 1, 1));
+Lumyte.UI.Controls.Compose.Definitions.Button button = Button(onClick: () => clicks++)[accent, Button.Background()[Rectangle(fill: new SRgba<float>(0.1f, 0.2f, 0.4f, 1))]];
+Lumyte.UI.CoreCompose.Definitions.Rectangle overflow = Rectangle(width: 220, height: 200, fill: new SRgba<float>(0.3f, 1, 0.5f, 0.5f));
+Lumyte.UI.CoreCompose.Definitions.Stack column = Stack(spacing: 12)[header, button, overflow];
+Lumyte.UI.CoreCompose.Definitions.Panel root = Panel(clipToBounds: true)[column];
 using var surface = new UiSurface(root);
 if (args is ["pointer-only"])
 {

@@ -1,5 +1,3 @@
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
-
 namespace Lumyte.UI.Tests;
 
 /// <summary>Exercises common function state and subtree context without a page host.</summary>

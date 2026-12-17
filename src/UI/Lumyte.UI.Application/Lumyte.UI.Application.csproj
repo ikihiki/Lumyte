@@ -7,10 +7,12 @@
     <Description>UI application lifecycle, dispatcher, windows and standard frame coordination.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Lumyte.UI.Media/Lumyte.UI.Media.csproj" />
     <ProjectReference Include="../../Core/Lumyte.Mathematics/Lumyte.Mathematics.csproj" />
     <None Update="README.md" Pack="true" PackagePath="/" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
-    <ProjectReference Include="../Lumyte.UI/Lumyte.UI.csproj" />
+    <ProjectReference Include="../Lumyte.UI.Controls/Lumyte.UI.Controls.csproj" />
+    <ProjectReference Include="../Lumyte.UI.Core/Lumyte.UI.Core.csproj" />
     <ProjectReference Include="../Lumyte.UI.Windowing/Lumyte.UI.Windowing.csproj" />
     <ProjectReference Include="../Lumyte.UI.Windowing.WindowSystem/Lumyte.UI.Windowing.WindowSystem.csproj" />
     <ProjectReference Include="../Lumyte.UI.Windowing.TextInput/Lumyte.UI.Windowing.TextInput.csproj" />

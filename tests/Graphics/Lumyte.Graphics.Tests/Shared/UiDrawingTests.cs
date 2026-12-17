@@ -5,7 +5,7 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.Graphics.Tests;
 
@@ -38,7 +38,7 @@ public sealed partial class UiDrawingTests
         }
     }
 
-    private static Definitions.Panel Build(int frame) => Panel(isVisible: frame != 3)[
+    private static Lumyte.UI.CoreCompose.Definitions.Panel Build(int frame) => Panel(isVisible: frame != 3)[
         Stack(width: 12, height: 10, spacing: frame == 2 ? 2 : 0, clipToBounds: frame != 2)[
             Rectangle(width: 8, height: 8, fill: new SRgba<float>(1, 0, 0, 1)),
             Rectangle(width: 8, height: 8, fill: new SRgba<float>(0, 0, 1, 0.5f))]];

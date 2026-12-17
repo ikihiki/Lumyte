@@ -6,7 +6,7 @@ using Lumyte.Platform.Abstractions;
 using Lumyte.UI.Windowing.WindowSystem;
 using Lumyte.Windowing;
 using Lumyte.Windowing.Abstractions;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
 
 namespace Lumyte.UI.Windowing.Benchmark;
 

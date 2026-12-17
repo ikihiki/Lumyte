@@ -1,4 +1,5 @@
 using Lumyte.Mathematics.Colors;
+using Lumyte.UI.ControlPrimitives;
 using ControlWidget = Lumyte.UI.Controls.Compose.Definitions.Slider;
 
 namespace Lumyte.UI.Controls;
@@ -53,7 +54,7 @@ public sealed class SliderElement(ControlWidget widget) : SliderElementBase<Cont
     protected override double? AutomationValue => SliderScale.Fraction(Value, Minimum, Maximum);
 
     /// <inheritdoc/>
-    protected override UiElementContent? BuildContent(Lumyte.UI.Compose.Definitions.Widget next, UiElementBuildContext context)
+    protected override UiElementContent? BuildContent(Lumyte.UI.Widget next, UiElementBuildContext context)
     {
         var proposed = (ControlWidget)next;
         if (proposed.TrackTemplate is null && proposed.ThumbTemplate is null)

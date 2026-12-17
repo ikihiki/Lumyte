@@ -119,6 +119,19 @@ public sealed partial class UiApplication
                 _driverReleased = true;
             }
 
+            if (_textServicesScope is { } textScope)
+            {
+                _textServicesScope = null;
+                try
+                {
+                    await textScope.DisposeAsync();
+                }
+                catch (Exception error)
+                {
+                    RecordFailure(error);
+                }
+            }
+
             if (!_providerReleased)
             {
                 _providerReleased = true;

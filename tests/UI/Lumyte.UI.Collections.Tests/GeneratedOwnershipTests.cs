@@ -2,8 +2,7 @@ using Lumyte.Signals;
 using Xunit;
 using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Collections.Tests.OwnershipFunctions;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Collections.Tests;
 

@@ -33,7 +33,7 @@ public class ProgressBarElement : UiElement<ProgressWidget>
     protected override double? AutomationValue => Widget.Value;
 
     /// <inheritdoc/>
-    protected override bool CanReuseTransitionCapture(Lumyte.UI.Compose.Definitions.Widget other) => other is ProgressWidget progress && progress.Value == Widget.Value && progress.Foreground == Widget.Foreground && progress.Background == Widget.Background && !progress.HasTrack && !progress.HasFill && !Widget.HasTrack && !Widget.HasFill;
+    protected override bool CanReuseTransitionCapture(Lumyte.UI.Widget other) => other is ProgressWidget progress && progress.Value == Widget.Value && progress.Foreground == Widget.Foreground && progress.Background == Widget.Background && !progress.HasTrack && !progress.HasFill && !Widget.HasTrack && !Widget.HasFill;
 
     /// <inheritdoc/>
     protected override UiInvalidation CompareConfiguration(ProgressWidget previous, ProgressWidget next)

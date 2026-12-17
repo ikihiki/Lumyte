@@ -12,12 +12,10 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using Lumyte.UI.Controls;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithLabels((light, dark) =>
     Toast(with: [Align.Center()])[
-        Toast.Content()[Text(value: "保存しました", layoutProvider: dark)]
+        Toast.Content()[Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "保存しました"))]
     ]);
 ```
 
@@ -62,11 +60,11 @@ if (example.Record().Count == 0)
 
 <!-- lumyte:example id=try-toast kind=drawing2d -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Core.Time;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.Controls;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 var notices = new ToastController(new ManualClock());
 ToastId id = default;

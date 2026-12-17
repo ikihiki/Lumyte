@@ -1,5 +1,5 @@
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -13,8 +13,8 @@ public sealed partial class PointerTests
     public async Task DispatchHasNoCreatorThreadAffinityAndCapturesAreSurfaceLocalAsync()
     {
         int calls = 0;
-        Definitions.Button first = MakeButton(() => calls++);
-        Definitions.Button second = MakeButton(() => calls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button first = MakeButton(() => calls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button second = MakeButton(() => calls++);
         using UiSurface firstSurface = Surface(Panel()[first]);
         using UiSurface secondSurface = Surface(Panel()[second]);
         Assert.True(await Task.Run(() => Send(firstSurface, UiPointerPhase.Down)));

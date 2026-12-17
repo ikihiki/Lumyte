@@ -28,18 +28,17 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var kept = Signal.Create(0);
 return UiPreview.WithText(font =>
 {
     var lost = Signal.Create(0);
     return Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: $"内側で作成：{lost.Value}", height: 24, layoutProvider: font),
-        Text(value: $"外側で作成：{kept.Value}", height: 24, layoutProvider: font),
+        Text(value: $"内側で作成：{lost.Value}", height: 24),
+        Text(value: $"外側で作成：{kept.Value}", height: 24),
         Button(width: 204, height: 40, onClick: () => { lost.Value++; kept.Value++; })[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.1f, 0.36f, 0.65f, 1))],
-            Text(value: "両方に 1 を足す", layoutProvider: font, with: [Align.Center()])]
+            Text(value: "両方に 1 を足す", with: [Align.Center()])]
     ];
 });
 ```

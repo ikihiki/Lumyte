@@ -3,7 +3,8 @@ using Lumyte.Core.Time;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -21,7 +22,7 @@ public sealed partial class C4LayoutTests
         var first = new Probe(new(80), () => order.Add(0));
         var one = new Probe(new(5), () => order.Add(1));
         var two = new Probe(new(5), () => order.Add(2));
-        Definitions.Flex root = Flex(orientation: vertical ? UiOrientation.Vertical : UiOrientation.Horizontal, spacing: 10)[
+        CoreCompose.Definitions.Flex root = Flex(orientation: vertical ? UiOrientation.Vertical : UiOrientation.Horizontal, spacing: 10)[
             Placed(one, Flex.Expanded()), first, Placed(two, Flex.Expanded(weight: 2))];
         using var surface = new UiSurface(root);
         surface.SetViewport(new(400));
@@ -169,7 +170,7 @@ public sealed partial class C4LayoutTests
     public void TracksAreSnapshotsAndDeclarationsAreReusable()
     {
         UiGridTrack[] tracks = [new(20), new(1, true)];
-        Definitions.Grid declaration = Grid(columns: tracks)[SizedBox(with: [Grid.Cell()]), SizedBox(with: [Grid.Cell(column: 1)])];
+        CoreCompose.Definitions.Grid declaration = Grid(columns: tracks)[SizedBox(with: [Grid.Cell()]), SizedBox(with: [Grid.Cell(column: 1)])];
         tracks[0] = new(99);
         using var first = new UiSurface(declaration);
         using var second = new UiSurface(declaration);
@@ -238,10 +239,10 @@ public sealed partial class C4LayoutTests
     public void LayoutGeometryDrivesInputAndAutomation()
     {
         int clicks = 0;
-        Definitions.Grid grid = Grid(columns: new UiGridTrack[] { new(60), new(1, true) })[
+        CoreCompose.Definitions.Grid grid = Grid(columns: new UiGridTrack[] { new(60), new(1, true) })[
             Button(testId: "action", width: 20, height: 10, with: [Grid.Cell(), Align.Center()], onClick: () => clicks++),
             Wrap(with: [Grid.Cell(column: 1)])[SizedBox(width: 5, height: 5)]];
-        Definitions.Flex declaration = Flex(orientation: UiOrientation.Horizontal, with: [Padding.All(8)])[SizedBox(width: 20), Placed(grid, Flex.Expanded())];
+        CoreCompose.Definitions.Flex declaration = Flex(orientation: UiOrientation.Horizontal, with: [Padding.All(8)])[SizedBox(width: 20), Placed(grid, Flex.Expanded())];
         using var surface = new UiSurface(declaration);
         surface.SetViewport(new(200, 100));
         surface.UpdateLayout();
@@ -296,7 +297,7 @@ public sealed partial class C4LayoutTests
         Assert.ThrowsAny<Exception>(surface.UpdateTree);
         Assert.Same(root, surface.RootElement);
         Assert.Same(cell, root.Children[0]);
-        Assert.Equal(2, Assert.IsType<Definitions.Grid>(root.Widget).Columns.Count);
+        Assert.Equal(2, Assert.IsType<CoreCompose.Definitions.Grid>(root.Widget).Columns.Count);
         Assert.Equal(40, cell.Bounds.X);
     }
 
@@ -404,8 +405,8 @@ public sealed partial class C4LayoutTests
     [Fact]
     public void SharedCellsAndExpandedDeclarationsResolveTheirOwnParent()
     {
-        Definitions.SizedBox cell = SizedBox(with: [Grid.Cell()]);
-        Definitions.SizedBox expanded = SizedBox(with: [Flex.Expanded()]);
+        CoreCompose.Definitions.SizedBox cell = SizedBox(with: [Grid.Cell()]);
+        CoreCompose.Definitions.SizedBox expanded = SizedBox(with: [Flex.Expanded()]);
         using var surface = new UiSurface(Stack()[Grid(height: 20)[cell], Grid(height: 30)[cell], Flex(height: 40)[expanded], Flex(height: 50)[expanded]]);
         surface.SetViewport(new(100, 200));
         surface.UpdateLayout();
@@ -438,7 +439,7 @@ public sealed partial class C4LayoutTests
     [Fact]
     public void SlotProjectionRejectsForeignOwnersBeforePublication()
     {
-        Definitions.Panel foreign = Panel();
+        CoreCompose.Definitions.Panel foreign = Panel();
         var declaration = new SlotObserver(foreign.Children);
         Assert.Throws<ArgumentException>(() => new UiSurface(declaration));
     }
@@ -622,14 +623,14 @@ public sealed partial class C4LayoutTests
     [Fact]
     public void SharedMetadataWrongSlotCannotBorrowOrdinaryMembership()
     {
-        Definitions.SizedBox child = SizedBox(with: [Flex.Expanded()]);
+        CoreCompose.Definitions.SizedBox child = SizedBox(with: [Flex.Expanded()]);
         var flex = new ExtraFlex();
         flex.Children.Initialize(child);
         Assert.Throws<ArgumentException>(() => flex.Extra.Initialize(child));
         var wrongFlex = new ExtraFlex();
         wrongFlex.Extra.Initialize(child);
         Assert.Throws<InvalidOperationException>(() => new UiSurface(wrongFlex));
-        Definitions.SizedBox cell = SizedBox(with: [Grid.Cell()]);
+        CoreCompose.Definitions.SizedBox cell = SizedBox(with: [Grid.Cell()]);
         var grid = new ExtraGrid();
         grid.Children.Initialize(cell);
         Assert.Throws<ArgumentException>(() => grid.Extra.Initialize(cell));

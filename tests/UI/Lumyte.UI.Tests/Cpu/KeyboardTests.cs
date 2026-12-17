@@ -1,7 +1,7 @@
 using Lumyte.Input.Abstractions;
 using Xunit;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -12,9 +12,9 @@ public sealed partial class KeyboardTests
     [Fact]
     public void TabCyclesEligibleCandidatesAndConsumesItsTerminalUp()
     {
-        Definitions.Button first = MakeButton();
-        Definitions.Button zero = Button();
-        Definitions.Button last = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button first = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button zero = Button();
+        Lumyte.UI.Controls.Compose.Definitions.Button last = MakeButton();
         using UiSurface surface = Surface(Stack()[first, Button(focusable: false), zero, Panel(height: 200), last]);
         Assert.Null(surface.FocusedElement?.Widget);
         Tab(surface);
@@ -47,8 +47,8 @@ public sealed partial class KeyboardTests
     [Fact]
     public void FocusCandidatesExcludeDisabledSubtreesAndButtonBackground()
     {
-        Definitions.Button background = MakeButton();
-        Definitions.Button expected = Button()[Panel(width: 20, height: 10), Button.Background()[background]];
+        Lumyte.UI.Controls.Compose.Definitions.Button background = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button expected = Button()[Panel(width: 20, height: 10), Button.Background()[background]];
         using UiSurface surface = Surface(Stack()[Panel(isEnabled: false)[MakeButton()], Panel(isVisible: false)[MakeButton()], Panel(hitTestVisible: false)[MakeButton()], expected]);
         Tab(surface);
         Assert.Same(expected, surface.FocusedElement?.Widget);
@@ -77,7 +77,7 @@ public sealed partial class KeyboardTests
     public void ButtonRecognizesCapturedActivationOnUp(Key key)
     {
         int calls = 0;
-        Definitions.Button button = MakeButton(() => calls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton(() => calls++);
         using UiSurface surface = Surface(Panel()[button]);
         Tab(surface);
         Assert.True(KeyDown(surface, key));
@@ -100,7 +100,7 @@ public sealed partial class KeyboardTests
     [Fact]
     public void OrphanRepeatAndModifiedActivationDoNotStartPress()
     {
-        Definitions.Button button = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton();
         using UiSurface surface = Surface(button);
         Tab(surface);
         Assert.False(KeyDown(surface, Key.Enter, true));
@@ -113,8 +113,8 @@ public sealed partial class KeyboardTests
     public void FocusMovementCancelsActivationWithoutLeakingUp()
     {
         int calls = 0;
-        Definitions.Button first = MakeButton(() => calls++);
-        Definitions.Button second = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button first = MakeButton(() => calls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button second = MakeButton();
         using UiSurface surface = Surface(Stack()[first, second]);
         Tab(surface);
         KeyDown(surface, Key.Enter);
@@ -132,8 +132,8 @@ public sealed partial class KeyboardTests
     public void PointerAndKeyOwnersCannotDoubleActivateButton()
     {
         int calls = 0;
-        Definitions.Button first = MakeButton(() => calls++);
-        Definitions.Button second = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button first = MakeButton(() => calls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button second = MakeButton();
         using UiSurface surface = Surface(Stack()[first, second]);
         Assert.True(Pointer(surface, UiPointerPhase.Down, 1, 1));
         Assert.Same(first, surface.FocusedElement?.Widget);
@@ -159,7 +159,7 @@ public sealed partial class KeyboardTests
     public void CompetingActivationKeyIsConsumedThroughUp()
     {
         int calls = 0;
-        Definitions.Button button = MakeButton(() => calls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton(() => calls++);
         using UiSurface surface = Surface(button);
         Tab(surface);
         KeyDown(surface, Key.Enter);
@@ -174,8 +174,8 @@ public sealed partial class KeyboardTests
     [Fact]
     public void PointerFocusAndBackgroundPolicyIsGeneric()
     {
-        Definitions.Button first = MakeButton();
-        Definitions.Button noFocus = Button(focusable: false)[Panel(width: 20, height: 10)];
+        Lumyte.UI.Controls.Compose.Definitions.Button first = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button noFocus = Button(focusable: false)[Panel(width: 20, height: 10)];
         using UiSurface surface = Surface(Stack()[first, noFocus]);
         Pointer(surface, UiPointerPhase.Down, 1, 1);
         Pointer(surface, UiPointerPhase.Up, 1, 1);
@@ -263,7 +263,7 @@ public sealed partial class KeyboardTests
     public void InputRefreshWithdrawsFocusAndCancelsItsKeyOwner()
     {
         var root = new SelectionPanel();
-        Definitions.Button button = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton();
         root.Children.Initialize(button);
         using UiSurface surface = Surface(root);
         Tab(surface);
@@ -280,7 +280,7 @@ public sealed partial class KeyboardTests
     [Fact]
     public void KeyCancellationPreservesConsumptionUntilPhysicalUp()
     {
-        Definitions.Button button = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton();
         using UiSurface surface = Surface(button);
         Tab(surface);
         KeyDown(surface, Key.Enter);
@@ -323,7 +323,7 @@ public sealed partial class KeyboardTests
     [Fact]
     public void FailedClickPreservesReentrantNewKeySeries()
     {
-        Definitions.Button button = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton();
         using UiSurface surface = Surface(button);
         Tab(surface);
         button.OnClick = () =>
@@ -613,7 +613,7 @@ public sealed partial class KeyboardTests
     [Fact]
     public void KeyboardDispatchDoesNotUpdateLayout()
     {
-        Definitions.Button button = MakeButton();
+        Lumyte.UI.Controls.Compose.Definitions.Button button = MakeButton();
         using UiSurface surface = Mount(button);
         surface.SetViewport(new(100, 100));
         Assert.False(KeyDown(surface, Key.Tab));

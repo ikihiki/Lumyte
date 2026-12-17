@@ -2,7 +2,8 @@ using System.Numerics;
 using Lumyte.Signals;
 using Lumyte.TextEditing;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.TextEditing.Compose;
 
 namespace Lumyte.UI.TextEditing.Tests;
@@ -18,8 +19,8 @@ public sealed partial class VisualSlotTests
     public void BackgroundDoesNotOwnInputOrMeasurement(bool numeric)
     {
         int clicks = 0;
-        Lumyte.UI.Compose.Definitions.Button decoration = Button(testId: "decoration", onClick: () => clicks++, width: 900, height: 900);
-        Lumyte.UI.Compose.Definitions.Widget declaration = numeric
+        Lumyte.UI.Controls.Compose.Definitions.Button decoration = Button(testId: "decoration", onClick: () => clicks++, width: 900, height: 900);
+        Lumyte.UI.Widget declaration = numeric
             ? NumericBox(value: 5, width: 100, height: 30)[NumericBox.Background()[decoration]]
             : TextBox(text: "text", width: 100, height: 30)[TextBox.Background()[decoration]];
         using var surface = new UiSurface(declaration);
@@ -53,7 +54,7 @@ public sealed partial class VisualSlotTests
         surface.Rebuild(TextBox(width: 100, height: 30)[TextBox.Background()[Rectangle(fill: new Lumyte.Mathematics.Colors.SRgba<float>(1, 0, 0, 1))]]);
         surface.UpdateTree();
         Assert.Equal(1, Record(surface).Count);
-        surface.Rebuild(TextBox(width: 100, height: 30)[TextBox.Background()[Array.Empty<Lumyte.UI.Compose.Definitions.Widget>()]]);
+        surface.Rebuild(TextBox(width: 100, height: 30)[TextBox.Background()[Array.Empty<Lumyte.UI.Widget>()]]);
         surface.UpdateTree();
         Assert.Equal(0, Record(surface).Count);
     }

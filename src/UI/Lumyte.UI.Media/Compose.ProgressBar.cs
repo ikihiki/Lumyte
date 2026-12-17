@@ -10,8 +10,8 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>A read-only finite normalized progress value, without callbacks or activation.</summary>
-        [Composable]
-        public partial class ProgressBar : Lumyte.UI.Compose.Definitions.Widget
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
+        public partial class ProgressBar : Lumyte.UI.Widget
         {
             /// <summary>Initializes a new instance of the <see cref="ProgressBar"/> class.</summary>
             public ProgressBar()
@@ -47,7 +47,7 @@ public static partial class Compose
             protected override UiElement CreateElement() => new ProgressBarElement(this);
 
             /// <inheritdoc/>
-            protected override Lumyte.UI.Compose.Definitions.Widget? RebuildDeclaration(UiWidgetRebuildContext context)
+            protected override Lumyte.UI.Widget? RebuildDeclaration(UiWidgetRebuildContext context)
             {
                 var next = (ProgressBar?)base.RebuildDeclaration(context);
                 if (next is not null)
@@ -76,14 +76,14 @@ public static partial class Compose
             }
 
             [ComposeSlot]
-            private static void Track(ProgressBar target, Lumyte.UI.Compose.Definitions.Widget[] children)
+            private static void Track(ProgressBar target, Lumyte.UI.Widget[] children)
             {
                 target.TrackChildren.Initialize(children);
                 target.RegisterSlotState(true, static (ProgressBar next, bool specified) => next.HasTrack = specified);
             }
 
             [ComposeSlot]
-            private static void Fill(ProgressBar target, Lumyte.UI.Compose.Definitions.Widget[] children)
+            private static void Fill(ProgressBar target, Lumyte.UI.Widget[] children)
             {
                 target.FillChildren.Initialize(children);
                 target.RegisterSlotState(true, static (ProgressBar next, bool specified) => next.HasFill = specified);

@@ -1,6 +1,6 @@
 namespace Lumyte.UI.Collections;
 
-internal sealed class DataGridRow : Lumyte.UI.Compose.Definitions.Stack
+internal sealed class DataGridRow : Lumyte.UI.CoreCompose.Definitions.Stack
 {
     internal required string RowKey { get; init; }
 

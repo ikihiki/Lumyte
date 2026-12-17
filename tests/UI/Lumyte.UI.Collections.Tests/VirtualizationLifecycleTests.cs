@@ -1,8 +1,7 @@
 using System.Numerics;
 using Xunit;
 using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Collections.Tests;
 
@@ -96,7 +95,7 @@ public sealed class VirtualizationLifecycleTests
         Assert.False(list.BringIntoView("0"));
     }
 
-    private sealed class ThrowingParent : Lumyte.UI.Compose.Definitions.Panel
+    private sealed class ThrowingParent : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         internal bool Fail { get; init; }
 

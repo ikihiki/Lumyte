@@ -87,7 +87,7 @@ public sealed partial class SpacePublicApiTests
     [Fact]
     public void DrawingAndPaletteUseEncodedTypesOnly()
     {
-        Assert.Equal(typeof(SRgba<float>), typeof(Lumyte.UI.Compose.Definitions.Rectangle).GetProperty("Fill")!.PropertyType);
+        Assert.Equal(typeof(SRgba<float>), typeof(Lumyte.UI.CoreCompose.Definitions.Rectangle).GetProperty("Fill")!.PropertyType);
         Assert.Equal(typeof(SRgba<float>), typeof(RenderTarget2D).GetProperty("ClearColor")!.PropertyType);
         Assert.Equal(typeof(SRgba<float>), typeof(PaintGraph2D).GetMethod("Solid")!.GetParameters()[0].ParameterType);
         Assert.Equal(typeof(SRgba<float>), Assert.Single(typeof(SRgba8).GetMethods(), method => method.Name == "op_Implicit").ReturnType);

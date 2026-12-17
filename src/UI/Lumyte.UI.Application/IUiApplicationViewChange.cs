@@ -1,5 +1,3 @@
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
-
 namespace Lumyte.UI.Application;
 
 /// <summary>Defines the IUiApplicationViewChange lifecycle boundary; operations begin on the UI owner.</summary>

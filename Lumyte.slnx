@@ -177,6 +177,10 @@
     <Project Path="src/UI/Lumyte.UI.Windowing.WindowSystem/Lumyte.UI.Windowing.WindowSystem.csproj" />
     <Project Path="src/UI/Lumyte.UI.Windowing/Lumyte.UI.Windowing.csproj" />
     <Project Path="src/UI/Lumyte.UI/Lumyte.UI.csproj" />
+    <Project Path="src/UI/Lumyte.UI.Generators/Lumyte.UI.Generators.csproj" />
+    <Project Path="src/UI/Lumyte.UI.Core/Lumyte.UI.Core.csproj" />
+    <Project Path="src/UI/Lumyte.UI.ControlPrimitives/Lumyte.UI.ControlPrimitives.csproj" />
+    <Project Path="src/UI/Lumyte.UI.Styling/Lumyte.UI.Styling.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Lumyte.Tests.Fake2D/Lumyte.Tests.Fake2D.csproj" />
@@ -287,6 +291,7 @@
     </Project>
   </Folder>
   <Folder Name="/tests/UI/">
+    <Project Path="tests/UI/Lumyte.UI.Styling.Tests/Lumyte.UI.Styling.Tests.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Charts.Tests/Lumyte.UI.Charts.Tests.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Benchmark.Tests/Lumyte.UI.Benchmark.Tests.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Benchmark.Tests/Lumyte.UI.Benchmark.Tests.Integration.csproj" />

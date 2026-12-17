@@ -10,12 +10,11 @@
 ```csharp
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: "設定を保存しました", layoutProvider: font, width: 220),
-        Text(value: "設定を保存しました", layoutProvider: font, width: 100)
+        Text(value: "設定を保存しました", width: 220),
+        Text(value: "設定を保存しました", width: 100)
     ]);
 ```
 

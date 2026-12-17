@@ -1,11 +1,9 @@
-using static Lumyte.UI.Compose;
-
 namespace Lumyte.UI.Tests;
 
 /// <summary>Checks resource notifications begin after publication and cleanup survives callback failures.</summary>
 public sealed partial class ElementLifetimeTests
 {
-    private sealed class LifetimeWidget(List<LifetimeElement> instances) : Definitions.Widget
+    private sealed class LifetimeWidget(List<LifetimeElement> instances) : Lumyte.UI.Widget
     {
         internal bool RejectMount { get; init; }
 

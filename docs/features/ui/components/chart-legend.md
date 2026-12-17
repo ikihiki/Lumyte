@@ -18,7 +18,7 @@ var values = new ChartSeries("samples", "Samples", new ChartPoint[] {
 }, new(0.15f, 0.45f, 0.85f, 1));
 
 return UiPreview.WithLabels((light, dark) =>
-    ChartLegend(series: new[] { values }, labels: dark,
+    ChartLegend(series: new[] { values }, labels: UiArgument<Lumyte.UI.Media.ITextLayoutProvider?>.Constant(dark),
         showLines: true, showMarkers: true, width: 280, height: 64,
         with: [Align.Center()]));
 ```

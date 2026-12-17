@@ -1,7 +1,8 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -54,7 +55,7 @@ public sealed partial class LayoutTests
     public void DeclarationSettersDoNotInspectTheLayoutPhase()
     {
         var leaf = new Leaf(new(10, 10));
-        Definitions.Stack stack = Stack()[leaf];
+        CoreCompose.Definitions.Stack stack = Stack()[leaf];
         var root = new ProtocolPanel();
         root.Children.Initialize(stack);
         root.Compute = (owner, constraints) =>
@@ -96,9 +97,9 @@ public sealed partial class LayoutTests
     [Fact]
     public void GeneratedFactoriesExposeInheritedDimensionsAndTypedStackContent()
     {
-        Definitions.Panel child = Panel(width: 30, height: 20);
-        Definitions.Stack stack = Stack(orientation: UiOrientation.Horizontal, spacing: 7, width: 50)[child];
-        Definitions.Panel root = Panel()[stack];
+        CoreCompose.Definitions.Panel child = Panel(width: 30, height: 20);
+        CoreCompose.Definitions.Stack stack = Stack(orientation: UiOrientation.Horizontal, spacing: 7, width: 50)[child];
+        CoreCompose.Definitions.Panel root = Panel()[stack];
         using var surface = new UiSurface(root);
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();
@@ -114,7 +115,7 @@ public sealed partial class LayoutTests
     public void BaseLeafUsesTheConstrainedZeroSize()
     {
         var child = new EmptyLeaf { Width = 12, Height = 7 };
-        Definitions.Panel root = Panel()[child];
+        CoreCompose.Definitions.Panel root = Panel()[child];
         using var surface = new UiSurface(root);
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();
@@ -130,7 +131,7 @@ public sealed partial class LayoutTests
     {
         var first = new Leaf(new(80, 80));
         var second = new Leaf(new(80, 80));
-        Definitions.Stack root = Stack(orientation: orientation)[first, second];
+        CoreCompose.Definitions.Stack root = Stack(orientation: orientation)[first, second];
         using var surface = new UiSurface(root);
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();
@@ -148,9 +149,9 @@ public sealed partial class LayoutTests
     {
         var first = new Leaf(new(10, 20));
         var descendant = new Leaf(new(9, 9));
-        Definitions.Panel hidden = Panel()[descendant];
+        CoreCompose.Definitions.Panel hidden = Panel()[descendant];
         var last = new Leaf(new(10, 30));
-        Definitions.Stack root = Stack(spacing: 5)[first, hidden, last];
+        CoreCompose.Definitions.Stack root = Stack(spacing: 5)[first, hidden, last];
         hidden.IsVisible = false;
         using var surface = new UiSurface(root);
         surface.SetViewport(new(100, 100));
@@ -167,9 +168,9 @@ public sealed partial class LayoutTests
     [Fact]
     public void RebuiltRootUsesItsDeclaredVisibility()
     {
-        static Definitions.Panel Build(bool visible) => Panel(isVisible: visible)[new Leaf(new(10, 10))];
+        static CoreCompose.Definitions.Panel Build(bool visible) => Panel(isVisible: visible)[new Leaf(new(10, 10))];
 
-        Definitions.Panel hidden = Build(false);
+        CoreCompose.Definitions.Panel hidden = Build(false);
         Leaf hiddenLeaf = Assert.IsType<Leaf>(Assert.Single(hidden.Children));
         hiddenLeaf.DuringLayout = () => throw new InvalidOperationException("Hidden override ran.");
         using var hiddenSurface = new UiSurface(hidden);
@@ -179,7 +180,7 @@ public sealed partial class LayoutTests
         Assert.Equal(Vector2.Zero, hiddenLeaf.Runtime.Size);
         Assert.Equal(0, hiddenLeaf.Calls);
 
-        Definitions.Panel visible = Build(true);
+        CoreCompose.Definitions.Panel visible = Build(true);
         Leaf visibleLeaf = Assert.IsType<Leaf>(Assert.Single(visible.Children));
         using var visibleSurface = new UiSurface(visible);
         visibleSurface.SetViewport(new(100, 100));
@@ -195,7 +196,7 @@ public sealed partial class LayoutTests
     public void PanelFillsBoundedAxesAndUsesContentOnUnboundedAxes()
     {
         var leaf = new Leaf(new(20, 4));
-        Definitions.Panel panel = Panel()[leaf];
+        CoreCompose.Definitions.Panel panel = Panel()[leaf];
         var root = new ProtocolPanel();
         root.Children.Initialize([panel]);
         root.Compute = (owner, constraints) =>
@@ -219,8 +220,8 @@ public sealed partial class LayoutTests
         var content = new Leaf(new(32, 12)) { DuringLayout = () => order.Add("content") };
         var first = new Leaf(new(1, 1)) { Width = 500, DuringLayout = () => order.Add("first") };
         var second = new Leaf(new(2, 2)) { DuringLayout = () => order.Add("second") };
-        Definitions.Button button = Button()[content, Button.Background()[first, second]];
-        Definitions.Panel root = Panel()[button];
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button()[content, Button.Background()[first, second]];
+        CoreCompose.Definitions.Panel root = Panel()[button];
         using var surface = new UiSurface(root);
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();
@@ -237,8 +238,8 @@ public sealed partial class LayoutTests
     [Fact]
     public void EmptyButtonDoesNotTakeItsSizeFromTheBackground()
     {
-        Definitions.Button button = Button()[Button.Background()[Panel(width: 90, height: 90)]];
-        Definitions.Panel root = Panel()[button];
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button()[Button.Background()[Panel(width: 90, height: 90)]];
+        CoreCompose.Definitions.Panel root = Panel()[button];
         using var surface = new UiSurface(root);
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();
@@ -251,7 +252,7 @@ public sealed partial class LayoutTests
     public void WidthDependentHeightIsComputedWithTheFinalWidth()
     {
         var text = new WrappingLeaf { Width = 40 };
-        Definitions.Panel root = Panel()[text];
+        CoreCompose.Definitions.Panel root = Panel()[text];
         using var surface = new UiSurface(root);
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();
@@ -264,7 +265,7 @@ public sealed partial class LayoutTests
     public void UnchangedInputsDoNotRepeatLayout()
     {
         var leaf = new Leaf(new(10, 10));
-        Definitions.Stack root = Stack(spacing: 3)[leaf];
+        CoreCompose.Definitions.Stack root = Stack(spacing: 3)[leaf];
         using var surface = new UiSurface(root);
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();
@@ -292,7 +293,7 @@ public sealed partial class LayoutTests
     {
         var first = new Leaf(new(10, 10));
         var second = new Leaf(new(10, 20));
-        Definitions.Stack root = Stack()[first, second];
+        CoreCompose.Definitions.Stack root = Stack()[first, second];
         using var surface = new UiSurface(root);
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();
@@ -317,14 +318,14 @@ public sealed partial class LayoutTests
     [Fact]
     public void BuildFunctionCreatesNewLayoutInputs()
     {
-        static Definitions.Stack Build(float height, float spacing, UiOrientation orientation) =>
+        static CoreCompose.Definitions.Stack Build(float height, float spacing, UiOrientation orientation) =>
             Stack(spacing: spacing, orientation: orientation)[Panel(width: 10, height: height), Panel(width: 10, height: 20)];
 
-        Definitions.Stack previous = Build(10, 0, UiOrientation.Vertical);
+        CoreCompose.Definitions.Stack previous = Build(10, 0, UiOrientation.Vertical);
         using var previousSurface = new UiSurface(previous);
         previousSurface.SetViewport(new(100, 100));
         previousSurface.UpdateLayout();
-        Definitions.Stack next = Build(30, 2, UiOrientation.Horizontal);
+        CoreCompose.Definitions.Stack next = Build(30, 2, UiOrientation.Horizontal);
         using var nextSurface = new UiSurface(next);
         nextSurface.SetViewport(new(100, 100));
         nextSurface.UpdateLayout();
@@ -340,7 +341,7 @@ public sealed partial class LayoutTests
     {
         var first = new Leaf(new(10, 10));
         var second = new Leaf(new(10, 20));
-        Definitions.Stack root = Stack()[first, second];
+        CoreCompose.Definitions.Stack root = Stack()[first, second];
         using var surface = new UiSurface(root);
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();
@@ -376,7 +377,7 @@ public sealed partial class LayoutTests
     public void InvalidCustomSizesDoNotPublish(float width, float height)
     {
         var leaf = new Leaf(new(10, 10)) { RawResult = new(width, height) };
-        Definitions.Panel root = Panel()[leaf];
+        CoreCompose.Definitions.Panel root = Panel()[leaf];
         using var surface = new UiSurface(root);
         surface.SetViewport(new(100, 100));
         Assert.Throws<InvalidOperationException>(surface.UpdateLayout);
@@ -457,7 +458,7 @@ public sealed partial class LayoutTests
     {
         var first = new Leaf(new(1, float.MaxValue));
         var second = new Leaf(new(1, float.MaxValue));
-        Definitions.Stack root = Stack()[first, second];
+        CoreCompose.Definitions.Stack root = Stack()[first, second];
         using var surface = new UiSurface(root);
         surface.SetViewport(new(10, 10));
         surface.UpdateLayout();
@@ -522,7 +523,7 @@ public sealed partial class LayoutTests
     public void InvalidInputsPreserveTheCleanPublishedState()
     {
         var leaf = new Leaf(new(10, 10));
-        Definitions.Stack root = Stack()[leaf];
+        CoreCompose.Definitions.Stack root = Stack()[leaf];
         using var surface = new UiSurface(root);
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();
@@ -557,7 +558,7 @@ public sealed partial class LayoutTests
     public void FixedOwnershipAndReconnectionPreserveValuesUntilTheNextSuccessfulPass()
     {
         var leaf = new Leaf(new(10, 10));
-        Definitions.Panel root = Panel()[leaf];
+        CoreCompose.Definitions.Panel root = Panel()[leaf];
         var surface = new UiSurface(root);
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();
@@ -576,7 +577,7 @@ public sealed partial class LayoutTests
     [Fact]
     public void UnboundedContentSizeOverflowFailsWithoutPublishing()
     {
-        Definitions.Stack stack = Stack()[new Leaf(new(1, float.MaxValue)), new Leaf(new(1, float.MaxValue))];
+        CoreCompose.Definitions.Stack stack = Stack()[new Leaf(new(1, float.MaxValue)), new Leaf(new(1, float.MaxValue))];
         var root = new ProtocolPanel();
         root.Children.Initialize(stack);
         root.Compute = (owner, constraints) =>

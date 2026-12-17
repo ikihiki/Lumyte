@@ -1,8 +1,7 @@
 using Lumyte.Composition;
 using Lumyte.UI.Navigation;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
 using static Lumyte.UI.Navigation.UiNavigationHooks;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Application.Navigation.Tests;
 

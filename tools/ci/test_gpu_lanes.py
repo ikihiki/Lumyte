@@ -99,6 +99,13 @@ class GpuLaneTests(unittest.TestCase):
         self.assertFalse((root / 'UI/Lumyte.UI.Benchmark.Tests/Lumyte.UI.Benchmark.Tests.Gpu.csproj').exists())
         self.assertTrue((root / 'Graphics/Lumyte.Graphics.Presentation.Benchmark.Tests/Lumyte.Graphics.Presentation.Benchmark.Tests.Gpu.csproj').exists())
 
+    def test_chart_navigation_pixel_equivalence_is_preserved_in_graphics(self):
+        source = (ROOT / 'tests/Graphics/Lumyte.Graphics.Hosting.Tests/Gpu/UiHostedChartRenderingTests.cs').read_text()
+        self.assertIn('frame < 16', source)
+        self.assertIn('new ChartNavigation()', source)
+        self.assertIn('UiPointerDevice.Touch', source)
+        self.assertIn('Assert.Equal(expected, actual)', source)
+
     def test_fake2d_is_a_shared_backend_neutral_project(self):
         project = 'tests/Lumyte.Tests.Fake2D/Lumyte.Tests.Fake2D.csproj'
         source = (ROOT / project).read_text()

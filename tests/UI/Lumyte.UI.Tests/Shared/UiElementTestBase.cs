@@ -1,5 +1,3 @@
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
-
 namespace Lumyte.UI.Tests;
 
 /// <summary>Holds test-owned runtime handles without adding instance lookup to product declarations.</summary>

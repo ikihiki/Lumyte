@@ -59,3 +59,17 @@ test('chart playgrounds follow the examples and precede properties like other co
         assert.ok(source.lastIndexOf('<!-- lumyte:example') < source.indexOf('## Playground'), slug);
     }
 });
+
+test('chart Navigation has a discoverable guide covering gestures and range ownership', async () => {
+    const navigation = await readFile(new URL('tools/docs/Lumyte.Documentation.Site/SiteNavigation.cs', root), 'utf8');
+    assert.ok(navigation.includes('("charts/navigation",'));
+    const guide = await readFile(new URL('docs/features/ui/charts/navigation.md', root), 'utf8');
+    for (const term of ['ChartNavigationAxes', 'panAxes', 'zoomAxes', 'zoomSensitivity', 'onViewportChanged', 'bounds.Value = initial', 'pinch', 'Inspection']) {
+        assert.ok(guide.includes(term), term);
+    }
+    for (const slug of ['line-chart', 'scatter-chart']) {
+        const page = await readFile(new URL(`docs/features/ui/components/${slug}.md`, root), 'utf8');
+        assert.ok(page.includes('../charts/navigation.md'), slug);
+        assert.ok(page.indexOf('## 範囲の操作') < page.indexOf('## 主なプロパティ'), slug);
+    }
+});

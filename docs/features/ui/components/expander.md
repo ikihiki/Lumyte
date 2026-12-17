@@ -11,13 +11,11 @@
 using Lumyte.UI;
 using Lumyte.UI.Controls;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithLabels((light, dark) =>
     Expander(isExpanded: true, with: [Align.Center()])[
-        Expander.Header()[Text(value: "配送の詳細", layoutProvider: dark, height: 36)],
-        Expander.Content()[Text(value: "明日お届け予定", layoutProvider: dark)]
+        Expander.Header()[Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "配送の詳細", height: 36))],
+        Expander.Content()[Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "明日お届け予定"))]
     ]);
 ```
 
@@ -66,8 +64,6 @@ using Lumyte.Signals;
 using Lumyte.UI.Controls;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var open = Signal.Create(false);
 
@@ -75,8 +71,8 @@ return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         Expander(isExpanded: open.Value, onChanged: v => open.Value = v)[
             Expander.Header()[Text(value: open.Value ? "− 配送の詳細" : "＋ 配送の詳細",
-                layoutProvider: font, height: 36)],
-            Expander.Content()[Text(value: "明日お届け予定", layoutProvider: font)]]
+height: 36)],
+            Expander.Content()[Text(value: "明日お届け予定")]]
     ]);
 ```
 

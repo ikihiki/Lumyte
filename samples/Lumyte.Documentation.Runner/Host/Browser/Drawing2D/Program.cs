@@ -121,7 +121,7 @@ internal sealed partial class Program : IDisposable
         Playground playground = session._playground ?? throw new InvalidOperationException("Not a playground.");
         playground.Update(session._example, settings, x, y);
         await session.RenderAsync(width, height);
-        return playground.Snapshot();
+        return playground.Snapshot(session._example);
     }
 
     [JSExport]

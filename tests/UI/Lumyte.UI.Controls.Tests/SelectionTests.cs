@@ -3,8 +3,8 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Input.Abstractions;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
 using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Controls.Tests;
 
@@ -335,7 +335,7 @@ public sealed class SelectionTests
         Assert.DoesNotContain(surface.CaptureAutomationSnapshot().Nodes, node => node.OptionKey == "decoration");
     }
 
-    private static UiSurface Surface(Lumyte.UI.Compose.Definitions.Widget widget)
+    private static UiSurface Surface(Lumyte.UI.Widget widget)
     {
         var surface = new UiSurface(widget);
         surface.SetViewport(new(200, 160));
@@ -353,6 +353,6 @@ public sealed class SelectionTests
     {
         internal bool SupportsCapture => SupportsTransitionCapture;
 
-        internal bool Reuses(Lumyte.UI.Compose.Definitions.Widget other) => CanReuseTransitionCapture(other);
+        internal bool Reuses(Lumyte.UI.Widget other) => CanReuseTransitionCapture(other);
     }
 }

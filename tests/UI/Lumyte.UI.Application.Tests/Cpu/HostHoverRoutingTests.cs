@@ -34,7 +34,7 @@ public sealed partial class WheelHostRoutingTests
         host.Platform.PumpEvents();
         var origin = new InputWindowId(Guid.NewGuid());
         host.Source.Windows.Add(window.Id, origin);
-        using var second = new UiSurface(Lumyte.UI.Compose.Panel());
+        using var second = new UiSurface(Lumyte.UI.CoreCompose.Panel());
         second.SetViewport(new(100, 100));
         second.UpdateLayout();
         host.Router.Attach(window, second);
@@ -85,7 +85,7 @@ public sealed partial class WheelHostRoutingTests
         host.Platform.PumpEvents();
         var origin = new InputWindowId(Guid.NewGuid());
         host.Source.Windows.Add(window.Id, origin);
-        using var second = new UiSurface(Lumyte.UI.Compose.Panel());
+        using var second = new UiSurface(Lumyte.UI.CoreCompose.Panel());
         second.SetViewport(new(100, 100));
         second.UpdateLayout();
         router.Attach(window, second);
@@ -113,7 +113,7 @@ public sealed partial class WheelHostRoutingTests
 
     private sealed class HoverLabels : ITextLayoutProvider
     {
-        public TextLayout2D CreateLayout(string value, float maximumWidth)
+        public TextLayout2D CreateLayout(string value, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null)
         {
             var bounds = new Rect2D(0, 0, Math.Min(20, maximumWidth), 8);
             return TextLayout2D.FromDrawings(value, bounds, bounds, 1, Array.Empty<TextDrawing2D>());

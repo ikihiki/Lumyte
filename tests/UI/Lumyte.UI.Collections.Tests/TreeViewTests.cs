@@ -1,6 +1,6 @@
 using Xunit;
 using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Collections.Tests;
 
@@ -560,7 +560,7 @@ public sealed class TreeViewTests
             onExpandedChanged: _ => notifications++,
             onSelectionChanged: _ => notifications++,
             virtualization: new UiItemVirtualization(20, 0));
-        Lumyte.UI.Compose.Definitions.Widget Build(string[] roots) => Stack()[Create(roots), new PreparingSibling(sibling ? Reenter : () => { })];
+        Lumyte.UI.Widget Build(string[] roots) => Stack()[Create(roots), new PreparingSibling(sibling ? Reenter : () => { })];
         string[] before = remove ? new[] { "old", "removed" } : new[] { "old" };
         string[] after = remove ? new[] { "old" } : new[] { "old", "new" };
         using var surface = new UiSurface(Build(before));
@@ -689,7 +689,7 @@ public sealed class TreeViewTests
         Assert.Equal(new[] { "root" }, tree.VisibleKeys);
     }
 
-    private sealed class PreparingSibling(Action prepare) : Lumyte.UI.Compose.Definitions.Widget
+    private sealed class PreparingSibling(Action prepare) : Lumyte.UI.Widget
     {
         internal Action Prepare { get; } = prepare;
 
@@ -707,7 +707,7 @@ public sealed class TreeViewTests
         }
     }
 
-    private sealed class PendingInput(Func<bool> pending) : Lumyte.UI.Compose.Definitions.Widget
+    private sealed class PendingInput(Func<bool> pending) : Lumyte.UI.Widget
     {
         internal Func<bool> Pending { get; } = pending;
 

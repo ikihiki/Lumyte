@@ -1,6 +1,5 @@
 using System.Runtime.ExceptionServices;
 using Lumyte.Core.Time;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Controls;
 
@@ -183,7 +182,7 @@ public sealed class ToastController : IDisposable
         {
             CheckThread();
             commit = static () => { };
-            return Lumyte.UI.Compose.SizedBox(hitTestVisible: false);
+            return Lumyte.UI.CoreCompose.SizedBox(hitTestVisible: false);
         }
 
         Check();
@@ -205,7 +204,7 @@ public sealed class ToastController : IDisposable
         Widget root;
         if (first is null)
         {
-            root = Lumyte.UI.Compose.SizedBox(hitTestVisible: false);
+            root = Lumyte.UI.CoreCompose.SizedBox(hitTestVisible: false);
         }
         else
         {

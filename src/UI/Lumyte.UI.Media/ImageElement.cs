@@ -28,7 +28,7 @@ public class ImageElement : UiElement<ImageWidget>
 
     /// <inheritdoc/>
     /// <remarks>Placement depends on the final body size, which may differ between shared-flight endpoints.</remarks>
-    protected override bool CanReuseTransitionCapture(Lumyte.UI.Compose.Definitions.Widget other) => false;
+    protected override bool CanReuseTransitionCapture(Lumyte.UI.Widget other) => false;
 
     /// <inheritdoc/>
     protected override UiInvalidation CompareConfiguration(ImageWidget previous, ImageWidget next) =>

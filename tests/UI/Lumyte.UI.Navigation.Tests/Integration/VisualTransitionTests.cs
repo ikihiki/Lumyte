@@ -1,7 +1,7 @@
 using Lumyte.Core.Time;
 using Lumyte.UI.Application;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Navigation.Tests;
 

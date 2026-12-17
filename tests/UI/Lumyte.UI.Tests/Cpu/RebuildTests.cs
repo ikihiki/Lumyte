@@ -1,6 +1,6 @@
 using Xunit;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 
@@ -11,7 +11,7 @@ public sealed partial class RebuildTests
     [Fact]
     public void SlotViewsAreIndependentOfConstructionTimeChildren()
     {
-        Definitions.Panel original = Panel()[new StatefulPanel { Key = "first" }];
+        CoreCompose.Definitions.Panel original = Panel()[new StatefulPanel { Key = "first" }];
         using var surface = new UiSurface(original);
         UiElement root = surface.RootElement;
         UiElement child = Assert.Single(root.Children);
@@ -33,8 +33,8 @@ public sealed partial class RebuildTests
         Widget original = Panel();
         using var surface = new UiSurface(original);
         Assert.Throws<ArgumentException>(() => surface.Rebuild(Panel()[Button(key: "same"), Button(key: "same")]));
-        Assert.Throws<ArgumentNullException>(() => surface.Rebuild((Definitions.Widget)null!));
-        Definitions.Panel child = Panel();
+        Assert.Throws<ArgumentNullException>(() => surface.Rebuild((Lumyte.UI.Widget)null!));
+        CoreCompose.Definitions.Panel child = Panel();
         _ = Panel()[child];
         surface.Rebuild(child);
         surface.UpdateTree();

@@ -2,15 +2,14 @@ using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 namespace C1.PublicConsumer.Tests;
 
 /// <summary>Exercises generated actions across the public assembly boundary.</summary>
 public sealed partial class BoxModifierTests
 {
-    private sealed class OffsetParent : Definitions.Panel
+    private sealed class OffsetParent : CoreCompose.Definitions.Panel
     {
         internal OffsetParent(Widget child)
         {

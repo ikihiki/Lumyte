@@ -1,6 +1,6 @@
 using Lumyte.Input.Abstractions;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
 
 namespace Lumyte.UI.Controls.Tests;
 
@@ -13,7 +13,7 @@ public sealed class ButtonRegressionTests
     {
         int oldCalls = 0;
         int newCalls = 0;
-        Lumyte.UI.Compose.Definitions.Button button = Button(onClick: () => oldCalls++);
+        Lumyte.UI.Controls.Compose.Definitions.Button button = Button(onClick: () => oldCalls++);
         using var surface = new UiSurface(button);
         surface.SetViewport(new(100));
         surface.UpdateLayout();

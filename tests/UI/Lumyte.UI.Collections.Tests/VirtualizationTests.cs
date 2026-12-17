@@ -1,6 +1,6 @@
 using Xunit;
 using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Collections.Tests;
 
@@ -181,8 +181,8 @@ public sealed class VirtualizationTests
     [InlineData(true)]
     public void EvictedTemplateDeclarationCannotBeResurrected(bool generated)
     {
-        Lumyte.UI.Compose.Definitions.Widget first = SizedBox(height: 20);
-        Lumyte.UI.Compose.Definitions.Widget Template(int item) => generated
+        Lumyte.UI.Widget first = SizedBox(height: 20);
+        Lumyte.UI.Widget Template(int item) => generated
             ? OwnershipFunctions.Generated(() => item == 0 ? first : SizedBox(height: 20))
             : item == 0 ? first : SizedBox(height: 20);
         using var surface = new UiSurface(ListBox<int>(items: Enumerable.Range(0, 1000).ToArray(), keySelector: item => item.ToString(System.Globalization.CultureInfo.InvariantCulture), itemTemplate: Template, height: 60, virtualization: new UiItemVirtualization(20, 0)));

@@ -19,10 +19,10 @@ public sealed partial class AdmissionRegressionTests
     {
         var host = new FakeHost();
         UiWebViewSession session = Session(host);
-        Lumyte.UI.Compose.Definitions.Widget Tree(bool shown)
+        Lumyte.UI.Widget Tree(bool shown)
         {
             WebCompose.Definitions.WebView view = WebCompose.WebView(session: session);
-            Lumyte.UI.Compose.Definitions.Widget target = ancestor ? Lumyte.UI.Compose.Panel()[view] : view;
+            Lumyte.UI.Widget target = ancestor ? Lumyte.UI.CoreCompose.Panel()[view] : view;
             target.IsVisible = presence || shown;
             target.IsPresent = !presence || shown;
             return target;
@@ -96,7 +96,7 @@ public sealed partial class AdmissionRegressionTests
     public void NewMountDuringWindowFreezeStaysSuspendedUntilResume()
     {
         var host = new FakeHost();
-        using var surface = new UiSurface(Lumyte.UI.Compose.Panel());
+        using var surface = new UiSurface(Lumyte.UI.CoreCompose.Panel());
         surface.SetViewport(new(100, 80));
         surface.SetAnimationUpdatesEnabled(false);
         surface.Rebuild(WebCompose.WebView(session: Session(host)));
@@ -120,9 +120,9 @@ public sealed partial class AdmissionRegressionTests
         surface.SetViewport(new(100, 80));
         surface.UpdateLayout();
         Assert.True(surface.TryFocus(surface.RootElement));
-        Lumyte.UI.Compose.Definitions.Widget declaration = surface.Root;
+        Lumyte.UI.Widget declaration = surface.Root;
         Delegate? subscribers = Subscribers(old);
-        var foreignHost = new FakeHost { ExpectedSurface = new UiSurface(Lumyte.UI.Compose.Panel()) };
+        var foreignHost = new FakeHost { ExpectedSurface = new UiSurface(Lumyte.UI.CoreCompose.Panel()) };
         using UiSurface other = foreignHost.ExpectedSurface;
         UiWebViewSession foreign = Session(foreignHost);
         Assert.Throws<InvalidOperationException>(() =>
@@ -145,7 +145,7 @@ public sealed partial class AdmissionRegressionTests
     [Fact]
     public void ForeignSurfaceInitialMountDoesNotPublishSession()
     {
-        using var expected = new UiSurface(Lumyte.UI.Compose.Panel());
+        using var expected = new UiSurface(Lumyte.UI.CoreCompose.Panel());
         var host = new FakeHost { ExpectedSurface = expected };
         UiWebViewSession session = Session(host);
         Assert.Throws<InvalidOperationException>(() => new UiSurface(WebCompose.WebView(session: session)));

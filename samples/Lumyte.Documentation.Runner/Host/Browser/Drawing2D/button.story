@@ -1,6 +1,7 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
+using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.WithText(font =>
     Button(width: 86, height: 38, automationName: "保存", with: [Align.Center()])[

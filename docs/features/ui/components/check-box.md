@@ -7,7 +7,6 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     CheckBox(isChecked: true, markSize: 22, gap: 0,
@@ -33,7 +32,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 114, height: 22, orientation: UiOrientation.Horizontal, spacing: 24,
@@ -70,7 +68,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 160, height: 28, orientation: UiOrientation.Horizontal, spacing: 24,
@@ -111,7 +108,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 160, height: 22, orientation: UiOrientation.Horizontal, spacing: 24,
@@ -152,7 +148,6 @@ if (example.Record().Count == 0)
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 return UiPreview.Show(() =>
     Stack(width: 68, height: 22, orientation: UiOrientation.Horizontal, spacing: 24,
@@ -217,8 +212,6 @@ Space で切り替えます。どの項目への同意かをラベルに書き�
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var agreed = Signal.Create<bool?>(false);
 
@@ -226,8 +219,8 @@ return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         CheckBox(isChecked: agreed.Value, onChanged: v => agreed.Value = v,
             height: 36, automationName: "手順を確認しました")[
-            Text(value: "手順を確認しました", layoutProvider: font)],
-        Text(value: agreed.Value == true ? "次へ進めます" : "確認待ち", layoutProvider: font)
+            Text(value: "手順を確認しました")],
+        Text(value: agreed.Value == true ? "次へ進めます" : "確認待ち")
     ]);
 ```
 
@@ -254,8 +247,6 @@ if (example.Snapshot.Revision == 0 || example.Record().Count == 0)
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var all = Signal.Create<bool?>(false);
 
@@ -263,9 +254,8 @@ return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         CheckBox(threeState: true, isChecked: all.Value, height: 36,
             onChanged: v => all.Value = v, automationName: "全選択")[
-            Text(value: "全選択", layoutProvider: font)],
-        Text(value: all.Value switch { true => "選択", false => "未選択", null => "一部のみ" },
-            layoutProvider: font)
+            Text(value: "全選択")],
+        Text(value: all.Value switch { true => "選択", false => "未選択", null => "一部のみ" })
     ]);
 ```
 

@@ -3,7 +3,7 @@ using Lumyte.Diagnostics.UI.Automation.Contracts;
 using Lumyte.UI;
 using Xunit;
 using static Lumyte.Diagnostics.UI.Automation.Tests.Harness;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.Diagnostics.UI.Automation.Tests;
 

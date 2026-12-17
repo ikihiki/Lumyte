@@ -30,15 +30,17 @@ public sealed class NumericBoxElement(NumericWidget widget) : TextBoxElement(wid
     /// <inheritdoc/>
     protected override Action? PrepareUpdate(EditorWidget next, UiElementUpdateContext context)
     {
+        Action? textUpdate = base.PrepareUpdate(next, context);
         if (ReferenceEquals(next, Widget))
         {
-            return null;
+            return textUpdate;
         }
 
         context.CancelInput();
         double? value = ((NumericWidget)next).Value;
         return () =>
         {
+            textUpdate?.Invoke();
             Value = value;
             IsValid = true;
             _dirty = false;

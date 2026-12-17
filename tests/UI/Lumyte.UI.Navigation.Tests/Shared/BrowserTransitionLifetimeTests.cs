@@ -1,5 +1,4 @@
 using Lumyte.UI.Windowing;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Navigation.Tests;
 
