@@ -57,9 +57,12 @@ Account IDはCloudflareの対象アカウント情報から確認します。Zon
 2. `Deploy documentation to Cloudflare Pages`がmainの信頼済みコードだけをcheckoutします。
 3. 成功した同一リポジトリのbuild、現在のPR／mainのSHA、workflow ID、artifactを照合します。
 4. HTML／CSS／JS／Wasmと.NET runtimeの静的資源を上限付きで検査し、trustedなCSPヘッダーを加えます。PR由来のWorker、設定、redirect、symlinkは受け付けません。
-5. 固定したWranglerで成果物だけをアップロードし、返された実際のURLをjob summaryとPRコメントへ掲載します。
+5. 固定したWranglerで成果物だけをアップロードし、返された deployment と PR の固定 alias を照合し、job summaryとPRコメントへ固定URLを掲載します。
+   summaryには個別deploymentへのリンクも残します。
 
 同一リポジトリのPRは`pr-222`のようなbranch aliasを使い、本番はmainです。
+PRを更新しても `https://pr-222.<project>.pages.dev` は変わらず、最後に公開成功した内容を表示します。
+PRコメントもこの固定URLを案内します。新しいビルドが失敗した場合は前回の公開内容が残ります。
 forkのPR、閉じたPR、古いSHA、失敗したbuildは公開しません。
 PRコメントのURLは文書プレビューであり、全体のC#テスト成功を示すものではありません。
 

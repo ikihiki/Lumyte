@@ -35,4 +35,7 @@
   <ItemGroup>
     <None Include="../../Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/LICENSE.txt" Link="Fonts/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="../../../docs/features/resources/settings.md" />
+  </ItemGroup>
 </Project>

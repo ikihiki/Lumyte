@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="../../tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj" />
+  <Project Path="../../tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj" />
+</Solution>

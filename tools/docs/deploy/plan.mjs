@@ -21,6 +21,28 @@ export function plan(run, workflowId, repository, target) {
     throw new Error('Refusing a fork, closed PR, unsupported event or stale source commit.');
 }
 
+// Accept only the expected Pages origin, never a suffix match or a URL guessed
+// after an unsuccessful deployment. PR aliases must appear in Wrangler's output.
+export function deploymentLinks(output, project, branch) {
+    if (!/^[a-z0-9][a-z0-9-]*$/u.test(project) || !/^(?:main|pr-[1-9][0-9]*)$/u.test(branch)) {
+        throw new Error('Invalid Pages project or branch.');
+    }
+    const urls = (output.match(/https:\/\/[^\s<>"`]+/gu) || []).filter(value => {
+        try {
+            const url = new URL(value);
+            return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+                url.pathname === '/' && !url.search && !url.hash &&
+                url.hostname.endsWith(`.${project}.pages.dev`) &&
+                /^[a-z0-9-]+$/u.test(url.hostname.slice(0, -`.${project}.pages.dev`.length));
+        } catch { return false; }
+    });
+    const deploymentUrl = urls.find(value => /^[a-f0-9]{8}\./u.test(new URL(value).hostname));
+    if (!deploymentUrl) throw new Error('No verified deployment URL returned.');
+    const url = branch === 'main' ? `https://${project}.pages.dev` : `https://${branch}.${project}.pages.dev`;
+    if (branch !== 'main' && !urls.includes(url)) throw new Error('Expected PR deployment alias was not returned.');
+    return { url, deploymentUrl };
+}
+
 export function api(repository, endpoint) {
     return JSON.parse(execFileSync('gh', ['api', `repos/${repository}/${endpoint}`], { encoding: 'utf8' }));
 }
