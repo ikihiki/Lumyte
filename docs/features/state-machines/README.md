@@ -31,6 +31,8 @@ if (machine.Fire(false) || !machine.Fire(true) || machine.CurrentState != online
 
 遷移は「どの状態で、何を受けると、どこへ進むか」の組です。許可していない組み合わせは `Fire` が `false` を返します。
 
+接続と切断の代わりに、開始と再生完了を使うのが[アニメーションの状態遷移](../animation/state-machine.md)です。ゲームで複数の場面を重ねる場合は [WorldStack](../game/worlds.md) も参照してください。
+
 ## 手元での実行と検証
 
 状態、ガード付き遷移、遷移時の処理を組み合わせます。Connect後にReadyを設定すると接続完了へ進みます。

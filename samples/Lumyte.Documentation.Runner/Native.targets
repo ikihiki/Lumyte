@@ -166,4 +166,7 @@
     <Compile Remove="Host/Browser/**/*.cs" />
     <AdditionalFiles Include="../../docs/features/signals/README.md;../../docs/features/graphics/drawing2d/shapes.md" />
   </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="../../docs/features/resources/settings.md" />
+  </ItemGroup>
 </Project>

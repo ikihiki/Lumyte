@@ -142,7 +142,13 @@ internal sealed partial class Program : IDisposable
         switch (action)
         {
             case "move": _example.MovePointer(new Vector2((float)x, (float)y)); break;
+            case "tap": _example.Tap(new Vector2((float)x, (float)y)); break;
             case "click": _example.Click(); break;
+            case "advance":
+                // Pack the two three-valued axes into one of nine directions.
+                int axes = (int)x;
+                _example.Advance(new Vector2((axes % 3) - 1, (axes / 3) - 1), (float)y);
+                break;
             case "reset":
                 DrawingExample2D replacement = DrawingExampleCatalog.Create(_key);
                 _example.Dispose();
@@ -154,7 +160,7 @@ internal sealed partial class Program : IDisposable
 
         await RenderAsync(width, height);
         DrawingExampleState state = _example.Snapshot;
-        return JsonSerializer.Serialize(new BrowserState(state.Position.X, state.Position.Y, state.Color.R, state.Color.G, state.Color.B, state.Revision, _frames), BrowserJsonContext.Default.BrowserState);
+        return JsonSerializer.Serialize(new BrowserState(state.Position.X, state.Position.Y, state.Color.R, state.Color.G, state.Color.B, state.Revision, _frames, _example.IsTimed, _example.IsPlaying, _example.Caption), BrowserJsonContext.Default.BrowserState);
     }
 
     private async Task RenderAsync(int width, int height)

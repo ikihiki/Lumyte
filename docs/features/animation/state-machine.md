@@ -41,6 +41,8 @@ if (machine.CurrentState != "待機")
 
 開始は外から渡したトリガー、終了は `onCompleted` が条件です。操作と再生終了を別々に判定できます。
 
+再生中に別の入力が来た場合は、[状態機械](../state-machines/README.md)で受け付ける遷移を決めます。[ポーズと再開](../game/worlds.md)では更新を止める範囲を分けます。
+
 ## 手元での実行と検証
 
 Actionのアニメーションが完了したらIdleへ戻します。ManualClockで進行を制御し、マーカーと遷移の時刻を確認します。

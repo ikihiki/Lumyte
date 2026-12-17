@@ -34,6 +34,8 @@ if (Current() != Key.Space || Bind(Key.J).Bindings[0].Control != InputControl.Fo
 
 `Action` はしたいこと、`Binding` は入力との対応、`Context` はその対応が使える場面です。この例は割り当てを作り直します。実際のキー入力は[ブラウザーUI](../ui/browser.md)で試せます。
 
+[ゲームで矢印キーを試す](../game/movement.md) ／ [ゲームパッドの Start と Escape を同じ操作にする](../ui/tutorial/game.md#example-game-commands) ／ [割り当てを次の起動に残す仕組み](../resources/settings.md)
+
 ## 手元での実行と検証
 
 アクション・認識・永続設定を接続します。例は一時ディレクトリの設定ファイルを使用します。

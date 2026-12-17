@@ -9,13 +9,69 @@ public static class SiteNavigation
 {
     private static readonly (string Key, string Name)[] _categories =
     [
-        ("signals", "状態とリアクティブ処理"), ("composition", "宣言的な構成"),
-        ("ui", "UI・アプリケーション"), ("graphics", "グラフィックス・描画"),
-        ("maps", "地図"), ("animation", "アニメーション"), ("audio", "オーディオ"),
-        ("input", "入力"), ("platform", "ウィンドウ・プラットフォーム"),
-        ("resources", "リソース"), ("execution", "実行基盤"),
-        ("pipelines", "パイプライン"), ("state-machines", "状態機械"),
-        ("mathematics", "数学"), ("diagnostics", "診断"), ("development", "開発用ツール"),
+        ("game", "はじめてのゲーム制作"), ("graphics", "2D 描画とグラフィックス"),
+        ("input", "入力"), ("animation", "アニメーション"), ("audio", "オーディオ"),
+        ("resources", "画像・音声と設定の保存"), ("maps", "地図"), ("ui", "UI・アプリケーション"),
+        ("signals", "状態とリアクティブ処理"), ("state-machines", "状態機械"),
+        ("composition", "宣言的な構成"), ("mathematics", "数学"),
+        ("platform", "ウィンドウ・プラットフォーム"), ("execution", "実行基盤"),
+        ("pipelines", "パイプライン"), ("diagnostics", "診断"), ("development", "開発用ツール"),
+    ];
+
+    // Order by what the reader can try, not by file name or backend.
+    private static readonly (string Name, (string Page, string Task)[] Topics)[] _guideSections =
+    [
+        ("まず試す", [
+            ("game/README", "コインを5枚集めるミニゲームを遊ぶ"),
+            ("graphics/drawing2d/shapes", "ポインターとクリックで図形を動かす"),
+            ("audio/browser", "効果音を鳴らし、音量とループを変える"),
+            ("maps/browser", "外部サービスに接続せずにパンとズームを試す"),
+            ("input/README", "ジャンプのキー割り当てを変える"),
+            ("animation/README", "時間と透明度の関係を数値で確かめる"),
+            ("composition/README", "親のグリッドと子の配置を切り分ける"),
+            ("mathematics/README", "8 ビットの色を描画用の値に直す"),
+            ("signals/README", "値の変更から購読までを5つの例で試す"),
+            ("state-machines/README", "許可した操作だけを受け付ける"),
+            ("resources/README", "同じファイルを別用途に使い分ける"),
+            ("pipelines/README", "処理の順序と依存関係を組み立てる"),
+            ("execution/README", "準備と仕事の実行を区別する"),
+            ("platform/windows", "Windows で単一ウィンドウを開く"),
+            ("diagnostics/README", "サーバーなしで診断コマンドを読む"),
+        ]),
+        ("作って学ぶ", [
+            ("game/movement", "入力を移動量に変え、画面の中に収める"),
+            ("game/collection", "距離で当たりを判定し、得点を一度だけ増やす"),
+            ("game/worlds", "ポーズ中は更新だけを止める"),
+            ("graphics/drawing2d/paint", "色とサイズを動かして比較する"),
+            ("graphics/text-browser", "フォントと折り返しを確認する"),
+            ("graphics/rendering", "図形から画像・SVG・レイヤーへ進む"),
+            ("animation/easing", "同じ時間で異なる動きを比べる"),
+            ("animation/state-machine", "再生の終了を次の状態への合図にする"),
+            ("audio/openal", "デスクトップで再生する"),
+            ("resources/images", "ファイルから描画までの手順を追う"),
+            ("resources/settings", "音量を保存して次の起動で読み込む"),
+            ("maps/README", "ローカルの地図を起動する"),
+            ("maps/openfreemap", "通信と帰属の条件を確認して東京駅を表示する"),
+            ("signals/async", "値を残したまま通知を止める"),
+        ]),
+        ("実行環境・連携", [
+            ("graphics/browser", "WebGPU の制限値を調べる"),
+            ("graphics/native", "Vulkan と wgpu を比べる"),
+            ("graphics/direct3d12", "ハードウェアと WARP を切り替える"),
+            ("graphics/gpu", "デバイスから描画命令の送信までを追う"),
+            ("audio/execution-browser", "ブラウザーで処理の完了を確認する"),
+            ("audio/execution", "音声処理を所有スレッドへ渡す"),
+            ("diagnostics/remote", "別プロセスのゲームと接続する"),
+            ("diagnostics/ui-game", "ゲーム側で操作対象を公開する"),
+            ("diagnostics/ui-operator", "操作側から対象を選んで入力を送る"),
+        ]),
+        ("実装と検証", [
+            ("audio/contracts", "バックエンド共通の再生条件を検証する"),
+            ("graphics/contracts", "バッファやテクスチャの契約を検証する"),
+            ("maps/fixture", "手作りのベクトルタイルを確認する"),
+            ("development/cef-helper", "エンジンなしでプロセス間通信を検証する"),
+            ("development/cef-probe", "CEF のネイティブ依存を確認する"),
+        ]),
     ];
 
     // Keep the learning order, labels and task descriptions identical in the index and sidebar.
@@ -204,7 +260,7 @@ public static class SiteNavigation
             var landing = new StringBuilder("# " + name + "\n\n");
             landing.AppendLine(ui
                 ? "初めての方はクイックスタートでボタンを押し、次に設定画面を作ってみましょう。各例は前のページのコードなしで試せます。"
-                : "各ページの説明・C#の利用例・固有の注意点を確認できます。実行ボタンがある例はブラウザー内でも試せます。").AppendLine();
+                : "目的に合う項目を選んでください。各例は単独で読めます。").AppendLine();
             if (ui)
             {
                 landing.AppendLine("[クイックスタート](getting-started/index.md) ／ [仕組みを知る](overview/index.md) ／ [部品を探す](components/index.md) ／ [API](api/index.md) ／ [症状から調べる](troubleshooting/index.md)").AppendLine();
@@ -216,8 +272,8 @@ public static class SiteNavigation
                 .Select(p => new TopicLink(p.Value, titles[p.Key], Describe(p.Key, ui)));
             foreach (IGrouping<int, TopicLink> section in topics.GroupBy(p => p.Topic.Section).OrderBy(g => g.Key))
             {
-                string sectionName = ui ? (section.Key < _uiSections.Length ? _uiSections[section.Key].Name : "その他のUI")
-                    : section.Key switch { 0 => "概要・基本", 1 => "機能・使い方", _ => "実行環境・連携" };
+                (string Name, (string Page, string Task)[] Topics)[] sections = ui ? _uiSections : _guideSections;
+                string sectionName = section.Key < sections.Length ? sections[section.Key].Name : "その他";
                 landing.Append("## ").AppendLine(sectionName).AppendLine();
                 localToc.Append("- name: ").AppendLine(sectionName).AppendLine("  items:");
                 foreach (TopicLink page in section.OrderBy(p => p.Topic.Order).ThenBy(p => p.Title, StringComparer.Ordinal).ThenBy(p => p.Value, StringComparer.Ordinal))
@@ -286,15 +342,12 @@ public static class SiteNavigation
 
     private static (int Section, int Order, string? Task) Describe(string source, bool ui)
     {
-        if (!ui)
+        (string Name, (string Page, string Task)[] Topics)[] sections = ui ? _uiSections : _guideSections;
+        string prefix = ui ? "docs/features/ui/" : "docs/features/";
+        string page = source[prefix.Length..^3];
+        for (int section = 0; section < sections.Length; section++)
         {
-            return (Section(source), source.EndsWith("/README.md", StringComparison.Ordinal) ? 0 : 1, null);
-        }
-
-        string page = source["docs/features/ui/".Length..^3];
-        for (int section = 0; section < _uiSections.Length; section++)
-        {
-            (string Page, string Task)[] topics = _uiSections[section].Topics;
+            (string Page, string Task)[] topics = sections[section].Topics;
             int index = Array.FindIndex(topics, t => t.Page == page);
             if (index >= 0)
             {
@@ -302,16 +355,8 @@ public static class SiteNavigation
             }
         }
 
-        return (_uiSections.Length, 0, null);
+        return (sections.Length, 0, null);
     }
-
-    private static int Section(string source) => Path.GetFileNameWithoutExtension(source) switch
-    {
-        "README" or "contracts" or "layout" or "functions" or "rendering" => 0,
-        "browser" or "desktop" or "headless" or "native" or "direct3d12" or "openal" or "windows" or "fixture" or "remote" => 2,
-        var name when name.EndsWith("-browser", StringComparison.Ordinal) || name.Contains("host", StringComparison.Ordinal) => 2,
-        _ => 1,
-    };
 
     private readonly record struct TopicLink(string Value, string Title, (int Section, int Order, string? Task) Topic);
 }
