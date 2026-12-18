@@ -182,7 +182,7 @@ jobs:
     - name: Verify image toolchain and installed runtime (no provisioning)
       shell: bash
       run: |
-        bash tools/ci/container/exec-cpu.sh bash -euc '
+        bash tools/ci/container/exec-image.sh test bash -euc '
           test "$(dotnet --version)" = 10.0.403
           dpkg-query -W libopenal1 xvfb xauth
         '
@@ -194,11 +194,11 @@ jobs:
       shell: bash
       run: |
         mkdir -p artifacts/test-publish
-        bash tools/ci/container/exec-cpu.sh tar -xzf "$RUNNER_TEMP/prebuilt/test-Cpu-linux-x64.tar.gz" -C artifacts/test-publish --no-same-owner
+        bash tools/ci/container/exec-image.sh test tar -xzf "$RUNNER_TEMP/prebuilt/test-Cpu-linux-x64.tar.gz" -C artifacts/test-publish --no-same-owner
     - name: Run CPU tests
       shell: bash
       run: |
-        bash tools/ci/container/exec-cpu.sh dotnet msbuild artifacts/test-publish/Cpu/_runner/TestCpu.proj -target:Test -p:TestResultsRoot=artifacts/test-results/Cpu
+        bash tools/ci/container/exec-image.sh test dotnet msbuild artifacts/test-publish/Cpu/_runner/TestCpu.proj -target:Test -p:TestResultsRoot=artifacts/test-results/Cpu
     - name: Upload cpu results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

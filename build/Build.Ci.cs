@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Xml.Linq;
 using Fallout.Common;
 
@@ -37,10 +38,15 @@ internal sealed partial class Build
 
             string source = Path.GetFullPath(Solution, RootDirectory);
             var document = XDocument.Load(source);
+            HashSet<string>? testRoots = CiNativeBuild ? CollectCiTestRoots() : null;
             foreach (XElement project in document.Descendants("Project").Where(element => element.Attribute("Path") is not null).ToArray())
             {
                 string path = Path.GetFullPath(project.Attribute("Path")!.Value, Path.GetDirectoryName(source)!);
-                if (!IsHostProject(path) || (CiNativeBuild && !IsCiNativeRoot(path)))
+                bool testProject = path.Replace('\\', '/').Contains("/tests/", StringComparison.Ordinal);
+                bool included = testProject && testRoots is not null
+                    ? testRoots.Contains(path)
+                    : (testRoots?.Contains(path) ?? false) || (IsHostProject(path) && (!CiNativeBuild || IsCiNativeRoot(path)));
+                if (!included)
                 {
                     project.Remove();
                     continue;
@@ -61,40 +67,46 @@ internal sealed partial class Build
         }
     }
 
+    // Build roots come from the same category targets used by Restore and Publish.
+    // This traversal evaluates project lists only; it never builds or restores.
+    private HashSet<string> CollectCiTestRoots()
+    {
+        var roots = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        bool x64 = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64;
+        string[] categories = OperatingSystem.IsLinux() && x64 ? ["Cpu", "Integration", "Gpu"]
+            : x64 ? ["Integration", "Gpu"] : ["Integration"];
+        foreach (string category in categories)
+        {
+            var arguments = new List<string>
+            {
+                "msbuild", "tests/Categories/Test" + category + ".proj", "-nologo",
+                "-target:CollectProjects", "-getTargetResult:CollectProjects",
+            };
+            if (category == "Gpu")
+            {
+                arguments.Add("-p:GpuBackend=" + (OperatingSystem.IsWindows() ? "Direct3D12" : "Linux"));
+            }
+
+            string output = ProcessRunner.RunAsync(DotNetExecutable, arguments, RootDirectory, captureOutput: true).GetAwaiter().GetResult();
+            using var result = JsonDocument.Parse(output);
+            foreach (JsonElement item in result.RootElement.GetProperty("TargetResults").GetProperty("CollectProjects").GetProperty("Items").EnumerateArray())
+            {
+                roots.Add(Path.GetFullPath(item.GetProperty("Identity").GetString()!, RootDirectory));
+            }
+        }
+
+        return roots;
+    }
+
     private static bool IsCiNativeRoot(string path)
     {
         string name = Path.GetFileNameWithoutExtension(path);
-        if (name.EndsWith(".Tests.Gpu", StringComparison.Ordinal))
-        {
-            if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64)
-            {
-                return false;
-            }
-
-            if (OperatingSystem.IsWindows())
-            {
-                return name is "Lumyte.Graphics.Tests.Gpu" or "Lumyte.Graphics.Direct3D12.Tests.Gpu";
-            }
-
-            return OperatingSystem.IsLinux() && name is "Lumyte.Graphics.Tests.Gpu"
-                or "Lumyte.Graphics.Hosting.Tests.Gpu" or "Lumyte.Graphics.Drawing.Tests.Gpu"
-                or "Lumyte.Graphics.Drawing.Conformance.Tests.Gpu" or "Lumyte.Graphics.Virtualization.Tests.Gpu"
-                or "Lumyte.Graphics.Wgpu.Tests.Gpu";
-        }
-
         bool linuxX64 = OperatingSystem.IsLinux()
             && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64;
         string normalized = path.Replace('\\', '/');
         if (normalized.Contains("/benchmarks/", StringComparison.Ordinal))
         {
             return false;
-        }
-
-        if (normalized.Contains("/tests/", StringComparison.Ordinal))
-        {
-            return name == "Lumyte.Resources.Audio.IntegrationTests"
-                || name.EndsWith(".Tests.Integration", StringComparison.Ordinal)
-                || (linuxX64 && name.EndsWith(".Tests", StringComparison.Ordinal));
         }
 
         if (linuxX64)

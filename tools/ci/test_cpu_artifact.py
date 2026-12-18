@@ -25,9 +25,9 @@ class CpuArtifactTests(unittest.TestCase):
         self.jobs = yaml.safe_load((ROOT / '.github/workflows/composition.yml').read_text())['jobs']
         job = self.jobs['cpu-linux-x64']
         self.script = next(s['run'] for s in job['steps'] if s.get('name') == 'Extract published Cpu tests')
-        wrapper = self.root / 'tools/ci/container/exec-cpu.sh'
+        wrapper = self.root / 'tools/ci/container/exec-image.sh'
         wrapper.parent.mkdir(parents=True)
-        wrapper.write_text('#!/usr/bin/env bash\nset -euo pipefail\nexec "$@"\n')
+        wrapper.write_text('#!/usr/bin/env bash\nset -euo pipefail\nshift\nexec "$@"\n')
         with tarfile.open(self.archive, 'w:gz') as archive:
             content = b'Lumyte.Test.Tests\n'
             entry = tarfile.TarInfo('Cpu/projects.txt')

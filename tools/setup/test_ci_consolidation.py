@@ -166,9 +166,9 @@ class ConsolidationTests(unittest.TestCase):
             self.assertEqual(job['env']['LUMYTE_CI_IMAGE'], '${{ needs.resolve-ci-images.outputs.browser }}')
             self.assertEqual(job['permissions']['packages'], 'read')
             commands = '\n'.join(step.get('run', '') for step in job['steps'])
-            self.assertIn('exec-build.sh dotnet build build', commands)
+            self.assertIn('exec-image.sh build dotnet build build', commands)
             if name == 'browser-build':
-                self.assertIn('exec-build.sh python3 tools/ci/prebuilt.py create', commands)
+                self.assertIn('exec-image.sh build python3 tools/ci/prebuilt.py create', commands)
             else:
                 self.assertNotIn('prebuilt.py create', commands)
             for forbidden in ('apt-get', 'mise install', 'setup.sh', 'workload install'):
@@ -331,7 +331,7 @@ class ImageConsumerTests(unittest.TestCase):
                 if any(part in uses for part in ('setup-dotnet@', 'setup-chrome@')) or 'LUMYTE_SETUP_TOOLS_ONLY' in command or 'bash tools/setup/setup.sh' in command or 'apt-get' in command:
                     self.assertEqual(step['if'], "needs.resolve-ci-images.outputs.available != 'true'", key)
                 elif command and 'docker pull' not in command:
-                    self.assertIn('exec-build.sh' if key.startswith('quality-') else 'exec-cpu.sh', command, key)
+                    self.assertIn('exec-image.sh build' if key.startswith('quality-') else 'exec-image.sh test', command, key)
                     self.assertNotIn('source tools/setup/activate.sh', command, key)
                     self.assertNotIn('install-ci-runtime.sh', command, key)
                 if 'actions/checkout@' in uses:

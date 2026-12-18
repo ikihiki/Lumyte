@@ -52,14 +52,6 @@ class AbstractionTestBoundaryTests(unittest.TestCase):
         self.assertNotIn('Condition', target.attrib)
         self.assertEqual('Publish', target.attrib['AfterTargets'])
 
-    def test_fake_d3d12_cpu_is_not_filtered_out_of_linux_build(self):
-        source = (ROOT / 'build/Build.Ci.cs').read_text()
-        host_filter = source.split('private static bool IsHostProject(string path)', 1)[1]
-        self.assertNotIn('"Lumyte.Graphics.Direct3D12.Tests"', host_filter)
-        self.assertIn('"Lumyte.Graphics.Direct3D12"', host_filter)
-        self.assertNotIn('"Lumyte.Platform.Windows.TextInput.Tests"', host_filter)
-        self.assertIn('"Lumyte.Platform.Windows.TextInput"', host_filter)
-
     def test_fake_d3d12_does_not_run_slang_in_cpu(self):
         folder = ROOT / 'tests/Graphics/Lumyte.Graphics.Direct3D12.Tests'
         project = ET.parse(folder / 'Lumyte.Graphics.Direct3D12.Tests.csproj')

@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-HELPER = Path(__file__).resolve().parent / 'container/exec-cpu.sh'
+HELPER = Path(__file__).resolve().parent / 'container/exec-image.sh'
 
 
 class CpuContainerTests(unittest.TestCase):
@@ -21,8 +21,7 @@ class CpuContainerTests(unittest.TestCase):
                    'RUNNER_TEMP': '/producer/temp with spaces', 'GITHUB_RUN_ID': '123',
                    'GITHUB_RUN_ATTEMPT': '2', 'GITHUB_REPOSITORY': 'owner/repository', 'GITHUB_TOKEN': 'not-for-container',
                    'LUMYTE_PREBUILT_CONSUMER': '1'}
-            helper = HELPER.with_name('exec-build.sh') if build else HELPER
-            return subprocess.run(['bash', str(helper), 'dotnet', '--version'],
+            return subprocess.run(['bash', str(HELPER), 'build' if build else 'test', 'dotnet', '--version'],
                                   env=env, capture_output=True, text=True)
 
     def test_output_ownership_cleanup_is_wired_before_container_writes(self):
@@ -44,7 +43,7 @@ class CpuContainerTests(unittest.TestCase):
             (setup / 'activate.sh').write_text('export HOST_FALLBACK_PROBE=host-setup\n')
             env = {**os.environ, 'LUMYTE_CI_USE_HOST_SETUP': 'true', 'LUMYTE_CI_IMAGE': '',
                    'LUMYTE_PREBUILT_CONSUMER': '1'}
-            result = subprocess.run(['bash', str(HELPER), 'bash', '-c',
+            result = subprocess.run(['bash', str(HELPER), 'test', 'bash', '-c',
                                      'printf "%s:%s" "$HOST_FALLBACK_PROBE" "$LUMYTE_PREBUILT_CONSUMER"'],
                                     cwd=work, env=env, text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)

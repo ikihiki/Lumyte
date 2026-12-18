@@ -106,10 +106,10 @@ jobs:
         if: steps.cached.outputs.reuse != 'true'
         run: |
           mkdir -p artifacts/nuget
-          bash tools/ci/container/exec-build.sh dotnet run --project build -c Release -- --target Setup --setup-tool wasm
+          bash tools/ci/container/exec-image.sh build dotnet run --project build -c Release -- --target Setup --setup-tool wasm
       - name: Compile Wasm and generate the site
         if: steps.cached.outputs.reuse != 'true'
-        run: bash tools/ci/container/exec-build.sh dotnet run --project tools/docs/Lumyte.Documentation.Site -c Release -- --publish-browser --commit "$SOURCE_SHA"
+        run: bash tools/ci/container/exec-image.sh build dotnet run --project tools/docs/Lumyte.Documentation.Site -c Release -- --publish-browser --commit "$SOURCE_SHA"
       - name: Regenerate all pages for the new SHA with the verified Browser host
         if: steps.cached.outputs.reuse == 'true'
         run: |
@@ -121,7 +121,7 @@ jobs:
           REUSE: ${{ steps.cached.outputs.reuse }}
         run: |
           run=()
-          if [[ "$REUSE" != true ]]; then run=(bash tools/ci/container/exec-build.sh); fi
+          if [[ "$REUSE" != true ]]; then run=(bash tools/ci/container/exec-image.sh build); fi
           "${run[@]}" node --test tools/docs/deploy/*.test.mjs tools/docs/browser-tests/*.test.mjs
           "${run[@]}" node tools/docs/deploy/validate.mjs artifacts/documentation-site
           "${run[@]}" npm ci --ignore-scripts --prefix tools/docs/browser-tests
@@ -135,7 +135,7 @@ jobs:
           if [[ "$REUSE" == true ]]; then
             flags+=(--reuse-previews)
           else
-            run=(bash tools/ci/container/exec-build.sh)
+            run=(bash tools/ci/container/exec-image.sh build)
           fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             flags+=(--preview-only)

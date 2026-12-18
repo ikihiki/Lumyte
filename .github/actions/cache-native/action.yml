@@ -25,7 +25,7 @@ runs:
         CACHE_CONTAINER_IMAGE: ${{ inputs.container-image }}
       run: |
         if [[ -n "$CACHE_CONTAINER_IMAGE" ]]; then
-          LUMYTE_CI_IMAGE="$CACHE_CONTAINER_IMAGE" bash tools/ci/container/exec-build.sh python3 native/cargo_cache.py --github-output "$GITHUB_OUTPUT" > artifacts/native-cache-identity.json
+          LUMYTE_CI_IMAGE="$CACHE_CONTAINER_IMAGE" bash tools/ci/container/exec-image.sh build python3 native/cargo_cache.py --github-output "$GITHUB_OUTPUT" > artifacts/native-cache-identity.json
         else
           source tools/setup/activate.sh
           dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool parley

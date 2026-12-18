@@ -49,7 +49,7 @@ class GpuLaneTests(unittest.TestCase):
                 self.assertIn('actions/download-artifact@', consumer)
                 self.assertIn('digest-mismatch: error', consumer)
                 self.assertIn("LUMYTE_PREBUILT_CONSUMER: '1'", consumer)
-                self.assertNotIn('exec-build.sh', consumer)
+                self.assertNotIn('exec-image.sh build', consumer)
                 self.assertNotRegex(consumer, r"dotnet (?:build|restore|publish|run)\b")
                 self.assertNotIn("'publish',", consumer)
                 self.assertNotIn("'build',", consumer)

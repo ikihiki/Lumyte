@@ -1,4 +1,6 @@
 """Exercise category traversal with clean support projects and no solution build."""
+import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,6 +12,31 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @unittest.skipUnless(shutil.which('dotnet'), 'requires a .NET SDK for the MSBuild traversal test')
 class CategoryPublicationTests(unittest.TestCase):
+    def test_cpu_selector_returns_the_same_fake_roots_on_every_host(self):
+        with tempfile.TemporaryDirectory(prefix='lumyte-roots-') as temporary:
+            root = Path(temporary)
+            categories = root / 'tests/Categories'
+            categories.mkdir(parents=True)
+            for name in ('TestCpu.proj', 'TestCategory.targets'):
+                shutil.copyfile(ROOT / 'tests/Categories' / name, categories / name)
+            paths = ['tests/Fake/Future.Tests.csproj',
+                     'tests/Fake/Lumyte.Platform.Windows.TextInput.Tests.csproj',
+                     'tests/Fake/Lumyte.Graphics.Direct3D12.Tests.csproj']
+            for name in paths + ['tests/Fake/Abandoned.Tests.csproj']:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text('<Project />')
+            (root / 'Lumyte.slnx').write_text('<Solution>' + ''.join(
+                '<Project Path="' + name + '" />' for name in paths) + '</Solution>')
+            result = subprocess.run(['dotnet', 'msbuild', str(categories / 'TestCpu.proj'),
+                                     '-nologo', '-target:CollectProjects', '-getTargetResult:CollectProjects'],
+                                    cwd=root, text=True, capture_output=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            items = json.loads(result.stdout)['TargetResults']['CollectProjects']['Items']
+            self.assertEqual({str(root / name) for name in paths}, {item['Identity'] for item in items})
+        source = (ROOT / 'build/Build.Ci.cs').read_text()
+        self.assertIn('"-getTargetResult:CollectProjects"', source)
+        self.assertNotIn('name.EndsWith(".Tests', source)
+
     def test_restore_and_build_include_support_before_no_build_publication(self):
         with tempfile.TemporaryDirectory(prefix='lumyte-category-') as temporary:
             root = Path(temporary)
@@ -68,6 +95,24 @@ class CategoryPublicationTests(unittest.TestCase):
                                         ('DiagnosticsServer', 'Lumyte.Diagnostics.Server'),
                                         ('Audio', 'Lumyte.Resources.Audio.IntegrationTests')]:
                 self.assertTrue((published / '_support' / directory / (assembly + '.dll')).is_file())
+            # Exercise the copied runner after all repository inputs disappear.
+            shutil.rmtree(root / 'tests')
+            shutil.rmtree(root / 'src')
+            shutil.rmtree(root / 'samples')
+            (root / 'Lumyte.slnx').unlink()
+            fake = root / 'bin'
+            fake.mkdir()
+            executable = fake / 'dotnet'
+            executable.write_text('#!/usr/bin/env bash\nset -euo pipefail\ntest "$1" = vstest\ntest -f "$2"\npwd > "$CALL_LOG"\n')
+            executable.chmod(0o755)
+            log = root / 'cwd.txt'
+            env = dict(os.environ, PATH=str(fake) + os.pathsep + os.environ['PATH'], CALL_LOG=str(log))
+            result = subprocess.run([shutil.which('dotnet'), 'msbuild',
+                                     str(published / '_runner/TestIntegration.proj'), '-nologo', '-target:Test'],
+                                    cwd=root, env=env, text=True, capture_output=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(str(published / 'Fake.Tests.Integration'), log.read_text().strip())
+
 
 
 if __name__ == '__main__':

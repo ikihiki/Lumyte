@@ -145,7 +145,7 @@ job and the image job against that same artifact and complete CPU scope, concurr
 image to be absent on a fresh runner. The normal CPU job also measures pull explicitly.
 
 A job-level `container:` would rewrite workspace paths, breaking strict prebuilt
-identity. `exec-cpu.sh` instead bind-mounts the original workspace and runner temp
+identity. `exec-image.sh test` instead bind-mounts the original workspace and runner temp
 at exactly the producer's absolute paths. It activates image tools but explicitly
 keeps `NUGET_PACKAGES` at the producer root. The existing full artifact supplies the
 NuGet closure: image-baseline NuGet delta transport is not enabled in this rollout.
@@ -163,7 +163,7 @@ one CPU result, not two duplicate CPU jobs.
 
 Linux x64 native and browser producers use the published browser/GPU image because
 native Slang compilation also needs DXC. They do not run setup-dotnet, mise install,
-APT, or the dependency-cache composite. `exec-build.sh` uses the shared
+APT, or the dependency-cache composite. `exec-image.sh build` uses the shared
 `exec-image.sh` path-preserving runner, seeds the writable producer NuGet root from
 the image once, and copies DXC/Lavapipe runtime closure into the prebuilt artifact
 for consumers that still use host setup. Only changed/new PR packages need restore.
@@ -198,7 +198,7 @@ outputs. An incompatible compiler/recipe returns a distinct status and requests 
 fresh standard build; corruption is an error, not a silent fallback. Added/changed
 product sources are still evaluated by Cargo, not bypassed by copying staged libs.
 
-`exec-build.sh` seeds these standard target caches once per image/workspace.
+`exec-image.sh build` seeds these standard target caches once per image/workspace.
 When present and compatible, normal CI skips both restore and save of the older
 GitHub native-compilation cache. Previously published images lacking the compiled
 cache keep the existing fallback until a new main image is published and its digest
@@ -306,3 +306,16 @@ The CEF-free supervisor lifecycle suite still creates a private portal bus, so
 these are required even when Chrome/GTK are absent. Fresh offline precompiled
 smoke runs check these commands and execute the actual Cargo lifecycle suite
 before publication for every image profile and CPU architecture.
+
+### Test selection and published execution
+
+The native producer reads test and support roots from each category's existing
+`CollectProjects` target. Category restore, build and publication therefore use
+one selection implementation rather than a second C# test-project catalog.
+The producer selects CPU on Linux x64, Integration on every supported producer,
+and the corresponding GPU backend on x64.
+
+Published category runners execute each assembly from its own publication
+directory. They use the generated `projects.txt` inventory, not the source
+solution or project files. Keep required content in the published closure;
+repository working-directory files must not be used to repair missing assets.
