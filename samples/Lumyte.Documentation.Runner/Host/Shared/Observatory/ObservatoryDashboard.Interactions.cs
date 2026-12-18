@@ -26,6 +26,13 @@ public sealed partial class ObservatoryDashboard
         }
     }
 
+    private static ChartViewport ConstrainRange(ChartViewport range)
+    {
+        double width = Math.Clamp(range.MaximumX - range.MinimumX, 5, ShopScenario.Duration);
+        double minimum = Math.Clamp(range.MinimumX, 0, ShopScenario.Duration - width);
+        return new(minimum, minimum + width, range.MinimumY, range.MaximumY);
+    }
+
     private void Refresh()
     {
         if (_dirty)
@@ -86,9 +93,9 @@ public sealed partial class ObservatoryDashboard
 
     private void SetRange(double minimum, double maximum)
     {
-        double width = Math.Clamp(maximum - minimum, 5, ShopScenario.Duration);
-        _minimum = Math.Clamp(minimum, 0, ShopScenario.Duration - width);
-        _maximum = _minimum + width;
+        ChartViewport normalized = ConstrainRange(new(minimum, maximum, 0, 1));
+        _minimum = normalized.MinimumX;
+        _maximum = normalized.MaximumX;
         _dirty = true;
         _revision++;
     }

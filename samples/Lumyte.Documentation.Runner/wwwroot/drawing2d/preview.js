@@ -1,3 +1,4 @@
+import { bindPreviewInput } from './input.js';
 // One controller per example, whether its DOM belongs to a standalone
 // document, a desktop iframe or an inline preview in the guide.
 export function mount(root, host, parameters, loadRuntime) {
@@ -170,7 +171,13 @@ export function mount(root, host, parameters, loadRuntime) {
             const { width, height } = dimensions();
             if (action === 'frame' && lastWidth === width) return;
             lastWidth = width;
-            const state = JSON.parse(await session.input(action, x, y, width, height));
+            const state = JSON.parse(await (action === 'raw'
+                ? session.interact(JSON.stringify(x), width, height)
+                : session.input(action, x, y, width, height)));
+            rawValues.navigation = state.CaptureNavigation ? 'true' : null;
+            rawValues['navigation.panAxes'] = rawValues['navigation.zoomAxes'] = 'Both';
+            raw.update({_acceptsInput: state.AcceptsInput ? 'true' : 'false'});
+            if (!state.AcceptsInput) { surface.tabIndex = 0; surface.style.touchAction = legacyTouchAction; }
             if (present) present(state.Shapes);
             host.documentationState = state;
             if (state.Duration > 0) {
@@ -186,9 +193,13 @@ export function mount(root, host, parameters, loadRuntime) {
         }).catch(fail);
         return queue;
     }
+    const legacyTouchAction = surface.style.touchAction;
+    const rawValues = {};
+    const raw = bindPreviewInput(surface, rawValues, value => input('raw', value), () => {});
     async function stop() {
         await queue;
         if (!stopped) {
+            raw.dispose();
             lifetime.abort();
             resizeObserver.disconnect();
             window.removeEventListener('resize', resize);
@@ -209,6 +220,7 @@ export function mount(root, host, parameters, loadRuntime) {
         return [(event.clientX - bounds.left) * 320 / bounds.width, (event.clientY - bounds.top) * 180 / bounds.height];
     }
     surface.addEventListener('pointermove', event => {
+        if (host.documentationState?.AcceptsInput) return;
         point = position(event);
         if (!scheduled) {
             scheduled = true;
@@ -216,6 +228,7 @@ export function mount(root, host, parameters, loadRuntime) {
         }
     });
     surface.addEventListener('click', event => {
+        if (host.documentationState?.AcceptsInput) return;
         // A tap may not be preceded by a pointermove, or its frame may still be queued.
         if (event.detail) {
             const [x, y] = position(event);
@@ -227,6 +240,7 @@ export function mount(root, host, parameters, loadRuntime) {
         input('click');
     });
     surface.addEventListener('keydown', event => {
+        if (host.documentationState?.AcceptsInput) return;
         if (host.documentationState?.Timed && !transport && event.key.startsWith('Arrow')) {
             event.preventDefault();
             keys.add(event.key);

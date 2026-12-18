@@ -19,14 +19,18 @@ internal sealed partial class Program
         }
 
         Program session = _sessions[id];
-        Playground playground = session._playground ?? throw new InvalidOperationException("Not a playground.");
+        Playground? playground = session._playground;
+        if (playground is null && !session._example.AcceptsInput)
+        {
+            throw new InvalidOperationException("This example does not accept raw input.");
+        }
         using var document = JsonDocument.Parse(data);
         JsonElement input = document.RootElement;
         string kind = input.GetProperty("kind").GetString() ?? string.Empty;
         if (kind == "reset")
         {
-            playground.ResetObservations();
-            DrawingExample2D replacement = playground.Create(session._key);
+            playground?.ResetObservations();
+            DrawingExample2D replacement = playground?.Create(session._key) ?? DrawingExampleCatalog.Create(session._key);
             session._example.Dispose();
             session._example = replacement;
         }
@@ -89,6 +93,8 @@ internal sealed partial class Program
             session._example.Dispatch(value);
         }
 
-        return await session.RenderPlaygroundAsync(playground, width, height);
+        return playground is null
+            ? await session.DispatchAsync("frame", 0, 0, width, height)
+            : await session.RenderPlaygroundAsync(playground, width, height);
     }
 }

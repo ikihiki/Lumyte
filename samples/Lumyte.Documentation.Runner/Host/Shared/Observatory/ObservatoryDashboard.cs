@@ -69,7 +69,7 @@ public sealed partial class ObservatoryDashboard : IDisposable
             {
                 OptionLabel = "Focus 3 min / full range",
                 SetOption = focus => dashboard.SetRange(focus ? Math.Max(0, dashboard._clock.Position - 90) : 0, focus ? Math.Min(900, dashboard._clock.Position + 90) : 900),
-            }).WithInput(dashboard.Input);
+            }).WithInput(dashboard.Input, captureNavigation: true);
     }
 
     /// <inheritdoc/>
@@ -99,7 +99,7 @@ public sealed partial class ObservatoryDashboard : IDisposable
             Widget plot = Lumyte.UI.Charts.Compose.LineChart(
                 viewport: new ChartViewport(_minimum, _maximum, 0, maximum),
                 series: series,
-                navigation: new ChartNavigation(panAxes: ChartNavigationAxes.X, zoomAxes: ChartNavigationAxes.X),
+                navigation: new ChartNavigation(panAxes: ChartNavigationAxes.X, zoomAxes: ChartNavigationAxes.X, constrainViewport: ConstrainRange),
                 onViewportChanged: range => SetRange(range.MinimumX, range.MaximumX),
                 axes: new ChartAxes(_font, intervals: 3, formatX: value => Time(value)),
                 legend: new ChartLegendOptions(_font),
