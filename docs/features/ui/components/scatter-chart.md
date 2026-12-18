@@ -54,14 +54,6 @@ Controlsは部品の引数から自動生成されます。`navigation`を有効
 「表示範囲を戻す」はControlsの設定を保ったまま初期範囲へ戻し、
 「リセット」は設定と表示を見本の初期状態へ戻します。Touch操作はTouch入力を送れる環境で利用してください。
 
-## テーマ・スタイルのリファレンス
-
-- **テーマ経由の設定**：チャート専用のThemeKeyなし。
-- **継承と適用範囲**：内部の軸・凡例・inspectionの文字は、明示されたラベルサービスを使用します。UIの `Typography.Body` や `Style.Text` で自動的に再設定されるText部品ではありません。
-- **個別指定・制限**：系列の `ChartSeries.Color`、`markerSize`、`axes`・`legend`・`inspection` の各設定を直接指定します。共通配色は、系列作成時などにテーマの色値を明示的に渡します。
-
-[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
-
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |
@@ -72,6 +64,14 @@ Controlsは部品の引数から自動生成されます。`navigation`を有効
 | `axes / legend / inspection` | null | 軸・凡例・観測値の操作 |
 | `navigation` | null | ChartNavigationで範囲操作を有効化 |
 | `onViewportChanged` | null | 操作後のChartViewportを通知 |
+
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：チャート専用のThemeKeyなし。
+- **継承と適用範囲**：内部の軸・凡例・inspectionの文字は、明示されたラベルサービスを使用します。UIの `Typography.Body` や `Style.Text` で自動的に再設定されるText部品ではありません。
+- **個別指定・制限**：系列の `ChartSeries.Color`、`markerSize`、`axes`・`legend`・`inspection` の各設定を直接指定します。共通配色は、系列作成時などにテーマの色値を明示的に渡します。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
 
 ## キーボードとアクセシビリティ
 

@@ -40,6 +40,13 @@ X/Y範囲は親ChartScaleが渡します。LinePlotと重ねても同じ座標�
 
 `markerSize` で点の直径を変えます。ChartScaleの内側領域に描画します。
 
+## 主なプロパティ
+
+| 引数 | 既定値 | 役割 |
+| --- | --- | --- |
+| `series` | 空 | 描画する系列 |
+| `markerSize` | 6 | 正の有限な直径。論理単位 |
+
 ## テーマ・スタイルのリファレンス
 
 - **テーマ経由の設定**：チャート専用のThemeKeyなし。
@@ -47,13 +54,6 @@ X/Y範囲は親ChartScaleが渡します。LinePlotと重ねても同じ座標�
 - **個別指定・制限**：系列の `ChartSeries.Color` と `markerSize`を直接指定します。共通配色は、系列作成時などにテーマの色値を明示的に渡します。
 
 [テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
-
-## 主なプロパティ
-
-| 引数 | 既定値 | 役割 |
-| --- | --- | --- |
-| `series` | 空 | 描画する系列 |
-| `markerSize` | 6 | 正の有限な直径。論理単位 |
 
 ## キーボードとアクセシビリティ
 
