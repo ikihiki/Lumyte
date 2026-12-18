@@ -150,6 +150,15 @@ jobs:
     - resolve-ci-images
     - native-build-linux-x64
     runs-on: ubuntu-24.04
+    container:
+      image: ${{ needs.resolve-ci-images.outputs.native }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init --shm-size=1g
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 90
     permissions:
       contents: read
@@ -162,27 +171,14 @@ jobs:
       env:
         IMAGES_AVAILABLE: ${{ needs.resolve-ci-images.outputs.available }}
       run: test "$IMAGES_AVAILABLE" = true
-    - name: Pull pinned native image on a fresh runner
-      shell: bash
-      env:
-        GHCR_USER: ${{ github.actor }}
-        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        # Fail rather than mistake a warm image for a cold-pull measurement.
-        if docker image inspect "$LUMYTE_CI_IMAGE" >/dev/null 2>&1; then
-          echo 'Expected the comparison image to be absent on a fresh runner.' >&2
-          exit 1
-        fi
-        auth=$(mktemp -d "$RUNNER_TEMP/cpu-image-auth-XXXXXX")
-        trap 'rm -rf -- "$auth"' EXIT
-        export DOCKER_CONFIG="$auth"
-        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-        docker pull "$LUMYTE_CI_IMAGE"
-        docker image inspect "$LUMYTE_CI_IMAGE" --format 'Image bytes: {{.Size}}'
+    - name: Initialize job environment
+      uses: ./.github/actions/initialize-ci
+      with:
+        mode: test
     - name: Verify image toolchain and installed runtime (no provisioning)
       shell: bash
       run: |
-        bash tools/ci/container/exec-image.sh test bash -euc '
+        bash -euc '
           test "$(dotnet --version)" = 10.0.403
           dpkg-query -W libopenal1 xvfb xauth
         '
@@ -194,11 +190,11 @@ jobs:
       shell: bash
       run: |
         mkdir -p artifacts/test-publish
-        bash tools/ci/container/exec-image.sh test tar -xzf "$RUNNER_TEMP/prebuilt/test-Cpu-linux-x64.tar.gz" -C artifacts/test-publish --no-same-owner
+        tar -xzf "$RUNNER_TEMP/prebuilt/test-Cpu-linux-x64.tar.gz" -C artifacts/test-publish --no-same-owner
     - name: Run CPU tests
       shell: bash
       run: |
-        bash tools/ci/container/exec-image.sh test dotnet msbuild artifacts/test-publish/Cpu/_runner/TestCpu.proj -target:Test -p:TestResultsRoot=artifacts/test-results/Cpu
+        dotnet msbuild artifacts/test-publish/Cpu/_runner/TestCpu.proj -target:Test -p:TestResultsRoot=artifacts/test-results/Cpu
     - name: Upload cpu results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

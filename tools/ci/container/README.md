@@ -144,27 +144,28 @@ job and the image job against that same artifact and complete CPU scope, concurr
 4. Both prohibit product rebuild/restore. Cold-pull timing requires the published
 image to be absent on a fresh runner. The normal CPU job also measures pull explicitly.
 
-A job-level `container:` would rewrite workspace paths, breaking strict prebuilt
-identity. `exec-image.sh test` instead bind-mounts the original workspace and runner temp
-at exactly the producer's absolute paths. It activates image tools but explicitly
-keeps `NUGET_PACKAGES` at the producer root. The existing full artifact supplies the
-NuGet closure: image-baseline NuGet delta transport is not enabled in this rollout.
-Any later delta rollout must preserve consumer package-root compatibility.
+Image-backed Linux jobs use GitHub Actions `container.image` with the digest
+returned by the resolver. Producers and consumers share the container workspace
+layout (`/__w/...`); do not mix old host-path full prebuilt archives with new job
+container archives. Archives remain scoped to the same run and source identity.
 
-Compare actual job `started_at`/`completed_at` and per-step timings, including
-image pull and artifact download/extraction, not test duration alone. Check both
-TRX sets for matching outcomes. One paired run is preliminary evidence; repeated
-runs are needed before asserting a stable speedup. Registry login uses an ephemeral
-Docker config deleted before tests. Only explicit build-context variables enter
-test containers, never tokens or the Docker socket. Normal packaging depends on
-one CPU result, not two duplicate CPU jobs.
+`.github/actions/initialize-ci` activates the installed tools once and writes a
+small `BASH_ENV` activation file for subsequent Bash steps. It keeps NuGet at the
+writable workspace root. Test jobs do not seed build dependencies. Credentials
+for the initial image pull are supplied through `container.credentials`; they
+are not copied into the activation file. No nested Docker or socket mount is used.
+An empty resolver image retains the existing explicit host-setup fallback; the
+initializer then activates the provisioned workspace tools instead of `/opt`.
+
+Compare full job timings, including image pull and artifact transport, not just
+test duration. Job-container startup and hosted runner behavior still require CI
+verification; local initialization fixtures do not prove cold-run performance.
 
 ## Image-backed build producers
 
 Linux x64 native and browser producers use the published browser/GPU image because
 native Slang compilation also needs DXC. They do not run setup-dotnet, mise install,
-APT, or the dependency-cache composite. `exec-image.sh build` uses the shared
-`exec-image.sh` path-preserving runner, seeds the writable producer NuGet root from
+APT, or the dependency-cache composite. The common initialization action seeds the writable producer NuGet root from
 the image once, and copies DXC/Lavapipe runtime closure into the prebuilt artifact
 for consumers that still use host setup. Only changed/new PR packages need restore.
 The build runner itself is compiled from the current checkout before product builds;
@@ -198,7 +199,7 @@ outputs. An incompatible compiler/recipe returns a distinct status and requests 
 fresh standard build; corruption is an error, not a silent fallback. Added/changed
 product sources are still evaluated by Cargo, not bypassed by copying staged libs.
 
-`exec-image.sh build` seeds these standard target caches once per image/workspace.
+The common initialization action seeds these standard target caches once per image/workspace.
 When present and compatible, normal CI skips both restore and save of the older
 GitHub native-compilation cache. Previously published images lacking the compiled
 cache keep the existing fallback until a new main image is published and its digest

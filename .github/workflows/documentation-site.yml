@@ -36,6 +36,15 @@ jobs:
   build:
     needs: images
     runs-on: ubuntu-24.04
+    container:
+      image: ${{ needs.images.outputs.browser }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init --shm-size=1g
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 60
     permissions:
       contents: read
@@ -45,7 +54,6 @@ jobs:
       CARGO_HOME: ${{ github.workspace }}/artifacts/build/tools/cargo
       RUSTUP_HOME: ${{ github.workspace }}/artifacts/build/tools/rustup
       LUMYTE_CI_IMAGE: ${{ needs.images.outputs.browser }}
-      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.images.outputs.available != 'true' }}
       LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -77,20 +85,8 @@ jobs:
       - name: Use the same pinned Chrome and SwiftShader without the build image
         if: steps.cached.outputs.reuse == 'true' || needs.images.outputs.available != 'true'
         run: bash tools/docs/browser-tests/setup-chrome.sh
-      - name: Pull the immutable existing build environment
-        if: needs.images.outputs.available == 'true' && steps.cached.outputs.reuse != 'true'
-        shell: bash
-        env:
-          GHCR_USER: ${{ github.actor }}
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          auth=$(mktemp -d "$RUNNER_TEMP/documentation-image-auth-XXXXXX")
-          trap 'rm -rf -- "$auth"' EXIT
-          export DOCKER_CONFIG="$auth"
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-          docker pull "$LUMYTE_CI_IMAGE"
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
-        if: needs.images.outputs.available != 'true' || steps.cached.outputs.reuse == 'true'
+        if: needs.images.outputs.available != 'true'
         with:
           global-json-file: global.json
       - uses: ./.github/actions/cache-dependencies
@@ -102,14 +98,18 @@ jobs:
       - name: Provision virtual-display runtime for Canvas presentation on host fallback
         if: needs.images.outputs.available != 'true'
         run: bash tools/setup/install-ci-runtime.sh native
+      - name: Initialize job environment
+        uses: ./.github/actions/initialize-ci
+        with:
+          mode: build
       - name: Prepare the repository's verified Wasm workload
         if: steps.cached.outputs.reuse != 'true'
         run: |
           mkdir -p artifacts/nuget
-          bash tools/ci/container/exec-image.sh build dotnet run --project build -c Release -- --target Setup --setup-tool wasm
+          dotnet run --project build -c Release -- --target Setup --setup-tool wasm
       - name: Compile Wasm and generate the site
         if: steps.cached.outputs.reuse != 'true'
-        run: bash tools/ci/container/exec-image.sh build dotnet run --project tools/docs/Lumyte.Documentation.Site -c Release -- --publish-browser --commit "$SOURCE_SHA"
+        run: dotnet run --project tools/docs/Lumyte.Documentation.Site -c Release -- --publish-browser --commit "$SOURCE_SHA"
       - name: Regenerate all pages for the new SHA with the verified Browser host
         if: steps.cached.outputs.reuse == 'true'
         run: |
@@ -120,27 +120,22 @@ jobs:
         env:
           REUSE: ${{ steps.cached.outputs.reuse }}
         run: |
-          run=()
-          if [[ "$REUSE" != true ]]; then run=(bash tools/ci/container/exec-image.sh build); fi
-          "${run[@]}" node --test tools/docs/deploy/*.test.mjs tools/docs/browser-tests/*.test.mjs
-          "${run[@]}" node tools/docs/deploy/validate.mjs artifacts/documentation-site
-          "${run[@]}" npm ci --ignore-scripts --prefix tools/docs/browser-tests
+          node --test tools/docs/deploy/*.test.mjs tools/docs/browser-tests/*.test.mjs
+          node tools/docs/deploy/validate.mjs artifacts/documentation-site
+          npm ci --ignore-scripts --prefix tools/docs/browser-tests
       - name: Verify posters and run PR smoke checks or the full main suite
         shell: bash
         env:
           REUSE: ${{ steps.cached.outputs.reuse }}
         run: |
-          run=()
           flags=(--capture-previews)
           if [[ "$REUSE" == true ]]; then
             flags+=(--reuse-previews)
-          else
-            run=(bash tools/ci/container/exec-image.sh build)
           fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             flags+=(--preview-only)
           fi
-          "${run[@]}" xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site "${flags[@]}"
+          xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site "${flags[@]}"
       - name: Stage only the generated posters alongside the Wasm host
         if: steps.runtime.outputs.key != '' && steps.cached.outputs.reuse != 'true'
         run: python3 tools/ci/documentation_cache.py stage
