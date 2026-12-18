@@ -16,7 +16,7 @@ export function plan(run, workflowId, repository, target) {
     if (run.event === 'push' && run.head_branch === 'main' && target.sha === run.head_sha) {
         return { branch: 'main', sha: run.head_sha, pr: 0 };
     }
-    if (run.event === 'pull_request' && target.state === 'open' && target.base?.ref === 'main' &&
+    if (run.event === 'pull_request' && target.state === 'open' && typeof target.base?.ref === 'string' && target.base.ref.length > 0 &&
         target.base?.repo?.full_name === repository && target.head?.repo?.full_name === repository &&
         target.head.sha === run.head_sha && target.head.ref === run.head_branch &&
         Number.isSafeInteger(target.number) && target.number > 0) {
@@ -58,7 +58,7 @@ export function currentPlan(repository, runId, request = api) {
     verifyRun(run, workflow.id, repository);
     let target;
     if (run.event === 'pull_request') {
-        const pulls = request(repository, `pulls?state=open&base=main&head=${encodeURIComponent(repository.split('/')[0] + ':' + run.head_branch)}`);
+        const pulls = request(repository, `pulls?state=open&head=${encodeURIComponent(repository.split('/')[0] + ':' + run.head_branch)}`);
         const matching = pulls.filter(pr => pr.head?.sha === run.head_sha);
         if (matching.length === 0) return { skip: 'No current open PR matches this build.' };
         if (matching.length !== 1) throw new Error('No unique current same-repository PR for this build.');

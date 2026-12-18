@@ -60,7 +60,8 @@ Account IDはCloudflareの対象アカウント情報から確認します。Zon
 5. 固定したWranglerで成果物だけをアップロードし、返された deployment と PR の固定 alias を照合し、job summaryとPRコメントへ固定URLを掲載します。
    summaryには個別deploymentへのリンクも残します。
 
-同一リポジトリのPRは`pr-222`のようなbranch aliasを使い、本番はmainです。
+同一リポジトリのPRは、ベースブランチがmain以外のスタックPRも含め、`pr-222`のようなbranch aliasを使います。本番は引き続きmainだけです。
+公開処理自体は常にmainの信頼済みコードで実行し、PRのコードへ公開用トークンを渡しません。
 PRを更新しても `https://pr-222.<project>.pages.dev` は変わらず、最後に公開成功した内容を表示します。
 PRコメントもこの固定URLを案内します。新しいビルドが失敗した場合は前回の公開内容が残ります。
 forkのPR、閉じたPR、古いSHA、失敗したbuildは公開しません。

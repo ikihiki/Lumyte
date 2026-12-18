@@ -14,6 +14,24 @@ test('only a current same-repository PR or current main build can publish', () =
     for (const changed of [{ ...run, conclusion: 'failure' }, { ...run, workflow_id: 2 }, { ...run, head_repository: { full_name: 'fork/Lumyte' } }, { ...run, event: 'workflow_dispatch' }]) assert.throws(() => plan(changed, 1, repo, pr));
     for (const changed of [{ ...pr, state: 'closed' }, { ...pr, head: { ...pr.head, sha: 'b'.repeat(40) } }, { ...pr, head: { ...pr.head, repo: { full_name: 'fork/Lumyte' } } }]) assert.throws(() => plan(run, 1, repo, changed));
 });
+test('stacked PRs publish previews without relaxing repository or production guards', () => {
+    const stacked = { ...pr, base: { ...pr.base, ref: 'feat/observatory-interactions' } };
+    assert.deepEqual(plan(run, 1, repo, stacked), { branch: 'pr-222', sha, pr: 222 });
+    for (const base of [{ ...stacked.base, repo: { full_name: 'fork/Lumyte' } },
+        { ...stacked.base, ref: '' }, { repo: { full_name: repo } }]) {
+        assert.throws(() => plan(run, 1, repo, { ...stacked, base }));
+    }
+    assert.throws(() => plan({ ...run, event: 'push' }, 1, repo, { sha }));
+    const request = publicationRequest(run, [stacked]);
+    const endpoints = [];
+    assert.equal(currentPlan(repo, 123, (repository, endpoint) => {
+        endpoints.push(endpoint);
+        return request(repository, endpoint);
+    }).branch, 'pr-222');
+    assert.ok(endpoints.includes('pulls?state=open&head=ikihiki%3Aexample'));
+    assert.ok(endpoints.every(endpoint => !endpoint.includes('base=')));
+    assert.match(publicationOutputs(repo, 123, request), /branch=pr-222\n/u);
+});
 test('artifact validation rejects executable/config payloads, directories and links', async () => {
     for (const malicious of ['_worker.js', '_worker.js.br', '_headers', '_redirects', 'wrangler.json', 'wrangler.toml', 'package.json', '.env', 'nested-link', 'functions']) {
         const directory = await mkdtemp(join(tmpdir(), 'lumyte-docs-'));
