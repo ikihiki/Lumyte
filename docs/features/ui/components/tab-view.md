@@ -2,9 +2,9 @@
 
 同じ領域で複数の内容を切り替えます。
 
-## 見出し
+## Playground
 
-`headerWidth` で見出しの幅を揃えます。
+`headerWidth` で見出しの幅を揃えます。`selectedKey` で表示するタブを切り替えられます。
 
 <!-- lumyte:example id=try-tab-view kind=drawing2d -->
 ```csharp
@@ -30,10 +30,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible initial drawing.");
 }
 ```
-
-## Playground
-
-`selectedKey` で表示するタブを切り替えられます。
 
 ## 見本の補足
 

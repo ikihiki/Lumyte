@@ -2,9 +2,9 @@
 
 表示領域の位置を別の部品から変更します。
 
-## スクロール位置
+## Playground
 
-`controller` で表示位置を共有します。
+`controller` で表示位置を共有します。`thumbColor` でつまみの色を変えられます。
 
 <!-- lumyte:example id=try-scroll-bar kind=drawing2d -->
 ```csharp
@@ -29,10 +29,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible initial drawing.");
 }
 ```
-
-## Playground
-
-`thumbColor` でつまみの色を変えられます。
 
 ## 見本の補足
 

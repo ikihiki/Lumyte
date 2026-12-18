@@ -38,8 +38,9 @@ export async function verifyGuideLinks(root) {
         ['graphics', 'drawing2d/svg/index.html'],
         ['graphics', 'drawing2d/map/index.html'],
         ['ui', 'map-view/index.html'],
-        ['graphics/drawing2d/map', '/interactive/maps/browser/index.html'],
-        ['ui/map-view', '/interactive/maps/browser/index.html'],
+        ['graphics/drawing2d/map', '/guides/maps/browser/'],
+        ['ui/map-view', '/guides/maps/browser/'],
+        ['maps/browser', '/interactive/maps/browser/index.html'],
     ]) {
         assert.ok(pages.get(`guides/${page}/index.html`)?.article.includes(`href="${href}"`), `Missing guide link: ${page} → ${href}`);
     }
@@ -47,6 +48,17 @@ export async function verifyGuideLinks(root) {
     for (const [path, { article }] of pages) {
         if (/^guides\/ui\/components\/[^/]+\/index\.html$/u.test(path)) {
             assert.ok(article.includes('テーマ・スタイルのリファレンス'), 'Missing component theme reference: ' + path);
+            const slug = path.split('/').at(-2);
+            const story = join(repo, 'samples/Lumyte.Documentation.Runner/Host/Browser/Drawing2D', slug + '.story');
+            const hostBacked = await stat(story).catch(() => null);
+            assert.equal((article.match(/class="component-story"/gu) || []).length, hostBacked ? 0 : 1, path);
+            assert.ok(!/id="example-look-(basic|vertical)"/u.test(article), 'Retired single-control swatch: ' + path);
+            if (!hostBacked) {
+                assert.ok(samples.has(path), 'Missing from samples: ' + path);
+                const id = /class="component-story" id="example-([^"]+)"/u.exec(article)?.[1];
+                assert.ok(id === 'try-' + slug || id === 'look-' + slug, path);
+                assert.equal(article.split('id="example-' + id + '"').length, 2, 'Duplicate Playground: ' + path);
+            }
             componentReferences++;
         }
         if (article.includes('data-drawing-key=')) {

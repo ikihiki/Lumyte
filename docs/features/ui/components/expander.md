@@ -2,9 +2,9 @@
 
 概要を残したまま補足を開閉します。
 
-## 展開
+## Playground
 
-`isExpanded` で内容の表示を切り替えます。
+`isExpanded` で開閉を切り替えます。
 
 <!-- lumyte:example id=look-expander kind=drawing2d -->
 ```csharp
@@ -26,10 +26,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible control.");
 }
 ```
-
-## Playground
-
-`isExpanded` で開閉を切り替えます。
 
 ## テーマ・スタイルのリファレンス
 

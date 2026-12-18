@@ -2,9 +2,9 @@
 
 異なるグループを一本の線で分けます。
 
-## 区切り線
+## Playground
 
-`color` で区切り線の色を変えます。
+`color` で区切り線の色を変えます。`thickness` で区切り線の太さを変えます。
 
 <!-- lumyte:example id=try-separator kind=drawing2d -->
 ```csharp
@@ -27,10 +27,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible initial drawing.");
 }
 ```
-
-## Playground
-
-`thickness` で区切り線の太さを変えます。
 
 ## 見本の補足
 

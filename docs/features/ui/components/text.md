@@ -2,9 +2,9 @@
 
 編集しない文字を表示します。
 
-## 折り返し
+## Playground
 
-`width` で文の折り返し位置が変わります。
+`width` で文の折り返し位置が変わります。`value` で表示する文字を変えます。
 
 <!-- lumyte:example id=try-text kind=drawing2d -->
 ```csharp
@@ -25,10 +25,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible initial drawing.");
 }
 ```
-
-## Playground
-
-`value` で上の行の文字を変えます。
 
 ## 見本の補足
 

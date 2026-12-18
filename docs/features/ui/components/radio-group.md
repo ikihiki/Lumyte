@@ -2,9 +2,9 @@
 
 複数の候補から一つだけを選びます。
 
-## 選択中の項目
+## Playground
 
-`selectedKey` で選択する項目を指定します。
+`selectedKey` で選ぶ画質を切り替えられます。
 
 <!-- lumyte:example id=look-radio-group kind=drawing2d -->
 ```csharp
@@ -27,10 +27,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible control.");
 }
 ```
-
-## Playground
-
-`selectedKey` で選ぶ画質を切り替えられます。
 
 ## テーマ・スタイルのリファレンス
 

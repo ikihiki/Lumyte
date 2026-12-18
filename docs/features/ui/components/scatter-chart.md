@@ -2,9 +2,11 @@
 
 観測したX/Yの組を独立した点として表示します。
 
-## 点の大きさ
+## Playground
 
-`markerSize` で点の直径を変えます。点同士は線でつなぎません。
+`markerSize` で点の直径を変えます。点同士は線でつなぎません。`navigation`を有効にすると、
+`navigation.panAxes`／`navigation.zoomAxes`で対象軸、`navigation.zoomSensitivity`でホイール感度を変更できます。
+変更した設定は見本とC#コードへ反映されます。初期状態はAPIと同じくNavigation無効です。
 
 <!-- lumyte:example id=look-scatter-chart kind=drawing2d -->
 ```csharp
@@ -31,6 +33,11 @@ if (example.Record().Count == 0)
 }
 ```
 
+プレビュー上でドラッグ・ホイール・1本指pan・2本指pinchを試せます。
+範囲変更後は`onViewportChanged`の通知をプレビューの下に表示します。
+「表示範囲を戻す」はControlsの設定を保ったまま初期範囲へ戻し、
+「リセット」は設定と表示を見本の初期状態へ戻します。Touch操作はTouch入力を送れる環境で利用してください。
+
 ## 範囲の操作
 
 `navigation: new ChartNavigation()` でマウスドラッグのpanとホイールzoomを有効にします。
@@ -42,17 +49,6 @@ Touchでは1本指でpan、2本指でpinchできます。片方を離すと残�
 ## 状態とイベント
 
 表示範囲と選択はScatterChartが管理します。系列・範囲を更新するときは新しい値またはSignalを渡します。
-
-## Playground
-
-Controlsは部品の引数から自動生成されます。`navigation`を有効にすると、
-`navigation.panAxes`／`navigation.zoomAxes`で対象軸、`navigation.zoomSensitivity`でホイール感度を変更できます。
-変更した設定は見本とC#コードへ反映されます。初期状態はAPIと同じくNavigation無効です。
-
-プレビュー上でドラッグ・ホイール・1本指pan・2本指pinchを試せます。
-範囲変更後は`onViewportChanged`の通知をプレビューの下に表示します。
-「表示範囲を戻す」はControlsの設定を保ったまま初期範囲へ戻し、
-「リセット」は設定と表示を見本の初期状態へ戻します。Touch操作はTouch入力を送れる環境で利用してください。
 
 ## 主なプロパティ
 

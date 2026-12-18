@@ -10,27 +10,9 @@
 
 通知と音楽を変更し、「確認へ」→「保存」。専用画面では「終了」でアプリを止めます。保存先は実行中のメモリーだけで、再読み込みすると初期値に戻ります。
 
-<!-- lumyte:example id=settings-launch kind=drawing2d -->
-```csharp
-var settings = new SettingsScreen();
-return UiPreview.WithText(settings.Build);
-```
-
-<!-- lumyte:verify -->
-```csharp
-if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
-foreach (var point in new System.Numerics.Vector2[] { new(30, 51), new(250, 115), new(45, 150), new(50, 119) })
-{
-    example.MovePointer(point);
-    example.Click();
-    if (example.Record().Count == 0) throw new InvalidOperationException("Missing drawing after input.");
-}
-if (example.Snapshot.Revision != 4) throw new InvalidOperationException("Not all controls responded.");
-```
-
 ## コードの読み方
 
-下の `SettingsScreen` は[第8回](navigation.md)と共通です。`UiPreview.WithText` はサイトの実行枠なので、アプリには持ち込みません。
+下の `SettingsScreen` は[完成版のプレビュー](../tutorial.md#example-settings-tour)と共通です。`UiPreview.WithText` はサイトの実行枠なので、アプリには持ち込みません。
 
 ## 画面と状態を共有する
 
@@ -136,7 +118,7 @@ dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id feat
 
 ## Browser で起動する
 
-[完成版を直接開く](../../../../samples/Lumyte.Documentation.Runner/wwwroot/ui/application-browser/index.html?settings)か、次のコマンドで配信します。表示された `Sample:` の URL の末尾に `&settings` を追加します。
+手元で配信する場合は次のコマンドを実行します。表示された `Sample:` の URL の末尾に `&settings` を追加します。
 
 ```sh
 dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/ui/application-browser.md#workflow --port 8000

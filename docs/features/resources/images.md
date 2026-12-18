@@ -34,7 +34,7 @@ dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id feat
 
 ## チャレンジ：高解像度のアイコンでレイアウトをずらさない
 
-[読み込み待ちの見本](../ui/components/image.md#読み込み待ち)で、2 本の線の間に画像の場所を確保する引数を探してください。64 × 64 画素の画像全体を表示し、読み込み前も後も 32 × 32 の領域を使うには、どの寸法を指定しますか。
+[Image の Playground](../ui/components/image.md#playground)で、2 本の線の間に画像の場所を確保する引数を探してください。64 × 64 画素の画像全体を表示し、読み込み前も後も 32 × 32 の領域を使うには、どの寸法を指定しますか。
 
 <!-- docs:hint -->
 

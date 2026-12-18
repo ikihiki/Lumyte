@@ -63,7 +63,6 @@
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/inputs.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/launch.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/layout.md" />
-    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/navigation.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/reuse.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/screen.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/state.md" />

@@ -179,8 +179,8 @@ export async function verifyTouchPreviews({ origin, call, evaluate, wait }) {
         console.log('Tablet drawing: independent graphics sessions');
 
         if (!process.argv.includes('--capture-previews')) return;
-        await open('ui/components/switch', '#example-look-basic .example-poster');
-        const swatch = "document.querySelector('#example-look-basic button[data-example-src]')";
+        await open('ui/components/switch', '#example-look-size .example-poster');
+        const swatch = "document.querySelector('#example-look-size button[data-example-src]')";
         await tap(swatch);
         await wait(`${view}?.documentationState?.Revision === 1 && !${swatch}.disabled`, 'First touch reaches switch');
         await tap(inside('canvas'));

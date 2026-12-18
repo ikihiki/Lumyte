@@ -2,23 +2,9 @@
 
 複数の項目を個別に選ぶために使います。
 
-<!-- lumyte:example id=look-basic kind=drawing2d -->
-```csharp
-using Lumyte.Mathematics.Colors;
-using Lumyte.UI;
-using static Lumyte.UI.Compose;
+## Playground
 
-return UiPreview.Show(() =>
-    CheckBox(isChecked: true,        automationName: "確認",with: [Align.Center()],style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 22, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.89f, 0.96f, 0.94f, 1) }));
-```
-
-<!-- lumyte:verify -->
-```csharp
-if (example.Record().Count == 0)
-{
-    throw new InvalidOperationException("Expected a visible control.");
-}
-```
+`isChecked` で選択状態を試せます。
 
 ## 選択状態
 
@@ -128,10 +114,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible control.");
 }
 ```
-
-## Playground
-
-`isChecked` で選択状態を試せます。
 
 ## テーマ・スタイルのリファレンス
 

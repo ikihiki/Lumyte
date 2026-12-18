@@ -9,12 +9,24 @@ async function fixture(t, linked) {
     const root = await mkdtemp(join(tmpdir(), 'lumyte-guide-links-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const guide = 'guides/ui/charts/virtual-data/index.html';
-    await mkdir(join(root, 'samples'), { recursive: true });
-    await mkdir(join(root, 'guides/ui/charts/virtual-data'), { recursive: true });
-    await writeFile(join(root, 'index.json'), JSON.stringify({ 'samples/index.html': {}, [guide]: {} }));
     const link = linked ? '<a href="../guides/ui/charts/virtual-data/index.html#example-virtual-line">Virtual data</a>' : '';
-    await writeFile(join(root, 'samples/index.html'), '<article><h1>Samples</h1>' + link + '</article>');
-    await writeFile(join(root, guide), '<article><div id="example-virtual-line" data-example-src="/interactive/index.html?example=virtual-line"></div></article>');
+    const pages = {
+        'samples/index.html': '<h1>Samples</h1>' + link,
+        [guide]: '<div id="example-virtual-line" data-example-src="/interactive/index.html?example=virtual-line"></div>',
+        'guides/graphics/index.html': '<a href="drawing2d/svg/index.html">SVG</a><a href="drawing2d/map/index.html">Map</a>',
+        'guides/graphics/drawing2d/svg/index.html': 'SVG',
+        'guides/graphics/drawing2d/map/index.html': '<a href="/guides/maps/browser/">Tiles</a>',
+        'guides/ui/index.html': '<a href="map-view/index.html">MapView</a>',
+        'guides/ui/map-view/index.html': '<a href="/guides/maps/browser/">Tiles</a>',
+        'guides/maps/browser/index.html': '<a href="/interactive/maps/browser/index.html">WebGPU</a>',
+    };
+    for (const [path, content] of Object.entries(pages)) {
+        await mkdir(join(root, path, '..'), { recursive: true });
+        await writeFile(join(root, path), '<article>' + content + '</article>');
+    }
+    await mkdir(join(root, 'interactive/maps/browser'), { recursive: true });
+    await writeFile(join(root, 'interactive/maps/browser/index.html'), 'WebGPU');
+    await writeFile(join(root, 'index.json'), JSON.stringify(pages));
     return root;
 }
 

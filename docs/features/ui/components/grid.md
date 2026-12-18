@@ -2,9 +2,9 @@
 
 項目名と値を複数行で揃えます。
 
-## セルの位置
+## Playground
 
-`Grid.Cell()` で行と列を指定します。
+`Grid.Cell()` で行と列を指定します。`rowSpacing` で行の間隔を変えます。
 
 <!-- lumyte:example id=try-grid kind=drawing2d -->
 ```csharp
@@ -28,10 +28,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible initial drawing.");
 }
 ```
-
-## Playground
-
-`rowSpacing` で行の間隔を変えます。
 
 ## 見本の補足
 
