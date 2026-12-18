@@ -92,4 +92,6 @@ internal sealed class SoundOptions
 
 ## 次の一歩
 
-デスクトップの通常ビルドを想定し、JSON の型情報はリフレクションから取得しています。AOT やトリミングを使う場合は [UseJsonTypeInfo と形式移行](../../../src/Core/Lumyte.Settings/README.md)を確認してください。保存した値は 100 で割り、[音声プレイヤー](../audio/browser.md)のゲインに変換できます。
+音量の次は[ジャンプの割り当てを JSON に保存する](../input/settings.md)例で、押下状態と保存する設定の違いを試せます。
+
+デスクトップの通常ビルドを想定し、JSON の型情報はリフレクションから取得しています。AOT やトリミングを使う場合は [UseJsonTypeInfo と形式移行](../../../src/Core/Lumyte.Settings/README.md)を確認してください。保存した値は 100 で割り、[音声プレイヤー](../audio/lessons/gain.md)のゲインに変換できます。

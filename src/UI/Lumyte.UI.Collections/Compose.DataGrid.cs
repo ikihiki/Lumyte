@@ -22,6 +22,10 @@ public static partial class Compose
                 ClipToBounds = true;
             }
 
+            /// <summary>Gets or sets an optional standard appearance patch.</summary>
+            [ComposeParameter]
+            public DataGridStyle? Style { get; set; }
+
             /// <summary>Gets or sets source rows, copied before callbacks.</summary>
             [ComposeParameter]
             public IReadOnlyList<T> Items { get; set; } = Array.Empty<T>();

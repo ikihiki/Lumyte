@@ -6,11 +6,11 @@ internal static class Assets
 
     internal static string Examples => Read("examples.js");
 
-    internal static string Search => Read("drawing-terms.js") + Read("animation-terms.js") + Read("search-worker.js");
+    internal static string Search => Read("drawing-terms.js") + Read("animation-terms.js") + Read("input-terms.js") + Read("audio-terms.js") + Read("search-worker.js");
 
     internal static string Playground => Read("playground.js");
 
-    internal static string Catalog => Read("drawing-terms.js") + Read("animation-terms.js") + Read("catalog.js");
+    internal static string Catalog => Read("drawing-terms.js") + Read("animation-terms.js") + Read("input-terms.js") + Read("audio-terms.js") + Read("catalog.js");
 
     internal static string Logo => Read("logo.svg");
 

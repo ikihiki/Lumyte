@@ -78,10 +78,57 @@ class GpuLaneTests(unittest.TestCase):
     def test_vulkan_theories_keep_backend_coverage(self):
         for name, attribute in (
             ('tests/Graphics/Lumyte.Graphics.Drawing.Tests/Gpu/DescriptorReuseGpuTests.cs', 'DrawingGpuTheory'),
-            ('tests/Maps/Lumyte.Maps.Session.Tests/Gpu/LayerBlendGpuTests.cs', 'MapGpuTheory'),
         ):
             source = (ROOT / name).read_text()
             self.assertIn('[Trait("GpuBackend", "Vulkan")]\n    [' + attribute + ']', source)
+
+    def test_upper_drawing_contracts_run_without_gpu_gates(self):
+        root = ROOT / 'tests'
+        self.assertFalse((root / 'Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.Gpu.csproj').exists())
+        self.assertTrue((root / 'Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.csproj').exists())
+        self.assertFalse((root / 'UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.Gpu.csproj').exists())
+        blend = (root / 'Maps/Lumyte.Maps.Tests/Cpu/LayerBlendDrawingTests.cs').read_text()
+        self.assertEqual(34, blend.count('[InlineData('))
+        self.assertIn('[Theory]', blend)
+        self.assertIn('new Fake2D()', blend)
+        self.assertNotIn('MapGpuTheory', blend)
+        svg = (root / 'Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.props').read_text()
+        self.assertNotIn('Lumyte.Graphics.Wgpu', svg)
+        self.assertFalse((root / 'Maps/Lumyte.Maps.Tests/Lumyte.Maps.Tests.Gpu.csproj').exists())
+        self.assertTrue((root / 'Graphics/Lumyte.Graphics.Drawing.Conformance.Tests/Lumyte.Graphics.Drawing.Conformance.Tests.Gpu.csproj').exists())
+        self.assertFalse((root / 'UI/Lumyte.UI.Benchmark.Tests/Lumyte.UI.Benchmark.Tests.Gpu.csproj').exists())
+        self.assertTrue((root / 'Graphics/Lumyte.Graphics.Presentation.Benchmark.Tests/Lumyte.Graphics.Presentation.Benchmark.Tests.Gpu.csproj').exists())
+
+    def test_chart_navigation_pixel_equivalence_is_preserved_in_graphics(self):
+        source = (ROOT / 'tests/Graphics/Lumyte.Graphics.Hosting.Tests/Gpu/UiHostedChartRenderingTests.cs').read_text()
+        self.assertIn('frame < 16', source)
+        self.assertIn('new ChartNavigation()', source)
+        self.assertIn('UiPointerDevice.Touch', source)
+        self.assertIn('Assert.Equal(expected, actual)', source)
+
+    def test_fake2d_is_a_shared_backend_neutral_project(self):
+        project = 'tests/Lumyte.Tests.Fake2D/Lumyte.Tests.Fake2D.csproj'
+        source = (ROOT / project).read_text()
+        self.assertEqual(1, source.count('<ProjectReference '))
+        self.assertIn('Lumyte.Graphics.Drawing2D.csproj', source)
+        self.assertIn('<IsTestProject>false</IsTestProject>', source)
+        self.assertIn(project, (ROOT / 'Lumyte.slnx').read_text())
+        self.assertFalse((ROOT / 'tests/Shared/Fake2D.cs').exists())
+        for name in ('Maps/Lumyte.Maps.Tests/Lumyte.Maps.Tests.props',
+                     'Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.props',
+                     'UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.props'):
+            with self.subTest(project=name):
+                props = (ROOT / 'tests' / name).read_text()
+                self.assertIn('Lumyte.Tests.Fake2D.csproj', props)
+                self.assertNotIn('Shared/Fake2D.cs', props)
+
+    def test_ui_cpu_project_does_not_reference_backends_or_sample_hosts(self):
+        props = (ROOT / 'tests/UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.props').read_text()
+        self.assertIn('docs/features/ui/capture-diagnostics.md', props)
+        self.assertIn('Documentation.Declarations.targets', props)
+        for name in ('Lumyte.Graphics.Pipelines.csproj', 'Lumyte.Graphics.Wgpu.csproj',
+                     'Lumyte.Documentation.Runner.csproj'):
+            self.assertNotIn(name, props)
 
     def test_warp_requires_pinned_release_and_software_selection(self):
         self.assertIn('Include="Microsoft.Direct3D.WARP" Version="1.0.23"',

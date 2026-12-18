@@ -21,6 +21,10 @@ public static partial class Compose
                 Height = 160;
             }
 
+            /// <summary>Gets or sets the standard item background and expansion glyph patch.</summary>
+            [ComposeParameter]
+            public CollectionItemStyle? ItemStyle { get; set; }
+
             /// <summary>Gets or sets copied root nodes.</summary>
             [ComposeParameter]
             public IReadOnlyList<T> Roots { get; set; } = Array.Empty<T>();

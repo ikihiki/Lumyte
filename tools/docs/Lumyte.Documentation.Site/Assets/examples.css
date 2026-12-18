@@ -528,3 +528,6 @@ article .drawing-grid a:is(:hover,:focus-visible) { border-color: var(--docs-acc
 @container (max-width: 610px) {
   .pg-drawing .pg-default::before { content: "初期 "; }
 }
+
+.example.panel-lesson[data-example-kind="signals"] iframe { height: 540px; }
+.example.panel-lesson[data-example-kind="signals"] .example-inline { height: auto; min-height: 300px; }

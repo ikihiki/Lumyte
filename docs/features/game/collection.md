@@ -56,4 +56,4 @@ if (score.Value != 1) throw new InvalidOperationException("Scored twice.");
 
 <!-- docs:end -->
 
-次へ：[3. ポーズ中の入力と描画](worlds.md) ／ [取ったときの効果音](../audio/browser.md)
+次へ：[3. ポーズ中の入力と描画](worlds.md) ／ [取ったときの効果音](../audio/lessons/first.md)

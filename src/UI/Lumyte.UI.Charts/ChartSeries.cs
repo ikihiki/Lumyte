@@ -11,6 +11,17 @@ public sealed class ChartSeries
     /// <param name="points">Ordered X/Y points, with null Y gaps.</param>
     /// <param name="color">The explicit unit sRGB color.</param>
     public ChartSeries(string key, string name, IEnumerable<ChartPoint> points, SRgba<float> color)
+        : this(key, name, points, color, virtualize: false)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="ChartSeries"/> class with optional indexed drawing.</summary>
+    /// <param name="key">The stable series key.</param>
+    /// <param name="name">The explicit display name.</param>
+    /// <param name="points">Finite observations; virtualized series require nondecreasing X.</param>
+    /// <param name="color">The explicit unit sRGB color.</param>
+    /// <param name="virtualize">Whether to build a range index and use the shared virtual-scroll data cache for line drawing.</param>
+    public ChartSeries(string key, string name, IEnumerable<ChartPoint> points, SRgba<float> color, bool virtualize)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(name);
@@ -34,7 +45,11 @@ public sealed class ChartSeries
         Name = name;
         Points = Array.AsReadOnly(copy);
         Color = color;
+        Index = virtualize ? new ChartPointIndex(Points) : null;
     }
+
+    /// <summary>Gets a value indicating whether the series has an index for virtualized line drawing.</summary>
+    public bool IsVirtualized => Index is not null;
 
     /// <summary>Gets the stable key.</summary>
     public string Key { get; }
@@ -47,4 +62,6 @@ public sealed class ChartSeries
 
     /// <summary>Gets the series color.</summary>
     public SRgba<float> Color { get; }
+
+    internal ChartPointIndex? Index { get; }
 }

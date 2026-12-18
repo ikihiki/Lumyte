@@ -42,15 +42,29 @@ async function createRuntime() {
                 stop: () => serialize(() => drawing.Stop(id)),
             };
         },
-        signals(key) {
+        async signals(key) {
             const id = ++nextId;
-            signals.Open(id, key);
+            async function open() {
+                if (signals.Open(id, key)) {
+                    try {
+                        await signals.AttachAudioAsync(id, new URL('./lumyte-audio.js', import.meta.url).href);
+                    } catch (error) {
+                        signals.Stop(id);
+                        throw error;
+                    }
+                }
+            }
+            await open();
             return {
+                resume: () => signals.ResumeAudioAsync(id),
+                setAudio: (name, value) => signals.SetAudio(id, name, value),
+                silence: () => signals.Silence(id),
                 snapshot: () => signals.Snapshot(id),
                 invoke: action => signals.Invoke(id, action),
-                reset() {
+                input: (...args) => signals.Input(id, ...args),
+                async reset() {
                     signals.Stop(id);
-                    signals.Open(id, key);
+                    await open();
                     return signals.Snapshot(id);
                 },
                 stop: () => signals.Stop(id),

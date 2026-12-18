@@ -8,7 +8,7 @@ CPU上で扱うXYZ識別子、倍精度のWebメルカトル座標、不変のMV
 
 UI でタイルを表示するときは [MapView](../Lumyte.Maps.UI/README.md) に `Rendering = MapRenderingMode.Tiled` を指定し、アプリケーションから毎フレーム `map.Advance()` を呼びます。以降は独自に画面合成する場合の手順です。
 
-`MapSession.CreateTileViewport(text, rasterizer)` で地図に表示用の `MapTileViewport` を接続します。取得と描画は同じカメラ、表示サイズ、登録範囲、先読み候補を使います。アプリケーションは専用の `TextDrawingContext2D` と `IDrawingTileRasterizer2D` を渡します。RenderGraph を使う場合は Builder で描画部品を選んだ `DrawingTileRasterizer2D` を渡せます。
+`MapSession.CreateTileViewport(text, rasterizer)` で地図に表示用の `MapTileViewport` を接続します。取得と描画は同じカメラ、表示サイズ、登録範囲、先読み候補を使います。アプリケーションは専用の `TextDrawingContext2D` と所有権付きの `IDrawingImageRasterizer2D` を渡します。標準の `DirectDrawingTileRasterizer2D` はDraw2Dを直接実行し、RenderGraphを必要としません。
 
 タイル内の文字は `text.BeginPreparationBatch()` で要求をまとめ、`batch.CompleteAsync()` でそのタイルの準備を待ちます。キャンセルの範囲もこのバッチに限られます。同じ描画パスで連続する準備済みの文字列は `DrawContentInstances` で一括記録し、途中にベクター描画や未準備の文字があれば区切ります。次の準備でテキストキャッシュから退避されても、記録済みの描画資源はタイルのシーンが保持します。メモリ予算には各配置を個別に計上します。
 
@@ -18,12 +18,14 @@ UI でタイルを表示するときは [MapView](../Lumyte.Maps.UI/README.md) �
 
 1. 所有スレッドでカメラと論理表示サイズを更新し、毎フレーム `map.Advance()` を呼びます。UI の `MapView` では `Rendering = MapRenderingMode.External` にして、入力とサイズの管理を任せます。
 2. 同じスレッドで `MapTileFrame frame = viewport.Advance(offset, scale, format)` を呼びます。左上の論理座標、物理倍率、描画形式を指定します。可視タイルから準備し、地形と文字を含む画像が GPU 上で完成した順に公開します。
-3. `frame.Images` を順に合成します。配置用のバッファは次の `viewport.Advance` で再利用します。過去の配置を比較する場合は更新前に `frame.Images.ToArray()` で値を保存してください。配列をコピーしても画像の寿命は延長されません。RenderGraph では `DrawingImageCompositor2D.AppendImages` にそのまま渡せます。画面の描画を送信した時点で `viewport.OnFrameSubmitted()` を呼び、裏で次の領域の描画を許可します。準備中も毎フレーム通知します。
+3. `frame.Images` を順に合成します。配置用のバッファは次の `viewport.Advance` で再利用します。過去の配置を比較する場合は更新前に `frame.Images.ToArray()` で値を保存してください。配列をコピーしても画像の寿命は延長されません。各sampleable画像を通常のDraw2D画像命令として合成します。画面の描画を送信した時点で `viewport.OnFrameSubmitted()` を呼び、裏で次の領域の描画を許可します。準備中も毎フレーム通知します。
 4. 画像を参照する処理が完了し、前回のバインディングを置き換えた後に `viewport.ReleaseRetired()` で退避画像を解放します。次の更新までに描画を完了させます。
 
 `MapTileLabelSource` にレイヤー名と文字列からレイアウトを返す関数を指定し、`MapLabelStyle.ForTile(source, ...)` でスタイルに登録できます。ワーカーがタイル内の名称を抽出し、同じ供給元を参照する複数の配置パスで共有します。衝突判定と位置の確定はタイル内で完結し、境界を越える文字は除外します。共有するフォント処理は各呼び出し元から安全に利用できる必要があります。
 
-`MapTileId` と取得済みの版をキーに、[汎用仮想スクロール](../../Core/Lumyte.Virtualization/README.md) が命令と画像を保持します。水平方向に世界を繰り返す場合も同じ画像を複数箇所に配置します。パンでは位置と要求範囲を更新します。ズーム、物理倍率、描画形式の変更中は直前の画像を新しいカメラで表示します。地図データやスタイルの切り替え時は古い表示を引き継ぎません。
+`MapTileId` と取得済みの版をキーに、[汎用仮想スクロール](../../Core/Lumyte.Virtualization/README.md) が命令を、Drawing2Dの `DrawingVirtualViewport2D` が制作と完成画像のcacheを保持します。水平方向に世界を繰り返す場合も同じ画像を複数箇所に配置します。パンでは位置と要求範囲を更新します。ズーム、物理倍率、描画形式の変更中は直前の画像を新しいカメラで表示します。地図データやスタイルの切り替え時は古い表示を引き継ぎません。
+
+`MaxImageBytes` は世代ごとの完成cache、`MaxTotalImageBytes` はactive/fallback、制作中の予約、退避後もframeにpinされた画像を合算するlogical画像予算です。GPU完了前に取消やcache退避だけで課金を返しません。
 
 先読みは `MapSessionOptions.PrefetchRadius` と `MaxPrefetchTiles` に従います。有限集合は `SelectVisibleTiles` と `VirtualizeDrawingContent` を有効にすると周辺も要求します。`MapTileViewportOptions` でリングの余白、画像と命令の予算、所有側の処理時間を指定できます。接続中はレイヤー別の先行準備を止め、タイル単位で命令を作ります。
 
@@ -50,7 +52,7 @@ UI でタイルを表示するときは [MapView](../Lumyte.Maps.UI/README.md) �
 リポジトリの環境とSDKで、`tests/Maps`内のRelease試験を実行します。実GPUでの読戻しは明示的に有効化します。
 
 ```sh
-LUMYTE_MAPS_GPU_TESTS=1 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json dotnet test tests/Maps/Lumyte.Maps.Session.Tests/Lumyte.Maps.Session.Tests.Gpu.csproj -c Release
+LUMYTE_MAPS_GPU_TESTS=1 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json dotnet test tests/Graphics/Lumyte.Graphics.Drawing.Conformance.Tests/Lumyte.Graphics.Drawing.Conformance.Tests.Gpu.csproj -c Release
 ```
 
 CPU試験は記録までを対象とします。NativeのGPU実行、trim付きpublish、NativeAOT publish、Browser実行は別々の検証です。一つの成功から他の成功を推測せず、[検証手順](../../../tests/Maps/README.md)と実装の検証記録を確認してください。

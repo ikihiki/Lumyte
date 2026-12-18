@@ -299,6 +299,7 @@ public class DataGridElement<T> : UiElement<Compose.Definitions.DataGrid<T>>, IU
             {
                 var cell = new DataGridHeader
                 {
+                    Style = declaration.Style,
                     Key = column.Key,
                     AutomationName = column.Name,
                     Width = model.Widths[index],
@@ -403,6 +404,7 @@ public class DataGridElement<T> : UiElement<Compose.Definitions.DataGrid<T>>, IU
             DataGridColumn<T> column = model.Columns[index];
             var cell = new DataGridCell
             {
+                Style = declaration.Style,
                 Key = column.Key,
                 AutomationName = column.Name,
                 Width = model.Widths[index],

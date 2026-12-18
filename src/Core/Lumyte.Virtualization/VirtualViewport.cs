@@ -52,6 +52,9 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
     /// <summary>Occurs on the owner after adoption or a changed availability state.</summary>
     public event Action? Changed;
 
+    /// <summary>Occurs on a worker when preparation completes; subscribers must schedule an owner advancement, not mutate owner state.</summary>
+    public event Action? WorkCompleted;
+
     /// <summary>Gets retained and pinned CPU bytes, including retired content.</summary>
     public long CpuBytes
     {
@@ -459,24 +462,12 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
         }
     }
 
-    internal VirtualItemState? StateOf(VirtualItem<TKey> item, out Exception? error)
+    /// <summary>Pins one exact ready revision independently of later owner demand changes.</summary>
+    /// <param name="item">The immutable content identity to acquire.</param>
+    /// <returns>An owned content pin, or null when that exact revision is not ready.</returns>
+    public VirtualContent<TValue>? AcquireReady(VirtualItem<TKey> item)
     {
-        lock (_gate)
-        {
-            if (_entries.TryGetValue(item.Key, out Entry? entry) && entry.Item.Revision == item.Revision)
-            {
-                error = entry.Error;
-                return entry.State;
-            }
-
-            error = null;
-            return null;
-        }
-    }
-
-    // The result producer holds just its input, even while the owner replaces the demand set.
-    internal VirtualContent<TValue>? AcquireReady(VirtualItem<TKey> item)
-    {
+        ArgumentNullException.ThrowIfNull(item);
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -489,6 +480,21 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
             entry.LastUse = ++_sequence;
             CacheHits++;
             return new(content.Value, content.CpuBytes, new Pin(this, entry));
+        }
+    }
+
+    internal VirtualItemState? StateOf(VirtualItem<TKey> item, out Exception? error)
+    {
+        lock (_gate)
+        {
+            if (_entries.TryGetValue(item.Key, out Entry? entry) && entry.Item.Revision == item.Revision)
+            {
+                error = entry.Error;
+                return entry.State;
+            }
+
+            error = null;
+            return null;
         }
     }
 
@@ -648,6 +654,25 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
 
         _activeBuilds++;
         Builds++;
+        if (WorkCompleted is not null)
+        {
+            _ = entry.Operation.ContinueWith(_ => SignalWorkCompleted(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
+    }
+
+    private void SignalWorkCompleted()
+    {
+        foreach (Action subscriber in WorkCompleted?.GetInvocationList() ?? [])
+        {
+            try
+            {
+                subscriber();
+            }
+            catch (Exception error)
+            {
+                Trace.TraceError("Virtual content completion notification failed: {0}", error);
+            }
+        }
     }
 
     private bool ReserveAdditional(Entry entry, CancellationToken token, long bytes)

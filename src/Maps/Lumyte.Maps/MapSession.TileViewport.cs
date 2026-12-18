@@ -24,7 +24,7 @@ public sealed partial class MapSession
     /// <param name="options">Command, image and retention limits per zoom generation.</param>
     /// <returns>The caller-owned viewport. Dispose after draining presentation reads and before releasing the two borrowed services.</returns>
     /// <remarks>Session shutdown cancels and awaits producers. GPU image retirement remains with the presenter.</remarks>
-    public MapTileViewport CreateTileViewport(TextDrawingContext2D text, IDrawingTileRasterizer2D rasterizer, MapTileViewportOptions? options = null)
+    public MapTileViewport CreateTileViewport(TextDrawingContext2D text, IDrawingImageRasterizer2D rasterizer, MapTileViewportOptions? options = null)
     {
         Enter(true);
         try

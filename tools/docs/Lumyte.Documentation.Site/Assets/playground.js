@@ -61,7 +61,7 @@ const hints = {
     isOpen:'開閉', title:'タイトル', isModal:'モーダル', text:'文字', isReadOnly:'読み取り専用', placement:'位置',
     strokeWidth:'線の太さ', popupSize:'ポップアップの大きさ', initialClientSize:'初期サイズ', anchor:'起点',
     width:'幅', height:'高さ', markSize:'大きさ', gap:'間隔', trackColor:'トラック', foreground:'前景色', background:'背景色',
-    thumbColor:'つまみ', fill:'塗り', isOn:'オン', isChecked:'選択状態', threeState:'3状態', isExpanded:'展開',
+    accentColor:'アクセント色', thumbColor:'つまみ', fill:'塗り', isOn:'オン', isChecked:'選択状態', threeState:'3状態', isExpanded:'展開',
     orientation:'方向', spacing:'間隔', min:'最小値', max:'最大値', step:'刻み幅', value:'値', isReversed:'反転',
     label:'文字', hasIcon:'アイコン', padding:'内側の余白', isEnabled:'有効', isVisible:'表示', focusable:'フォーカス',
     automationName:'読み上げ名', clipToBounds:'切り抜き', hitTestVisible:'入力判定', isPresent:'配置', color:'色',

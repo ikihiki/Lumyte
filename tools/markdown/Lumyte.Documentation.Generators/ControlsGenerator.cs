@@ -308,6 +308,7 @@ public sealed partial class ControlsGenerator : IIncrementalGenerator
             controls.Add($"new({Quote(key)}, {Quote(display)}, \"Story\", {Quote(kind.ToLowerInvariant())}, false, true, false, null, Playground.Format({a[1].Expression}), [])");
             code = code.Replace(extra.ToString(), $"args.{kind}({Quote(key)})");
             template = template.Replace(extra.ToString(), "__LUMYTE_" + key + "__");
+            fixedArgs = fixedArgs.Select(argument => argument.Replace(extra.ToString(), "__LUMYTE_" + key + "__")).ToArray();
             component = component.Replace(extra.ToString(), "__LUMYTE_" + key + "__");
         }
 

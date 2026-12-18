@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
-using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.Text;
 using Lumyte.UI;
 
@@ -11,19 +10,19 @@ namespace Lumyte.Maps.UI;
 /// <summary>Owns a single session's tile producers for the lifetime of the host's device.</summary>
 internal sealed class MapTileLayer : IUiImageLayer
 {
+    private readonly IGraphicDevice _device;
     private readonly MapSession _map;
     private readonly MapTileLayerOptions _options;
-    private readonly DrawingTileRasterizer2D _rasterizer;
+    private readonly DirectDrawingTileRasterizer2D _rasterizer;
     private readonly TextDrawingContext2D _text;
     private readonly MapTileViewport _viewport;
 
     internal MapTileLayer(IGraphicDevice device, MapSession map, MapTileLayerOptions options)
     {
+        _device = device;
         _map = map;
         _options = options;
-        DrawingPipelineBuilder2D pipeline = options.CreatePipeline?.Invoke()
-            ?? new DrawingPipelineBuilder2D().CacheComponentSelection().Use(DrawingPipelineComponents2D.GpuScanline).UsePreparedContent();
-        _rasterizer = new(device, pipeline, options.MaxRendererBytes);
+        _rasterizer = new(device, options.RendererRetention);
         try
         {
             _text = new(device);
@@ -56,7 +55,19 @@ internal sealed class MapTileLayer : IUiImageLayer
     public void Dispose()
     {
         _viewport.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        _rasterizer.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        try
+        {
+            _rasterizer.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+        catch when (_device.Status == GraphicsDeviceStatus.Lost)
+        {
+            // Loss notification alone does not authorize destruction. The backend
+            // confirms host/native retirement before quarantined work is released.
+            _device.WaitForRetirementAsync().AsTask().GetAwaiter().GetResult();
+            _rasterizer.ReleaseAfterDeviceRetirement();
+            _rasterizer.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+
         _text.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 

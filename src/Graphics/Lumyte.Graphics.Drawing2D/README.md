@@ -330,3 +330,16 @@ GPU転送は0または256byte以上の予算で分割でき、GPU完了が確認
 CPU時間予算は協調的な解析sliceの目標です。大きい一つのpathやframe固有のmetadata作成には停止が残る場合があります。`PreferredLocalTileSize`はヒントで、標準実装は既存のローカル索引を使用します。`ReprojectPrevious`を許可しても、この実装は現在の座標で正確に評価し、近似表示数は0です。レイヤー・filterは従来のRenderGraph側で扱います。
 
 座標、品質、所有権、予算の契約は[詳細設計](../../../docs/design/drawing2d-tiling-and-prepared-content.md)、確認範囲は[汎用タイルの検証](../../../docs/performance/drawing2d-generic-tiles.md)を参照してください。
+
+## 画像を保持する仮想viewport
+
+`DrawingVirtualViewport2D<TKey,TMetadata>`は不変sceneのCPU準備と非同期画像制作を調停します。
+`DirectDrawingTileRasterizer2D`は`Renderer2D`だけで画像を作り、RenderGraphやPipelinesに依存しません。
+完成画像cache、制作中reservation、退避frameのpinを`DrawingImageBudget2D`で合算します。
+配置の変更と内容revisionを分離し、panだけでは画像を作り直しません。
+
+UIは`UiVirtualImageLayer`で可視需要・配置・owner通知を接続します。入力可能なUI要素を
+一律に画像化する仕組みではありません。任意threadの完了通知はdispatcherでownerへqueueします。
+frameのpinは提出通知ではなくGPUの読み取り完了後に返します。
+API、停止順序、失敗時の隔離、対応する描画条件は
+[画像仮想化契約](../../../docs/design/virtual-scroll-content-cache.md#drawing2dとuiの画像仮想化契約)を参照してください。

@@ -1,6 +1,6 @@
 # 仮想スクロールによる描画内容の準備とキャッシュ
 
-判断は[GRAPHICS-0079](../adr/graphics/GRAPHICS-0079-viewport-driven-virtual-content.md)に記録する。汎用管理層とMapの描画内容adapterを実装し、UI adapter、可変長の測定収束、画面外のGPU先行uploadは後続の対象とする。
+判断は[GRAPHICS-0079](../adr/graphics/GRAPHICS-0079-viewport-driven-virtual-content.md)に記録する。汎用管理層、Drawing2Dの画像cacheと非同期調停、UI画像adapter、Map接続を実装する。可変長の測定収束と画面外のGPU先行uploadは別の拡張とする。
 
 ## 基本構造
 
@@ -20,7 +20,7 @@ flowchart TD
     H --> I[Renderer2D: GPU資産と画面タイル実行]
 ```
 
-汎用の需要管理は新しい`Lumyte.Virtualization`へ置く案とする。`ScrollController`の入力処理と受理位置、UIの所有ツリー、Drawing2DのGPU寿命はそれぞれの既存層に残す。
+汎用の需要管理は`Lumyte.Virtualization`へ置く。`ScrollController`の入力処理と受理位置、UIの所有ツリー、Drawing2DのGPU寿命はそれぞれの既存層に残す。
 
 実装は`src/Core/Lumyte.Virtualization`に置く。Mapは`VirtualizeDrawingContent = true`で有効にし、既存呼び出しの取得範囲を保つためライブラリ側の既定値はfalseとする。Mapサンプルでは有効にし、比較時は環境変数`LUMYTE_VIRTUAL_SCROLL=0`で従来経路を選べる。
 
@@ -114,3 +114,134 @@ zoomは可視tile集合と要求する品質を変更する。連続zoomだけ�
 | 長時間移動 | CPU/GPU常駐量、予約量、pendingの最長待機時間 |
 
 60fpsに向けてframeのCPUとGPUを個別に測り、p95とp99も比較する。先読みを増やして平均待機を減らした場合も、可視描画を圧迫していないか確認する。計測前の改善率や、未知の内容への移動でも完全表示を維持する保証は置かない。
+
+## Drawing2DとUIの画像仮想化契約
+
+データの取得、UI要素の実体化、描画の画像化は独立した処理とする。
+通常の入力可能な一覧を一律にbitmapへ変換しない。既存の
+`UiItemVirtualization`と`ScrollController`は引き続きUI要素と受理位置を管理する。
+画像化可能な安定した描画部分だけを`IUiImageLayer`として接続する。
+
+### 依存と責務
+
+```mermaid
+flowchart TD
+    UI[UI.Core: layout / input / owner dispatcher] --> D[Drawing2D: virtual viewport / image cache / rasterizer]
+    MapUI[Maps.UI: cameraと画像配置] --> UI
+    MapUI --> D
+    Maps[Maps: source / geography / style / LOD / labels] --> D
+    D --> Core[Core.Virtualization: bounded CPU demandとlease]
+    D --> Device[Graphics.Abstractions: deviceとsubmission]
+```
+
+新しいproduction経路に`Drawing2D.RenderGraph`、`Graphics.RenderGraph`、
+`Graphics.Pipelines`、`Graphics.Hosting`または特定backendへの参照を追加しない。
+Draw2Dの実行は`Renderer2D`を直接使う。古いgraph用tile rasterizerは既存の
+明示的なgraph利用者のために残すが、共通画像cacheやMaps.UIの隠れた代替にはしない。
+
+- `DrawingVirtualViewport2D<TKey,TMetadata>`はCPU内容準備、画像化、
+  exact-revisionの採用、失敗・予算不足の状態を調停する。
+- `IVirtualContentSource<TKey,DrawingVirtualContent2D<TMetadata>>`は不変scene、
+  出力サイズ・formatとmetadataを返す。返した`VirtualContent`のownerがsceneを所有する。
+  sourceは予算内で作り、live UI要素を参照しない。
+- `IDrawingImageRasterizer2D`は借用sceneを完了まで保持する。
+  `DirectDrawingTileRasterizer2D`はDraw2Dだけで画像を生成し、実submission完了後に公開する。
+- `DrawingVirtualSurface2D<TKey>`は完成画像のLRUと可視frameのpinを管理する。
+- `UiVirtualImageLayer<TKey,TMetadata>`はviewportを借用し、ownerで需要を更新し、
+  `Acquire`で待たずに完成画像だけを取り出す。
+  dispatcher付きconstructorはworker完了・予算返却をUIのframe要求へまとめる。
+- Mapは地理座標、world wrap、style、LOD、label選択と画面配置を保持する。
+  独自の画像所有者と非同期画像workerを共通viewportへ置き換える。
+
+`Update`、`Advance`、cache参照とframe取得は同一ownerで直列化する。
+`WorkAvailable`は任意threadの通知であり、その場でUIを変更しない。
+UI adapterのdispatcherはownerへqueueする必要がある。
+
+### 安定キー・品質revision・配置
+
+`DrawingVirtualRequest2D`のkeyは内容の識別子、revisionは内容と画像品質の識別子とする。
+content/style/font、device世代、実ピクセル密度やformat等の画像依存が変わればrevisionを変える。
+平行移動はrevisionに含めず、`Destination`と`Clip`だけを更新する。
+`ContentBounds`と`VirtualView`はdoubleのモデル空間、画像配置は近傍原点からのfloatとする。
+
+同じkeyは一つのbounded需要集合で一度だけ指定する。描画順は入力順とし、
+古いrevisionの非同期結果を新しい内容として採用しない。
+Mapのworld wrapによる複数表示はMapの配置層で展開し、元画像の内容を共有する。
+`MissingCount`は未完成の可視項目を明示する。予算拒否を完成扱いにせず、
+通常描画や古い世代への切替は利用者が明示的に選ぶ。
+
+### 画像予算と所有権
+
+`DrawingImageBudget2D`を全世代で共有する。課金には次のすべてを含める。
+
+1. 割当前に確保した制作中の`DrawingImageReservation2D`。
+2. cacheが所有する完成画像。
+3. cacheから退避した後も表示frameがpinしている画像。
+4. 提出結果や完了が不明で隔離されている画像。
+
+これは単一mip・単一layerのlogical texel bytesであり、driverの物理VRAM総量ではない。
+rendererの保持資産、文字atlas、backend固有のallocation overheadは別予算とする。
+`MaxCachedImageBytes`は一世代の完成cache、共有ledgerは総量を制限する。
+Mapでは`MaxImageBytes`を世代別cache上限、`MaxTotalImageBytes`を
+active/fallback/制作中/退避frameの共通上限とする。
+可視cacheを保護したまま予算が尽きれば`BudgetLimited`で待ち、pin返却後に再試行する。
+
+rasterizer実装は呼出時にreservationを`Move()`して排他的に所有する。
+元のholderを呼出側がDisposeしても進行中の課金は消えない。
+公開時はreservationの`Publish`で所有画像へ移し、採用されなければproducerが画像を破棄する。
+同じ画像を複数cache項目のownerとして登録しない。
+
+### frame寿命と提出制御
+
+`AcquireFrame`は配置をコピーし、各画像へ独立pinを取得する。
+UI adapterは平行移動と正の軸scaleを適用する。
+cacheを更新・退避・破棄しても、取得済みframeの画像と配置を変更しない。
+
+`DrawingFrameAdmission2D`はforegroundの`OnSubmitted`から最大一つの制作creditを渡す。
+これは制作負荷のpacingであり、画像を読んだGPU処理の完了証明ではない。
+headlessでpacingしない場合は完了済みcallbackを指定する。
+`UiImageLayerFrame.Complete`とframeのDisposeは、GPUと古いbindingの読み取り終了、
+または提出されなかったことの確定後にだけ行う。
+
+`CancellationToken`は不要作業や待機を止めるだけで、native資源の早期解放を許可しない。
+既知のreceiptの待機失敗ではreceiptと資源を保持し、次のdrainで完了確認を再試行する。
+Submitがthrowしてreceiptが得られなければ、受理の成否を推測せず隔離する。
+ownerがdeviceの`WaitForRetirementAsync`等でnative世代の終了を確認した後にだけ、
+workerの`ReleaseAfterDeviceRetirement`を呼ぶ。timeout、device-loss通知だけを終了確認にしない。
+
+終了順序は次のとおりとする。
+
+1. UIからlayerを取り外し、更新と新しい提出を止める。
+2. viewportの`StopAsync`でproducerを取消・drainする。完成画像はfallback用に保持できる。
+3. presenterの未完了frameと古いbindingをdrainしてpinを返す。
+4. adapterを切断し、viewportを`DisposeAsync`してcache ownerを返す。
+5. 借用rasterizerを`DisposeAsync`し、最後にdeviceやtext等の共有資産を破棄する。
+
+adapterのDisposeは借用viewportを同期的に待たず、通知接続を切るだけとする。
+失敗したnative解放はownerが保持し、完了確認またはdevice retirement後に再試行する。
+
+### 画像化の適用範囲
+
+画像化の入力はtile-localな純粋Draw2D sceneとする。
+現行direct workerは一画像を一回のsubmissionで描く。
+旧graph workerのregion分割数を性能保証として引き継がない。
+入力sceneの準備時間と画像制作時間は別々に計測する。
+
+親clipとpainter orderを保ち、境界AA、半透明、group opacity、filterの意味を変える
+任意の命令分割はしない。gutterが必要ならsourceが余白込みsceneと画像sizeを用意し、
+配置とclipおよびrevisionにその契約を反映する。
+Graph専用layer/effect命令、回転・skew・負scaleの画像layerはこのadapterの対象外であり、
+通常Draw2Dで描ける構成へ明示的に分離する。Graphへ自動的に切り替えない。
+
+focus、pointer capture、IME、editor等のUI要素の寿命はUI側で管理する。
+操作中要素を画像cacheへ移して入力処理の代わりにしない。
+
+### 検証の分離
+
+`Lumyte.Graphics.Virtualization.Tests`はCPU recording deviceでkey/revision、
+非同期採用、画像予約・pin・退避、停止、owner通知と提出失敗を検査する。
+CPU fakeの成功をshader実行や画素一致の証拠にしない。
+`Lumyte.Graphics.Virtualization.Tests.Gpu`はWgpu deviceでdirect描画とcache画像の
+画素を比較し、cache退避後もUI frameのpinが有効なことを確認する。
+software Vulkanでも同じGPU API経路を通す。
+依存境界は`tools/ci/test_virtual_scroll_boundaries.py`でproduction参照の推移閉包を検査する。

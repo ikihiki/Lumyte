@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <LumyteTestCategory>Cpu</LumyteTestCategory>
-  </PropertyGroup>
-  <Import Project="Lumyte.Maps.Session.Tests.props" />
-  <ItemGroup>
-    <EmbeddedResource Include="Fixtures/maplibre-expressions.json" />
-  </ItemGroup>
-</Project>

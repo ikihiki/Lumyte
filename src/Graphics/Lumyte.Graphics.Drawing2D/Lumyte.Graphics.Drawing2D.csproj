@@ -21,13 +21,16 @@
     <InternalsVisibleTo Include="Lumyte.UI.Styling.Tests" />
     <!-- The former developer probes now share one sample assembly. -->
     <InternalsVisibleTo Include="Lumyte.Documentation.Runner" />
-    <InternalsVisibleTo Include="Lumyte.Maps.Session.Tests" />
-    <InternalsVisibleTo Include="Lumyte.Maps.Session.Tests.Gpu" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Drawing.Conformance.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Drawing.Conformance.Tests.Gpu" />
     <PackageReference Include="Microsoft.Extensions.ObjectPool" />
     <ProjectReference Include="../../Core/Lumyte.Mathematics/Lumyte.Mathematics.csproj" />
+    <ProjectReference Include="../../Core/Lumyte.Virtualization/Lumyte.Virtualization.csproj" />
     <ProjectReference Include="../Lumyte.Graphics.Abstractions/Lumyte.Graphics.Abstractions.csproj" />
     <ProjectReference Include="../Lumyte.Graphics.Generators/Lumyte.Graphics.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <InternalsVisibleTo Include="Lumyte.Graphics.Svg" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Svg.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Tests.Fake2D" />
     <InternalsVisibleTo Include="Lumyte.Graphics.Drawing2D.Tests" />
     <InternalsVisibleTo Include="Lumyte.Graphics.Drawing2D.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.Graphics.Tests" />
@@ -37,7 +40,7 @@
     <InternalsVisibleTo Include="Lumyte.UI.EndToEnd.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.UI.Charts.Tests" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Tests" />
-    <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Gpu" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Hosting.Tests.Gpu" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.UI.Application" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.WebView.Cef" />

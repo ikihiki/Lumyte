@@ -64,7 +64,10 @@ Account IDはCloudflareの対象アカウント情報から確認します。Zon
 PRを更新しても `https://pr-222.<project>.pages.dev` は変わらず、最後に公開成功した内容を表示します。
 PRコメントもこの固定URLを案内します。新しいビルドが失敗した場合は前回の公開内容が残ります。
 forkのPR、閉じたPR、古いSHA、失敗したbuildは公開しません。
-PRコメントのURLは文書プレビューであり、全体のC#テスト成功を示すものではありません。
+PRのプレビューは、リンク・静的資源の検査と実際のWasmでの起動確認が済むと公開できます。
+プレビューのURLは全件テストの成功を示すものではありません。
+マージ前に `Documentation checks` の `documentation-tests`（掲載コード・統合）と `browser-regression`（同じ成果物でのブラウザー全件検査）も確認してください。
+mainの本番公開は引き続き、これらのテストを含めた `Documentation site` の成功後に限ります。
 
 初回は公開workflowと補助コードがmainに入っている必要があります。
 PR内に新規追加したworkflowだけでは、公開権限を持つworkflow_runを安全に起動できません。

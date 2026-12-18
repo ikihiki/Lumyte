@@ -127,6 +127,8 @@ async function copySource(code, status) {
 }
 
 
+const audioLesson = location.pathname.startsWith('/guides/audio/lessons/');
+const panelLesson = audioLesson || location.pathname.startsWith('/guides/input/');
 function enhanceExamples() {
     for (const [index, section] of [...document.querySelectorAll('.example')].entries()) {
         const code = section.nextElementSibling;
@@ -186,11 +188,17 @@ function enhanceExamples() {
         const preview = element('div', 'example-preview');
         const placeholder = element('div', 'example-placeholder');
         placeholder.append(element('strong', '', 'このサンプルを試す'));
-        placeholder.append(element('span', '', hint?.textContent || 'WebGPU対応ブラウザーで実行できます。'));
+        placeholder.append(element('span', '', audioLesson
+            ? 'WebGPU 不要。「実行」だけでは鳴りません。端末の音量を下げてから、見本の再生ボタンを押してください。'
+            : hint?.textContent || 'WebGPU対応ブラウザーで実行できます。'));
         preview.append(placeholder);
-        const motion = location.pathname.startsWith('/guides/animation/');
-        if (motion || location.pathname.startsWith('/guides/ui/')) {
-            if (motion) {
+        const lesson = panelLesson || location.pathname.startsWith('/guides/animation/');
+        if (panelLesson) {
+            section.classList.add('panel-lesson', audioLesson ? 'audio-lesson' : 'input-lesson');
+            previewHeader.firstChild.textContent = 'Playground';
+        }
+        if (lesson || location.pathname.startsWith('/guides/ui/')) {
+            if (lesson) {
                 // A single disclosure reveals the full, runnable source.
                 editor.classList.add('is-expanded');
                 expand.remove();
@@ -207,7 +215,8 @@ function enhanceExamples() {
 enhanceExamples();
 showPosters().catch(() => {}); // Missing posters never block interaction.
 const playground = document.querySelector('article h2#playground');
-if (playground) {
+// Input and audio lessons have their own C# controls, not a widget property editor.
+if (playground && !panelLesson) {
     import('./playground.js').then(module => module.mount(playground));
 }
 warmOnApproach();

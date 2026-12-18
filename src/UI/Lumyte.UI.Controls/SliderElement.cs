@@ -1,5 +1,6 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.ControlPrimitives;
+using Lumyte.UI.Styling;
 using ControlWidget = Lumyte.UI.Controls.Compose.Definitions.Slider;
 
 namespace Lumyte.UI.Controls;
@@ -8,6 +9,8 @@ namespace Lumyte.UI.Controls;
 /// <param name="widget">The passive configuration.</param>
 public sealed class SliderElement(ControlWidget widget) : SliderElementBase<ControlWidget>(widget)
 {
+    private readonly UiComponentStyleState<SliderStyle> _appearance = new();
+
     /// <summary>Gets the accepted value.</summary>
     public double Value { get; private set; } = Adopt(widget);
 
@@ -39,10 +42,13 @@ public sealed class SliderElement(ControlWidget widget) : SliderElementBase<Cont
     protected override bool Reversed => Widget.IsReversed;
 
     /// <inheritdoc/>
-    protected override SRgba<float> TrackColor => Widget.TrackColor;
+    protected override SRgba<float> TrackColor => UiStyleValues.StateColor(_appearance.Value.TrackColor!.Value, _appearance.Value.DisabledTrackColor, null, null, IsEffectivelyEnabled, HasAutomationActivePress, IsPointerOver);
 
     /// <inheritdoc/>
-    protected override SRgba<float> ThumbColor => Widget.ThumbColor;
+    protected override SRgba<float> ThumbColor => UiStyleValues.StateColor(_appearance.Value.ThumbColor!.Value, _appearance.Value.DisabledThumbColor, _appearance.Value.PressedThumbColor, _appearance.Value.HoverThumbColor, IsEffectivelyEnabled, HasAutomationActivePress, IsPointerOver);
+
+    /// <inheritdoc/>
+    protected override float CornerRadius => _appearance.Value.CornerRadius!.Value;
 
     /// <inheritdoc/>
     protected override double ActiveValue => Value;
@@ -104,15 +110,17 @@ public sealed class SliderElement(ControlWidget widget) : SliderElementBase<Cont
     /// <inheritdoc/>
     protected override Action? PrepareUpdate(ControlWidget next, UiElementUpdateContext context)
     {
-        if (ReferenceEquals(next, Widget))
+        Action? appearance = _appearance.Prepare(context, next.Style, InvalidateAppearance);
+        if (ReferenceEquals(next, Widget) || (appearance is not null && next.Value == Widget.Value && next.Min == Widget.Min && next.Max == Widget.Max && next.Step == Widget.Step && next.Orientation == Widget.Orientation && next.IsReversed == Widget.IsReversed))
         {
-            return null;
+            return appearance;
         }
 
         double value = Adopt(next);
         context.CancelInput();
         return () =>
         {
+            appearance?.Invoke();
             Value = value;
             InvalidateDrawing();
         };
@@ -142,4 +150,10 @@ public sealed class SliderElement(ControlWidget widget) : SliderElementBase<Cont
     protected override void Committed() => Widget.OnCommitted?.Invoke(Value);
 
     private static double Adopt(ControlWidget widget) => Math.Clamp(widget.Value, widget.Min, widget.Max);
+
+    private void InvalidateAppearance()
+    {
+        InvalidateLayout();
+        InvalidateDrawing();
+    }
 }

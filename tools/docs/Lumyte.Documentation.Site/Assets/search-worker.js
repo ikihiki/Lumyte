@@ -48,9 +48,8 @@ const guideTerms = {
     'execution/ownership': ['メモリ管理', 'メモリの寿命', 'バッファの所有', 'MemoryManager', 'MemoryPool'],
     'pipelines/overview': ['Pipelines', '処理の順番', '依存関係', '完了通知', '分岐と合流', 'PipelineJoin'],
     'graphics/browser': ['WebGPU'],
-    'input/overview': ['キーの割り当て', 'キー割り当て', 'キーコンフィグ', 'キーを変える', 'キーボード', 'ゲームパッド'],
-    'audio/browser': ['音を鳴らす', '音を出す', '効果音', '効果音を鳴らす', '音声を再生', 'Web Audio', 'WebAudio', 'BGM'],
-    'audio/openal': ['OpenAL'],
+    ...inputTerms,
+    ...audioTerms,
     'state-machines/overview': ['ステートマシン', '状態遷移'],
     'resources/images': ['画像を読み込む', '画像の読み込み', 'テクスチャ'],
     'resources/settings': ['設定を保存', '設定の保存', '永続化', 'Settings', 'JSON'],
@@ -76,15 +75,19 @@ function indexPage(page) {
         : (learningTerms[guide] || guideTerms[route] || []).map(normalize);
     // A qualified search such as アニメーション 一時停止 distinguishes shared terms.
     const motion = route?.startsWith('animation/');
+    const input = route?.startsWith('input/');
+    const audio = route?.startsWith('audio/');
     const body = normalize([page.keywords, page.summary].join(' '));
-    return { page, title, names, body, motion };
+    return { page, title, names, body, motion, input, audio };
 }
 
-function score({ title, names, body, motion }, words) {
+function score({ title, names, body, motion, input, audio }, words) {
     if (names.includes(words.join(' '))) return 110 * words.length;
     let total = 0;
     for (const word of words) {
         if (motion && words.length > 1 && (word === 'アニメーション' || word === 'animation')) total += 100;
+        else if (audio && words.length > 1 && ['オーディオ', '音声', 'audio'].includes(word)) total += 100;
+        else if (input && words.length > 1 && (word === '入力' || word === 'input')) total += 100;
         else if (names.includes(word) || title === word) total += 100;
         else if (title.includes(word)) total += 40;
         else if (names.some(name => name.includes(word))) total += 20;

@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
@@ -14,20 +13,20 @@ public sealed partial class MapTileViewport
 {
     // Translations only change demand and placement. All other drawing dependencies are
     // immutable for the lifetime of this generation, apart from individual lease revisions.
-    private sealed class Generation : IVirtualContentSource<MapTileId, Commands>, IDisposable
+    private sealed class Generation : IVirtualContentSource<MapTileId, DrawingVirtualContent2D<int>>, IDisposable
     {
         private readonly MapTileViewport _owner;
-        private readonly VirtualScroll<MapTileId, Commands, TileImage> _scroll;
+        private readonly DrawingVirtualViewport2D<MapTileId, int> _scroll;
         private readonly SemaphoreSlim _atlasAccess = new(1, 1);
         private readonly uint _pixels;
         private readonly int _columns;
         private readonly int _rows;
         private readonly View _settings;
-        private readonly List<(MapTileId Id, TileImage Image)> _ready = [];
+        private readonly List<(MapTileId Id, DrawingVirtualImage2D Image)> _ready = [];
         private View _view;
         private MapTileLayout? _layout;
         private ulong? _observed;
-        private MapTileId _rendering;
+        private DrawingVirtualFrame2D? _presentationPin;
         private Task? _stop;
         private MapTileFrame.TileStatistics? _statistics;
 
@@ -43,7 +42,14 @@ public sealed partial class MapTileViewport
                 MaxConcurrentBuilds = 1,
                 MaxEntries = checked(_columns * _rows * 2),
             };
-            _scroll = new(this, options, _columns, _rows, owner._options.MaxImageBytes, RenderAsync);
+            var viewportOptions = new DrawingVirtualViewportOptions2D
+            {
+                Commands = options,
+                MaxEntries = options.MaxEntries,
+                ImageBudget = owner._imageBudget,
+                MaxCachedImageBytes = owner._options.MaxImageBytes,
+            };
+            _scroll = new(this, new AtlasRasterizer(this), viewportOptions, owner.WaitForFrameAsync);
         }
 
         internal MapTileFrame Frame { get; private set; } = new();
@@ -52,10 +58,10 @@ public sealed partial class MapTileViewport
 
         private int Pending => _scroll.ActiveBuilds + (_scroll.IsRendering ? 1 : 0);
 
-        long IVirtualContentSource<MapTileId, Commands>.EstimateCpuBytes(VirtualItem<MapTileId> item)
+        long IVirtualContentSource<MapTileId, DrawingVirtualContent2D<int>>.EstimateCpuBytes(VirtualItem<MapTileId> item)
             => _owner._map.EstimateDrawingTileBytes(item.Key, _owner._options);
 
-        ValueTask<VirtualContent<Commands>> IVirtualContentSource<MapTileId, Commands>.PrepareAsync(VirtualItem<MapTileId> item, VirtualBuildContext context, CancellationToken cancellationToken)
+        ValueTask<VirtualContent<DrawingVirtualContent2D<int>>> IVirtualContentSource<MapTileId, DrawingVirtualContent2D<int>>.PrepareAsync(VirtualItem<MapTileId> item, VirtualBuildContext context, CancellationToken cancellationToken)
         {
             ResourceLease<MapTileContent>? lease = _owner._map.PinDrawingTile(item.Key);
             if (lease is null || unchecked((long)lease.Revision) != item.Revision)
@@ -71,11 +77,25 @@ public sealed partial class MapTileViewport
         public void Dispose()
         {
             // Called only after StopAsync completes, including on a zoom transition.
+            if (_presentationPin is not null)
+            {
+                _owner._retired.Enqueue(_presentationPin);
+                _presentationPin = null;
+            }
+
             _scroll.DisposeAsync().AsTask().GetAwaiter().GetResult();
             _atlasAccess.Dispose();
         }
 
-        internal Task StopAsync() => _stop ??= _scroll.StopAsync();
+        internal Task StopAsync()
+        {
+            if (_stop is null || _stop.IsFaulted || _stop.IsCanceled)
+            {
+                _stop = _scroll.StopAsync();
+            }
+
+            return _stop;
+        }
 
         internal MapTileState GetState(MapTileId id, out Exception? error)
         {
@@ -91,7 +111,7 @@ public sealed partial class MapTileViewport
                 VirtualItemState.Ready => MapTileState.Ready,
                 VirtualItemState.Failed => MapTileState.Failed,
                 VirtualItemState.BudgetLimited => MapTileState.BudgetLimited,
-                _ when _scroll.IsRendering && id == _rendering => MapTileState.Rendering,
+                _ when _scroll.IsRenderingKey(id) => MapTileState.Rendering,
                 _ => MapTileState.Preparing,
             };
         }
@@ -119,7 +139,9 @@ public sealed partial class MapTileViewport
             if (_observed != _owner._map.DisplayRevision)
             {
                 _layout = _owner._map.GetTileLayout(_owner._ranges, _layout);
-                _scroll.Update(_layout.View, _layout.Requests);
+                DrawingVirtualRequest2D<MapTileId>[] requests = _layout.Requests.Select(request =>
+                    new DrawingVirtualRequest2D<MapTileId>(request.Item.Key, request.Item.Revision, new(0, 0, _pixels, _pixels), new(0, 0, _pixels, _pixels)) { ContentBounds = request.Item.Bounds }).ToArray();
+                _scroll.Update(_layout.View, requests);
                 _observed = _owner._map.DisplayRevision;
             }
             else if (_view == view && _scroll.OutstandingCount == 0 && Pending == 0)
@@ -132,15 +154,16 @@ public sealed partial class MapTileViewport
             _ready.Clear();
             Exception? error = _layout!.Error;
             int labels = 0, regions = 0, limited = 0;
-            IReadOnlyList<VirtualScrollItem<MapTileId>> visible = _scroll.Visible;
+            IReadOnlyList<VirtualScrollItem<MapTileId>> visible = _layout.Requests.Where(request => request.Item.Bounds.Intersects(_layout.View.Visible)).OrderBy(request => request.Item.Order).ToArray();
             for (int i = 0; i < visible.Count; i++)
             {
                 VirtualScrollItem<MapTileId> request = visible[i];
-                if (_scroll.TryGetResult(request, out TileImage? result))
+                if (_scroll.TryGetImage(request.Item.Key, request.Item.Revision, out DrawingVirtualImage2D? result))
                 {
                     _ready.Add((request.Item.Key, result));
-                    labels += result.Labels;
-                    regions += result.Regions;
+                    _scroll.TryGetMetadata(request.Item.Key, request.Item.Revision, out int count);
+                    labels += count;
+                    regions += _scroll.GetRegions(request.Item.Key, request.Item.Revision);
                 }
                 else
                 {
@@ -152,6 +175,13 @@ public sealed partial class MapTileViewport
                 }
             }
 
+            DrawingVirtualFrame2D nextPin = _scroll.AcquireFrame();
+            if (_presentationPin is not null)
+            {
+                _owner._retired.Enqueue(_presentationPin);
+            }
+
+            _presentationPin = nextPin;
             bool complete = error is null && ReadyCount == _layout.VisibleCount;
             MapTileFrame.TileStatistics? stats = Volatile.Read(ref _statistics);
             Frame = new()
@@ -168,10 +198,10 @@ public sealed partial class MapTileViewport
                 CommandBuilds = _scroll.CommandBuilds,
                 VisibleRenders = _scroll.VisibleRenders,
                 Renders = _scroll.Renders,
-                RetainedCount = _scroll.ResultCount,
-                ImageBytes = _scroll.ResultBytes,
+                RetainedCount = _scroll.CachedCount,
+                ImageBytes = _scroll.CachedImageBytes,
                 CommandBytes = _scroll.CommandBytes,
-                ReservedBytes = _scroll.ReservedBytes,
+                ReservedBytes = _scroll.ReservedCommandBytes,
                 Preparation = stats,
             };
             return Frame;
@@ -202,7 +232,7 @@ public sealed partial class MapTileViewport
             Vector2 origin = view.Offset * view.Scale;
             Vector2 size = view.Size * view.Scale;
             var clip = new Rect2D(origin.X, origin.Y, size.X, size.Y);
-            foreach ((MapTileId id, TileImage image) in _ready)
+            foreach ((MapTileId id, DrawingVirtualImage2D image) in _ready)
             {
                 if (id.Y >= visible.Y + visible.Height || id.Y + 1 <= visible.Y)
                 {
@@ -222,20 +252,20 @@ public sealed partial class MapTileViewport
                 {
                     double left = origin.X + ((id.X + ((first + i) * count) - visible.X) * edge);
                     double top = origin.Y + ((id.Y - visible.Y) * edge);
-                    if (edge == image.Texture.Width)
+                    if (edge == image.Image.Width)
                     {
                         left = Math.Ceiling(left - 0.5);
                         top = Math.Ceiling(top - 0.5);
                     }
 
-                    placements[i] = new(image.Texture, new((float)left, (float)top, (float)edge, (float)edge), clip);
+                    placements[i] = new(image.Image, new((float)left, (float)top, (float)edge, (float)edge), clip);
                 }
 
                 images.Advance(copies);
             }
         }
 
-        private async Task<VirtualContent<Commands>> PrepareAsync(MapTileId id, ResourceLease<MapTileContent> lease, VirtualBuildContext reservation, CancellationToken token)
+        private async Task<VirtualContent<DrawingVirtualContent2D<int>>> PrepareAsync(MapTileId id, ResourceLease<MapTileContent> lease, VirtualBuildContext reservation, CancellationToken token)
         {
             using (lease)
             {
@@ -262,7 +292,7 @@ public sealed partial class MapTileViewport
                     {
                         scene.SetTransform(scene.Root, Matrix3x2.CreateScale((float)(_pixels / _settings.Edge)));
                         Volatile.Write(ref _statistics, new(id, _owner._text.Statistics, Stopwatch.GetElapsedTime(start).TotalMilliseconds, Stopwatch.GetElapsedTime(start, styled).TotalMilliseconds, Stopwatch.GetElapsedTime(styled, acquired).TotalMilliseconds));
-                        return new(new(scene, labels), bytes, scene);
+                        return new(new(scene, _pixels, _pixels, _settings.Format, labels), bytes, scene);
                     }
                     catch
                     {
@@ -277,31 +307,21 @@ public sealed partial class MapTileViewport
             }
         }
 
-        private ValueTask<(TileImage Result, long Bytes)> RenderAsync(VirtualItem<MapTileId> item, Commands commands, CancellationToken token)
+        private sealed class AtlasRasterizer(Generation generation) : IDrawingImageRasterizer2D
         {
-            _rendering = item.Key;
-            return new(Task.Run(async () =>
+            public async Task<(DrawingVirtualImage2D Image, int Regions)> RenderOwnedAsync(DrawingScene2D scene, uint width, uint height, TextureFormat format, DrawingImageReservation2D reservation, Func<CancellationToken, Task> nextFrame, CancellationToken cancellationToken = default)
             {
-                await _atlasAccess.WaitAsync(token).ConfigureAwait(false);
+                using DrawingImageReservation2D owned = reservation.Move();
+                await generation._atlasAccess.WaitAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
-                    TextureFormat format = _settings.Format;
-                    long bytes = checked((long)_pixels * _pixels * (format == TextureFormat.Rgba16Float ? 8 : 4));
-                    (IGraphicsTexture image, int regions) = await _owner._rasterizer.RenderAsync(commands.Scene, _pixels, _pixels, format, _owner.WaitForFrameAsync, token).ConfigureAwait(false);
-                    return (new TileImage(image, commands.Labels, regions, _owner._retired), bytes);
+                    return await generation._owner._rasterizer.RenderOwnedAsync(scene, width, height, format, owned, nextFrame, cancellationToken).ConfigureAwait(false);
                 }
                 finally
                 {
-                    _atlasAccess.Release();
+                    generation._atlasAccess.Release();
                 }
-            }));
+            }
         }
-    }
-
-    private sealed record Commands(DrawingScene2D Scene, int Labels);
-
-    private sealed record TileImage(IGraphicsTexture Texture, int Labels, int Regions, ConcurrentQueue<IGraphicsTexture> Retired) : IDisposable
-    {
-        public void Dispose() => Retired.Enqueue(Texture);
     }
 }

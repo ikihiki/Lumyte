@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <LumyteTestCategory>Cpu</LumyteTestCategory>
+  </PropertyGroup>
+  <Import Project="Lumyte.Graphics.Drawing.Conformance.Tests.props" />
+</Project>
