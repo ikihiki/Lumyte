@@ -3,4 +3,7 @@
     <LumyteTestCategory>Integration</LumyteTestCategory>
   </PropertyGroup>
   <Import Project="Lumyte.Maps.UI.Tests.props" />
+  <ItemGroup>
+    <ProjectReference Include="../../../src/UI/Lumyte.UI.Application.Headless/Lumyte.UI.Application.Headless.csproj" />
+  </ItemGroup>
 </Project>

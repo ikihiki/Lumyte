@@ -82,3 +82,36 @@ class VirtualDrawingBoundaryTests(unittest.TestCase):
         drawing = (ROOT / 'src/Graphics/Lumyte.Graphics.Drawing2D/Lumyte.Graphics.Drawing2D.csproj').read_text()
         self.assertNotIn('InternalsVisibleTo Include="Lumyte.Maps.Tests"', drawing)
         self.assertTrue((ROOT / 'tests/Graphics/Lumyte.Graphics.Drawing2D.Tests/Cpu/ScanlineCoveragePlanTests.cs').exists())
+
+    def test_maps_ui_cpu_does_not_pull_in_application_host(self):
+        seen = set()
+
+        def visit(path):
+            path = path.resolve()
+            if path in seen:
+                return
+            seen.add(path)
+            tree = ET.parse(path)
+            for item in tree.iter('Import'):
+                target = item.attrib.get('Project', '')
+                if target and '$' not in target:
+                    visit(path.parent / target)
+            for item in tree.iter('ProjectReference'):
+                target = item.attrib['Include']
+                if '$' in target:
+                    self.assertEqual('$(_LumyteShaderToolProject)', target)
+                    continue
+                visit(path.parent / target)
+
+        visit(ROOT / 'tests/Maps/Lumyte.Maps.UI.Tests/Lumyte.Maps.UI.Tests.csproj')
+        names = {path.stem for path in seen}
+        for forbidden in ('Lumyte.UI.Application.Headless', 'Lumyte.UI.Application',
+                          'Lumyte.Graphics.Drawing2D.RenderGraph', 'Lumyte.Graphics.RenderGraph',
+                          'Lumyte.Graphics.Pipelines', 'Lumyte.Pipelines', 'Lumyte.Graphics.Hosting'):
+            self.assertNotIn(forbidden, names)
+        folder = ROOT / 'tests/Maps/Lumyte.Maps.UI.Tests'
+        self.assertFalse((folder / 'Shared/ApplicationRetirementTests.cs').exists())
+        self.assertTrue((folder / 'Integration/ApplicationRetirementTests.Fixtures.cs').exists())
+        integration = ET.parse(folder / 'Lumyte.Maps.UI.Tests.Integration.csproj')
+        self.assertTrue(any('Lumyte.UI.Application.Headless.csproj' in item.attrib['Include']
+                            for item in integration.iter('ProjectReference')))

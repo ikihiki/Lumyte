@@ -45,3 +45,11 @@ Graph canvas、component builder、graph sessionを使う検証はGraphicsのcon
 Fake3DはGraphics.Abstractionsだけを参照し、HostingやSharedにも依存しません。
 Drawing2D内部のcoverage検証はDrawing2D.Testsへ置き、Maps.TestsにはDrawing2DのInternalsVisibleToを与えません。
 sceneの命令・配置観測はFake2Dのテスト専用APIを使います。
+
+## Maps.UIのCPUとIntegrationの分離
+
+`Lumyte.Maps.UI.Tests`のCPU側は`UiSurface`の入力・layout・描画契約とDI登録だけを検証し、
+UI.Application、Headless、Hosting、RenderGraphを参照しません。
+`Lumyte.Maps.UI.Tests.Integration`だけがHeadlessを参照し、`Integration/`に置いた
+application retirementテストとfixtureで実アプリのRun／Stopと資源解放待ちを検証します。
+共有の`Shared/`にはアプリホストに依存しないfixtureだけを置きます。
