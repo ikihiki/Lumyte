@@ -33,7 +33,7 @@ var content = Panel(isPresent: shown,
 
 ## 実行コード
 
-<!-- lumyte:example id=workflow lane=integration -->
+<!-- lumyte:example id=workflow lane=cpu -->
 ```csharp
 using Lumyte.UI.Application;
 using Lumyte.UI.Application.Headless;

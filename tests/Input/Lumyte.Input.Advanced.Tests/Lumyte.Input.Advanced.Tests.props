@@ -16,5 +16,7 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <ProjectReference Include="../../../src/Input/Lumyte.Input.Settings/Lumyte.Input.Settings.csproj" />
+    <ProjectReference Include="../../Lumyte.Tests.FakeInput/Lumyte.Tests.FakeInput.csproj" />
+    <ProjectReference Include="../../../src/Input/Lumyte.Input.Diagnostics/Lumyte.Input.Diagnostics.csproj" />
   </ItemGroup>
 </Project>

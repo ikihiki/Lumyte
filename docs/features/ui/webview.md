@@ -44,7 +44,7 @@ if (sent.Count != 1 || sent[0].Sequence != 1)
 dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/webview.md#workflow --selfcheck
 ```
 
-<!-- lumyte:example id=workflow lane=integration -->
+<!-- lumyte:example id=workflow lane=cpu -->
 ```csharp
 using Lumyte.UI;
 using Lumyte.UI.WebView;
