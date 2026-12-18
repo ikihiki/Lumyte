@@ -42,7 +42,7 @@ contracts rather than fake pixel checks.
 
 Expectations are standard gzip-compressed JSON, one file per scenario. Each
 array element contains a complete frame's ordered command descriptions; no
-geometry or paint data is dropped. Inspect with gzip -dc <fixture>. Normal tests
+geometry or paint data is dropped. Inspect with `gzip -dc <fixture>`. Normal tests
 check both each frame and the final frame count, so omitted iterations cannot
 silently leave unused expected frames.
 
