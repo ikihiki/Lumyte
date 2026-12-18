@@ -103,10 +103,17 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
         assert.doesNotMatch(original, /__LUMYTE_|DrawingExample2D/);
         assert.match(original, /canvas\./);
         if (!codeOnly) {
-            // Start once: reset also queues a second render while the cold
-            // Wasm/GPU session is booting. Reset is exercised after editing below.
+            // Unlike a plain start button, a poster forwards the first click into
+            // the drawing (e.g. the rectangle shrinks to its center). Let the cold
+            // start finish before restoring the baseline for the pixel comparison.
+            const poster = await evaluate("!!document.querySelector('.pg-start img')");
             await evaluate("document.querySelector('.pg-start').click()");
             await wait(idle, slug + ' start');
+            if (poster) {
+                await evaluate("document.querySelector('.pg-reset').click()");
+                await wait(idle, slug + ' initial reset');
+            }
+            assert.equal(await evaluate(code), original, slug + ' initial values');
         }
         const before = codeOnly && !vector ? null : await screenshot();
         await evaluate(`(() => {

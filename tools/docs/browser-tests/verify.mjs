@@ -719,7 +719,10 @@ async function verify() {
             await evaluate("document.querySelector('#example-look-size button[data-example-src]').click()");
             await ready(0);
             assert.equal((await state(0)).Revision, 1, 'First activation reaches the C# switch');
-            await evaluate("document.querySelector('#example-look-size .swatch-code').click()");
+            await evaluate(`(() => {
+                const id = document.querySelector('#example-look-size .example-code').id;
+                document.querySelector('.swatch-code[aria-controls="' + id + '"]').click();
+            })()`);
             await click(0, 'canvas', 160, 90);
             await wait(`${frame(0)}.contentWindow.documentationState.Revision===2`, 'second switch click');
             await evaluate("document.querySelector('#example-look-size .example-stop').click()");
