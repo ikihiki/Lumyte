@@ -35,22 +35,22 @@ if (example.Record().Count == 0)
 
 ## テーマ・スタイルのリファレンス
 
-`CollectionItemStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `itemStyle:` が最後に重なります。
+`CollectionItemStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。個別指定は `itemStyle: new CollectionItemStyle { ... }` です。nullのプロパティは継承し、部品の `itemStyle:` が最後に重なります。
 
-| プロパティ | 型・制約 | 既定値 |
-| --- | --- | --- |
-| `GlyphColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` |
-| `DisabledGlyphColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` |
-| `Background` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0（透明）` |
-| `SelectedBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.2` |
-| `HoverBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.1` |
-| `DisabledBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0（透明）` |
+| プロパティ | 型・制約 | 未指定時の標準解決値 | 役割・適用先 |
+| --- | --- | --- | --- |
+| `GlyphColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` | 展開記号の色 |
+| `DisabledGlyphColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` | 無効時の展開記号の色 |
+| `Background` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0（透明）` | 標準背景の色 |
+| `SelectedBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.2` | 選択時の背景色 |
+| `HoverBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.1` | ホバー時の背景色 |
+| `DisabledBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0（透明）` | 無効時の背景色 |
 
 ListBoxとTreeViewの標準項目背景・TreeViewの展開記号に適用します。DataGridの内部行はこの背景を描かずDataGridStyleを使います。利用者のitemTemplate自体は変更しません。
 
-状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
-
 [テーマの定義](../styling/theme.md)
+
+表の値は未指定のまま解決した場合のフォールバックです。Styleオブジェクトの初期値は各項目とも `null`（継承）で、明示した0・透明色は継承ではありません。部品Styleはテーマ → 外側Style → 内側Style → 個別指定の順に重ねます。
 
 ## 主なプロパティ
 

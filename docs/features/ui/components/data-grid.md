@@ -48,20 +48,20 @@ if (example.Record().Count == 0)
 
 ## テーマ・スタイルのリファレンス
 
-`DataGridStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+`DataGridStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。個別指定は `style: new DataGridStyle { ... }` です。nullのプロパティは継承し、部品の `style:` が最後に重なります。
 
-| プロパティ | 型・制約 | 既定値 |
-| --- | --- | --- |
-| `HeaderBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
-| `CellBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.Surface` |
-| `SelectedBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.2` |
-| `DisabledBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| プロパティ | 型・制約 | 未指定時の標準解決値 | 役割・適用先 |
+| --- | --- | --- | --- |
+| `HeaderBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` | ヘッダーの標準背景色 |
+| `CellBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.Surface` | セルの標準背景色 |
+| `SelectedBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.2` | 選択時の背景色 |
+| `DisabledBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` | 無効時の背景色 |
 
 ヘッダーとセルの標準背景へ適用します。利用者テンプレートはその上に描画され、独自の不透明背景があれば標準背景を覆います。列幅・行高・ソートはテーマとは独立です。
 
-状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
-
 [テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
+
+表の値は未指定のまま解決した場合のフォールバックです。Styleオブジェクトの初期値は各項目とも `null`（継承）で、明示した0・透明色は継承ではありません。部品Styleはテーマ → 外側Style → 内側Style → 個別指定の順に重ねます。
 
 ## 主なプロパティ
 

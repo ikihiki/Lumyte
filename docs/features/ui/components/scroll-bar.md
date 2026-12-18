@@ -46,24 +46,24 @@ if (example.Record().Count == 0)
 
 ## テーマ・スタイルのリファレンス
 
-`ScrollBarStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+`ScrollBarStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。個別指定は `style: new ScrollBarStyle { ... }` です。nullのプロパティは継承し、部品の `style:` が最後に重なります。
 
-| プロパティ | 型・制約 | 既定値 |
-| --- | --- | --- |
-| `TrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
-| `ThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
-| `HoverThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Outline` |
-| `PressedThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
-| `DisabledTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
-| `DisabledThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` |
-| `CornerRadius` | `float?`、有限・0以上 | `0` |
-| `MinimumThumbSize` | `float?`、有限・0以上 | `12` |
+| プロパティ | 型・制約 | 未指定時の標準解決値 | 役割・適用先 |
+| --- | --- | --- | --- |
+| `TrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` | 通常時のトラック色 |
+| `ThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` | 通常時のつまみ色 |
+| `HoverThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Outline` | ホバー時のつまみ色 |
+| `PressedThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` | 押下／ドラッグ時のつまみ色 |
+| `DisabledTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` | 無効時のトラック色 |
+| `DisabledThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` | 無効時のつまみ色 |
+| `CornerRadius` | `float?`、有限・0以上 | `0` | 標準描画の角丸半径（論理単位） |
+| `MinimumThumbSize` | `float?`、有限・0以上 | `12` | つまみの最小長（論理単位） |
 
 MinimumThumbSizeはつまみの最小長です。スクロール範囲や現在位置はControllerが所有します。
 
-状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
-
 [テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
+
+表の値は未指定のまま解決した場合のフォールバックです。Styleオブジェクトの初期値は各項目とも `null`（継承）で、明示した0・透明色は継承ではありません。部品Styleはテーマ → 外側Style → 内側Style → 個別指定の順に重ねます。
 
 ## 主なプロパティ
 

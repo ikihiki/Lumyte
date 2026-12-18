@@ -24,19 +24,33 @@
 
 ## テーマ・スタイルのリファレンス
 
-`TextBoxStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+`TextBoxStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。個別指定は `style: new TextBoxStyle { ... }` です。nullのプロパティは継承し、部品の `style:` が最後に重なります。
 
-| プロパティ | 型・制約 | 既定値 |
-| --- | --- | --- |
-| `SelectionBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.35` |
-| `CaretColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` |
-| `CompositionUnderlineColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` |
+| プロパティ | 型・制約 | 未指定時の標準解決値 | 役割・適用先 |
+| --- | --- | --- | --- |
+| `SelectionBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.35` | 文字選択範囲の背景色 |
+| `CaretColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` | キャレットの色 |
+| `CompositionUnderlineColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` | IME変換中の下線色 |
 
 NumericBoxも同じTextBoxStyle.ThemeKeyとstyle引数を使います。文字色・フォントはTypographyとUiStyle.Text、背景の構造はBackgroundスロットで指定します。
 
-状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
-
 [テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
+
+### 継承する文字設定
+
+テーマの `Typography.Body` → 外側から内側の `UiStyle.Text` の順に解決します。
+
+| プロパティ | 型・制約 | 未指定時の標準解決値 | 役割・適用先 |
+| --- | --- | --- | --- |
+| `Foreground` | `SRgba<float>?`、文字色、有限、各成分0〜1 | Colors.OnSurface | 文字の描画色 |
+| `FontFamily` | `string?`、登録済みファミリー名、指定時は空文字・空白のみ不可 | null：hostの選択 | ホスト登録済みの書体を選択 |
+| `FontSize` | `float?`、論理emサイズ、有限、0より大きい | 16 | 文字サイズと計測 |
+| `FontWeight` | `float?`、有限、1〜1000 | 400 | 書体の太さ |
+| `Italic` | `bool?`、true／false／継承 | false | 斜体の選択 |
+| `LineHeight` | `float?`、行高倍率、有限、0より大きい | 1.2 | 行間と文字配置 |
+| `LetterSpacing` | `float?`、符号付き論理単位、有限、絶対値1024以下 | 0 | 文字間隔 |
+
+表の値は未指定のまま解決した場合のフォールバックです。Styleオブジェクトの初期値は各項目とも `null`（継承）で、明示した0・透明色は継承ではありません。部品Styleはテーマ → 外側Style → 内側Style → 個別指定の順に重ねます。
 
 ## 主なプロパティ
 

@@ -73,3 +73,32 @@ test('chart Navigation has a discoverable guide covering gestures and range owne
         assert.ok(page.indexOf('## 範囲の操作') < page.indexOf('## 主なプロパティ'), slug);
     }
 });
+
+test('every component theme reference is tabular and lists actual typed style properties', async () => {
+    const directory = new URL('docs/features/ui/components/', root);
+    const files = (await readdir(directory)).filter(name => name.endsWith('.md'));
+    assert.equal(files.length, 49);
+    const sources = new Map();
+    for (const module of ['Controls', 'Collections', 'Media', 'TextEditing']) {
+        const path = new URL('src/UI/Lumyte.UI.' + module + '/', root);
+        for (const file of (await readdir(path)).filter(name => name.endsWith('Style.cs'))) {
+            sources.set(file.slice(0, -3), await readFile(new URL(file, path), 'utf8'));
+        }
+    }
+    for (const file of files) {
+        const page = await readFile(new URL(file, directory), 'utf8');
+        const section = page.split('## テーマ・スタイルのリファレンス\n')[1]?.split(/\n## /u)[0];
+        assert.ok(section, file);
+        assert.ok(section.includes('| --- |'), file);
+        for (const [, type] of section.matchAll(/`(\w+Style)\.ThemeKey`/gu)) {
+            const source = sources.get(type);
+            assert.ok(source, type);
+            for (const [, property] of source.matchAll(/public [\w<>]+\? (\w+) \{ get;/gu)) {
+                assert.ok(section.includes('| `' + property + '` |'), file + ': ' + property);
+            }
+            assert.ok(section.includes('役割・適用先'), file);
+            assert.ok(section.includes('未指定時の標準解決値'), file);
+        }
+        assert.ok((section.match(/### 継承する文字設定/gu) ?? []).length <= 1, file);
+    }
+});

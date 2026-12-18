@@ -44,11 +44,15 @@ if (example.Record().Count == 0)
 
 ## テーマ・スタイルのリファレンス
 
-- **テーマ経由の設定**：専用ThemeKeyなし。
-- **継承と適用範囲**：テーマの `Outline` は自動参照しません。
-- **個別指定・制限**：`color` と `thickness` を直接指定します。共通の枠色を使う場合は `theme.Colors.Outline` を明示的に渡します。
+この部品自身に登録できる専用Styleプロパティはありません。
 
-[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+| 項目 | 対応・適用先 |
+| --- | --- |
+| テーマ経由の設定 | 専用ThemeKeyなし。 |
+| 継承と適用範囲 | テーマの `Outline` は自動参照しません。 |
+| 個別指定・制限 | `color` と `thickness` を直接指定します。共通の枠色を使う場合は `theme.Colors.Outline` を明示的に渡します。 |
+
+[テーマとStyleの解決順序](../styling/theme.md) ／ [文字設定の詳細](../styling/typography.md)
 
 ## 主なプロパティ
 
