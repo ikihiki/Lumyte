@@ -98,7 +98,9 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
         assert.doesNotMatch(original, /__LUMYTE_|DrawingExample2D/);
         assert.match(original, /canvas\./);
         if (!codeOnly) {
-            await evaluate("document.querySelector('.pg-reset').click()");
+            // Start once: reset also queues a second render while the cold
+            // Wasm/GPU session is booting. Reset is exercised after editing below.
+            await evaluate("document.querySelector('.pg-start').click()");
             await wait(idle, slug + ' start');
         }
         const before = codeOnly ? null : await screenshot();
