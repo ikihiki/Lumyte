@@ -118,12 +118,18 @@ async function verify() {
         await wait("document.querySelector('.pg-stage canvas')", component + ' generated schema');
         const original = await evaluate(code);
         const devices = await evaluate('globalThis.documentationDeviceCount || 0');
-        const color = component === 'button' ? 'fill' : component === 'slider' ? 'thumbColor' : 'trackColor';
+        const color = component === 'button' ? 'fill' : 'accentColor';
         assert.equal(await evaluate("document.querySelector('.pg-row[data-name=width] .pg-default').textContent"), 'null');
         assert.ok(await evaluate("document.querySelector('.pg-row[data-name=onEntered]') && !document.querySelector('.pg-editor [name=onEntered]')"));
+        await wait(`document.querySelector('.pg-row[data-name="${color}"] .pg-colors button:nth-child(2)')`, component + ' editable story color');
         await evaluate(`document.querySelector('.pg-jump').click(); document.querySelector('.pg-row[data-name="${color}"] .pg-colors button:nth-child(2)').click()`);
         await wait(`${idle} && !${canvas}.hidden`, component + ' live preview');
         assert.match(await evaluate(code), /0\.17f, 0\.39f, 0\.79f/, 'Accent and C# are synchronized');
+        if (component !== 'button') {
+            const generated = await evaluate(code);
+            assert.match(generated, /style: new (Slider|Switch|CheckBox)Style/);
+            assert.doesNotMatch(generated, /(?:thumbColor|trackColor|accentColor):|Story\.Color|__LUMYTE_/);
+        }
         const clickCanvas = async (x = 0.5) => {
             await evaluate(`(() => {
                 const canvas = ${canvas}, b = canvas.getBoundingClientRect();

@@ -41,3 +41,17 @@ test('drawing-owned fields remain source substitutions rather than UI component 
     ]};
     assert.equal(snippet(drawing,{tint:'0.2,0.4,0.8,1'},false),'canvas.Fill(new SRgba<float>(0.2f, 0.4f, 0.8f, 1f));');
 });
+
+test('story colors in fixed typed styles generate real C# properties, not removed arguments', () => {
+    const typed = {
+        Source:'Slider(__LUMYTE_ARGS__)', Component:'Slider(__LUMYTE_ARGS__)',
+        Fixed:['style: new SliderStyle { ThumbColor = __LUMYTE_accentColor__ }'],
+        Fields:[{Name:'accentColor',Type:'SRgba<float>',Owner:'Story',Kind:'color',Default:null,Initial:'0,0,0,1'}],
+    };
+    const code = snippet(typed, {accentColor:'0.17,0.39,0.79,1'}, false);
+    assert.match(code, /style: new SliderStyle \{ ThumbColor = new SRgba<float>\(0.17f, 0.39f, 0.79f, 1f\) \}/);
+    assert.ok(!code.includes('accentColor:'));
+    assert.ok(!code.includes('thumbColor:'));
+    assert.ok(!code.includes('__LUMYTE_'));
+    assert.ok(!code.includes('Story.Color'));
+});

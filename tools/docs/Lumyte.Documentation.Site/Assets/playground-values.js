@@ -32,7 +32,8 @@ export function snippet(story, values, full) {
         if (field.Owner === 'Story' || field.Owner === 'Drawing') extras.set(field.Name, formatted);
         else if (field.Explicit || value !== field.Default) args.push(`${identifier(field.Name)}: ${formatted}`);
     }
-    args.push(...story.Fixed);
+    args.push(...story.Fixed.map(argument => argument.replace(/__LUMYTE_(\w+?)__/g,
+        (token, name) => extras.get(name) ?? token)));
     // Substitute once; label text can itself contain tokens, quotes or HTML.
     const source = full ? story.Source : story.Component;
     return source.replace(/__LUMYTE_(\w+?)__/g, (token, name, index) => {
