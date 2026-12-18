@@ -22,20 +22,33 @@
 
 ## テーマ・スタイルのリファレンス
 
-`ComboBoxStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+`ComboBoxStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。個別指定は `style: new ComboBoxStyle { ... }` です。nullのプロパティは継承し、部品の `style:` が最後に重なります。
 
-| プロパティ | 型・制約 | 既定値 |
-| --- | --- | --- |
-| `Background` | `SRgba<float>?`、各成分0〜1 | `Colors.Surface` |
-| `HoverBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
-| `DisabledBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
-| `CornerRadius` | `float?`、有限・0以上 | `4` |
+| プロパティ | 型・制約 | 未指定時の標準解決値 | 役割・適用先 |
+| --- | --- | --- | --- |
+| `Background` | `SRgba<float>?`、各成分0〜1 | `Colors.Surface` | 標準背景の色 |
+| `HoverBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` | ホバー時の背景色 |
+| `DisabledBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` | 無効時の背景色 |
+| `CornerRadius` | `float?`、有限・0以上 | `4` | 標準描画の角丸半径（論理単位） |
 
 閉じた選択表示の背景に適用します。候補項目の局所設定は `itemStyle: CollectionItemStyle` です。selectedItemTemplate／emptyTemplateはその上に描画されます。候補の別Surfaceへはpopup hostがTheme／Styleを供給する必要があります。
 
-状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
-
 [テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
+
+表の値は未指定のまま解決した場合のフォールバックです。Styleオブジェクトの初期値は各項目とも `null`（継承）で、明示した0・透明色は継承ではありません。部品Styleはテーマ → 外側Style → 内側Style → 個別指定の順に重ねます。
+
+### 候補項目のスタイル
+
+登録キー：`CollectionItemStyle.ThemeKey`。個別指定：`itemStyle: new CollectionItemStyle { ... }`。候補内の標準項目描画に適用します。
+
+| プロパティ | 型・制約 | 未指定時の標準解決値 | 役割・適用先 |
+| --- | --- | --- | --- |
+| `GlyphColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` | 展開記号の色 |
+| `DisabledGlyphColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` | 無効時の展開記号の色 |
+| `Background` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0（透明）` | 標準背景の色 |
+| `SelectedBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.2` | 選択時の背景色 |
+| `HoverBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.1` | ホバー時の背景色 |
+| `DisabledBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0（透明）` | 無効時の背景色 |
 
 ## 主なプロパティ
 

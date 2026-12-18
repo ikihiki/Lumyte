@@ -35,26 +35,26 @@ if (example.Record().Count == 0)
 
 ## テーマ・スタイルのリファレンス
 
-`ToggleButtonStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+`ToggleButtonStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。個別指定は `style: new ToggleButtonStyle { ... }` です。nullのプロパティは継承し、部品の `style:` が最後に重なります。
 
-| プロパティ | 型・制約 | 既定値 |
-| --- | --- | --- |
-| `Foreground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnPrimary` |
-| `TrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
-| `SelectedTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
-| `HoverTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Outline` |
-| `PressedTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
-| `DisabledTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
-| `DisabledForeground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` |
-| `MarkSize` | `float?`、有限・0以上 | `18` |
-| `Gap` | `float?`、有限・0以上 | `6` |
-| `CornerRadius` | `float?`、有限・0以上 | `4` |
+| プロパティ | 型・制約 | 未指定時の標準解決値 | 役割・適用先 |
+| --- | --- | --- | --- |
+| `Foreground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnPrimary` | マーク・記号の描画色（子Textの文字色ではありません） |
+| `TrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` | 通常時のトラック色 |
+| `SelectedTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` | 選択／オン時のトラック色 |
+| `HoverTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Outline` | ホバー時のトラック色 |
+| `PressedTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` | 押下時のトラック色 |
+| `DisabledTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` | 無効時のトラック色 |
+| `DisabledForeground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` | 無効時のマーク・記号の描画色 |
+| `MarkSize` | `float?`、有限・0以上 | `18` | マーク領域の寸法（論理単位） |
+| `Gap` | `float?`、有限・0以上 | `6` | マークと内容の間隔（論理単位） |
+| `CornerRadius` | `float?`、有限・0以上 | `4` | 標準描画の角丸半径（論理単位） |
 
 IsCheckedでSelectedTrackColorを選びます。子Textの文字設定とは独立です。
 
-状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
-
 [テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
+
+表の値は未指定のまま解決した場合のフォールバックです。Styleオブジェクトの初期値は各項目とも `null`（継承）で、明示した0・透明色は継承ではありません。部品Styleはテーマ → 外側Style → 内側Style → 個別指定の順に重ねます。
 
 ## 主なプロパティ
 

@@ -202,11 +202,22 @@ if (example.Record().Count == 0)
 
 ## テーマ・スタイルのリファレンス
 
-- **テーマ経由の設定**：あり：`ButtonStyle.ThemeKey`。
-- **継承と適用範囲**：`Background`・`HoverBackground`・`PressedBackground`・`CornerRadius` をテーマへ登録できます。無指定の背景は `Colors.Primary`、無効時は `DisabledSurface`、枠は `Outline`（無効時は `OnDisabledSurface`）を参照します。
-- **個別指定・制限**：`Button(style: ...)` が最優先です。`variant`・`size` は直接引数です。`Button.Background()[...]` を明示すると標準の背景・枠を置き換えます。子Textの文字設定は別に継承され、文字色が `OnPrimary` に自動変更されるわけではありません。
+登録キー：`ButtonStyle.ThemeKey`。個別指定：`Button(style: new ButtonStyle { ... })`。
 
-[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
+| プロパティ | 型・制約 | 未指定時の標準解決値 | 役割・適用先 |
+| --- | --- | --- | --- |
+| `Background` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` | 通常背景。Filled以外でも明示すると塗りを描画 |
+| `HoverBackground` | `SRgba<float>?`、各成分0〜1 | `Background` → `Colors.Primary` | 有効かつホバー中の背景 |
+| `PressedBackground` | `SRgba<float>?`、各成分0〜1 | `Background` → `Colors.Primary` | 有効かつ押下中の背景。ホバーより優先 |
+| `CornerRadius` | float?、有限・0以上 | `4` | 塗り・枠・フォーカス枠の角丸半径（論理単位） |
+
+無効時の背景は `Colors.DisabledSurface`、通常の枠は `Colors.Outline`、無効時の枠は `Colors.OnDisabledSurface` です。これらの専用Styleプロパティはありません。
+
+`Button.Background()[...]` の明示指定（空も含む）は標準背景・枠を置き換えます。`variant`・`size` は直接引数です。子Textは文字設定を継承し、`OnPrimary` へ自動変更されません。
+
+表の値は未指定のまま解決した場合のフォールバックです。Styleオブジェクトの初期値は各項目とも `null`（継承）で、明示した0・透明色は継承ではありません。部品Styleはテーマ → 外側Style → 内側Style → 個別指定の順に重ねます。
+
+[テーマとStyleの解決順序](../styling/theme.md) ／ [文字設定の詳細](../styling/typography.md)
 
 ## 主なプロパティ
 
