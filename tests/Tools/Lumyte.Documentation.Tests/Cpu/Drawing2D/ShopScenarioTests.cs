@@ -67,6 +67,9 @@ public sealed class ShopScenarioTests
         clock.Advance(10);
         Assert.Equal(900, clock.Position);
         Assert.False(clock.Playing);
+        clock.Toggle();
+        Assert.True(clock.Playing);
+        Assert.Equal(0, clock.Position);
         Assert.Throws<ArgumentOutOfRangeException>(() => clock.Seek(double.NaN));
         Assert.Throws<ArgumentOutOfRangeException>(() => clock.Advance(-1));
         Assert.Throws<ArgumentOutOfRangeException>(() => clock.SetSpeed(0));

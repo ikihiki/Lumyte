@@ -40,6 +40,8 @@ export async function verifyObservatory({ origin, call, evaluate, wait, ready, c
     await wait(`${current}.Playing && ${current}.Position > 720`, 'observatory playback');
     await seek(900);
     assert.equal((await state(0)).Playing, false);
+    await evaluate(doc + ".querySelector('.timeline button:nth-child(2)').click()");
+    await wait(`${current}.Playing && ${current}.Position < 10`, 'observatory explicit restart from end');
     await evaluate(run + '.click()');
     await ready(0);
     await wait(`${current}.X === 480 && ${current}.Y === 900 && !${current}.Playing`, 'observatory independent reset');

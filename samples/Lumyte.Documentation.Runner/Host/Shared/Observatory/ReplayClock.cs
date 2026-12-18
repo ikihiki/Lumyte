@@ -12,8 +12,16 @@ public sealed class ReplayClock
     /// <summary>Gets the playback multiplier.</summary>
     public double Speed { get; private set; } = 1;
 
-    /// <summary>Starts or pauses the current position.</summary>
-    public void Toggle() => Playing = !Playing && Position < ShopScenario.Duration;
+    /// <summary>Starts or pauses; an explicit play at the end restarts from zero.</summary>
+    public void Toggle()
+    {
+        if (!Playing && Position >= ShopScenario.Duration)
+        {
+            Position = 0;
+        }
+
+        Playing = !Playing;
+    }
 
     /// <summary>Pauses at a clamped finite position.</summary>
     /// <param name="second">Desired scenario second.</param>
