@@ -9,6 +9,13 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <ProjectReference Include="../../../src/Maps/Lumyte.Maps/Lumyte.Maps.csproj" />
+    <ProjectReference Include="../../../src/Maps/Lumyte.Maps.UI/Lumyte.Maps.UI.csproj" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Validation/Lumyte.Graphics.Validation.csproj" />
+    <ProjectReference Include="../../Lumyte.Tests.Fake3D/Lumyte.Tests.Fake3D.csproj" />
+    <ProjectReference Include="../../../src/Core/Lumyte.Memory/Lumyte.Memory.csproj" />
+    <ProjectReference Include="../../../src/Core/Lumyte.Resources.Execution/Lumyte.Resources.Execution.csproj" />
+    <ProjectReference Include="../../Lumyte.Tests.Fake2D/Lumyte.Tests.Fake2D.csproj" />
     <ProjectReference Include="../../../src/Maps/Lumyte.Maps.Http/Lumyte.Maps.Http.csproj" />
     <ProjectReference Include="../../../src/Maps/Lumyte.Maps.Mvt/Lumyte.Maps.Mvt.csproj" />
   </ItemGroup>

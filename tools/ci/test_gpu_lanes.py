@@ -87,14 +87,14 @@ class GpuLaneTests(unittest.TestCase):
         self.assertFalse((root / 'Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.Gpu.csproj').exists())
         self.assertTrue((root / 'Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.csproj').exists())
         self.assertFalse((root / 'UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.Gpu.csproj').exists())
-        blend = (root / 'Maps/Lumyte.Maps.Session.Tests/Cpu/LayerBlendDrawingTests.cs').read_text()
+        blend = (root / 'Maps/Lumyte.Maps.Tests/Cpu/LayerBlendDrawingTests.cs').read_text()
         self.assertEqual(34, blend.count('[InlineData('))
         self.assertIn('[Theory]', blend)
         self.assertIn('new Fake2D()', blend)
         self.assertNotIn('MapGpuTheory', blend)
         svg = (root / 'Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.props').read_text()
         self.assertNotIn('Lumyte.Graphics.Wgpu', svg)
-        self.assertFalse((root / 'Maps/Lumyte.Maps.Session.Tests/Lumyte.Maps.Session.Tests.Gpu.csproj').exists())
+        self.assertFalse((root / 'Maps/Lumyte.Maps.Tests/Lumyte.Maps.Tests.Gpu.csproj').exists())
         self.assertTrue((root / 'Graphics/Lumyte.Graphics.Drawing.Conformance.Tests/Lumyte.Graphics.Drawing.Conformance.Tests.Gpu.csproj').exists())
         self.assertFalse((root / 'UI/Lumyte.UI.Benchmark.Tests/Lumyte.UI.Benchmark.Tests.Gpu.csproj').exists())
         self.assertTrue((root / 'Graphics/Lumyte.Graphics.Presentation.Benchmark.Tests/Lumyte.Graphics.Presentation.Benchmark.Tests.Gpu.csproj').exists())
@@ -114,7 +114,7 @@ class GpuLaneTests(unittest.TestCase):
         self.assertIn('<IsTestProject>false</IsTestProject>', source)
         self.assertIn(project, (ROOT / 'Lumyte.slnx').read_text())
         self.assertFalse((ROOT / 'tests/Shared/Fake2D.cs').exists())
-        for name in ('Maps/Lumyte.Maps.Session.Tests/Lumyte.Maps.Session.Tests.props',
+        for name in ('Maps/Lumyte.Maps.Tests/Lumyte.Maps.Tests.props',
                      'Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.props',
                      'UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.props'):
             with self.subTest(project=name):

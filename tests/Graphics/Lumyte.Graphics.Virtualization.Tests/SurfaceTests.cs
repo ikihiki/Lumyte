@@ -1,6 +1,6 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.Benchmarks.Testing;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Tests.Graphics;
 using Xunit;
 
 namespace Lumyte.Graphics.Virtualization.Tests;
@@ -12,7 +12,7 @@ public sealed class SurfaceTests
     [Fact]
     public void TranslationDoesNotInvalidateImages()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         using var surface = new DrawingVirtualSurface2D<string>(256);
         surface.Update([Request("a", 1, 0)]);
         Publish(device, surface, "a", 1);
@@ -29,7 +29,7 @@ public sealed class SurfaceTests
     [Fact]
     public void StaleResultsStayProducerOwned()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         using var surface = new DrawingVirtualSurface2D<string>(256);
         surface.Update([Request("a", 2, 0)]);
         using DrawingImageReservation2D reservation = surface.TryReserve(256)!;
@@ -45,7 +45,7 @@ public sealed class SurfaceTests
     [Fact]
     public void RetiredFramesRemainInsideTheHardBudget()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         using var surface = new DrawingVirtualSurface2D<string>(256);
         surface.Update([Request("a", 1, 0)]);
         Publish(device, surface, "a", 1);
@@ -64,7 +64,7 @@ public sealed class SurfaceTests
     [Fact]
     public void GenerationsShareProducerAndRetiredFrameCharges()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         var budget = new DrawingImageBudget2D(512);
         using var fallback = new DrawingVirtualSurface2D<string>(budget, 4, 256);
         using var active = new DrawingVirtualSurface2D<string>(budget, 4, 256);
@@ -89,10 +89,10 @@ public sealed class SurfaceTests
     private static DrawingVirtualRequest2D<string> Request(string key, long revision, float x)
         => new(key, revision, new(x, 0, 8, 8), new(0, 0, 100, 100));
 
-    private static IGraphicsTexture Texture(CpuGraphicsDevice device)
+    private static IGraphicsTexture Texture(Fake3D device)
         => device.CreateTexture(new() { Width = 8, Height = 8, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.Sampled });
 
-    private static void Publish(CpuGraphicsDevice device, DrawingVirtualSurface2D<string> surface, string key, long revision)
+    private static void Publish(Fake3D device, DrawingVirtualSurface2D<string> surface, string key, long revision)
     {
         using DrawingImageReservation2D reservation = surface.TryReserve(256)!;
         DrawingVirtualImage2D image = reservation.Publish(Texture(device));

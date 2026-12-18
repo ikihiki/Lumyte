@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <Import Project="../../Maps/Lumyte.Maps.Tests/Lumyte.Maps.Tests.props" />
+  <ItemGroup>
+    <Compile Include="../Lumyte.Graphics.Drawing2D.Tests/Shared/SceneRasterizationGpuTests.TextAtlas.cs;../Lumyte.Graphics.Drawing2D.Tests/Shared/SceneRasterizationGpuTests.AsyncText.cs" />
+    <Compile Include="../../Maps/Lumyte.Maps.Tests/Shared/**/*.cs;Shared/**/*.cs;$(LumyteTestCategory)/**/*.cs" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Drawing2D.RenderGraph/Lumyte.Graphics.Drawing2D.RenderGraph.csproj" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Vulkan/Lumyte.Graphics.Vulkan.csproj" Condition="'$(LumyteTestCategory)' == 'Gpu'" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Wgpu/Lumyte.Graphics.Wgpu.csproj" Condition="'$(LumyteTestCategory)' == 'Gpu'" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Direct3D12/Lumyte.Graphics.Direct3D12.csproj" Condition="'$(LumyteTestCategory)' == 'Gpu'" />
+  </ItemGroup>
+</Project>

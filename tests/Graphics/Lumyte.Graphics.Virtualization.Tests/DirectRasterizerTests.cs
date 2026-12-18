@@ -1,6 +1,6 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.Benchmarks.Testing;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Tests.Graphics;
 using Xunit;
 
 namespace Lumyte.Graphics.Virtualization.Tests;
@@ -13,7 +13,7 @@ public sealed class DirectRasterizerTests
     [Fact]
     public async Task CompletedImageOutlivesWorkerAsync()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         using var scene = new DrawingScene2D();
         var worker = new DirectDrawingTileRasterizer2D(device);
         (IGraphicsTexture image, int regions) = await worker.RenderAsync(scene, 8, 12, TextureFormat.Rgba8Srgb, _ => Task.CompletedTask);
@@ -35,7 +35,7 @@ public sealed class DirectRasterizerTests
     [Fact]
     public async Task OwnedRenderingHonorsImageReservationsAsync()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         using var scene = new DrawingScene2D();
         await using var worker = new DirectDrawingTileRasterizer2D(device);
         var budget = new DrawingImageBudget2D(256);
@@ -63,7 +63,7 @@ public sealed class DirectRasterizerTests
     [Fact]
     public async Task CancelledAdmissionDoesNotSubmitAsync()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         using var scene = new DrawingScene2D();
         await using var worker = new DirectDrawingTileRasterizer2D(device);
         using var cancellation = new CancellationTokenSource();
@@ -84,7 +84,7 @@ public sealed class DirectRasterizerTests
     [Fact]
     public async Task ActiveAdmissionOwnsItsResourcesAsync()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         using var scene = new DrawingScene2D();
         await using var worker = new DirectDrawingTileRasterizer2D(device);
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
