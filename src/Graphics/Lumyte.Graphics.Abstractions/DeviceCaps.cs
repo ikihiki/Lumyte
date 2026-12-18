@@ -70,6 +70,9 @@ public sealed record DeviceCaps
     /// <summary>Gets the maximum compute invocations per workgroup.</summary>
     public uint MaxComputeInvocationsPerWorkgroup { get; init; }
 
+    /// <summary>Gets the available shared memory in bytes per compute workgroup, or zero if unknown.</summary>
+    public uint MaxComputeSharedMemoryBytes { get; init; }
+
     /// <summary>Gets the required GPU buffer copy offset alignment in bytes.</summary>
     public uint CopyBufferOffsetAlignment { get; init; } = 1;
 

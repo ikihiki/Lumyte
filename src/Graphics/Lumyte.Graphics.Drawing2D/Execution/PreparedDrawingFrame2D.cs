@@ -28,6 +28,12 @@ public sealed class PreparedDrawingFrame2D : IDisposable
         _release = release;
     }
 
+    /// <summary>Gets the GPU scanline run count while this frame owns its prepared batches.</summary>
+    public int ScanlineBatchCount => _drawing?.ScanlineBatchCount ?? 0;
+
+    /// <summary>Gets the GPU stroke patch run count while this frame owns its prepared batches.</summary>
+    public int StrokePatchBatchCount => _drawing?.StrokePatchBatchCount ?? 0;
+
     /// <summary>Gets local-content readiness separately from submitted GPU residency.</summary>
     public DrawingPreparationProgress2D PreparationProgress { get; internal set; } = new();
 

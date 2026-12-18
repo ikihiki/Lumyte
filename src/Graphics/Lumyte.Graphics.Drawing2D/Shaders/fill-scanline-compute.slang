@@ -18,10 +18,16 @@ ConstantBuffer<StrokeComputeArguments2D> arguments;
 #endif
 // One workgroup owns a physical row. Only these shared ORs are atomic;
 // the final 16-sample mask has exactly one global writer per pixel.
+#if LUMYTE_SCANLINE_COMPACT
+// Direct batches supply flat row tasks and fit the WebGPU 16 KiB limit.
+groupshared float crossings[1024];
+groupshared int winding[1024];
+#else
 groupshared float crossings[2048];
 groupshared int winding[2048];
-groupshared Atomic<uint> hits[2048];
 groupshared uint4 selectedTask;
+#endif
+groupshared Atomic<uint> hits[2048];
 [shader("compute")]
 [numthreads(128,1,1)]
 void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex)
@@ -69,6 +75,9 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex)
     if(taskIndex>=work.Tasks) return;
     uint padded=work.MaximumPrimitives;
     uint4 task;
+#if LUMYTE_SCANLINE_COMPACT
+    task=asuint(work.Frame.Load(work.First+taskIndex));
+#else
     if((work.Tuning&2)!=0)
     {
         if(lane==0)
@@ -93,6 +102,7 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex)
         task=selectedTask;
     }
     else task=asuint(work.Frame.Load(work.First+taskIndex));
+#endif
 #endif
     uint shape=task.x>>1;
     bool evenOdd=(task.x&1)!=0;
