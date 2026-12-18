@@ -316,14 +316,15 @@ the product/Fake dependency closure transitively. The C# native solution project
 builds products only and no longer collects or lists test roots.
 
 ```bash
-dotnet publish tests/Categories/TestCpu.proj -c Release
+dotnet build tests/Categories/TestCpu.proj -c Release
+dotnet publish tests/Categories/TestCpu.proj -c Release --no-build --no-restore
 ```
 
-The single command restores references, builds them with shared configuration,
-and publishes each root into a separate directory without rebuilding per output
-path. Support publications remain under `_support`; only test references enter
-the generated execution inventory. `--no-build --no-restore` is still available
-for strict packaging-only callers, but CI producers use the self-contained command.
+The preparation stage restores and builds category references with shared
+configuration. CI publication always uses `--no-build --no-restore` and only
+places completed outputs into separate directories. Support publications remain
+under `_support`; only test references enter the generated execution inventory.
+Missing outputs must fail publication rather than trigger restoration or build.
 This is a custom traversal using normal project-reference builds, not a claim
 that MSBuild static `-graphBuild` is supported by the dynamic category discovery.
 

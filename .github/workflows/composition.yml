@@ -102,10 +102,13 @@ jobs:
       shell: bash
       run: |
         dotnet run --project build -c Release --no-build --no-restore -- --target Compile --configuration Release --host-only --ci-native-build
+        dotnet build tests/Categories/TestGpu.proj -c Release -p:GpuBackend=Linux
+        dotnet build tests/Categories/TestCpu.proj -c Release
+        dotnet build tests/Categories/TestIntegration.proj -c Release
     - name: Publish the RID GPU reference graph
       shell: bash
       run: |
-        dotnet publish tests/Categories/TestGpu.proj -c Release -p:GpuBackend=Linux
+        dotnet publish tests/Categories/TestGpu.proj -c Release --no-build --no-restore -p:GpuBackend=Linux
         mkdir -p "$RUNNER_TEMP/prebuilt"
         archive="$RUNNER_TEMP/prebuilt/gpu-linux-x64.tar.gz"
         tar -C artifacts/test-publish -czf "$archive" Gpu
@@ -134,7 +137,7 @@ jobs:
     - name: Publish Cpu test category
       shell: bash
       run: |
-        dotnet publish tests/Categories/TestCpu.proj -c Release
+        dotnet publish tests/Categories/TestCpu.proj -c Release --no-build --no-restore
         mkdir -p "$RUNNER_TEMP/prebuilt"
         bash -eo pipefail -c '
           archive="$RUNNER_TEMP/prebuilt/test-Cpu-linux-x64.tar.gz"
@@ -157,7 +160,7 @@ jobs:
     - name: Publish Integration test category
       shell: bash
       run: |
-        dotnet publish tests/Categories/TestIntegration.proj -c Release
+        dotnet publish tests/Categories/TestIntegration.proj -c Release --no-build --no-restore
         mkdir -p "$RUNNER_TEMP/prebuilt"
         tar -C artifacts/test-publish -czf "$RUNNER_TEMP/prebuilt/test-Integration-linux-x64.tar.gz" Integration
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -679,10 +682,11 @@ jobs:
       shell: bash
       run: |
         dotnet run --project build -c Release --no-build --no-restore -- --target Compile --configuration Release --host-only --ci-native-build
+        dotnet build tests/Categories/TestIntegration.proj -c Release
     - name: Publish Integration test category
       shell: bash
       run: |
-        dotnet publish tests/Categories/TestIntegration.proj -c Release
+        dotnet publish tests/Categories/TestIntegration.proj -c Release --no-build --no-restore
         mkdir -p "$RUNNER_TEMP/prebuilt"
         tar -C artifacts/test-publish -czf "$RUNNER_TEMP/prebuilt/test-Integration-linux-arm64.tar.gz" Integration
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -814,11 +818,13 @@ jobs:
       run: |
         . ./tools/setup/activate.ps1
         Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'Compile', '--configuration', 'Release', '--host-only', '--ci-native-build')
+        Invoke-LumyteCommand dotnet @('build', 'tests/Categories/TestGpu.proj', '-c', 'Release', '-p:GpuBackend=Direct3D12')
+        Invoke-LumyteCommand dotnet @('build', 'tests/Categories/TestIntegration.proj', '-c', 'Release')
     - name: Publish the RID WARP reference graph
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('publish', 'tests/Categories/TestGpu.proj', '-c', 'Release', '-p:GpuBackend=Direct3D12')
+        Invoke-LumyteCommand dotnet @('publish', 'tests/Categories/TestGpu.proj', '-c', 'Release', '--no-build', '--no-restore', '-p:GpuBackend=Direct3D12')
     - name: Archive published WARP test closure
       shell: powershell
       run: |
@@ -860,7 +866,7 @@ jobs:
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('publish', 'tests/Categories/TestIntegration.proj', '-c', 'Release')
+        Invoke-LumyteCommand dotnet @('publish', 'tests/Categories/TestIntegration.proj', '-c', 'Release', '--no-build', '--no-restore')
         New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/prebuilt" | Out-Null
         Invoke-LumyteCommand tar @('-C', 'artifacts/test-publish', '-czf', "$env:RUNNER_TEMP/prebuilt/test-Integration-win-x64.tar.gz", 'Integration')
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -989,6 +995,7 @@ jobs:
       run: |
         . ./tools/setup/activate.ps1
         Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'Compile', '--configuration', 'Release', '--host-only', '--ci-native-build')
+        Invoke-LumyteCommand dotnet @('build', 'tests/Categories/TestIntegration.proj', '-c', 'Release')
     - name: Publish Windows window sample
       shell: powershell
       run: |
@@ -1008,7 +1015,7 @@ jobs:
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('publish', 'tests/Categories/TestIntegration.proj', '-c', 'Release')
+        Invoke-LumyteCommand dotnet @('publish', 'tests/Categories/TestIntegration.proj', '-c', 'Release', '--no-build', '--no-restore')
         New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/prebuilt" | Out-Null
         Invoke-LumyteCommand tar @('-C', 'artifacts/test-publish', '-czf', "$env:RUNNER_TEMP/prebuilt/test-Integration-win-arm64.tar.gz", 'Integration')
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
