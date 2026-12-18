@@ -250,3 +250,5 @@ dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/get
 - [ChartLegend](features/ui/components/chart-legend.md)：系列の色・名前と、線や点の記号を表示します。
 
 - [チャートのzoom／pan入力再生](features/ui/charts/line-chart.md#example-viewport-navigation)：通常のwheel・drag入力と明示的な範囲復帰を4段階で試します。
+- [大量の折れ線データ](features/ui/charts/virtual-data.md#example-virtual-line)：10万点から可視範囲を抽出し、共通の仮想ページキャッシュと間引きを使って描画します。
+- [多数のチャートの仮想スクロール](features/ui/charts/virtual-data.md#example-virtual-chart-list)：1,000行の仮想ListBox内で、行とチャートデータの二段階の仮想化を組み合わせます。
