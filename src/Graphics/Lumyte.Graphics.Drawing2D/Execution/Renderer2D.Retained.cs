@@ -174,7 +174,7 @@ public sealed partial class Renderer2D
                                     {
                                         if (IsBuiltinRenderer(transformed.Commands[index]) && context.RecordResources() is not null)
                                         {
-                                            batches.Add(await PreparedRecordBatch2D.PrepareAsync(context, TakeBuiltinBatch(transformed, ref index, transformed.Commands.Count), cancellationToken).ConfigureAwait(false));
+                                            batches.Add(await PrepareBuiltinAsync(context, transformed, ref index, cancellationToken, frameOptions is null).ConfigureAwait(false));
                                             continue;
                                         }
 

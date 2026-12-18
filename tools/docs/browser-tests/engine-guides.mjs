@@ -77,29 +77,10 @@ export async function verifyEngineGuides({ origin, call, evaluate, wait, ready, 
     await wait(transport + ".querySelector('select').value === '1'", 'Reset also restores playback speed');
 
     await call('Page.navigate', { url: origin + '/interactive/audio/browser/index.html' });
-    async function press(id) {
-        await wait(`document.querySelector('#${id}:enabled')`, 'Audio ' + id + ' ready', origin + '/interactive/audio/browser/');
-        const point = await evaluate(`(() => {
-            const rect = document.getElementById('${id}').getBoundingClientRect();
-            return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-        })()`);
-        await call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
-        for (const type of ['mousePressed', 'mouseReleased']) {
-            await call('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
-        }
-    }
-    await press('loop');
-    for (const [id, label] of [['play','再生中'], ['pause','一時停止中'], ['play','再生中'], ['stop','停止']]) {
-        await press(id);
-        await wait(`document.querySelector('#state').textContent === '${label}'`, 'Audio ' + id);
-    }
-    await press('loop');
-    await press('play');
-    await wait("document.querySelector('#state').textContent === '再生終了'", 'Audio completed');
-    await wait("document.querySelector('#start:enabled')", 'Audio verification ready');
+    await wait("document.querySelector('#start:enabled')", 'Web Audio verification ready', origin + '/interactive/audio/browser/');
+    assert.ok(!await evaluate("document.querySelector('#play, #gain, #loop')"), 'Playback belongs to the audio Playgrounds');
     await call('Runtime.evaluate', { expression: "document.getElementById('start').click()", userGesture: true });
-    assert.equal(await evaluate("document.getElementById('state').textContent"), '停止', 'The verifier closes the player');
-    await wait("document.querySelector('#result').dataset.result", 'Web Audio contract after manual playback');
+    await wait("document.querySelector('#result').dataset.result", 'Web Audio contract');
     assert.equal(await evaluate("document.querySelector('#result').dataset.result"), 'passed', await evaluate("document.querySelector('#result').textContent"));
-    console.log('PASS: coin run, easing and Web Audio player');
+    console.log('PASS: coin run, easing and Web Audio contracts');
 }

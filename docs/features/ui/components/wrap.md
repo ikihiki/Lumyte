@@ -2,9 +2,9 @@
 
 タグなどを幅に収まるだけ一行に並べます。
 
-## 折り返し
+## Playground
 
-`runSpacing` で行の間隔を変えます。
+`runSpacing` で行間を変えます。
 
 <!-- lumyte:example id=try-wrap kind=drawing2d -->
 ```csharp
@@ -27,10 +27,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible initial drawing.");
 }
 ```
-
-## Playground
-
-`runSpacing` で行間を変えます。
 
 ## 見本の補足
 

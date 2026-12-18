@@ -78,7 +78,13 @@ public sealed partial class ControlsGenerator
 
         // The standalone snippet borrows the named resources; the full version
         // shows how the runner opens and disposes them. Keep local path/packet setup.
-        if (result.Expression is ObjectCreationExpressionSyntax factory
+        ExpressionSyntax? creation = result.Expression;
+        if (creation is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "WithInput" } input })
+        {
+            creation = input.Expression;
+        }
+
+        if (creation is ObjectCreationExpressionSyntax factory
             && factory.ArgumentList?.Arguments.Any(a => a.NameColon?.Name.Identifier.ValueText is "texture" or "dispose") == true)
         {
             declarations = full.Substring(statements[0].SpanStart, statements[parameters.Length].SpanStart + full.Length - source.Length - statements[0].SpanStart);

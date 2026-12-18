@@ -2,9 +2,9 @@
 
 価格帯などの下限と上限を選びます。
 
-## 範囲
+## Playground
 
-`value` で下限と上限を指定します。
+`value` で選択範囲の両端を調整できます。
 
 <!-- lumyte:example id=look-range-slider kind=drawing2d -->
 ```csharp
@@ -24,10 +24,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible control.");
 }
 ```
-
-## Playground
-
-`value` で選択範囲の両端を調整できます。
 
 ## テーマ・スタイルのリファレンス
 

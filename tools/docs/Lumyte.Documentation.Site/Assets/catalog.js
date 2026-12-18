@@ -2,7 +2,7 @@
 // pages render the real C# examples. Without JS the ordinary Markdown list remains.
 const pictures = {
     button: ['solid', '保存'], text: ['label', '春の便り'], image: ['landscape', '☀'],
-    icon: ['label', '★'], rectangle: ['solid', ''], separator: ['rule', ''],
+    'map-view': ['map-view', ''], icon: ['label', '★'], rectangle: ['solid', ''], separator: ['rule', ''],
     'busy-indicator': ['label', '◌ 読み込み中'], 'progress-bar': ['meter', ''],
     'line-chart': ['label', '▁▃▂▆▄▇'], 'scatter-chart': ['label', '· •  · •'],
     'chart-scale': ['layers', 'X / Y'], 'line-plot': ['label', '╱╲╱'],
@@ -115,11 +115,20 @@ if (article && location.pathname.startsWith('/guides/ui/')) {
     }
 }
 
-// Shared links used to point to application examples on the component page.
-// Only follow the local guide link for an example no longer present here.
-function followMovedExample() {
-    if (!article?.classList.contains('component-doc') || !/^#example-[a-z0-9-]+$/.test(location.hash)
-        || document.getElementById(location.hash.slice(1))) return;
+// Keep old bookmarks useful without loading the removed examples or starting Wasm.
+async function followMovedExample() {
+    const path = /^\/guides\/(ui\/[a-z0-9/-]+)\/(?:index\.html)?$/.exec(location.pathname);
+    const id = /^#example-([a-z0-9-]+)$/.exec(location.hash);
+    if (!article || !path || !id || document.getElementById(id[0].slice(1))) return;
+    const { replacementFor } = await import('/interactive/replaced-examples.js');
+    if (location.hash !== id[0]) return;
+    const replacement = replacementFor('features/' + path[1] + '.md#' + id[1]);
+    if (replacement) {
+        const target = new URL(replacement, location.origin);
+        location.replace(target.pathname + location.search + target.hash);
+        return;
+    }
+    if (!article.classList.contains('component-doc')) return;
     const link = article.querySelector('a[href^="/guides/ui/"][href*="#example-"]');
     if (!link || link.origin !== location.origin || link.pathname === location.pathname) return;
     location.replace(link.pathname + location.search + location.hash);
@@ -179,10 +188,11 @@ function drawingGallery() {
             caption.textContent = item.textContent.slice(link.textContent.length).replace(/^\s*—\s*/, '');
             link.append(caption);
             item.replaceChildren(link);
-            if (motion && !motionPosters.has(slug)) {
+            const note = motion && !motionPosters.has(slug) && '数値で試す ・ WebGPU 不要';
+            if (note) {
                 const badge = document.createElement('span');
-                badge.textContent = '数値で試す ・ WebGPU 不要';
-                badge.className = 'motion-steps';
+                badge.className = 'drawing-note';
+                badge.textContent = note;
                 link.prepend(badge);
                 continue;
             }

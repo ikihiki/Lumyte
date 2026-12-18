@@ -31,14 +31,22 @@ async function createRuntime() {
         controls: key => JSON.parse(drawing.Controls('playground:' + key)),
         async drawing(key, context) {
             const id = ++nextId;
-            // Only the animation host explicitly requests a surface-free session.
-            await serialize(() => context === null
-                ? drawing.OpenMotion(id, key)
+            const vector = typeof context?.fill === 'function';
+            async function render(result) {
+                const json = await result;
+                if (!vector) return json;
+                const state = JSON.parse(json);
+                paintPaths(context, JSON.parse(state._vector));
+                delete state._vector;
+                return JSON.stringify(state);
+            }
+            await serialize(() => context === null || vector
+                ? drawing.OpenVector(id, key)
                 : drawing.OpenAsync(id, key, module, context));
             return {
                 input: (...args) => serialize(() => drawing.InputAsync(id, ...args)),
-                interact: (...args) => serialize(() => drawing.InteractAsync(id, ...args)),
-                play: (...args) => serialize(() => drawing.PlayAsync(id, ...args)),
+                interact: (...args) => serialize(() => render(drawing.InteractAsync(id, ...args))),
+                play: (...args) => serialize(() => render(drawing.PlayAsync(id, ...args))),
                 stop: () => serialize(() => drawing.Stop(id)),
             };
         },
@@ -71,4 +79,36 @@ async function createRuntime() {
             };
         },
     };
+}
+
+// Paint only the geometry of the recorded commands. Never insert source SVG
+// into the document or reimplement the map's camera and layout here.
+function paintPaths(context, shapes) {
+    const {width, height} = context.canvas;
+    function place(shape) {
+        context.setTransform(width / 320, 0, 0, height / 180, 0, 0);
+        context.transform(...shape.Matrix);
+        return new Path2D(shape.Path);
+    }
+    context.clearRect(0, 0, width, height);
+    for (const shape of shapes) {
+        context.save();
+        try {
+            for (const clip of shape.Clips) context.clip(place(clip), clip.Rule);
+            const path = place(shape);
+            if (shape.Width > 0) {
+                context.strokeStyle = shape.Color;
+                context.lineWidth = shape.Width;
+                context.lineJoin = shape.Join;
+                context.lineCap = shape.Cap;
+                context.miterLimit = shape.Miter;
+                context.stroke(path);
+            } else {
+                context.fillStyle = shape.Color;
+                context.fill(path, shape.Rule);
+            }
+        } finally {
+            context.restore();
+        }
+    }
 }

@@ -2,9 +2,9 @@
 
 背景の上にラベルなどを重ねます。
 
-## 重ね合わせ
+## Playground
 
-`Align.Center()` で文字を中央に置きます。
+`Align.Center()` で文字を中央に置きます。`width` と `height` で表示領域を変えます。
 
 <!-- lumyte:example id=try-panel kind=drawing2d -->
 ```csharp
@@ -26,10 +26,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible initial drawing.");
 }
 ```
-
-## Playground
-
-`width` と `height` で表示領域を変えます。
 
 ## 見本の補足
 

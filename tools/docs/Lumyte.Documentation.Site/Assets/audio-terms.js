@@ -1,7 +1,7 @@
 // Shared by the audio guide filter and search worker.
 const audioTerms = {
     'audio': ['オーディオ', '音声', 'Audio', 'オーディオシステム', 'Lumyte.Audio'],
-    'audio/lessons/first': ['効果音', '最初の効果音', 'コイン音', '音を鳴らす', '効果音を鳴らす', 'IAudioDevice', '音を出す', '音声を再生'],
+    'audio/lessons/first': ['効果音', '最初の効果音', 'コイン音', '音を鳴らす', '効果音を鳴らす', 'IAudioDevice', '音を出す', '音声を再生', '音声を再生する'],
     'audio/lessons/clips': ['IAudioClip', 'IAudioVoice', 'CreateVoice', 'CreateClip', 'クリップ', 'ボイス', '音源の共有', 'クリップとボイス'],
     'audio/lessons/pcm': ['PCM', 'サンプルレート', 'AudioFormat', 'SampleRate', 'FrameCount', '周波数', '音の高さ', '再生時間'],
     'audio/lessons/stereo': ['ステレオ', 'モノラル', 'インターリーブ', 'Channels', '左右', 'チャンネル', 'パン'],
@@ -17,7 +17,7 @@ const audioTerms = {
     'audio/lessons/pool': ['ボイスプール', '上限', 'maxVoices', 'Voice pool', '発音数', '再利用', '同時発音数'],
     'audio/lessons/crossfade': ['音声 クロスフェード', 'フェードイン', 'フェードアウト', '曲の切り替え', 'Crossfade', '音楽の切り替え'],
     'audio/lessons/game': ['ポーズメニューの音', '決定音', 'ゲームの音', 'ゲーム音声', 'BGMの再開', 'メニュー音', 'ゲーム連携'],
-    'audio/browser': ['音声を再生する', 'Web Audio', 'WebAudio', 'WebAudioDevice', '音が出ない', 'ResumeOutputAsync', 'AudioContext'],
+    'audio/browser': ['Web Audio の自動検証', 'Web Audio', 'WebAudio', 'WebAudioDevice', '音が出ない', 'ResumeOutputAsync', 'AudioContext'],
     'audio/openal': ['OpenAL', 'OpenALDevice', 'OpenAL Soft'],
     'audio/resources': ['音声リソース', 'AudioClipStage', 'AudioDecodeStage', 'AudioResourceRuntime', 'ResourceLease<AudioClip>', '音源の読み込み', '音を読み込む'],
     'audio/recovery': ['音声の復旧', 'AudioOutputState', '音声デバイス', 'RecoverAsync', '出力の復旧', 'Suspended'],

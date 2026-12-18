@@ -2,9 +2,9 @@
 
 押すたびに選択と解除を切り替えます。
 
-## 選択状態
+## Playground
 
-`isChecked` で選択状態を指定します。
+`isChecked` で左のボタンの状態を変えます。
 
 <!-- lumyte:example id=look-toggle-button kind=drawing2d -->
 ```csharp
@@ -28,10 +28,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible control.");
 }
 ```
-
-## Playground
-
-`isChecked` で左のボタンの状態を変えます。
 
 ## テーマ・スタイルのリファレンス
 

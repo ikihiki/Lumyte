@@ -2,9 +2,11 @@
 
 数値の組を線で結び、推移を比較します。
 
-## 線の太さ
+## Playground
 
-`strokeWidth` で線の太さを変えます。
+`strokeWidth` で線の太さを変えます。`navigation`を有効にすると、
+`navigation.panAxes`／`navigation.zoomAxes`で対象軸、`navigation.zoomSensitivity`でホイール感度を変更できます。
+変更した設定は見本とC#コードへ反映されます。初期状態はAPIと同じくNavigation無効です。
 
 <!-- lumyte:example id=try-line-chart kind=drawing2d -->
 ```csharp
@@ -32,6 +34,11 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible initial drawing.");
 }
 ```
+
+プレビュー上でドラッグ・ホイール・1本指pan・2本指pinchを試せます。
+範囲変更後は`onViewportChanged`の通知をプレビューの下に表示します。
+「表示範囲を戻す」はControlsの設定を保ったまま初期範囲へ戻し、
+「リセット」は設定と表示を見本の初期状態へ戻します。Touch操作はTouch入力を送れる環境で利用してください。
 
 ## 軸と凡例を付ける
 
@@ -113,17 +120,6 @@ Touchでは1本指でpan、2本指でpinchできます。片方を離すと残�
 更新には新しい系列を渡します。複数Chartの範囲を同期するときは同じSignalを渡します。
 選択中の観測値はmounted `LineChartElement.Selection`から参照できます。
 選択を外部へ通知するイベントはありません。
-
-## Playground
-
-Controlsは部品の引数から自動生成されます。`navigation`を有効にすると、
-`navigation.panAxes`／`navigation.zoomAxes`で対象軸、`navigation.zoomSensitivity`でホイール感度を変更できます。
-変更した設定は見本とC#コードへ反映されます。初期状態はAPIと同じくNavigation無効です。
-
-プレビュー上でドラッグ・ホイール・1本指pan・2本指pinchを試せます。
-範囲変更後は`onViewportChanged`の通知をプレビューの下に表示します。
-「表示範囲を戻す」はControlsの設定を保ったまま初期範囲へ戻し、
-「リセット」は設定と表示を見本の初期状態へ戻します。Touch操作はTouch入力を送れる環境で利用してください。
 
 ## 主なプロパティ
 

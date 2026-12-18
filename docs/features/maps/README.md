@@ -1,6 +1,6 @@
 # 地図を動かす：同梱データから東京駅周辺へ
 
-[ブラウザー版を実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/maps/browser/index.html) ／ [地図：ブラウザーで表示する](browser.md)
+[地図の配色と線幅](../graphics/drawing2d/map.md) ／ [パンとズーム](../ui/map-view.md) ／ [ズーム別のタイル切り替え](browser.md)
 
 ブラウザー版は同梱の小さな地図データを使うので、外部サービスのキーは不要です。下のローカル版とは実行環境が異なります。
 
@@ -12,7 +12,7 @@
 2. 手元に[開発環境](../../development-environment.md)があれば、下の `desktop` で同じ操作を試します。`headless` はウィンドウを出さず処理だけを検証します。
 3. 実在する場所を表示したい場合だけ、[実地図の手順](openfreemap.md)に進みます。
 
-タイルの取得と表示には[リソース](../resources/README.md)、重ねる部品には[レイアウト](../ui/layout.md)を使います。
+[2D で地図を描く](../graphics/drawing2d/map.md) ／ [UI に地図を置く](../ui/map-view.md) ／ [タイルとリソース](../resources/README.md) ／ [部品のレイアウト](../ui/layout.md)
 
 ```sh
 dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless

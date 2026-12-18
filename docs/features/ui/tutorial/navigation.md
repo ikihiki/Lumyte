@@ -6,25 +6,7 @@
 
 ## 操作と結果
 
-通知をオンにして「確認へ」→「戻る」。値が残っています。「取り消す」でオフへ戻します。次は音楽を変え、「確認へ」→「保存」を押します。
-
-<!-- lumyte:example id=settings-navigation kind=drawing2d -->
-```csharp
-var settings = new SettingsScreen();
-return UiPreview.WithText(settings.Build);
-```
-
-<!-- lumyte:verify -->
-```csharp
-if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
-foreach (var point in new System.Numerics.Vector2[] { new(32, 51), new(55, 150), new(212, 119), new(212, 150), new(270, 115), new(55, 150), new(58, 119) })
-{
-    example.MovePointer(point);
-    example.Click();
-    if (example.Record().Count == 0) throw new InvalidOperationException("Missing drawing after input.");
-}
-if (example.Snapshot.Revision != 7) throw new InvalidOperationException("Not all controls responded.");
-```
+[設定画面の完成版](../tutorial.md#example-settings-tour)で通知をオンにして、「確認へ」→「戻る」を押します。値が残っていることを確認したら、「取り消す」でオフへ戻します。次は音楽を変え、「確認へ」→「保存」を押します。
 
 ## コードの読み方
 

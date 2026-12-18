@@ -74,7 +74,7 @@ export async function verifyAnimationGuides({ origin, call, evaluate, wait, read
             'Animated lesson posters');
     }
     assert.equal(await evaluate("document.querySelectorAll('.drawing-grid li').length"), 22);
-    assert.equal(await evaluate("document.querySelectorAll('.motion-steps').length"), 9);
+    assert.equal(await evaluate("document.querySelectorAll('.drawing-note').length"), 9);
     assert.equal(await evaluate("document.querySelectorAll('article iframe').length"), 0);
     await evaluate(`(() => {
         const filter = document.querySelector('article input[type=search]');
