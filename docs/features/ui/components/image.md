@@ -2,9 +2,9 @@
 
 準備済みの画像を表示します。
 
-## 読み込み待ち
+## Playground
 
-`placeholderSize` で画像の領域を確保します。
+`placeholderSize` で画像の領域を確保します。`height` で読み込み待ちの領域の高さを変えます。
 
 <!-- lumyte:example id=try-image kind=drawing2d -->
 ```csharp
@@ -29,11 +29,7 @@ if (example.Record().Count == 0)
 }
 ```
 
-## Playground
-
-`height` で読み込み待ちの領域の高さを変えます。
-
-## 見本の補足
+## 読み込み待ち
 
 画像を読み込む前でも、2本の線の間に高さ48の領域を予約できます。この例はネットワークや画像ファイルに依存しません。
 

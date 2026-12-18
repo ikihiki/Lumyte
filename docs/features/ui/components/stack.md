@@ -2,9 +2,9 @@
 
 設定の項目を順番に並べます。
 
-## 間隔
+## Playground
 
-`spacing` で項目の間隔を指定します。
+`spacing` で項目の間隔を指定します。`orientation` で並べる方向を選びます。
 
 <!-- lumyte:example id=try-stack kind=drawing2d -->
 ```csharp
@@ -26,10 +26,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible initial drawing.");
 }
 ```
-
-## Playground
-
-`orientation` で並べる方向を選びます。
 
 ## 見本の補足
 

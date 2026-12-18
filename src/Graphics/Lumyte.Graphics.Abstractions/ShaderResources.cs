@@ -25,6 +25,8 @@ public class ShaderResources
     /// <summary>Gets a value indicating whether this set's references can be read, including during preparation callbacks.</summary>
     public bool IsReady => _reservation.IsMaterialized;
 
+    internal ArgumentTableReservation Reservation => _reservation;
+
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is ShaderResources other && ReferenceEquals(_reservation, other._reservation);
 
@@ -250,8 +252,6 @@ public class ShaderResources
         encoder.SetArguments(in arguments, rootParameter, shaderTypeName);
         encoder.Dispatch(x, y, z);
     }
-
-    internal bool Uses(ArgumentTableReservation reservation) => ReferenceEquals(_reservation, reservation);
 
     /// <summary>Validates this reservation and selects its render bindings without recapturing root values.</summary>
     /// <param name="encoder">The native encoder.</param>

@@ -12,12 +12,22 @@ internal sealed partial class Playground
 
     internal void ResetObservations() => _observations.Clear();
 
-    internal string Snapshot(DrawingExample2D example)
+    internal string Snapshot(DrawingExample2D example, VectorShape[]? shapes = null)
     {
+        if (shapes is not null && example.AcceptsInput)
+        {
+            _captureDrawing?.Invoke();
+        }
+
         var state = new Dictionary<string, string?>(_values.Peek(), StringComparer.Ordinal)
         {
             ["_acceptsInput"] = example.AcceptsInput ? "true" : "false",
         };
+        if (shapes is not null)
+        {
+            state["_vector"] = JsonSerializer.Serialize(shapes, BrowserJsonContext.Default.VectorShapeArray);
+        }
+
         foreach (KeyValuePair<string, string?> observation in _observations)
         {
             state[observation.Key] = observation.Value;

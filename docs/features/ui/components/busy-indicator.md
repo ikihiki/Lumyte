@@ -2,9 +2,9 @@
 
 進行中の処理を示します。
 
-## 表示色
+## Playground
 
-`color` で処理中のマークの色を変えます。
+`color` で読み込み表示の色を変えます。
 
 <!-- lumyte:example id=try-busy-indicator kind=drawing2d -->
 ```csharp
@@ -23,10 +23,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible initial drawing.");
 }
 ```
-
-## Playground
-
-`color` で読み込み表示の色を変えます。
 
 ## 見本の補足
 

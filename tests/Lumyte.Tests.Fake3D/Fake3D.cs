@@ -75,6 +75,7 @@ public sealed class Fake3D : IGraphicDevice, IDisposable
      MaxSamplersPerStage = 4096,
      MaxStorageBuffersPerStage = 4096,
      MaxComputeInvocationsPerWorkgroup = 1024,
+     MaxComputeSharedMemoryBytes = 32768,
      MaxComputeWorkgroupsPerDimension = 65535,
      MaxComputeWorkgroupSizeX = 1024,
      MaxComputeWorkgroupSizeY = 1024,

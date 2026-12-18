@@ -120,15 +120,16 @@ internal sealed partial class Build
         await ProcessRunner.RunAsync(cargo, [$"+{selected}", "test", "--manifest-path", manifest, "--locked", "--target-dir", Path.Combine(output, "cargo")], root, environment).ConfigureAwait(false);
     }
 
-    private async Task BuildAsync(bool wasm)
+    private async Task BuildAsync(bool wasm, bool svg = false)
     {
         string root = RepositoryDirectory;
         string selected = Toolchain ?? (wasm ? WasmToolchain : NativeToolchain);
-        string output = Path.GetFullPath(Output ?? Path.Combine(root, "artifacts", "text-parley", wasm ? "wasm" : "native"));
-        string manifest = Path.Combine(root, "native", "lumyte_text_parley", "Cargo.toml");
+        string crate = svg ? "lumyte_svg_usvg" : "lumyte_text_parley";
+        string output = Path.GetFullPath(Output ?? Path.Combine(root, "artifacts", svg ? "svg-usvg" : "text-parley", wasm ? "wasm" : "native"));
+        string manifest = Path.Combine(root, "native", crate, "Cargo.toml");
         if (!File.Exists(manifest))
         {
-            throw new FileNotFoundException("The repository root does not contain the Parley Cargo manifest.", manifest);
+            throw new FileNotFoundException($"The repository root does not contain the {crate} Cargo manifest.", manifest);
         }
 
         if ((Cargo is null) != (Rustc is null))
@@ -165,8 +166,9 @@ internal sealed partial class Build
         {
             await ConfigureWasmAsync(root, environment).ConfigureAwait(false);
             arguments.AddRange(["rustc", "-Zbuild-std=std,panic_abort", "--target", "wasm32-unknown-emscripten", "--crate-type", "staticlib"]);
-            source = Path.Combine(cargoOutput, "wasm32-unknown-emscripten", "release", "liblumyte_text_parley.a");
-            destination = Path.Combine(output, "liblumyte_text_parley.a");
+            source = Path.Combine(cargoOutput, "wasm32-unknown-emscripten", "release", $"lib{crate}.a");
+            // The Wasm loader indexes imports by the archive stem, including any "lib" prefix.
+            destination = Path.Combine(output, svg ? "lumyte_svg_usvg.a" : "liblumyte_text_parley.a");
         }
         else
         {

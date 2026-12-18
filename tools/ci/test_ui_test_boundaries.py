@@ -82,7 +82,8 @@ class UiTestBoundaryTests(unittest.TestCase):
         folder = UI / 'Lumyte.UI.Charts.Tests'
         self.assertIn('Lumyte.Tests.Fake2D.csproj', (folder / 'Lumyte.UI.Charts.Tests.csproj').read_text())
         for path in (folder / 'Cpu').glob('*.cs'):
-            self.assertNotIn('.Commands', path.read_text(), str(path))
+            for internal_api in ('.Commands', 'IDrawingSceneSource2D', 'DrawingSceneEntry2D'):
+                self.assertNotIn(internal_api, path.read_text(), str(path))
 
     def test_image_layer_composition_uses_direct_drawing(self):
         folder = ROOT / 'src/UI/Lumyte.UI.Application'

@@ -130,3 +130,5 @@ retainedの折れ線は同じ倍率のpanで命令を再利用しますが、zoo
 大量点の間引きや性能保証を追加する機能ではありません。
 
 [ChartNavigationの定義](../../../../src/UI/Lumyte.UI.Charts/ChartNavigation.cs) ／ [ChartNavigationAxesの定義](../../../../src/UI/Lumyte.UI.Charts/ChartNavigationAxes.cs) ／ [チャートAPIリファレンス](reference.md)
+
+大量データのpan／zoomには、[仮想データページと間引き](virtual-data.md)を組み合わせられます。

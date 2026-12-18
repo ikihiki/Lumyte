@@ -30,17 +30,17 @@ internal readonly record struct MotionShape(bool Circle, float X, float Y, float
         return shapes;
     }
 
-    private static MotionShape Rectangle(Rect2D rect, float radius, PaintGraph2D paint) =>
-        new(false, rect.X, rect.Y, rect.Width, rect.Height, radius, FillColor(paint));
-
-    private static string FillColor(PaintGraph2D paint)
+    internal static string FillColor(PaintGraph2D paint)
     {
         if (paint.Root is not SolidPaintNode2D solid)
         {
-            throw new NotSupportedException("The motion preview requires solid fills.");
+            throw new NotSupportedException("The vector preview requires solid colors.");
         }
 
         SRgba<float> color = solid.Color;
         return FormattableString.Invariant($"rgba({color.R * 255},{color.G * 255},{color.B * 255},{color.A})");
     }
+
+    private static MotionShape Rectangle(Rect2D rect, float radius, PaintGraph2D paint) =>
+        new(false, rect.X, rect.Y, rect.Width, rect.Height, radius, FillColor(paint));
 }

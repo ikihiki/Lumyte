@@ -357,15 +357,19 @@ async function verify() {
     await call('Page.navigate', {url:origin+'/guides/ui/components/'});
     await wait(`document.querySelector('.component-count') && !document.querySelector('#search-query').disabled`, 'UI catalog and search');
     const entries = await evaluate(`[...document.querySelectorAll('.component-grid a')].map(a => a.pathname)`);
-    assert.equal(entries.length, 49, 'All UI components are listed');
+    assert.equal(entries.filter(path => path.startsWith('/guides/ui/components/')).length, 49, 'All standard UI components are listed');
+    assert.ok(entries.includes('/guides/ui/map-view/'));
     assert.ok(entries.includes('/guides/ui/components/button/'));
     assert.equal(new Set(entries).size, entries.length, 'Each component appears once');
-    await evaluate(`(() => {
-        const filter = document.querySelector('article input[type=search]');
-        filter.value = '音量';
-        filter.dispatchEvent(new Event('input'));
-    })()`);
-    assert.ok(await evaluate(`document.querySelector('.component-grid li:not([hidden]) a').pathname.endsWith('/slider/')`));
+    for (const [term, path] of [['音量', '/guides/ui/components/slider/'], ['地図', '/guides/ui/map-view/'], ['MAP', '/guides/ui/map-view/'], ['MapView', '/guides/ui/map-view/']]) {
+        const first = await evaluate(`(() => {
+            const filter = document.querySelector('article input[type=search]');
+            filter.value = ${JSON.stringify(term)};
+            filter.dispatchEvent(new Event('input'));
+            return document.querySelector('.component-grid li:not([hidden]) a')?.pathname;
+        })()`);
+        assert.equal(first, path, term);
+    }
     const componentQueries = [
         ['ボタン','button'], ['Button','button'], ['チェックボックス','check-box'], ['ラジオボタン','radio-group'],
         ['すいっち','switch'], ['ｽﾗｲﾀﾞｰ','slider'], ['音量 確定','slider'], ['トースト','toast'],
@@ -373,7 +377,7 @@ async function verify() {
     for (const [term, route] of [
         ...componentQueries.map(([term, slug]) => [term, 'ui/components/' + slug]),
         ['状態を残す','ui/concepts/lifecycle'], ['状態の共有','ui/concepts/sharing'], ['商品検索','ui/tutorial/products'],
-        ['音を鳴らす','audio/lessons/first'], ['効果音','audio/lessons/first'], ['Web Audio','audio/browser'],
+        ['音声を再生する','audio/lessons/first'], ['音を鳴らす','audio/lessons/first'], ['効果音','audio/lessons/first'], ['Web Audio','audio/browser'],
         ['オーディオ','audio'], ['音声 シーク','audio/lessons/seek'], ['音声 ループ','audio/lessons/loop'],
         ['BGM','audio/lessons/mixer'], ['SetBusGain','audio/lessons/mixer'], ['ボイスプール','audio/lessons/pool'],
         ['音声 クロスフェード','audio/lessons/crossfade'], ['WaveAudioDecoder','audio/lessons/wave'],
@@ -395,6 +399,9 @@ async function verify() {
         ['フォールバック','graphics/drawing2d/text-fonts'], ['折り返し','graphics/drawing2d/text-wrap'],
         ['字間','graphics/drawing2d/text-spacing'], ['縁取り','graphics/drawing2d/text-run'],
         ['キャレット','graphics/drawing2d/text-selection'], ['MTSDF','graphics/drawing2d/text-quality'],
+        ['SVG','graphics/drawing2d/svg'], ['SvgDocument2D','graphics/drawing2d/svg'],
+        ['MAP','graphics/drawing2d/map'], ['2D 地図','graphics/drawing2d/map'],
+        ['MapView','ui/map-view'], ['UI 地図','ui/map-view'], ['地図 パン','ui/map-view'], ['地図 タイル切り替え','maps/browser'],
         ['RenderGraph','graphics/render-graph'], ['シェーダー','graphics/shaders'],
         ['メモリ管理','execution/ownership'], ['完了通知','pipelines/overview'], ['バッファの返却','execution/overview'],
         ['イージング','animation/easing'], ['東京駅','maps/openfreemap'], ['スプライト','graphics/rendering'],
@@ -437,7 +444,8 @@ async function verify() {
         await wait(`document.querySelector('.lesson-answer[open] #example-${example} .example-header')`, page + ' solution deep link');
     }
     await call('Page.navigate', {url:origin+'/guides/ui/tutorial/launch/'});
-    await wait(`document.querySelector('#example-settings-launch .example-header')`, 'settings tutorial');
+    await wait("document.querySelector('article a[href$=\"?settings\"]')", 'settings application', tutorial + 'launch/');
+    assert.ok(!await evaluate("document.querySelector('#example-settings-launch')"), 'Use the real host in the launch chapter');
     assert.ok(await evaluate(`document.querySelector('details.lesson-source:not([open]) code')?.textContent.includes('class SettingsScreen')`));
     assert.ok(await evaluate(`!document.querySelector('article a[href$="?settings"]').closest('details')`));
     assert.equal(await evaluate(`document.querySelector('article a[href$="?settings"]')?.href`),
@@ -605,9 +613,9 @@ async function verify() {
     await wait(`${frame(0)}.contentWindow.documentationState.Revision===1`, 'UI pointer input');
     const after = (await capture(0, 'button-after'))(40, 30);
     assert.ok(after[0]>240 && Math.abs(after[1]-165)<=3 && after[2]<10, 'Button turns orange: ' + after);
-    await call('Page.navigate', {url:tutorial+'launch/'});
-    await wait(`document.querySelector('#example-settings-launch .example-header')`, 'shared settings screen');
-    await evaluate(`document.querySelector('#example-settings-launch button[data-example-src]').click()`);
+    await call('Page.navigate', {url:tutorial+'navigation/#example-settings-navigation'});
+    await wait("location.hash === '#example-settings-tour' && document.querySelector('#example-settings-tour .example-header')", 'shared settings screen', tutorial);
+    await evaluate(`document.querySelector('#example-settings-tour button[data-example-src]').click()`);
     await ready(0);
     const initial = await capture(0, 'settings-saved');
     const saved = initial(20, 145);
@@ -658,18 +666,35 @@ async function verify() {
     assert.deepEqual(returned(12, 80), selectedRow(12, 80), 'Keep the selected product');
     assert.ok(listTextPixels(returned) >= textPixels * 0.95, 'Keep the labels after repeatedly rebuilding the list');
 
+    // Bookmarked article anchors and standalone runner URLs must still open a usable editor.
+    for (const [old, slug] of [
+        ['/guides/ui/components/button/#example-look-basic', 'button'],
+        ['/interactive/index.html?kind=drawing2d&example=features%2Fui%2Fcomponents%2Fslider.md%23look-vertical', 'slider'],
+    ]) {
+        const page = origin + '/guides/ui/components/' + slug + '/';
+        await call('Page.navigate', { url: origin + old });
+        await wait("location.hash === '#playground' && document.querySelector('.playground')", 'Retired swatch → ' + slug, page);
+    }
+    await call('Page.navigate', { url: origin + '/guides/ui/components/stack/' });
+    await wait("document.querySelector('#example-try-stack .playground')", 'Single Stack Playground', origin + '/guides/ui/components/stack/');
+    if (process.argv.includes('--capture-previews')) {
+        await wait("document.querySelector('#example-try-stack .pg-source code')", 'Editable Stack source');
+        assert.ok(!await evaluate("document.querySelector('#example-try-stack > pre')"), 'Retire the static copy only after editor initialization');
+    }
+
     for (const component of ['button', 'switch', 'check-box', 'slider']) {
         await call('Page.navigate', {url:origin+'/guides/ui/components/'+component+'/'});
-        await wait("document.querySelectorAll('.swatch').length===5 && document.readyState==='complete'", component + ' swatches');
-        assert.ok(await evaluate(`[...document.querySelectorAll('.swatch')].every((card, i) =>
+        const comparisons = component === 'slider' ? 3 : 4;
+        await wait(`document.querySelectorAll('.swatch').length===${comparisons} && document.readyState==='complete'`, component + ' comparisons');
+        assert.ok(await evaluate(`[...document.querySelectorAll('.swatch')].every(card =>
             !card.querySelector('pre').checkVisibility() && !card.querySelector('iframe, .example-preview-header')
-            && (i === 0 || card.previousElementSibling.querySelector('code')))`), 'Code hidden and property captions visible');
+            && card.previousElementSibling.querySelector('code'))`), 'Code hidden and property captions visible');
         assert.equal(await evaluate("document.querySelector('article').textContent.includes('Signal.Create')"), false);
         await evaluate("document.querySelector('.swatch-code').click()");
         assert.ok(await evaluate("document.querySelector('.swatch pre').checkVisibility()"));
         await evaluate("document.querySelector('.swatch-code').click()");
         if (process.argv.includes('--capture-previews')) {
-            await wait("document.querySelectorAll('.swatch img').length===5 && [...document.querySelectorAll('.swatch img')].every(i=>i.naturalWidth===320)", component + ' posters');
+            await wait(`document.querySelectorAll('.swatch img').length===${comparisons} && [...document.querySelectorAll('.swatch img')].every(i=>i.naturalWidth===320)`, component + ' posters');
             const swatches = await evaluate(`[...document.querySelectorAll('.swatch img')].map(image => {
                 const clip = image.closest('.example-preview').getBoundingClientRect();
                 const rect = image.getBoundingClientRect();
@@ -691,15 +716,18 @@ async function verify() {
             assert.equal(await evaluate('globalThis.documentationDeviceCount || 0'), 0);
         }
         if (component === 'switch') {
-            await evaluate("document.querySelector('#example-look-basic button[data-example-src]').click()");
+            await evaluate("document.querySelector('#example-look-size button[data-example-src]').click()");
             await ready(0);
             assert.equal((await state(0)).Revision, 1, 'First activation reaches the C# switch');
-            await evaluate("document.querySelector('.swatch-code').click()");
+            await evaluate(`(() => {
+                const id = document.querySelector('#example-look-size .example-code').id;
+                document.querySelector('.swatch-code[aria-controls="' + id + '"]').click();
+            })()`);
             await click(0, 'canvas', 160, 90);
             await wait(`${frame(0)}.contentWindow.documentationState.Revision===2`, 'second switch click');
-            await evaluate("document.querySelector('#example-look-basic .example-stop').click()");
-            await wait("!document.querySelector('#example-look-basic iframe')", 'restore swatch');
-            assert.equal(await evaluate("document.querySelector('#example-look-basic .example-placeholder').hidden"), false);
+            await evaluate("document.querySelector('#example-look-size .example-stop').click()");
+            await wait("!document.querySelector('#example-look-size iframe')", 'restore swatch');
+            assert.equal(await evaluate("document.querySelector('#example-look-size .example-placeholder').hidden"), false);
         }
         await verifyPlayground(component);
     }

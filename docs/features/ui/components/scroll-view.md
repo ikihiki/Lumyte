@@ -2,9 +2,9 @@
 
 決まった大きさの枠で長い内容を表示します。
 
-## 表示範囲
+## Playground
 
-`height` で見える範囲を決めます。
+`height` で表示領域の高さを変えます。
 
 <!-- lumyte:example id=look-scroll-view kind=drawing2d -->
 ```csharp
@@ -26,10 +26,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible control.");
 }
 ```
-
-## Playground
-
-`height` で表示領域の高さを変えます。
 
 ## テーマ・スタイルのリファレンス
 

@@ -6,15 +6,16 @@
 
 - **ゲーム**：[完成版を遊ぶ](features/game/README.md) → [時間と移動](features/game/movement.md) → [当たり判定と得点](features/game/collection.md) → [ポーズと再開](features/game/worlds.md)
 - **入力**：[キー割り当て](features/input/README.md) → [入力モニター](features/input/monitor.md) → [WASD で移動](features/input/movement.md) → [長押しでチャージ](features/input/hold.md) → [キー設定を保存](features/input/settings.md)
-- **UI**：[最初のボタン](features/ui/getting-started.md) → [設定画面](features/ui/tutorial.md) → [商品管理](features/ui/tutorial/products.md) → [ゲームメニュー](features/ui/tutorial/game.md)
+- **UI**：[最初のボタン](features/ui/getting-started.md) → [設定画面](features/ui/tutorial.md) → [商品管理](features/ui/tutorial/products.md) → [ゲームメニュー](features/ui/tutorial/game.md) ／ [地図を置く（MapView）](features/ui/map-view.md)
 - **アニメーション**：[時刻と値](features/animation/README.md) → [キーフレーム](features/animation/keyframes.md) → [往復](features/animation/reverse.md) → [足音の合図](features/animation/markers.md) → [入力と遷移](features/animation/transitions.md)
 - **音声**：[最初の効果音](features/audio/lessons/first.md) → [再生位置](features/audio/lessons/seek.md) → [BGM と効果音](features/audio/lessons/mixer.md) → [ポーズ中の決定音](features/audio/lessons/game.md)
-- **地図**：[ブラウザーで触る](features/maps/browser.md) → [同梱データで試す](features/maps/README.md) → [東京駅周辺を表示](features/maps/openfreemap.md)
 
 ## 描いて動かす
 
 - 文字を描く：[仕組みとフォント](features/graphics/text-browser.md) → [DrawText](features/graphics/drawing2d/text.md) → [段落の折り返し](features/graphics/drawing2d/text-wrap.md) → [部分装飾](features/graphics/drawing2d/text-style.md)
 - 形を決める：[基本図形](features/graphics/drawing2d/shapes.md) → [円を塗る](features/graphics/drawing2d/paint.md) → [線端と接合](features/graphics/drawing2d/strokes.md) → [曲線](features/graphics/drawing2d/curves.md)
+- 画像を描く：[DrawImage](features/graphics/drawing2d/image.md) ／ [静的 SVG](features/graphics/drawing2d/svg.md)
+- 地図を描く：[2D で描く](features/graphics/drawing2d/map.md) → [ブラウザーで触る](features/maps/browser.md) → [同梱データで試す](features/maps/README.md) → [東京駅周辺を表示](features/maps/openfreemap.md)
 - 塗りを選ぶ：[穴の開け方](features/graphics/drawing2d/paths.md) → [グラデーション](features/graphics/drawing2d/gradients.md) → [レイヤーの合成](features/graphics/drawing2d/layers.md)
 - 画面を動かす：[回転・拡大](features/graphics/drawing2d/transform.md) → [クリッピング](features/graphics/drawing2d/clip.md) → [時間と速度](features/animation/player.md)
 

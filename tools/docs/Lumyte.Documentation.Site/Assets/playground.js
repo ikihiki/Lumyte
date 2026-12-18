@@ -44,6 +44,8 @@ function showSnippet(code, source) {
 // The generator supplies field names, types, actual constructor defaults, example values,
 // enum members and the source template. These labels and limits are presentation hints only.
 const hints = {
+    iconScale:'アイコンの倍率', roadWidth:'道路の幅', outline:'道路の縁', water:'水域', building:'建物',
+    longitude:'経度', latitude:'緯度', mapZoom:'ズーム',
     cornerRadius:'角の半径', endX:'終点 X', endY:'終点 Y', union:'和集合',
     spriteSize:'表示サイズ', secondFrame:'右の絵', maskLevel:'中央の濃度', fieldSize:'拡大後の幅',
     tipX:'頂点 X', tipCoverage:'頂点の被覆率', fadeLeft:'左を薄く', iconGap:'中心の間隔', stagger:'上下にずらす',
@@ -76,6 +78,7 @@ function limits(field, values) {
         lineHeight:[0.8,2.2,0.05], spaces:[0,6], accentSize:[18,54], haloWidth:[0,12,0.5], caretIndex:[0,7],
         magnify:[0.5,2.5,0.1],
         lineWidth:[2,36], radius:[8,52], holeSize:[6,48], controlX:[24,296], controlY:[8,172],
+        iconScale:[0.5,3.5,0.1], roadWidth:[1,32], longitude:[-180,180,0.01], latitude:[-85.06,85.06,0.01], mapZoom:[0,2,0.05],
         midpoint:[0.05,0.95,0.05], opacity:[0,1,0.05], degrees:[-180,180], zoom:[0.5,1.5,0.05],
         clipWidth:[12,248], offsetX:[-100,100],
         width:[1,320], height:[1,180], size:[1,144], markSize:[1,96], thickness:[1,64],
@@ -329,8 +332,8 @@ function createControls(panel, bar, story, values, update) {
 
 export async function mount(heading) {
     const path = new URL('.', location.href).pathname;
-    const fallback = document.querySelector('article .drawing-story');
-    const drawing = Boolean(fallback);
+    const fallback = document.querySelector('article .drawing-story, article .component-story');
+    const drawing = Boolean(fallback?.classList.contains('drawing-story'));
     const kind = (drawing ? 'drawing2d/' : '') + path.split('/').at(-2);
     const jump = element('a', 'pg-jump');
     jump.href = '#playground';
@@ -341,7 +344,7 @@ export async function mount(heading) {
     caption.classList.add('swatch-caption');
     const root = element('section', 'playground');
     root.setAttribute('aria-labelledby', heading.id);
-    if (drawing) fallback.prepend(root);
+    if (fallback) fallback.prepend(root);
     else caption.after(root);
     let story;
     try {
@@ -373,7 +376,7 @@ export async function mount(heading) {
     canvas.setAttribute('aria-label', drawing ? '編集した描画のプレビュー' : '編集した部品のプレビュー');
     const start = element('button', 'pg-start', 'プレビューを開始');
     start.type = 'button';
-    start.setAttribute('aria-label', 'WebGPU プレビューを開始');
+    start.setAttribute('aria-label', story.Vector ? 'プレビューを開始' : 'WebGPU プレビューを開始');
     const events = element('output', 'pg-events');
     events.setAttribute('aria-live', 'polite');
     const instructions = element('p', 'pg-instructions');
@@ -410,9 +413,9 @@ export async function mount(heading) {
         source.hidden = !source.hidden;
         seeCode.setAttribute('aria-expanded', String(!source.hidden));
     };
+    // Keep the static C# accessible until the editor is ready, also without JS.
+    fallback?.querySelector(':scope > pre')?.remove();
     if (drawing) {
-        // Keep the static C# accessible until the editor is ready, also without JS.
-        fallback.querySelector(':scope > pre')?.remove();
         root.classList.add('pg-drawing');
         source.hidden = false;
         seeCode.setAttribute('aria-expanded','true');
@@ -420,6 +423,10 @@ export async function mount(heading) {
         if (story.Source.includes('new ParleyTextEngine2D(')) {
             const families = story.Source.includes('var japanese =') ? 'family と japanese' : 'family';
             context = '記録中の canvas、文字エンジン engine、登録済みのフォント名 ' + families + ' を使います。';
+        } else if (kind === 'drawing2d/map-view') {
+            context = '記録中の canvas、MapSession map、MapView を置いた UiSurface surface を使います。';
+        } else if (kind === 'drawing2d/map') {
+            context = '記録中の canvas と、タイルを読み込んだ MapSession map を使います。';
         } else if (story.Source.includes('new PreviewTexture2D(')) {
             context = '記録中の canvas と転送済みの texture を使います。';
         } else if (story.Source.includes('new DrawingPacketStore2D(')) {
@@ -470,7 +477,7 @@ export async function mount(heading) {
         if (!start.querySelector('img')) start.textContent = '';
         status.textContent = unsupported;
     }
-    if (!navigator.gpu) useCodeOnly();
+    if (!story.Vector && !navigator.gpu) useCodeOnly();
     sync();
     showCode();
     reset.classList.add('pg-reset');
@@ -509,9 +516,9 @@ export async function mount(heading) {
                 status.textContent = 'プレビューを準備しています…';
                 // Some browsers expose navigator.gpu without a usable adapter.
                 // Probe on first interaction, before downloading the Wasm runtime.
-                if (!await navigator.gpu.requestAdapter()) return useCodeOnly();
+                if (!story.Vector && !await navigator.gpu.requestAdapter()) return useCodeOnly();
                 if (disposed) return;
-                const context = canvas.getContext('webgpu');
+                const context = canvas.getContext(story.Vector ? '2d' : 'webgpu');
                 if (!context) return useCodeOnly();
                 const runtime = await globalThis.lumytePreviewRuntime();
                 session = await runtime.drawing('playground:' + kind, context);
@@ -528,7 +535,7 @@ export async function mount(heading) {
                 // Use the same tick rounding after pointer input as in the numeric editor.
                 if (!json && values.step != null && values.value != null) normalize(values, 'value', values.value);
                 const navigation = input.update(state);
-                instructions.textContent = navigation ? 'ドラッグで移動・ホイールで拡縮・1本指で移動・2本指でpinch。軸設定に従って操作します。' : '';
+                instructions.textContent = values.mapZoom != null ? 'ドラッグで移動・ホイールまたはズーム欄で拡縮。' : navigation ? 'ドラッグで移動・ホイールで拡縮・1本指で移動・2本指でpinch。軸設定に従って操作します。' : '';
                 events.textContent = story.Fields.filter(f => f.Kind === 'event' && state[f.Name] != null)
                     .map(f => f.Name + ': ' + state[f.Name]).join(' / ');
                 sync();

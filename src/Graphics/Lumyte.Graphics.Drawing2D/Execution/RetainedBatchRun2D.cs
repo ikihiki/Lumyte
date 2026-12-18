@@ -14,6 +14,10 @@ internal sealed class RetainedBatchRun2D(IReadOnlyList<IPreparedCommandBatch2D> 
 
     internal bool Reusable => selectedBuiltins && batches.All(batch => batch is IRetainedCommandBatch2D);
 
+    internal int ScanlineBatchCount => batches.Count(batch => batch is PreparedScanlineBatch2D);
+
+    internal int StrokePatchBatchCount => batches.Count(batch => batch is PreparedStrokePatchBatch2D);
+
     internal long TilePlanBytes => batches.OfType<PreparedRecordBatch2D>().Sum(batch => batch.TilePlanBytes);
 
     internal long TileReferences => batches.OfType<PreparedRecordBatch2D>().Sum(batch => batch.TileReferences);

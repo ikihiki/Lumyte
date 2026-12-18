@@ -23,6 +23,22 @@ public sealed class PreparedDraw2D : IDisposable
         _profileContext = profileContext ?? default(DrawingProfileContext);
     }
 
+    /// <summary>Gets the number of prepared solid-fill runs using GPU scanlines.</summary>
+    public int ScanlineBatchCount => _batches.Sum(batch => batch switch
+    {
+        PreparedScanlineBatch2D => 1,
+        RetainedDrawingCache2D.Asset { Batch: RetainedBatchRun2D run } => run.ScanlineBatchCount,
+        _ => 0,
+    });
+
+    /// <summary>Gets the number of prepared stroke runs using GPU patches.</summary>
+    public int StrokePatchBatchCount => _batches.Sum(batch => batch switch
+    {
+        PreparedStrokePatchBatch2D => 1,
+        RetainedDrawingCache2D.Asset { Batch: RetainedBatchRun2D run } => run.StrokePatchBatchCount,
+        _ => 0,
+    });
+
     /// <summary>Records once into a command buffer, outside an active pass, without submitting.</summary>
     /// <param name="commands">The borrowed graphics command buffer.</param>
     public void Record(IGraphicsCommandBuffer commands)

@@ -2,9 +2,9 @@
 
 保存完了などの結果を知らせます。
 
-## 通知の内容
+## Playground
 
-`Toast.Content()` に通知内容を置きます。
+`Toast.Content()` に通知内容を置きます。`width` で通知の幅を変えます。
 
 <!-- lumyte:example id=look-toast kind=drawing2d -->
 ```csharp
@@ -26,10 +26,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible control.");
 }
 ```
-
-## Playground
-
-`width` で通知の幅を変えます。
 
 ## テーマ・スタイルのリファレンス
 
