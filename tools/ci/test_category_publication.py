@@ -34,10 +34,45 @@ class CategoryPublicationTests(unittest.TestCase):
             items = json.loads(result.stdout)['TargetResults']['CollectProjects']['Items']
             self.assertEqual({str(root / name) for name in paths}, {item['Identity'] for item in items})
         source = (ROOT / 'build/Build.Ci.cs').read_text()
-        self.assertIn('"-getTargetResult:CollectProjects"', source)
+        self.assertNotIn('CollectCiTestRoots', source)
+        self.assertNotIn('-getTargetResult:', source)
         self.assertNotIn('name.EndsWith(".Tests', source)
 
-    def test_restore_and_build_include_support_before_no_build_publication(self):
+    def test_transitive_shared_dependency_builds_once_and_publishes_separately(self):
+        with tempfile.TemporaryDirectory(prefix='lumyte-category-sdk-') as temporary:
+            root = Path(temporary)
+            categories = root / 'tests/Categories'
+            categories.mkdir(parents=True)
+            for name in ('TestCpu.proj', 'TestCategory.targets'):
+                shutil.copyfile(ROOT / 'tests/Categories' / name, categories / name)
+            paths = []
+            for name in ('Alpha.Tests', 'Beta.Tests', 'Shared'):
+                path = root / 'tests' / name / (name + '.csproj')
+                path.parent.mkdir(parents=True)
+                reference = '<ItemGroup><ProjectReference Include="../Shared/Shared.csproj" /></ItemGroup>' if name != 'Shared' else ''
+                marker = '<Target Name="ObserveBuild" AfterTargets="Build"><WriteLinesToFile File="$(MSBuildProjectDirectory)/builds.txt" Lines="built" Overwrite="false" /></Target>' if name == 'Shared' else ''
+                path.write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>' + reference + marker + '</Project>')
+                inheritance = '' if name == 'Shared' else ' : ProbeShared'
+                (path.parent / 'Probe.cs').write_text('public class Probe' + name.replace('.', '') + inheritance + ' {}')
+                paths.append(path.relative_to(root).as_posix())
+            (root / 'Lumyte.slnx').write_text('<Solution>' + ''.join('<Project Path="' + name + '" />' for name in paths) + '</Solution>')
+            result = subprocess.run(['dotnet', 'publish', str(categories / 'TestCpu.proj'), '-c', 'Release', '-nologo'],
+                                    cwd=root, text=True, capture_output=True, timeout=90)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(['built'], (root / 'tests/Shared/builds.txt').read_text().splitlines())
+            output = root / 'artifacts/test-publish/Cpu'
+            for name in ('Alpha.Tests', 'Beta.Tests'):
+                self.assertTrue((output / name / (name + '.dll')).exists())
+                self.assertTrue((output / name / 'Shared.dll').exists())
+            self.assertFalse((output / 'Shared').exists())
+            # --no-build remains a strict packaging-only option, not a silent rebuild.
+            shutil.rmtree(root / 'tests/Alpha.Tests/bin')
+            result = subprocess.run(['dotnet', 'publish', str(categories / 'TestCpu.proj'), '-c', 'Release',
+                                     '--no-build', '--no-restore', '-nologo'],
+                                    cwd=root, text=True, capture_output=True, timeout=60)
+            self.assertNotEqual(result.returncode, 0)
+
+    def test_one_publish_command_restores_builds_and_publishes_support(self):
         with tempfile.TemporaryDirectory(prefix='lumyte-category-') as temporary:
             root = Path(temporary)
             categories = root / 'tests/Categories'
@@ -80,15 +115,12 @@ class CategoryPublicationTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(project)
             (root / 'Lumyte.slnx').write_text('<Solution><Project Path="' + paths[0] + '" /></Solution>')
-            for target in ('Restore', 'Build', 'Publish'):
-                command = ['dotnet', 'msbuild', str(categories / 'TestIntegration.proj'), '-nologo', '-target:' + target]
-                if target == 'Publish':
-                    command.append('-p:NoBuild=true')
-                result = subprocess.run(command, cwd=root, text=True, capture_output=True, timeout=60)
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                if target == 'Restore':
-                    for relative in paths:
-                        self.assertTrue((root / relative).with_name('obj').joinpath('project.assets.json').is_file(), relative)
+            result = subprocess.run(['dotnet', 'publish', str(categories / 'TestIntegration.proj'),
+                                     '-c', 'Release', '-nologo'],
+                                    cwd=root, text=True, capture_output=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            for relative in paths:
+                self.assertTrue((root / relative).with_name('obj').joinpath('project.assets.json').is_file(), relative)
             published = root / 'artifacts/test-publish/Integration'
             self.assertTrue((published / 'Fake.Tests.Integration/Fake.Tests.Integration.dll').is_file())
             for directory, assembly in [('DocumentationRunner', 'Lumyte.Documentation.Runner'),
