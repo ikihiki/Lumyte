@@ -1,6 +1,9 @@
 """Exercise category traversal with clean support projects and no solution build."""
 import json
 import os
+import re
+
+import yaml
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,6 +15,24 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @unittest.skipUnless(shutil.which('dotnet'), 'requires a .NET SDK for the MSBuild traversal test')
 class CategoryPublicationTests(unittest.TestCase):
+    def test_ci_builds_category_graphs_before_packaging_only_publish(self):
+        for path in (ROOT / '.github/workflows').glob('*.yml'):
+            for name, job in yaml.safe_load(path.read_text()).get('jobs', {}).items():
+                steps = job.get('steps', [])
+                builds = [(i, step['run']) for i, step in enumerate(steps)
+                          if step.get('name', '').startswith('Build solution')]
+                for i, step in enumerate(steps):
+                    for line in step.get('run', '').splitlines():
+                        if 'publish' not in line or 'tests/Categories/' not in line:
+                            continue
+                        with self.subTest(workflow=path.name, job=name):
+                            self.assertIn('--no-build', line)
+                            self.assertIn('--no-restore', line)
+                            project = re.search(r'tests/Categories/Test\w+\.proj', line).group()
+                            self.assertTrue(any(index < i and project in command and
+                                                ('dotnet build' in command or "@('build'," in command)
+                                                for index, command in builds), line)
+
     def test_cpu_selector_returns_the_same_fake_roots_on_every_host(self):
         with tempfile.TemporaryDirectory(prefix='lumyte-roots-') as temporary:
             root = Path(temporary)
