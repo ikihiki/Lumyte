@@ -67,12 +67,12 @@ class GpuLaneTests(unittest.TestCase):
                 self.assertNotIn('-target:Test', producer)
                 self.assertNotIn('-target:ValidatePipeline', producer)
 
-    def test_rid_builds_publish_without_recompiling(self):
+    def test_rid_producers_publish_category_reference_graphs(self):
         workflow = (ROOT / '.github/workflows/composition.yml').read_text()
         self.assertNotIn('gpu-build-linux-x64:', workflow)
         self.assertNotIn('gpu-build-windows-x64:', workflow)
-        self.assertIn('--no-build --no-restore -p:GpuBackend=Linux', workflow)
-        self.assertIn("'--no-build', '--no-restore', '-p:GpuBackend=Direct3D12'", workflow)
+        self.assertIn('dotnet publish tests/Categories/TestGpu.proj -c Release -p:GpuBackend=Linux', workflow)
+        self.assertIn("'tests/Categories/TestGpu.proj', '-c', 'Release', '-p:GpuBackend=Direct3D12'", workflow)
         self.assertIn('name: gpu-published-linux-x64\n', workflow)
 
     def test_vulkan_theories_keep_backend_coverage(self):

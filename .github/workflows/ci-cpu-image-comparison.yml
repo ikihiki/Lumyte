@@ -63,7 +63,7 @@ jobs:
       shell: bash
       run: |
         source tools/setup/activate.sh
-        dotnet publish tests/Categories/TestCpu.proj -c Release --no-build --no-restore
+        dotnet publish tests/Categories/TestCpu.proj -c Release
         mkdir -p "$RUNNER_TEMP/prebuilt"
         tar -C artifacts/test-publish -czf "$RUNNER_TEMP/prebuilt/test-Cpu-linux-x64.tar.gz" Cpu
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

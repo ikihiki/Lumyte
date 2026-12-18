@@ -310,11 +310,22 @@ before publication for every image profile and CPU architecture.
 
 ### Test selection and published execution
 
-The native producer reads test and support roots from each category's existing
-`CollectProjects` target. Category restore, build and publication therefore use
-one selection implementation rather than a second C# test-project catalog.
-The producer selects CPU on Linux x64, Integration on every supported producer,
-and the corresponding GPU backend on x64.
+Each existing category `.proj` is a traversal entry point. Its `ProjectReference`
+items identify test and support roots; ordinary SDK project references resolve
+the product/Fake dependency closure transitively. The C# native solution projection
+builds products only and no longer collects or lists test roots.
+
+```bash
+dotnet publish tests/Categories/TestCpu.proj -c Release
+```
+
+The single command restores references, builds them with shared configuration,
+and publishes each root into a separate directory without rebuilding per output
+path. Support publications remain under `_support`; only test references enter
+the generated execution inventory. `--no-build --no-restore` is still available
+for strict packaging-only callers, but CI producers use the self-contained command.
+This is a custom traversal using normal project-reference builds, not a claim
+that MSBuild static `-graphBuild` is supported by the dynamic category discovery.
 
 Published category runners execute each assembly from its own publication
 directory. They use the generated `projects.txt` inventory, not the source
