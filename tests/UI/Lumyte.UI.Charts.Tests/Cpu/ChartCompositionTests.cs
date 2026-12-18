@@ -3,6 +3,7 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
+using Lumyte.Tests;
 using Lumyte.UI.Media;
 using Xunit;
 using static Lumyte.UI.Charts.Compose;
@@ -29,8 +30,8 @@ public sealed class ChartCompositionTests
             : ChartScale(viewport: _bounds)[line, scatter]);
         DrawList2D drawing = Record(surface);
         Assert.Equal(3, drawing.Count);
-        Assert.IsType<FillCircleCommand2D>(drawing.Commands[reverse ? 0 : 1]);
-        Assert.IsType<DrawLineCommand2D>(drawing.Commands[reverse ? 2 : 0]);
+        Assert.IsType<FillCircleCommand2D>(drawing.ObservedCommands()[reverse ? 0 : 1]);
+        Assert.IsType<DrawLineCommand2D>(drawing.ObservedCommands()[reverse ? 2 : 0]);
         Assert.Equal(surface.RootElement.Children[0].Bounds, surface.RootElement.Children[1].Bounds);
     }
 
@@ -46,8 +47,8 @@ public sealed class ChartCompositionTests
         range.Value = new(0, 20, 0, 20);
         DrawList2D drawing = Record(surface);
         Assert.Equal(children, surface.RootElement.Children);
-        Assert.Equal(new Vector2(50, 75), Assert.IsType<DrawLineCommand2D>(drawing.Commands[0]).End);
-        Assert.Equal(new Vector2(50, 75), Assert.IsType<FillCircleCommand2D>(drawing.Commands[2]).Center);
+        Assert.Equal(new Vector2(50, 75), Assert.IsType<DrawLineCommand2D>(drawing.ObservedCommands()[0]).End);
+        Assert.Equal(new Vector2(50, 75), Assert.IsType<FillCircleCommand2D>(drawing.ObservedCommands()[2]).Center);
     }
 
     /// <summary>Concrete charts own independent ranges and compose the appropriate plot.</summary>
@@ -72,7 +73,7 @@ public sealed class ChartCompositionTests
         using var surface = new UiSurface(ScatterChart(viewport: _bounds, series: series, markerSize: 8));
         DrawList2D drawing = Record(surface);
         Assert.Equal(2, drawing.Count);
-        foreach (FillCircleCommand2D marker in drawing.Commands.Cast<FillCircleCommand2D>())
+        foreach (FillCircleCommand2D marker in drawing.ObservedCommands().Cast<FillCircleCommand2D>())
         {
             Assert.Equal(4, marker.Radius);
         }
@@ -146,7 +147,7 @@ public sealed class ChartCompositionTests
         });
         Assert.Same(before, surface.RootElement);
         surface.Rebuild(ChartScale(viewport: _bounds)[LinePlot(series: new[] { Series(new(0, 0), new(5, 5)) })]);
-        Assert.Single(Record(surface).Commands);
+        Assert.Single(Record(surface).ObservedCommands());
         Assert.Same(before, surface.RootElement);
     }
 
@@ -159,7 +160,7 @@ public sealed class ChartCompositionTests
         Record(surface);
         UiElement root = surface.RootElement;
         range.Value = new(0, 20, 0, 20);
-        FillCircleCommand2D marker = Assert.IsType<FillCircleCommand2D>(Assert.Single(Record(surface).Commands));
+        FillCircleCommand2D marker = Assert.IsType<FillCircleCommand2D>(Assert.Single(Record(surface).ObservedCommands()));
         Assert.Same(root, surface.RootElement);
         Assert.Equal(new Vector2(50, 75), marker.Center);
         Assert.Equal(4, marker.Radius);
@@ -171,7 +172,7 @@ public sealed class ChartCompositionTests
     {
         surface.SetViewport(new(200, 100));
         surface.UpdateLayout();
-        var canvas = new Canvas2D();
+        var canvas = new Fake2D();
         canvas.Begin();
         surface.Record(canvas);
         return canvas.End();
