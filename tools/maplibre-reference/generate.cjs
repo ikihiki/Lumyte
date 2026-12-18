@@ -28,5 +28,5 @@ const result = {
   integrity: 'sha512-8EkIhwOdhjhX6HdugboL0JEGQejqln7Xuve7X2sFFU35IUaCgucHRuuO0+0yWSzYEmEa/z4knkpwOYZdrF/wFA==',
   cases
 };
-fs.writeFileSync(path.join(__dirname, '../../tests/Maps/Lumyte.Maps.Session.Tests/Fixtures/maplibre-expressions.json'), JSON.stringify(result, null, 2) + '\n');
+fs.writeFileSync(path.join(__dirname, '../../tests/Maps/Lumyte.Maps.Tests/Fixtures/maplibre-expressions.json'), JSON.stringify(result, null, 2) + '\n');
 console.log('Generated ' + cases.length + ' official reference cases.');

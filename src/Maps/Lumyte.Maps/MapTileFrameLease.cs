@@ -1,5 +1,4 @@
 using System.Buffers;
-using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 
 namespace Lumyte.Maps;
@@ -42,7 +41,7 @@ public sealed class MapTileFrameLease : IDisposable
     /// <summary>Gets the placement snapshot until this borrow ends.</summary>
     public MapTileFrame Frame => _frame ?? throw new ObjectDisposedException(nameof(MapTileFrameLease));
 
-    internal List<IGraphicsTexture>? Retirements { get; set; }
+    internal List<IDisposable>? Retirements { get; set; }
 
     internal bool Returned { get; set; }
 
@@ -56,12 +55,7 @@ public sealed class MapTileFrameLease : IDisposable
 
     private void Return(bool replaced)
     {
-        if (Interlocked.Exchange(ref _frame, null) is null)
-        {
-            return;
-        }
-
-        if (_buffer is not null)
+        if (Interlocked.Exchange(ref _frame, null) is not null && _buffer is not null)
         {
             ArrayPool<DrawingImagePlacement2D>.Shared.Return(_buffer, clearArray: true);
         }

@@ -11,7 +11,7 @@ rasterize, run shaders, create a native device, or manufacture pixel values.
 Upper-layer tests assert the contract sent to Drawing2D: geometry and contours,
 paint graphs, painter order, transforms, clips, image source regions, group
 opacity and blend modes. Drawing2D/Hosting GPU suites own rasterization and
-compositor pixel conformance. CPU graphics devices are used only where atlas or
+compositor pixel conformance. Fake3D recording devices are used only where atlas or
 presenter ownership needs a managed submission, not to claim rendered pixels.
 
 Fake2D.Describe preserves exact geometry and clip metadata by default. The
@@ -23,7 +23,7 @@ paint, geometry, placement, clipping and painter-order changes are observable.
 ## Fixed Map contracts
 
 MapVisualCommandSnapshots compares full command descriptions with fixtures
-under tests/Maps/Lumyte.Maps.Session.Tests/Fixtures/Fake2D. Missing fixtures fail
+under tests/Maps/Lumyte.Maps.Tests/Fixtures/Fake2D. Missing fixtures fail
 normal tests; no test silently accepts or regenerates expectations.
 
 For an intentional contract update, run the CPU suite with
@@ -49,11 +49,11 @@ silently leave unused expected frames.
 ## Host and render-graph dependencies
 
 The test spy's dependency boundary is narrower than that of the subjects under
-test. `Lumyte.Maps` and `Lumyte.Graphics.Svg` use Drawing2D directly. Map session
-tests also cover `Lumyte.Maps.UI`, whose `MapTileLayer` creates a
-`DrawingPipelineBuilder2D`, and scene/component builder tests exercise actual
-render-graph submission. Their Drawing2D.RenderGraph reference is not required
-by Fake2D.
+test. `Lumyte.Maps` and `Lumyte.Graphics.Svg` use Drawing2D directly. The merged
+`Lumyte.Maps.Tests` project references Fake2D and abstraction-only Fake3D,
+not Drawing2D.RenderGraph. Map scene/component builder and graph canvas tests
+live in Graphics.Drawing.Conformance.Tests, alongside the GPU conformance suite.
+Maps.UI's virtual image worker also uses Drawing2D directly.
 
 `Lumyte.UI.Application` owns presentation and image-layer composition.
 `UiImageLayerRenderer` builds the 2D pipeline and appends `DrawingTarget2D` work;
@@ -71,3 +71,12 @@ Documentation.Declarations.targets/compiler tool, rather than referencing the
 entire runnable sample host. Neither Wgpu nor Documentation.Runner is needed
 in the restored dependency graph. Drawing2D.RenderGraph and Graphics.Pipelines
 remain transitive host implementation dependencies; Fake2D does not conceal or emulate them.
+
+## Abstraction-only device observations
+
+`tests/Lumyte.Tests.Fake3D` implements managed graphics recording with only an
+Abstractions project reference. Map, virtual-image and conformance tests use it
+instead of the benchmark device. Existing benchmarks keep their original helper.
+Fake2D exposes test-only immutable scene observations, so Map tests do not need
+friend access to Drawing2D internals. Coverage-plan and dispatch-capacity tests
+live in Graphics.Drawing2D.Tests; native pixel assertions remain in GPU suites.

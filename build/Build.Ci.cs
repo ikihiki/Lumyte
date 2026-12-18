@@ -78,7 +78,7 @@ internal sealed partial class Build
 
             return OperatingSystem.IsLinux() && name is "Lumyte.Graphics.Tests.Gpu"
                 or "Lumyte.Graphics.Hosting.Tests.Gpu" or "Lumyte.Graphics.Drawing.Tests.Gpu"
-                or "Lumyte.Graphics.Drawing.Conformance.Tests.Gpu"
+                or "Lumyte.Graphics.Drawing.Conformance.Tests.Gpu" or "Lumyte.Graphics.Virtualization.Tests.Gpu"
                 or "Lumyte.Graphics.Wgpu.Tests.Gpu";
         }
 

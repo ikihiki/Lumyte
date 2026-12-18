@@ -15,8 +15,11 @@ public sealed record MapTileViewportOptions
     /// <summary>Gets a value indicating whether the worker renders without frame submission notifications, for example in a headless host.</summary>
     public bool Unpaced { get; init; }
 
-    /// <summary>Gets the maximum charge for completed GPU images per ring, excluding the in-flight image.</summary>
+    /// <summary>Gets the local completed-image cache cap per zoom generation; MaxTotalImageBytes also bounds producers and retired frame pins.</summary>
     public long MaxImageBytes { get; init; } = 256L * 1024 * 1024;
+
+    /// <summary>Gets the hard combined logical image charge bound across generations, producers and outstanding frame reads.</summary>
+    public long MaxTotalImageBytes { get; init; } = 768L * 1024 * 1024;
 
     /// <summary>Gets the number of offscreen tiles retained on each side, expanded to cover session prefetch.</summary>
     public int RetentionRadius { get; init; } = 3;

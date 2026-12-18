@@ -2,5 +2,5 @@
   <PropertyGroup>
     <LumyteTestCategory>Gpu</LumyteTestCategory>
   </PropertyGroup>
-  <Import Project="../../Maps/Lumyte.Maps.Session.Tests/Lumyte.Maps.Session.Tests.props" />
+  <Import Project="Lumyte.Graphics.Drawing.Conformance.Tests.props" />
 </Project>
