@@ -50,6 +50,8 @@ class AbstractionTestBoundaryTests(unittest.TestCase):
         host_filter = source.split('private static bool IsHostProject(string path)', 1)[1]
         self.assertNotIn('"Lumyte.Graphics.Direct3D12.Tests"', host_filter)
         self.assertIn('"Lumyte.Graphics.Direct3D12"', host_filter)
+        self.assertNotIn('"Lumyte.Platform.Windows.TextInput.Tests"', host_filter)
+        self.assertIn('"Lumyte.Platform.Windows.TextInput"', host_filter)
 
     def test_fake_d3d12_does_not_run_slang_in_cpu(self):
         folder = ROOT / 'tests/Graphics/Lumyte.Graphics.Direct3D12.Tests'
