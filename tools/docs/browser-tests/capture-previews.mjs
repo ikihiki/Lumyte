@@ -9,22 +9,23 @@ export async function capturePreviews({ root, call, evaluate, reuse = false }) {
     await call('Emulation.setDeviceMetricsOverride', { width: 800, height: 600, deviceScaleFactor: 1, mobile: false });
     await evaluate(`(async () => {
         window.posterRuntime = await window.lumytePreviewRuntime();
-        window.captureExample = async key => {
+        window.captureExample = async (key, vector) => {
             const canvas = document.createElement('canvas');
             canvas.width = 320;
             canvas.height = 180;
             canvas.style.cssText = 'position: fixed; top: 0; left: 0; z-index: 2147483647';
             document.body.replaceChildren(canvas);
-            const session = await window.posterRuntime.drawing(key, canvas.getContext('webgpu'));
+            const session = await window.posterRuntime.drawing(key, canvas.getContext(vector ? '2d' : 'webgpu'));
             // Open the new session first so all captures reuse the same device.
             await window.previousPreview?.stop();
             window.previousPreview = session;
-            await session.input('frame', 0, 0, canvas.width, canvas.height);
+            if (vector) await session.play('', -1, -1, canvas.width, canvas.height);
+            else await session.input('frame', 0, 0, canvas.width, canvas.height);
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         };
     })()`);
-    async function capture(key) {
-        await evaluate(`window.captureExample(${JSON.stringify(key)})`);
+    async function capture(key, vector = false) {
+        await evaluate(`window.captureExample(${JSON.stringify(key)}, ${vector})`);
         const image = await call('Page.captureScreenshot', {
             format: 'png', fromSurface: true, clip: { x: 0, y: 0, width: 320, height: 180, scale: 1 },
         });
@@ -37,7 +38,7 @@ export async function capturePreviews({ root, call, evaluate, reuse = false }) {
     }
     async function saveOrCheck(file, slug, story) {
         if (!reuse) {
-            story.Poster = await capture('playground:' + slug);
+            story.Poster = await capture('playground:' + slug, story.Vector);
             validatePoster(story.Poster, file);
             await writeFile(join(root, file), JSON.stringify(story));
             return;
@@ -66,7 +67,7 @@ export async function capturePreviews({ root, call, evaluate, reuse = false }) {
     assert.ok(controls > 0, 'No component pages found');
     console.log(verb + controls + ' playgrounds');
     let drawings = 0;
-    for await (const file of glob('guides/graphics/drawing2d/*/controls.json', { cwd: root })) {
+    for await (const file of glob(['guides/graphics/drawing2d/*/controls.json', 'guides/ui/map-view/controls.json'], { cwd: root })) {
         const slug = 'drawing2d/' + dirname(file).split(/[\\/]/).pop();
         const story = await evaluate(`window.posterRuntime.controls(${JSON.stringify(slug)})`);
         assert.ok(story.Fields.length && story.Fields.every(field => field.Owner === 'Drawing'), file);

@@ -8,8 +8,9 @@
 - **ゲーム（WebGPU）**：[コインランを遊ぶ](features/game/README.md) ／ [移動を調整する](features/game/movement.md)
 - **描画（WebGPU）**：[図形](features/graphics/drawing2d/shapes.md) ／ [色とサイズを比較](features/graphics/drawing2d/paint.md) ／ [動きを比較](features/animation/easing.md)
 - **計算だけで試す（WebGPU 不要）**：[当たり判定](features/game/collection.md) ／ [ポーズの仕組み](features/game/worlds.md) ／ [スコアと通知](features/signals/README.md) ／ [キー割り当て](features/input/README.md)
-- **音と地図**：[コイン音](features/audio/lessons/first.md)は Web Audio、[パンとズーム](features/maps/browser.md)は WebGPU を使います。
-- **手元で試す**：[設定の永続化](features/resources/settings.md) ／ [SVG を 2D で描く](features/graphics/drawing2d/svg.md) ／ [東京駅周辺の地図](features/maps/openfreemap.md)
+- **音と独立アプリ**：[コイン音](features/audio/lessons/first.md)は Web Audio、[別画面の地図アプリ](features/maps/browser.md)は WebGPU を使います。
+- **SVG・地図の Playground（WebGPU 不要）**：[SVG の倍率と回転](features/graphics/drawing2d/svg.md) ／ [道路の幅と配色](features/graphics/drawing2d/map.md) ／ [MapView の移動とズーム](features/ui/map-view.md)
+- **手元で試す**：[設定の永続化](features/resources/settings.md) ／ [東京駅周辺の地図](features/maps/openfreemap.md)
 
 [専用画面の一覧](#ブラウザーで直接開く) ／ [ローカルの実行 ID](#手元での実行と検証) ／ [値とボタンの例](#値の変化を試すwebgpu不要)
 

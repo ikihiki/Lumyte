@@ -51,7 +51,8 @@ export async function verifyGuideLinks(root) {
         }
         if (article.includes('data-drawing-key=')) {
             const slug = path.split('/').at(-2);
-            assert.ok(article.includes(`data-drawing-key="features/graphics/drawing2d/${slug}.md#${slug}"`), path);
+            const source = path.split('/').slice(1, -1).join('/');
+            assert.ok(article.includes(`data-drawing-key="features/${source}.md#${slug}"`), path);
             assert.ok(!article.includes('data-example-src='), 'Duplicate launch card: ' + path);
             assert.equal((article.match(/class="drawing-story"/gu) || []).length, 1, path);
         }

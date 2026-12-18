@@ -34,7 +34,7 @@ export function bindPreviewInput(canvas, values, queue, activate) {
     canvas.onpointerleave = event => { if (!contacts.has(event.pointerId)) pointer(event, 'Move'); };
     canvas.addEventListener('wheel', event => {
         if (!acceptsInput) return;
-        if (values.navigation != null && values['navigation.zoomAxes'] !== 'None') event.preventDefault();
+        if (values.mapZoom != null || (values.navigation != null && values['navigation.zoomAxes'] !== 'None')) event.preventDefault();
         const factor = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 180 : 1;
         queue({kind:'wheel', ...coordinates(event), dx:event.deltaX * factor, dy:event.deltaY * factor});
     }, {passive:false});
@@ -65,7 +65,7 @@ export function bindPreviewInput(canvas, values, queue, activate) {
             canvas.tabIndex = acceptsInput ? 0 : -1;
             const navigation = values.navigation != null
                 && (values['navigation.panAxes'] !== 'None' || values['navigation.zoomAxes'] !== 'None');
-            canvas.style.touchAction = navigation || ('step' in values && 'value' in values) ? 'none' : 'auto';
+            canvas.style.touchAction = navigation || values.mapZoom != null || ('step' in values && 'value' in values) ? 'none' : 'auto';
             return navigation;
         },
         cancel,

@@ -105,10 +105,12 @@ JavaScript無効時は、通常のコードブロックと説明をそのまま�
 
 [線の太さ・線端・接合](../../docs/features/graphics/drawing2d/strokes.md)を最小の雛形にする。UI の属性を参照する部品見本とは異なり、描画は最初の `kind=drawing2d` の C# に書いた変数から編集欄を作る。任意の C# をブラウザーでコンパイルしない。
 
-1. `docs/features/graphics/drawing2d/<slug>.md` に `## Playground` と操作説明を 1 段落、その下に独立した実行例と `lumyte:verify` を書く。このディレクトリは共有 props から登録される。`shapes.md` は独立した入力の教材として別に登録し、ページ内の実行例がない `text-quality.md`・`svg.md`・`map.md` は除外する。画像のないガイドを描画一覧に含めるときは `Assets/catalog.js` の `drawingNotes` に実行環境を記載し、`controls.json` を取得しない。Playground から実行例までに別の見出しを挟まない。掲載した C# は JavaScript が利用できない場合にも読めるように残し、初期化に成功した場合は同じ位置に編集欄と同期するコードだけを表示する。
+1. `docs/features/graphics/drawing2d/<slug>.md` に `## Playground` と操作説明を 1 段落、その下に独立した実行例と `lumyte:verify` を書く。このディレクトリは共有 props から登録される。`shapes.md` は独立した入力の教材として別に登録し、実行例のない `text-quality.md` は除外する。`ui/map-view.md` は UI の章から同じ描画用 Playground を使うため個別に登録する。Playground から実行例までに別の見出しを挟まない。掲載した C# は JavaScript が利用できない場合にも読めるように残し、初期化に成功した場合は同じ位置に編集欄と同期するコードだけを表示する。
 2. using の後は編集する初期値を 1 変数ずつ型付きで宣言する。対応するのは `int`、`float`、`bool`、`string`、`SRgba<float>` と `Lumyte.Graphics.Drawing2D` / `Lumyte.Graphics.Text.Parley` の列挙型。初期値は単独で評価できるリテラル、列挙値、色の生成式を使う。日本語名と数値の範囲は `Assets/playground.js` の `hints` と `limits` に足す。
 3. 初期化が必要な場合、最後の編集用変数の後に `var` で始まる準備処理を置く。フォントを用意して `dispose:`、または画像を用意して `texture:` を渡した見本では、この部分は「プレビュー全体」にのみ入る。画像を使う例の CPU 検証は `example.Texture.Pixels` と入力状態、GPU 上の描画結果は Chrome 検証で確認する。次に `void Draw(Canvas2D canvas)` の本体を書き、操作回数など描画に不要な変数は関数の後に宣言する。最後は `return new DrawingExample2D(record: Draw, ...)` で終える。`ControlsGenerator.Drawing.cs` が編集値と C# の変数を接続し、「描画のみ」には宣言と関数の中身、「プレビュー全体」には実行例全体を出力する。入力で値を変える場合も同じ変数を使う。
 4. `SiteNavigation` の該当グループ、基本図形か文字システムの目次、サンプル一覧から案内する。`Assets/drawing-terms.js` に命令名と利用目的の両方を入れ、目次の絞り込みと検索で共用する。`drawing-guides.mjs` に変更する変数と期待する C# リテラルを追加する。`--capture-previews` で得た `controls.json` の最初の画像を一覧・編集欄で共有する。画面の操作、コードの更新、リセット前後の一致と WebGPU なしでの編集を検査する。変更後のコピー用コードは `artifacts/documentation-browser-tests/drawing-sources.json` で確認できる。
+
+SVG と 2 種類の地図は `VectorShape.Supports` で選び、WebGPU がないブラウザーでも操作可能にする。教材の SVG は usvg の Wasm 版で解析する。地図は `PreviewMap` が同梱 MVT を読み込み、`PrepareAsync` を待ってから初期画面を描く。パスとクリップは C# の記録から取得し、初期画像・操作時ともにブラウザーの Canvas で表示する。対象は単色の塗りと線に限定し、外部 SVG や地図サービスを読み込まない。追加時は `capture-previews.mjs` と `drawing-guides.mjs` を一緒に更新する。
 
 ### 部品の Playground
 
@@ -160,7 +162,7 @@ Controls の「API 既定値」は引数を省いた場合の値。行ごと、�
 ブラウザー向けDrawing2DにはWGSLだけを含め、ネイティブ向けとは出力先を分ける。
 単色で複雑なクリップを使わない輪郭には専用パイプラインを使い、その他は従来の経路で描画する。
 
-Browser検証ではGPUCanvasContext.configure／getCurrentTextureを監査し、Canvas2Dの取得とcopyTextureToBufferを禁止した状態で実画素を検査する。
+WebGPU を使う例の Browser 検証では GPUCanvasContext.configure／getCurrentTexture を監査し、Canvas2Dの取得とcopyTextureToBufferを禁止した状態で実画素を検査する。
 
 LinuxのCanvas提示検証はXvfb（xauthを含む）と--enable-gpuを使い、Vulkan surfaceを無効化しない。
 Dawnの描画が成功してもheadless compositorが白画面を返す構成を成功扱いしない。

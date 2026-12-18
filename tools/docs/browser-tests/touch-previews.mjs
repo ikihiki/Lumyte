@@ -38,6 +38,47 @@ export async function verifyTouchPreviews({ origin, call, evaluate, wait }) {
     await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     try {
         await call('Emulation.setDeviceMetricsOverride', {width:838, height:1100, deviceScaleFactor:2, mobile:true});
+        for (const [page, element, expected] of [
+            ['graphics/drawing2d/svg', 'degrees', '45'],
+            ['graphics/drawing2d/map', 'outline', 'false'],
+            ['ui/map-view', 'mapZoom', '0'],
+        ]) {
+            await open(page, '.playground > button, .pg-start');
+            if (await evaluate("!!document.querySelector('.playground > button')")) {
+                await tap("document.querySelector('.playground > button')");
+                await wait("document.querySelector('.pg-start')", page + ' controls');
+            }
+            const preview = "document.querySelector('.pg-stage canvas')";
+            const hasPoster = await evaluate("!!document.querySelector('.pg-start img')");
+            const idle = `!${preview}.hidden && !document.querySelector('.pg-stage').hasAttribute('aria-busy')`;
+            await tap("document.querySelector('.pg-start')");
+            await wait(idle, page + ' tap');
+            // A plain start button draws the initial frame without forwarding a tap.
+            if (!hasPoster) {
+                await tap(preview);
+                await wait(idle, page + ' canvas tap');
+            }
+            assert.equal(await evaluate(`(() => {
+                const el = document.getElementById('pg-${element}');
+                return el.type === 'checkbox' ? String(el.checked) : el.value;
+            })()`), expected);
+            if (element === 'mapZoom') {
+                const point = await evaluate(`(() => {
+                    const r = ${preview}.getBoundingClientRect();
+                    return {x:r.x + r.width / 2, y:r.y + r.height / 2};
+                })()`);
+                await call('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[point]});
+                await call('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x:point.x + 45, y:point.y}]});
+                await call('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+                await wait("Number(document.querySelector('#pg-longitude').value) < 0", 'Tablet map pan');
+                await tap("document.getElementById('pg-mapZoom')");
+                await wait("Number(document.querySelector('#pg-mapZoom').value) > 0", 'Tablet map zoom');
+            }
+            await intact();
+            assert.equal(await evaluate('documentationCanvasAudit.webgpu'), 0);
+            console.log('Tablet vector: ' + page);
+        }
+
         await open('animation/player', '#example-player .guide-source');
         await evaluate(`(() => {
             const load = window.lumytePreviewRuntime;

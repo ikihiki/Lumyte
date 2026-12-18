@@ -128,10 +128,6 @@ followMovedExample();
 window.addEventListener('hashchange', followMovedExample);
 
 // Reuse the initial C# frames. Browsing this gallery must never start WebGPU.
-const drawingNotes = {
-    svg: 'デスクトップ用の C#',
-    map: '別画面で試す ・ WebGPU',
-};
 const motionPosters = new Set([
     'player', 'easing', 'keyframes', 'hold', 'timing', 'path', 'hermite', 'rotation',
     'sequence', 'stagger', 'reverse', 'remap', 'blend',
@@ -183,9 +179,7 @@ function drawingGallery() {
             caption.textContent = item.textContent.slice(link.textContent.length).replace(/^\s*—\s*/, '');
             link.append(caption);
             item.replaceChildren(link);
-            const note = motion
-                ? (!motionPosters.has(slug) && '数値で試す ・ WebGPU 不要')
-                : drawingNotes[slug];
+            const note = motion && !motionPosters.has(slug) && '数値で試す ・ WebGPU 不要';
             if (note) {
                 const badge = document.createElement('span');
                 badge.className = 'drawing-note';

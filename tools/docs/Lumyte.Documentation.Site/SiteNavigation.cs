@@ -440,8 +440,8 @@ public static class SiteNavigation
                 "audio" => "端末の音量を下げて、[最初の効果音](lessons/first/index.md) → [再生と一時停止](lessons/transport/index.md) → [BGM と効果音](lessons/mixer/index.md) の順に試せます。WebGPU は不要です。「実行」で準備し、プレイヤーのボタンを押すまで音は鳴りません。",
                 "input" => "[キーを変えてジャンプ](overview/index.md) → [入力モニター](monitor/index.md) → [キャラクターを動かす](movement/index.md) の順に試せます。各例は WebGPU 不要です。機器がないときは画面のキーや固定操作を使ってください。",
                 "animation" => "[時刻と値の入門](overview/index.md)から始めるか、[プレイヤー](player/index.md)で動きを止めてみましょう。画像付きの例はタッチ端末や WebGPU が使えない環境でも SVG で再生できます。数値の例は 1 ステップずつ試せます。",
-                "graphics" => "[基本図形](drawing2d/shapes/index.md) ／ [SVG を描く](drawing2d/svg/index.md) ／ [地図を描く](drawing2d/map/index.md) ／ [文字システム](text-browser/index.md)\n\n各 Playground では見本と C# が一緒に変わります。WebGPU が使えないときも初期画像とコードを確認できます。",
-                "maps" => "[2D で地図を描く](../graphics/drawing2d/map/index.md) ／ [UI に地図を置く](../ui/map-view/index.md)\n\nどちらのガイドでも次の地図サンプルを使います。",
+                "graphics" => "[基本図形](drawing2d/shapes/index.md) ／ [SVG を描く](drawing2d/svg/index.md) ／ [地図を描く](drawing2d/map/index.md) ／ [文字システム](text-browser/index.md)\n\n各 Playground では見本と C# が一緒に変わります。SVG と地図は WebGPU がなくても操作できます。他の描画例は初期画像とコードを確認できます。",
+                "maps" => "[2D で地図を描く](../graphics/drawing2d/map/index.md) ／ [UI に地図を置く](../ui/map-view/index.md)\n\n配色と線幅は 2D、ドラッグとズームは UI の Playground で試せます。どちらも次の地図サンプルと同じ同梱データを使います。",
                 _ => "目的に合う項目を選んでください。各例は単独で読めます。",
             }).AppendLine();
             if (ui)

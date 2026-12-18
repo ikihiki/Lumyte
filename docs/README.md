@@ -7,7 +7,7 @@ C# でゲームやアプリを作るためのガイドです。最初はブラ�
 - **[最初の 2D ゲーム：コインラン](features/game/README.md)** — 5 枚のコインを集めます。移動・当たり判定・得点の順に仕組みを追います（WebGPU）。
 - **[操作で値を変える](features/signals/README.md)** — ボタンで数を増やし、合計や通知がどう変わるか試します（WebGPU 不要）。
 - **[設定画面を作る](features/ui/tutorial.md)** — 通知と音量を編集し、確認して保存します（WebGPU）。
-- **[地図を動かす](features/maps/browser.md)** — 同梱のタイルをパン・ズームします。外部サービスのキーは不要です（WebGPU）。
+- **[地図を動かす](features/ui/map-view.md)** — 同梱のタイルをドラッグ・ズームします。外部サービスのキーも WebGPU も不要です。[独立した WebGPU 版](features/maps/browser.md)もあります。
 
 ## 目的から選ぶ
 

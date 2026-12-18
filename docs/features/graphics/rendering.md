@@ -12,7 +12,7 @@
 
 ## 静的なベクター画像を使う
 
-デスクトップでコインの輪郭を拡大して描くなら、[SVG を 2D で描く](drawing2d/svg.md)の例で `SvgDocument2D.Parse` と `Draw` を使います。背景に道路や建物を重ねる場合は、[2D で地図を描く](drawing2d/map.md)でタイルの形と描画順を決めます。
+コインの輪郭を拡大して描くなら、[SVG を 2D で描く](drawing2d/svg.md)の例で `SvgDocument2D.Parse` と `Draw` を使います。背景に道路や建物を重ねる場合は、[2D で地図を描く](drawing2d/map.md)でタイルの形と描画順を決めます。
 
 ## レイヤーが必要になるとき
 

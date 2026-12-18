@@ -145,8 +145,10 @@ if (example.Snapshot.Color != SRgba<float>.Orange || example.Snapshot.Revision !
 
 ### SVG と地図
 
-- [SVG を 2D で描く](svg.md) — アイコンを一度読み、異なる倍率で並べる
-- [2D で地図を描く](map.md) — タイルの形とスタイルから道路や建物を描く
+- [SVG を 2D で描く](svg.md) — アイコンの倍率と回転角度を変える
+- [2D で地図を描く](map.md) — 水域・建物の色と道路の幅や縁取りを変える
+
+この 2 例と [UI の MapView](../../ui/map-view.md) は WebGPU がなくても操作できます。
 
 ### 文字
 
@@ -154,6 +156,6 @@ if (example.Snapshot.Color != SRgba<float>.Orange || example.Snapshot.Revision !
 
 ## 実行と検証の境界
 
-実行例はそれぞれの状態とキャンバスを持ち、同じページ内の .NET Wasm ランタイムと GPU デバイスを共有します。「停止」は対象の描画完了を待って資源を解放します。WebGPU がない環境では初期画像と C# を読み、対応した環境で操作を試せます。
+実行例はそれぞれの状態とキャンバスを持ち、同じページ内の .NET Wasm ランタイムと GPU デバイスを共有します。「停止」は対象の描画完了を待って資源を解放します。WebGPU を使う例も、非対応の環境で初期画像と C# を確認できます。
 
 [描画記録と GPU 資源の寿命](../../../../src/Graphics/Lumyte.Graphics.Drawing2D/README.md) ／ [見本の作成と検証](../../../../tools/docs/README.md)
