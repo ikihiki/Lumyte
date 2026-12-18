@@ -59,10 +59,11 @@ public sealed partial class MapRecordingTests
         public ValueTask ReleaseAsync(MapTileContent resource) => _inner.ReleaseAsync(resource);
     }
 
-    private sealed class TileRasterizer(CpuGraphicsDevice device, Func<CancellationToken, Task>? render = null) : IDrawingTileRasterizer2D
+    private sealed class TileRasterizer(CpuGraphicsDevice device, Func<CancellationToken, Task>? render = null) : IDrawingImageRasterizer2D
     {
-        public async Task<(IGraphicsTexture Image, int Regions)> RenderAsync(DrawingScene2D scene, uint width, uint height, TextureFormat format, Func<CancellationToken, Task> nextFrame, CancellationToken cancellationToken = default)
+        public async Task<(DrawingVirtualImage2D Image, int Regions)> RenderOwnedAsync(DrawingScene2D scene, uint width, uint height, TextureFormat format, DrawingImageReservation2D reservation, Func<CancellationToken, Task> nextFrame, CancellationToken cancellationToken = default)
         {
+            using DrawingImageReservation2D owned = reservation.Move();
             await nextFrame(cancellationToken);
             if (render is not null)
             {
@@ -70,7 +71,7 @@ public sealed partial class MapRecordingTests
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            return (device.CreateTexture(new() { Width = width, Height = height, Format = format, Usage = TextureUsage.Sampled }), 1);
+            return (owned.Publish(device.CreateTexture(new() { Width = width, Height = height, Format = format, Usage = TextureUsage.Sampled })), 1);
         }
     }
 }

@@ -31,7 +31,7 @@ public sealed partial class MapTileViewport
         lock (_reads)
         {
             var read = new MapTileFrameLease(this, AdvanceCore(offset, scale.X, format), scale.Y / scale.X);
-            while (_retired.TryDequeue(out IGraphicsTexture? image))
+            while (_retired.TryDequeue(out IDisposable? image))
             {
                 (read.Retirements ??= []).Add(image);
             }
@@ -45,30 +45,36 @@ public sealed partial class MapTileViewport
     {
         lock (_reads)
         {
-            read.Returned = true;
-            read.Replaced = replaced;
+            if (!read.Returned)
+            {
+                read.Returned = true;
+                read.Replaced = replaced;
+            }
+
             while (_reads.TryPeek(out MapTileFrameLease? first) && first.Returned)
             {
+                if (first.Replaced && first.Retirements is { } pending)
+                {
+                    while (pending.Count != 0)
+                    {
+                        pending[^1].Dispose();
+                        pending.RemoveAt(pending.Count - 1);
+                    }
+                }
+
                 _reads.Dequeue();
                 if (first.Retirements is not { } images)
                 {
                     continue;
                 }
 
-                if (first.Replaced)
-                {
-                    foreach (IGraphicsTexture image in images)
-                    {
-                        image.Dispose();
-                    }
-                }
-                else if (_reads.TryPeek(out MapTileFrameLease? next))
+                if (!first.Replaced && _reads.TryPeek(out MapTileFrameLease? next))
                 {
                     (next.Retirements ??= []).AddRange(images);
                 }
-                else
+                else if (!first.Replaced)
                 {
-                    foreach (IGraphicsTexture image in images)
+                    foreach (IDisposable image in images)
                     {
                         _retired.Enqueue(image);
                     }

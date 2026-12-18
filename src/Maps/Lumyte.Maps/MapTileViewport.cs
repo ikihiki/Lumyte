@@ -15,18 +15,19 @@ public sealed partial class MapTileViewport : IAsyncDisposable
 {
     private readonly MapSession _map;
     private readonly TextDrawingContext2D _text;
-    private readonly IDrawingTileRasterizer2D _rasterizer;
+    private readonly IDrawingImageRasterizer2D _rasterizer;
     private readonly MapTileViewportOptions _options;
     private readonly VirtualScrollRanges _ranges;
     private readonly ArrayBufferWriter<DrawingImagePlacement2D> _placements = new(16);
-    private readonly ConcurrentQueue<IGraphicsTexture> _retired = new();
+    private readonly DrawingFrameAdmission2D _admission = new();
+    private readonly DrawingImageBudget2D _imageBudget;
+    private readonly ConcurrentQueue<IDisposable> _retired = new();
     private Generation? _active;
     private Generation? _fallback;
-    private TaskCompletionSource? _nextFrame;
     private Task? _stop;
     private Task? _dispose;
 
-    internal MapTileViewport(MapSession map, TextDrawingContext2D text, IDrawingTileRasterizer2D rasterizer, MapTileViewportOptions options, int preload)
+    internal MapTileViewport(MapSession map, TextDrawingContext2D text, IDrawingImageRasterizer2D rasterizer, MapTileViewportOptions options, int preload)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxCommandBytes);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxTileCommandBytes);
@@ -40,6 +41,7 @@ public sealed partial class MapTileViewport : IAsyncDisposable
         _text = text;
         _rasterizer = rasterizer;
         _options = options;
+        _imageBudget = new(options.MaxTotalImageBytes);
     }
 
     internal bool IsDisposed => _dispose is { IsCompletedSuccessfully: true };
@@ -58,15 +60,16 @@ public sealed partial class MapTileViewport : IAsyncDisposable
     }
 
     /// <summary>Allows the worker to submit its next region after the foreground frame has been submitted.</summary>
-    public void OnFrameSubmitted() => Interlocked.Exchange(ref _nextFrame, null)?.TrySetResult();
+    public void OnFrameSubmitted() => _admission.OnSubmitted();
 
     /// <summary>Releases evicted images after presentation has finished reading and replaced its previous bindings.</summary>
     public void ReleaseRetired()
     {
         EnsureNoBorrow();
-        while (_retired.TryDequeue(out IGraphicsTexture? image))
+        while (_retired.TryPeek(out IDisposable? image))
         {
             image.Dispose();
+            _retired.TryDequeue(out _);
         }
     }
 
@@ -101,10 +104,23 @@ public sealed partial class MapTileViewport : IAsyncDisposable
     public ValueTask DisposeAsync()
     {
         EnsureNoBorrow();
-        return new(_dispose ??= DisposeCoreAsync());
+        if (_dispose is null || _dispose.IsFaulted || _dispose.IsCanceled)
+        {
+            _dispose = DisposeCoreAsync();
+        }
+
+        return new(_dispose);
     }
 
-    internal Task StopAsync() => _stop ??= _active?.StopAsync() ?? Task.CompletedTask;
+    internal Task StopAsync()
+    {
+        if (_stop is null || _stop.IsFaulted || _stop.IsCanceled)
+        {
+            _stop = _active?.StopAsync() ?? Task.CompletedTask;
+        }
+
+        return _stop;
+    }
 
     private MapTileFrame AdvanceCore(Vector2 offset, float scale, TextureFormat format)
     {
@@ -156,6 +172,7 @@ public sealed partial class MapTileViewport : IAsyncDisposable
         _fallback?.Dispose();
         _placements.Clear();
         ReleaseRetired();
+        _admission.Dispose();
     }
 
     private Task WaitForFrameAsync(CancellationToken token)
@@ -165,9 +182,7 @@ public sealed partial class MapTileViewport : IAsyncDisposable
             return Task.CompletedTask;
         }
 
-        var frame = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Volatile.Write(ref _nextFrame, frame);
-        return frame.Task.WaitAsync(token);
+        return _admission.WaitAsync(token);
     }
 
     internal readonly record struct View(MapCamera Camera, int Zoom, Vector2 Size, Vector2 Offset, float Scale, TextureFormat Format, MapTileSet Tiles, MapStyle Style)
