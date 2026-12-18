@@ -20,4 +20,9 @@ public interface IUiComponentStyle<T>
 
     /// <summary>Validates values before adoption.</summary>
     void Validate();
+
+    /// <summary>Resolves references in the merged style.</summary>
+    /// <param name="resolver">The token environment.</param>
+    /// <returns>A concrete style.</returns>
+    T ResolveTokens(ThemeResolver resolver) => (T)this;
 }

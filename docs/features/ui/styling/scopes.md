@@ -66,6 +66,8 @@ if (example.Record().Count == 0)
 
 ThemeとStyleは別のContextです。内側へDarkのThemeを置いても、外側Styleに設定したButtonの背景は残ります。内側Styleで背景を上書きするか、外側Styleの適用範囲を分けてください。`UiStyle.Empty` は「親のStyleを消去する」指定ではありません。
 
+トークンの上書きも同じです。内側Themeが変わっても外側Styleのトークン値は残り、部品Style内の参照は利用位置の合成済みトークン環境で解決します。[トークンの解決規則](theme.md#型付きテーマトークン)を参照してください。
+
 ## 独自キーの合成
 
 `new ThemeKey<T>()` は内側の登録値による全体置換です。プロパティごとの継承は自動推論されません。必要なら `new ThemeKey<T>((parent, local) => ...)` で合成方法を定義します。Themeの `With` 自体による全体置換とは別の、Style間の合成規則です。

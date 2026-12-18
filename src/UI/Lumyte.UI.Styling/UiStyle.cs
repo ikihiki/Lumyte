@@ -3,6 +3,7 @@ namespace Lumyte.UI.Styling;
 /// <summary>Immutable local typography and typed component overrides; no resources are owned.</summary>
 public sealed record UiStyle
 {
+    private readonly IReadOnlyDictionary<object, object> _tokens = new Dictionary<object, object>();
     private readonly IReadOnlyDictionary<object, IEntry> _entries = new Dictionary<object, IEntry>();
 
     /// <summary>Initializes a new instance of the <see cref="UiStyle"/> class.</summary>
@@ -10,10 +11,11 @@ public sealed record UiStyle
     {
     }
 
-    private UiStyle(TextStyle text, IReadOnlyDictionary<object, IEntry> entries)
+    private UiStyle(TextStyle text, IReadOnlyDictionary<object, IEntry> entries, IReadOnlyDictionary<object, object> tokens)
     {
         Text = text;
         _entries = entries;
+        _tokens = tokens;
     }
 
     /// <summary>Combines two type-matched style entries.</summary>
@@ -31,10 +33,13 @@ public sealed record UiStyle
     /// <summary>Gets local text overrides shared by display and editing components.</summary>
     public TextStyle Text { get; init; } = new();
 
+    internal IReadOnlyDictionary<object, object> TokenEntries => _tokens;
+
     /// <summary>Compares local values independently of dictionary allocation or insertion order.</summary>
     /// <param name="other">The other immutable style.</param>
     /// <returns>Whether all text and component overrides are equal.</returns>
-    public bool Equals(UiStyle? other) => other is not null && Text == other.Text
+    public bool Equals(UiStyle? other) => other is not null && _tokens.Count == other._tokens.Count
+        && _tokens.All(pair => other._tokens.TryGetValue(pair.Key, out object? value) && Equals(pair.Value, value)) && Text == other.Text
         && _entries.Count == other._entries.Count
         && _entries.All(pair => other._entries.TryGetValue(pair.Key, out IEntry? value) && Equals(pair.Value, value));
 
@@ -42,6 +47,11 @@ public sealed record UiStyle
     public override int GetHashCode()
     {
         int hash = Text.GetHashCode();
+        foreach (KeyValuePair<object, object> token in _tokens)
+        {
+            hash ^= HashCode.Combine(token.Key, token.Value);
+        }
+
         foreach (KeyValuePair<object, IEntry> entry in _entries)
         {
             hash ^= HashCode.Combine(entry.Key, entry.Value);
@@ -59,7 +69,7 @@ public sealed record UiStyle
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(value);
-        return new(Text, new Dictionary<object, IEntry>(_entries) { [key] = new Entry<T>(key, value) });
+        return new(Text, new Dictionary<object, IEntry>(_entries) { [key] = new Entry<T>(key, value) }, _tokens);
     }
 
     /// <summary>Gets a typed component override or a fallback.</summary>
@@ -86,7 +96,13 @@ public sealed record UiStyle
             entries[pair.Key] = entries.TryGetValue(pair.Key, out IEntry? inherited) ? inherited.Overlay(pair.Value) : pair.Value;
         }
 
-        return new(Text.Overlay(local.Text), entries);
+        var tokens = new Dictionary<object, object>(_tokens);
+        foreach (KeyValuePair<object, object> token in local._tokens)
+        {
+            tokens[token.Key] = token.Value;
+        }
+
+        return new(Text.Overlay(local.Text), entries, tokens);
     }
 
     /// <summary>Validates local resource-free values before scope adoption.</summary>
@@ -95,6 +111,27 @@ public sealed record UiStyle
         ArgumentNullException.ThrowIfNull(Text);
         Text.Validate();
     }
+
+    /// <summary>Returns a snapshot with a fixed token value.</summary>
+    /// <typeparam name="T">The value type.</typeparam>
+    /// <param name="token">The identity.</param>
+    /// <param name="value">The immutable value.</param>
+    /// <returns>A new snapshot.</returns>
+    public UiStyle With<T>(ThemeToken<T> token, T value) => With(token, ThemeValue<T>.Fixed(value));
+
+    /// <summary>Returns a snapshot with a fixed value or alias binding.</summary>
+    /// <typeparam name="T">The value type.</typeparam>
+    /// <param name="token">The identity.</param>
+    /// <param name="value">The binding.</param>
+    /// <returns>A new snapshot.</returns>
+    public UiStyle With<T>(ThemeToken<T> token, ThemeValue<T> value)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        ArgumentNullException.ThrowIfNull(value);
+        return new UiStyle(Text, _entries, new Dictionary<object, object>(_tokens) { [token] = value });
+    }
+
+    internal ThemeValue<T>? FindToken<T>(ThemeToken<T> token) => _tokens.TryGetValue(token, out object? value) ? (ThemeValue<T>)value : null;
 
     private sealed record Entry<T>(ThemeKey<T> Key, T Value) : IEntry
     {

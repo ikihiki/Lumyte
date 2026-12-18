@@ -9,6 +9,15 @@ public sealed record ProgressBarStyle : IUiComponentStyle<ProgressBarStyle>
     /// <summary>Gets the shared appearance identity.</summary>
     public static ThemeKey<ProgressBarStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local));
 
+    /// <summary>Gets the optional token supplying Foreground when no fixed value is specified.</summary>
+    public ThemeToken<SRgba<float>>? ForegroundToken { get; init; }
+
+    /// <summary>Gets the optional token supplying Background when no fixed value is specified.</summary>
+    public ThemeToken<SRgba<float>>? BackgroundToken { get; init; }
+
+    /// <summary>Gets the optional token supplying CornerRadius when no fixed value is specified.</summary>
+    public ThemeToken<float>? CornerRadiusToken { get; init; }
+
     /// <summary>Gets the optional Foreground override.</summary>
     public SRgba<float>? Foreground { get; init => field = UiStyleValues.Color(value, nameof(Foreground)); }
 
@@ -33,10 +42,32 @@ public sealed record ProgressBarStyle : IUiComponentStyle<ProgressBarStyle>
     /// <inheritdoc/>
     public ProgressBarStyle Overlay(ProgressBarStyle? local) => local is null ? this : this with
     {
-        Foreground = local.Foreground ?? Foreground,
-        Background = local.Background ?? Background,
-        CornerRadius = local.CornerRadius ?? CornerRadius,
+        Foreground = local.Foreground ?? (local.ForegroundToken is null ? Foreground : null),
+        ForegroundToken = local.Foreground is not null ? null : local.ForegroundToken ?? ForegroundToken,
+        Background = local.Background ?? (local.BackgroundToken is null ? Background : null),
+        BackgroundToken = local.Background is not null ? null : local.BackgroundToken ?? BackgroundToken,
+        CornerRadius = local.CornerRadius ?? (local.CornerRadiusToken is null ? CornerRadius : null),
+        CornerRadiusToken = local.CornerRadius is not null ? null : local.CornerRadiusToken ?? CornerRadiusToken,
     };
+
+    /// <summary>Resolves token references after all property overlays.</summary>
+    /// <param name="resolver">The current token environment.</param>
+    /// <returns>A concrete immutable style.</returns>
+    public ProgressBarStyle ResolveTokens(ThemeResolver resolver)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        ProgressBarStyle value = this with
+        {
+            Foreground = Foreground ?? (ForegroundToken is { } tokenForeground ? resolver.Resolve(tokenForeground) : (SRgba<float>?)null),
+            ForegroundToken = null,
+            Background = Background ?? (BackgroundToken is { } tokenBackground ? resolver.Resolve(tokenBackground) : (SRgba<float>?)null),
+            BackgroundToken = null,
+            CornerRadius = CornerRadius ?? (CornerRadiusToken is { } tokenCornerRadius ? resolver.Resolve(tokenCornerRadius) : (float?)null),
+            CornerRadiusToken = null,
+        };
+        value.Validate();
+        return value;
+    }
 
     /// <inheritdoc/>
     public void Validate()

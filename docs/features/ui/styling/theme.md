@@ -116,3 +116,75 @@ var content = Theme(theme)[Stack()[CheckBox(), Slider(), TextBox()]];
 Chart・Icon・Image・WebViewの独自リソースやレイアウト専用部品は、それぞれの明示的な設定を使います。Popup／Dialog／TabView等は内容の標準部品がTheme／Styleを継承しますが、枠組み専用のStyleを暗黙に作ることはありません。利用者テンプレートは標準の描画部分を置換・上覆いできます。詳細は各部品ページのスロット仕様を参照してください。
 
 [継承と優先順位](scopes.md) ／ [文字の全設定](typography.md) ／ [部品別対応](reference.md) ／ [入口](../styling.md)
+
+## 型付きテーマトークン
+
+`ThemeToken<T>` は値の型とオブジェクト同一性を持つキーです。名前は診断用であり、同じ名前のキーを作り直しても別のトークンです。共有キーはstaticフィールドで一度だけ定義します。値は不変の色・数値・文字列等に限定し、フォントエンジンやGPU資源を格納しません。
+
+```csharp
+var accent = new ThemeToken<SRgba<float>>("App.Accent");
+var radius = new ThemeToken<float>("App.Radius");
+var thumb = new ThemeToken<SRgba<float>>("App.Slider.Thumb");
+
+var theme = StandardThemes.Dark
+    .With(accent, new SRgba<float>(0.2f, 0.5f, 0.9f, 1))
+    .With(radius, 6f)
+    .With(thumb, ThemeValue<SRgba<float>>.Reference(accent))
+    .With(SliderStyle.ThemeKey, new SliderStyle
+    {
+        ThumbColorToken = thumb,
+        CornerRadiusToken = radius,
+    });
+```
+
+この断片には `Lumyte.Mathematics.Colors`、`Lumyte.UI.Styling`、`Lumyte.UI.Controls` のusingが必要です。
+
+| API | 役割 |
+| --- | --- |
+| `ThemeToken<T>(name)` | 型付きキー。名前は診断専用 |
+| `theme.With(token, value)` | テーマへ固定値を登録した新しいスナップショット |
+| `theme.With(token, ThemeValue<T>.Reference(other))` | 別トークンへの参照を登録 |
+| `style.With(token, value)` | 部分木のトークン値を上書き |
+| `new ThemeResolver(theme, style).Resolve(token)` | 独自部品でトークンを解決 |
+| `theme.Colors.Primary` など | 標準色トークンをテーマ内で解決する便利な読取り口 |
+
+### Styleプロパティとの対応
+
+固定値の `ThumbColor` に対し、参照用は `ThumbColorToken` です。全17種類の部品・文字Styleで、設定可能な各値に同名の `Token` プロパティを用意しています。既存の固定値指定はそのまま使えます。
+
+1. 標準値 → テーマの部品Style → 外側Style → 内側Style → 部品の個別Styleの順に重ねます。
+2. 内側の固定値は外側の参照を置き換え、内側の参照は外側の固定値を置き換えます。
+3. 同じStyleに両方を指定した場合は固定値を優先します。プロパティの記述順には依存しません。
+4. どちらもnullなら継承します。0や透明色は固定値です。
+5. 最終的に残った参照を、その部品位置のトークン環境で解決します。
+
+トークン環境はテーマ → 外側Style → 内側Styleです。別トークンへの参照も、参照先を定義した場所ではなく最終利用位置の環境で解決します。ThemeとStyleは別のContextです。内側へ別テーマを置いても、外側Styleのトークン上書きは残ります。別テーマに混ぜたくない上書きは、その部分木の外へ適用範囲を分けます。`UiStyle.Empty` は親の指定を消去しません。
+
+### 標準トークン
+
+| キー | 型 | 標準のフォールバック |
+| --- | --- | --- |
+| `ThemeTokens.Colors.Surface` | `SRgba<float>` | テーマのSurface色 |
+| `ThemeTokens.Colors.OnSurface` | `SRgba<float>` | テーマの通常文字色 |
+| `ThemeTokens.Colors.Primary` | `SRgba<float>` | テーマの主色 |
+| `ThemeTokens.Colors.OnPrimary` | `SRgba<float>` | テーマの主色上の内容色 |
+| `ThemeTokens.Colors.Outline` | `SRgba<float>` | テーマの枠色 |
+| `ThemeTokens.Colors.DisabledSurface` | `SRgba<float>` | テーマの無効面色 |
+| `ThemeTokens.Colors.OnDisabledSurface` | `SRgba<float>` | テーマの無効内容色 |
+| `ThemeTokens.Typography.FontSize` | `float` | 16 |
+| `ThemeTokens.Typography.FontWeight` | `float` | 400 |
+| `ThemeTokens.Typography.Italic` | `bool` | false |
+| `ThemeTokens.Typography.LineHeight` | `float` | 1.2 |
+| `ThemeTokens.Typography.LetterSpacing` | `float` | 0 |
+
+色のフォールバックはテーマ作成時の `ThemeColors` です。標準トークンを上書きすると、既定の部品外観と `theme.Colors` の読取りに同じ値が反映されます。直接渡した固定色は変更されません。`theme.Colors` はそのテーマだけを解決するため、部分木のStyleの値を読む場合は `ThemeResolver` を使います。
+
+標準BodyはTypographyトークンを参照します。明示した `Typography.Body` の固定値や、より内側の文字Styleはそれより優先されます。Heading・Labelのサイズ等の明示値は、Body用トークンによって置き換えません。書体名を共通化する場合は独自の `ThemeToken<string>` を定義し、`TextStyle.FontFamilyToken` へ指定します。フォントデータの登録・破棄は引き続きUIホストの責任です。
+
+### 検証と更新
+
+未登録の独自トークンと循環参照は `InvalidOperationException` になり、メッセージに `App.Slider.Thumb -> App.Accent` のような参照経路が含まれます。固定値で上書きされて使われない参照は解決しません。標準色は `ThemeColors` の検証、解決済みの寸法・文字設定は各Styleの検証を通します。負の半径等は使用先の制約によって拒否されます。
+
+解決は表示準備・計測の経路で行い、描画中には行いません。解決済みStyleからは参照を取り除いて値比較するため、同じ値への参照の変更だけでは不要な外観更新を起こしません。テーマや局所スコープを交換しても、入力実体を作り直す必要はありません。更新準備で解決に失敗した場合は、新しい外観を公開しません。
+
+準備失敗後も、不正な更新要求は保留されます。`Record` は内部で `UpdateLayout` を行うため、設定を直すまでは同じ解決エラーを再通知します。最後に公開済みのElement・宣言は保持されますが、不正な要求を黙って破棄して描画を継続する契約ではありません。修正したテーマ／Styleで再構築すると、同じElementで更新を再開できます。

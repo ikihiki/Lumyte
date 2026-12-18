@@ -9,6 +9,15 @@ public sealed record TextBoxStyle : IUiComponentStyle<TextBoxStyle>
     /// <summary>Gets the shared appearance identity.</summary>
     public static ThemeKey<TextBoxStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local));
 
+    /// <summary>Gets the optional token supplying SelectionBackground when no fixed value is specified.</summary>
+    public ThemeToken<SRgba<float>>? SelectionBackgroundToken { get; init; }
+
+    /// <summary>Gets the optional token supplying CaretColor when no fixed value is specified.</summary>
+    public ThemeToken<SRgba<float>>? CaretColorToken { get; init; }
+
+    /// <summary>Gets the optional token supplying CompositionUnderlineColor when no fixed value is specified.</summary>
+    public ThemeToken<SRgba<float>>? CompositionUnderlineColorToken { get; init; }
+
     /// <summary>Gets the optional SelectionBackground override.</summary>
     public SRgba<float>? SelectionBackground { get; init => field = UiStyleValues.Color(value, nameof(SelectionBackground)); }
 
@@ -33,10 +42,32 @@ public sealed record TextBoxStyle : IUiComponentStyle<TextBoxStyle>
     /// <inheritdoc/>
     public TextBoxStyle Overlay(TextBoxStyle? local) => local is null ? this : this with
     {
-        SelectionBackground = local.SelectionBackground ?? SelectionBackground,
-        CaretColor = local.CaretColor ?? CaretColor,
-        CompositionUnderlineColor = local.CompositionUnderlineColor ?? CompositionUnderlineColor,
+        SelectionBackground = local.SelectionBackground ?? (local.SelectionBackgroundToken is null ? SelectionBackground : null),
+        SelectionBackgroundToken = local.SelectionBackground is not null ? null : local.SelectionBackgroundToken ?? SelectionBackgroundToken,
+        CaretColor = local.CaretColor ?? (local.CaretColorToken is null ? CaretColor : null),
+        CaretColorToken = local.CaretColor is not null ? null : local.CaretColorToken ?? CaretColorToken,
+        CompositionUnderlineColor = local.CompositionUnderlineColor ?? (local.CompositionUnderlineColorToken is null ? CompositionUnderlineColor : null),
+        CompositionUnderlineColorToken = local.CompositionUnderlineColor is not null ? null : local.CompositionUnderlineColorToken ?? CompositionUnderlineColorToken,
     };
+
+    /// <summary>Resolves token references after all property overlays.</summary>
+    /// <param name="resolver">The current token environment.</param>
+    /// <returns>A concrete immutable style.</returns>
+    public TextBoxStyle ResolveTokens(ThemeResolver resolver)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        TextBoxStyle value = this with
+        {
+            SelectionBackground = SelectionBackground ?? (SelectionBackgroundToken is { } tokenSelectionBackground ? resolver.Resolve(tokenSelectionBackground) : (SRgba<float>?)null),
+            SelectionBackgroundToken = null,
+            CaretColor = CaretColor ?? (CaretColorToken is { } tokenCaretColor ? resolver.Resolve(tokenCaretColor) : (SRgba<float>?)null),
+            CaretColorToken = null,
+            CompositionUnderlineColor = CompositionUnderlineColor ?? (CompositionUnderlineColorToken is { } tokenCompositionUnderlineColor ? resolver.Resolve(tokenCompositionUnderlineColor) : (SRgba<float>?)null),
+            CompositionUnderlineColorToken = null,
+        };
+        value.Validate();
+        return value;
+    }
 
     /// <inheritdoc/>
     public void Validate()
