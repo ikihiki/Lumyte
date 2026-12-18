@@ -77,7 +77,11 @@ test('chart Navigation has a discoverable guide covering gestures and range owne
 test('every component theme reference is tabular and lists actual typed style properties', async () => {
     const directory = new URL('docs/features/ui/components/', root);
     const files = (await readdir(directory)).filter(name => name.endsWith('.md'));
-    assert.equal(files.length, 49);
+    const catalog = await readFile(new URL('docs/features/ui/components.md', root), 'utf8');
+    const published = new Set([...catalog.matchAll(/components\/([a-z-]+\.md)/gu)].map(match => match[1]));
+    assert.deepEqual(files.sort(), [...published].sort(), 'Every published component must be listed in the catalog');
+    const navigation = await readFile(new URL('tools/docs/Lumyte.Documentation.Site/SiteNavigation.cs', root), 'utf8');
+    for (const file of files) assert.ok(navigation.includes('"components/' + file.slice(0, -3) + '"'), 'Missing component navigation: ' + file);
     const sources = new Map();
     for (const module of ['Controls', 'Collections', 'Media', 'TextEditing']) {
         const path = new URL('src/UI/Lumyte.UI.' + module + '/', root);

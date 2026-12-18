@@ -90,6 +90,33 @@ public static class UiPreview
         return Show(() => Lumyte.UI.TextEditing.UiEditorTextContext.Provide(editor, build(editor)), engine);
     }
 
+    /// <summary>Shares a font engine between an editor, suggestion labels, and its owned popup.</summary>
+    /// <param name="build">Builds the editor with borrowed popup and label services.</param>
+    /// <returns>A preview owning the popup surfaces and shared font engine.</returns>
+    public static DrawingExample2D WithEditorPopup(Func<PreviewPopupHost, ITextLayoutProvider, Widget> build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        var engine = new ParleyTextEngine2D();
+        var popup = new PreviewPopupHost();
+        IUiTextLayoutProvider editor;
+        ITextLayoutProvider font;
+        try
+        {
+            string family = LoadFamily(engine);
+            editor = new ParleyUiTextLayoutProvider(engine, new() { FontFamily = family, FontSize = 16 });
+            font = new LabelProvider(engine, family, new(0.02f, 0.35f, 0.32f, 1));
+        }
+        catch
+        {
+            popup.Dispose();
+            engine.Dispose();
+            throw;
+        }
+
+        Widget Build() => UiEditorTextContext.Provide(editor, UiTextContext.Provide(font, build(popup, font)));
+        return ShowCore(Build, null, popup, engine, editorInput: true);
+    }
+
     /// <summary>Creates an independent 320 × 180 surface. The preview owns the surface and optional resource.</summary>
     /// <param name="build">Builds the root and tracks Signal reads.</param>
     /// <param name="resource">Optional resource borrowed by the tree.</param>
@@ -122,7 +149,7 @@ public static class UiPreview
         return ShowCore(() => UiTextContext.Provide(light, build(light, dark)), resource, popup, engine);
     }
 
-    private static DrawingExample2D ShowCore(Func<Widget> build, IDisposable? resource, PreviewPopupHost? popup, ParleyTextEngine2D? engine = null)
+    private static DrawingExample2D ShowCore(Func<Widget> build, IDisposable? resource, PreviewPopupHost? popup, ParleyTextEngine2D? engine = null, bool editorInput = false)
     {
         UiSurface? surface = null;
         var point = new Vector2(32, 32);
@@ -157,7 +184,7 @@ public static class UiPreview
                         clicks++;
                     }
                 },
-                dispose: Dispose).WithInput(popup is null ? Dispatch : null);
+                dispose: Dispose).WithInput(popup is null || editorInput ? Dispatch : null);
         }
         catch
         {
@@ -169,6 +196,22 @@ public static class UiPreview
         {
             UiSurface active = surface ?? throw new InvalidOperationException("Preview is unavailable.");
             active.UpdateLayout();
+            if (editorInput && popup is { HasActiveInput: true } && value is UiPointerInput popupPointer)
+            {
+                point = popupPointer.Position;
+                if (popupPointer.Phase == UiPointerPhase.Up && popup.Click(point))
+                {
+                    clicks++;
+                }
+
+                return;
+            }
+
+            if (editorInput && value is UiFocusLostInput)
+            {
+                popup?.Dispose();
+            }
+
             if (value is UiPointerInput pointer)
             {
                 point = pointer.Position;

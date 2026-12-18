@@ -2,6 +2,10 @@
 
 ラベル、入力欄、任意の検証表示を名前付きスロットで組み合わせる。縦方向の配置に加え、採用済み要素の関係をAutomationスナップショットへ公開する。入力値の検証や送信はアプリケーションが担当する。
 
+## Playground
+
+ControlsのisInvalidで検証状態を変更し、ラベル・入力欄・検証表示の構成を確認できます。
+
 ## Text と TextBox を組み合わせる
 
 以下は標準UIの宣言を返す関数である。アプリのホストがフォントと入力接続を提供し、部品は継承環境の文字サービスとテーマを利用する。
@@ -44,3 +48,15 @@ static Widget CreateNameField(string name, bool invalid, Action<UiTextChange> sa
 ## 関連項目
 
 [ValidationMessage](validation-message.md) ／ [Text](text.md) ／ [TextBox](text-box.md)
+
+## テーマ・スタイルのリファレンス
+
+この部品自身に登録できる専用Styleプロパティはありません。
+
+| 項目 | 対応・適用先 |
+| --- | --- |
+| テーマ経由の設定 | 本体専用のThemeKeyなし。 |
+| 継承と適用範囲 | 同一Surface内の子が参照するTheme／Styleを継承します。 |
+| 個別指定・制限 | 本体は内容を配置します。ラベルや検証結果のText、入力欄のTextBoxは各部品のThemeと継承文字設定を使用します。 |
+
+[テーマとStyleの解決順序](../styling/theme.md) ／ [文字設定の詳細](../styling/typography.md)
