@@ -3,7 +3,7 @@
 形と用途から部品を探せます。一覧は模式図です。
 
 部品ページの見本を押すと、WebGPU 対応ブラウザーで C# が動きます。見出し右のコードアイコンでソースを開けます。
-標準の57部品と地図（MapView）にはPlaygroundがあります。入力部品とフォーム・分割ペインの使い方は各ページの利用例も参照してください。
+標準の63部品と地図（MapView）にはPlaygroundがあります。入力部品とフォーム・分割ペインの使い方は各ページの利用例も参照してください。
 入力ホストが必要な部品の操作と実行環境は、各ページの検証手順で確認してください。
 操作に応じて画面を変える方法は[状態とイベント](concepts/state.md)で扱います。親部品や専用ホストが必要な場合は、各ページのリンク先で試せます。キー操作は[入力対応ホスト](browser.md)で確認してください。
 
@@ -40,6 +40,12 @@
 - [ラジオボタンの選択肢（RadioButton）](components/radio-button.md) — RadioGroup の中で一つの候補を表します。
 - [トグルボタン（ToggleButton）](components/toggle-button.md) — お気に入りのように、押した後も選択が残るボタンです。
 - [スライダー（Slider）](components/slider.md) — 音量のような値を範囲から選びます。
+- [検索する（SearchBox）](components/search-box.md) — 入力欄、検索ボタン、クリアボタンを組み合わせた検索入力。
+- [複数のタグを入力する（TagInput）](components/tag-input.md) — 追加用の入力欄と削除ボタン付きのタグ群を組み合わせる。
+- [階層位置を示す（Breadcrumb）](components/breadcrumb.md) — 現在位置までの経路を順序付きで表示する。
+- [ページを切り替える（Pagination）](components/pagination.md) — 前・次と有限個のページボタンを表示する。
+- [手順と進捗を示す（Stepper）](components/stepper.md) — 順序付きの手順を表示し、現在位置の変更を通知する。
+- [色・透明度（ColorPicker）](components/color-picker.md) — RGBA成分を編集し、市松模様で透明度を確認します。
 - [範囲スライダー（RangeSlider）](components/range-slider.md) — 価格帯など、下端と上端を一つの範囲として操作します。
 - [数値入力（NumericBox）](components/numeric-box.md) — 金額や倍率をキーボードから正確に指定します。
 - [テキストボックス（TextBox）](components/text-box.md) — ユーザーが編集できる文字列を扱います。

@@ -15,6 +15,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     private TextDocument? _document;
     private string? _lastDeclaredText;
     private bool _textPending = true;
+    private bool _sourceAdoptionRequested;
     private ulong _sourceRevision;
     private TextDocument? _layoutDocument;
     private IUiTextLayoutProvider? _layoutProvider;
@@ -89,7 +90,12 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
 
     internal ulong SourceRevision => _sourceRevision;
 
-    internal bool HasSourceValueChange => (_textPending || _lastDeclaredText != DeclaredText) && Document.NormalizeInput(DeclaredText) != Document.CaptureSnapshot().CommittedText;
+    internal bool RequiresSourceSessionEnd => _sourceAdoptionRequested;
+
+    internal bool HasSourceValueChange => _sourceAdoptionRequested || ((_textPending || _lastDeclaredText != DeclaredText) && Document.NormalizeInput(DeclaredText) != Document.CaptureSnapshot().CommittedText);
+
+    /// <summary>Gets a value indicating whether an explicit application adoption is awaiting safe source synchronization.</summary>
+    protected bool ApplicationTextAdoptionPending => _sourceAdoptionRequested;
 
     /// <summary>Gets the application text adopted by this editor.</summary>
     protected virtual string DeclaredText => Widget.Text;
@@ -155,7 +161,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             return false;
         }
 
-        if (!_textPending && _lastDeclaredText == DeclaredText)
+        if (!_textPending && !_sourceAdoptionRequested && _lastDeclaredText == DeclaredText)
         {
             return true;
         }
@@ -185,8 +191,14 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             DocumentChanged();
         }
 
+        if (_sourceAdoptionRequested)
+        {
+            _sourceRevision = document.CaptureSnapshot().Revision;
+        }
+
         _lastDeclaredText = DeclaredText;
         _textPending = false;
+        _sourceAdoptionRequested = false;
         return true;
     }
 
@@ -246,6 +258,23 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             _sourceRevision = Document.CaptureSnapshot().Revision;
             DocumentChanged();
         }
+    }
+
+    /// <summary>Queues adoption of the declared text even when its value matches the previous declaration.</summary>
+    /// <remarks>Retires a connected session before changing its source text; equal current values acknowledge pending callbacks without ending input.</remarks>
+    protected void RequestApplicationTextAdoption()
+    {
+        TextDocumentSnapshot snapshot = Document.CaptureSnapshot();
+        _sourceRevision = snapshot.Revision;
+        if (!_sourceAdoptionRequested && Document.NormalizeInput(DeclaredText) == snapshot.CommittedText)
+        {
+            return;
+        }
+
+        _sourceAdoptionRequested = true;
+        _textPending = true;
+        SourceUpdatesBlocked |= InputHandler?.HasPendingSession(this) == true;
+        InvalidateLayout();
     }
 
     /// <inheritdoc/>

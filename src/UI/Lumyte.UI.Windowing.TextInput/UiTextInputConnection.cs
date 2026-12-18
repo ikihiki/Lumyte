@@ -248,7 +248,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
         }
 
         if (_session is not null && desired is not null && ReferenceEquals(desired.Document, _ownedDocument) && desired.HasSourceValueChange
-            && (_session.Status.IsComposing || _session is ITextInputQuiescence { IsInputIdle: false } || !_session.Status.IsActive))
+            && (desired.RequiresSourceSessionEnd || _session.Status.IsComposing || _session is ITextInputQuiescence { IsInputIdle: false } || !_session.Status.IsActive))
         {
             desired.SourceUpdatesBlocked = true;
             _session.RequestEnd(TextCompositionEnd.Cancel);
@@ -263,6 +263,10 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
             if (_editor is not null)
             {
                 _editor.SourceUpdatesBlocked = false;
+                if (_editor.IsMounted && _editor.RequiresSourceSessionEnd)
+                {
+                    _editor.SynchronizeText();
+                }
             }
 
             _session.Dispose();
@@ -427,7 +431,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
             try
             {
                 TextDocumentChange? latest = changes.LastOrDefault(change => change.CommittedTextChanged && change.Origin != TextEditOrigin.Application && change.Revision > editor.SourceRevision);
-                if (latest is not null)
+                if (latest is not null && !editor.RequiresSourceSessionEnd)
                 {
                     editor.NotifyTextChanged(new(snapshot.CommittedText, snapshot.Revision, latest.Origin));
                 }

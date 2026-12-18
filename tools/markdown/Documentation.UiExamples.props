@@ -55,6 +55,8 @@
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/concepts/sharing.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/concepts/state.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/concepts/structure.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/recipes/toolbar-status.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/recipes/persistent-messages.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/draft.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/tutorial/game.md" />

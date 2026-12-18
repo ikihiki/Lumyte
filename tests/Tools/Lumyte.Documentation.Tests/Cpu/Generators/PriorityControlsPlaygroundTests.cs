@@ -29,7 +29,7 @@ public sealed partial class GeneratorTests
 
         Assert.NotNull(root);
         string host = System.IO.Path.Combine(root.FullName, "samples/Lumyte.Documentation.Runner/Host/Browser/Drawing2D");
-        string[] slugs = ["autocomplete", "date-picker", "time-picker", "text-area", "password-box", "form-field", "validation-message", "split-view"];
+        string[] slugs = ["autocomplete", "date-picker", "time-picker", "text-area", "password-box", "form-field", "validation-message", "split-view", "color-picker", "search-box", "tag-input", "breadcrumb", "pagination", "stepper"];
 
         // Reuse the actual parameter readers, not a fake implementation of the UI.
         string readers = File.ReadAllText(System.IO.Path.Combine(host, "Playground.cs"));
@@ -56,7 +56,7 @@ public sealed partial class GeneratorTests
             additionalTexts: stories);
         driver = driver.RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _);
         Assert.Empty(driver.GetRunResult().Diagnostics);
-        Assert.Equal(9, driver.GetRunResult().GeneratedTrees.Length);
+        Assert.Equal(slugs.Length + 1, driver.GetRunResult().GeneratedTrees.Length);
         Assembly assembly = Emit(output);
         Type playground = assembly.GetType("Lumyte.Documentation.Drawing2D.Browser.Playground", throwOnError: true)!;
         foreach (string slug in slugs)
