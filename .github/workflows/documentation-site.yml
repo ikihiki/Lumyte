@@ -64,7 +64,9 @@ jobs:
       - name: Fingerprint the toolchain, engine and runnable examples
         id: runtime
         if: needs.images.outputs.available == 'true'
-        run: python3 tools/ci/documentation_cache.py key >> "$GITHUB_OUTPUT"
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 tools/ci/documentation_cache.py key >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809
         id: cache
         if: github.event_name == 'pull_request' && steps.runtime.outputs.key != ''

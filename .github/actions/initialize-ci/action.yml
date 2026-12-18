@@ -31,8 +31,12 @@ runs:
                   mkdir -p "$NUGET_PACKAGES"
                   cp -a --update=none /opt/lumyte/dev-env/nuget-packages/. "$NUGET_PACKAGES/"
                   # Legacy consumers still require runtime closures in the prebuilt archive.
-                  cp -a /opt/lumyte/dev-env/dxc "$GITHUB_WORKSPACE/artifacts/dev-env/"
-                  cp /opt/lumyte/dev-env/lavapipe.json "$GITHUB_WORKSPACE/artifacts/dev-env/lavapipe.json"
+                  if [[ -d /opt/lumyte/dev-env/dxc ]]; then
+                      cp -a /opt/lumyte/dev-env/dxc "$GITHUB_WORKSPACE/artifacts/dev-env/"
+                  fi
+                  if [[ -f /opt/lumyte/dev-env/lavapipe.json ]]; then
+                      cp /opt/lumyte/dev-env/lavapipe.json "$GITHUB_WORKSPACE/artifacts/dev-env/lavapipe.json"
+                  fi
                   printf "%s\n" "$LUMYTE_CI_IMAGE" > "$marker"
               fi
               cache=/opt/lumyte/prebuilt-cargo
