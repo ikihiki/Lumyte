@@ -101,12 +101,19 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
         assert.ok(await evaluate(`document.getElementById('example-${slug}').contains(${canvas})`));
         const original = await evaluate(code);
         assert.doesNotMatch(original, /__LUMYTE_|DrawingExample2D/);
-        assert.match(original, /canvas\./);
-        if (!codeOnly) {
-            // Start once: reset also queues a second render while the cold
-            // Wasm/GPU session is booting. Reset is exercised after editing below.
+        const drawingCall = slug === 'map' ? /map\.Record\(canvas\);/u
+            : slug === 'map-view' ? /surface\.Record\(canvas\);/u : /canvas\./u;
+        assert.match(original, drawingCall);
+        if (!codeOnly || vector) {
+            // Vector previews still render through Canvas2D without WebGPU.
+            // A published poster forwards the activation to the example (the
+            // rectangle's center tap changes its size). Finish cold startup before
+            // resetting to the declared values used by the pixel baseline.
             await evaluate("document.querySelector('.pg-start').click()");
             await wait(idle, slug + ' start');
+            await evaluate("document.querySelector('.pg-reset').click()");
+            await wait(idle, slug + ' initial reset');
+            assert.equal(await evaluate(code), original, slug + ' initial reset must restore declared values');
         }
         const before = codeOnly && !vector ? null : await screenshot();
         await evaluate(`(() => {
@@ -179,7 +186,13 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
         await evaluate("document.querySelector('.pg-reset').click()");
         await wait(idle, slug + ' reset');
         assert.equal(await evaluate(code), original);
-        assert.ok(PNG.sync.read(await screenshot()).data.equals(a.data), slug + ' reset must restore all pixels');
+        const reset = await screenshot();
+        const restored = PNG.sync.read(reset);
+        if (!restored.data.equals(a.data)) {
+            await writeFile(join(output, 'drawing-' + slug + '-before.png'), before);
+            await writeFile(join(output, 'drawing-' + slug + '-reset.png'), reset);
+        }
+        assert.ok(restored.data.equals(a.data), slug + ' reset must restore all pixels');
         console.log('Verified drawing: ' + slug);
         assert.equal(await evaluate('globalThis.documentationDeviceCount || 0'), vector ? 0 : 1, slug + ' GPU device count');
         if (slug === 'strokes') {
