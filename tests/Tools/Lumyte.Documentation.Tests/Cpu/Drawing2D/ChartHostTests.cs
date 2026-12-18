@@ -72,4 +72,31 @@ public sealed class ChartHostTests
         example.Dispose();
         Assert.Throws<ObjectDisposedException>(() => example.Dispatch(new UiFocusLostInput()));
     }
+
+    /// <summary>Virtual list realization and per-chart data virtualization remain independently bounded.</summary>
+    [Fact]
+    public void VirtualListRealizesOnlyNearbyIndexedCharts()
+    {
+        var series = new ChartSeries("s", "Source", Enumerable.Range(0, 100_000).Select(i => new ChartPoint(i, Math.Sin(i))), new(0, 0, 1, 1), virtualize: true);
+        int templates = 0;
+        using var surface = new UiSurface(Lumyte.UI.Collections.Compose.ListBox<int>(
+            items: Enumerable.Range(0, 1000).ToArray(),
+            keySelector: i => i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            itemTemplate: _ =>
+            {
+                templates++;
+                return LineChart(viewport: new ChartViewport(40_000, 40_100, -2, 2), series: new[] { series }, width: 200, height: 180);
+            },
+            virtualization: new Lumyte.UI.Collections.UiItemVirtualization(180, 1),
+            width: 200,
+            height: 360));
+        surface.SetViewport(new(200, 360));
+        surface.UpdateLayout();
+        Assert.InRange(templates, 2, 4);
+        Lumyte.UI.Collections.ListBoxElement<int> list = Assert.IsType<Lumyte.UI.Collections.ListBoxElement<int>>(surface.RootElement);
+        Assert.True(list.BringIntoView("999"));
+        surface.UpdateLayout();
+        Assert.InRange(templates, 4, 8);
+        Assert.Equal(100_000, series.Points.Count);
+    }
 }
