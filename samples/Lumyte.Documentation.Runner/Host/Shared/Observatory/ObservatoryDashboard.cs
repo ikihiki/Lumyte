@@ -65,6 +65,11 @@ public sealed partial class ObservatoryDashboard : IDisposable
             pointerMove: point => dashboard.MoveCursor(point * 2),
             click: () =>
             {
+                if (dashboard._clock.Position >= ShopScenario.Duration)
+                {
+                    dashboard.Seek(0);
+                }
+
                 dashboard._clock.Toggle();
                 dashboard._dirty = true;
             },

@@ -58,6 +58,7 @@ public sealed class ObservatoryDashboardTests
         first.Click();
         Assert.True(first.IsPlaying);
         Assert.Equal(0, first.Snapshot.Position.X);
+        Assert.True(first.Record().Count > 0);
     }
 
     /// <summary>Status columns batch into three fills and coalesced state intervals.</summary>
