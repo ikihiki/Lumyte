@@ -34,6 +34,18 @@ public sealed class RenderPreparationContext2D
 
     internal ClipNormalizationCache2D Clips { get; }
 
+    // Each independently replayable batch owns a private 2048 x 2048 mask.
+    // Keep fresh scratch allocations bounded even for alternating paints.
+    internal int ScanlineBatches { get; set; }
+
+    internal bool CanPrepareScanlines => ScanlineBatches < 4 && Tiling is null
+        && PreparedScanlineBatch2D.Supports(Device.Caps, Target);
+
+    // The mask is mutable. Only batches recorded in this preparation may share it.
+    internal StrokeMethodRenderer2D? PatchResources { get; set; }
+
+    internal int PatchBatches { get; set; }
+
     internal PathGeometryCache2D GeometryCache => _resources.GeometryCache;
 
     /// <summary>Retains the renderer's existing resource owner for prepared work through GPU completion.</summary>

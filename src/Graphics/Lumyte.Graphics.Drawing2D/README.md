@@ -199,6 +199,45 @@ device、renderer、target、commands の初期化と target の ColorAttachment
 
 共有端点を持つ呼出側は `ClipOwnershipRect(Vector2 minimum, Vector2 maximum)` で幅への変換と再加算を避け、端点をそのまま記録できます。矩形 overload と同じ device 中心の所有・変換契約を使います。
 
+## GPU Scanline によるパスの塗りつぶし
+
+標準の `Renderer2D` は、連続するアンチエイリアス付き単色パスの合計が
+512 セグメント以上になると、対応する GPU で走査線ごとにカバレッジを計算します。
+通常の描画リスト、保持型シーン、`DirectDrawingTileRasterizer2D` に適用されます。
+RenderGraph の追加や地図側の設定変更は不要です。
+
+```csharp
+using var renderer = new Renderer2D(device, DrawingCommandRenderers2D.CreateDefault())
+{
+    PathFillMode = DrawingPathFillMode2D.GpuScanline,
+};
+```
+
+`Auto` が既定です。`GpuScanline` は短いパスにも適用し、`Analytic` は従来の評価方式を使います。
+準備後の `PreparedDraw2D.ScanlineBatchCount` と `PreparedDrawingFrame2D.ScanlineBatchCount`
+で実際に選択されたバッチ数を確認できます。
+
+描画先は各辺 2048 ピクセル以下、クリップは矩形に対応します。
+共有メモリは 16 KiB を使用し、候補の辺が 1 行に 1024 本を超えた場合だけ、その行のマスクを CPU で計算します。
+描画順を保つため、画像、グラデーション、ストロークなどをまたいでパスをまとめません。
+非対応の入力、GPU の制限、画面タイル分割や段階的なアップロードを伴う準備では従来の方式を使います。
+独立して再利用できるバッチごとに 16 MiB の作業バッファを持ち、1 回の準備で新規に確保するのは最大 4 個です。
+
+## GPU Patches による線の描画
+
+標準の `Renderer2D` は、連続する単色の `StrokePath` が合計 512 セグメント以上になると、
+線の形状を GPU でマスクに描き、元の順序で色を合成します。パスの塗りとは独立に選択されます。
+通常の描画リストと保持型シーンの両方で、準備後の `StrokePatchBatchCount` を確認できます。
+
+- `PathStrokeMode = DrawingPathStrokeMode2D.Auto` が既定です。
+- `GpuPatches` は短い線にも適用します。`Records` は従来の描画方式に固定します。
+- 描画先は各辺 2048 ピクセル以下で、クリップなし、または矩形クリップに対応します。
+  ぼかした輪郭、グラデーション、画面タイル分割、段階的な準備や非対応のデバイスでは従来の方式を使います。
+
+マスクには 8192 × 8192 の R8 テクスチャ（64 MiB）を使います。
+同じフレームの線のバッチはこのテクスチャを共有します。別のフレームで同時に書き込まないよう、
+保持型シーンでも GPU Patches を含む描画単位はフレームごとに準備します。
+
 ## FillPath shape coverage selection
 
 `DrawingCanvas2D.SetPathAntialias(bool)` records an immutable

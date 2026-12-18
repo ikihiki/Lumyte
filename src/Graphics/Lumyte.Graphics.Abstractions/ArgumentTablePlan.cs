@@ -7,6 +7,7 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
 {
     private readonly object _gate = new();
     private readonly List<ArgumentTableReservation> _reservations = [];
+    private readonly HashSet<ArgumentTableReservation> _membership = new(ReferenceEqualityComparer.Instance);
     private readonly List<ArgumentPartition> _partitions = [];
     private long _budgetBytes;
     private int _state;
@@ -54,6 +55,7 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
         ValidateCollecting();
         var reservation = new ArgumentTableReservation(this, colorAttachments);
         _reservations.Add(reservation);
+        _membership.Add(reservation);
         return reservation;
     }
 
@@ -67,7 +69,7 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
     public bool Owns(ShaderResources resources)
     {
         ArgumentNullException.ThrowIfNull(resources);
-        return _reservations.Any(resources.Uses);
+        return _membership.Contains(resources.Reservation);
     }
 
     /// <summary>Configures the actual semantic output count before collection closes.</summary>
@@ -122,6 +124,7 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
         for (int i = checkpoint.Count; i < _reservations.Count; i++)
         {
             _reservations[i].ClearRequests();
+            _membership.Remove(_reservations[i]);
         }
 
         _reservations.RemoveRange(checkpoint.Count, _reservations.Count - checkpoint.Count);
@@ -132,7 +135,7 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
     public void Discard(IReadOnlyList<ArgumentTableReservation> reservations)
     {
         ValidateCollecting();
-        if (reservations.Distinct().Count() != reservations.Count || reservations.Any(scope => !_reservations.Contains(scope)))
+        if (reservations.Distinct().Count() != reservations.Count || reservations.Any(scope => !_membership.Contains(scope)))
         {
             throw new ArgumentException("Discard only distinct reservations owned by this collection.", nameof(reservations));
         }
@@ -140,8 +143,10 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
         foreach (ArgumentTableReservation scope in reservations)
         {
             scope.ClearRequests();
-            _reservations.Remove(scope);
+            _membership.Remove(scope);
         }
+
+        _reservations.RemoveAll(scope => !_membership.Contains(scope));
     }
 
     /// <summary>Resolves all active draws, greedily partitions them, then atomically publishes real native references.</summary>
@@ -160,7 +165,7 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
             foreach (ArgumentTableReservation scope in active)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!ReferenceEquals(scope.Owner, this) || !_reservations.Contains(scope) || !seen.Add(scope))
+                if (!ReferenceEquals(scope.Owner, this) || !_membership.Contains(scope) || !seen.Add(scope))
                 {
                     throw new ArgumentException("Execution contains a foreign, rolled-back, or repeated reservation.", nameof(execution));
                 }
@@ -450,7 +455,7 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
 
     internal void ValidateScope(ArgumentTableReservation scope)
     {
-        if (!ReferenceEquals(scope.Owner, this) || !_reservations.Contains(scope))
+        if (!ReferenceEquals(scope.Owner, this) || !_membership.Contains(scope))
         {
             throw new InvalidOperationException("The resource set was discarded or rolled back.");
         }
@@ -459,8 +464,8 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
     private ArgumentTableReservation FindScope(ShaderResources resources)
     {
         ArgumentNullException.ThrowIfNull(resources);
-        return _reservations.FirstOrDefault(resources.Uses)
-            ?? throw new ArgumentException("The resource set is foreign, discarded, or rolled back.", nameof(resources));
+        return _membership.Contains(resources.Reservation) ? resources.Reservation
+            : throw new ArgumentException("The resource set is foreign, discarded, or rolled back.", nameof(resources));
     }
 
     private void ValidateRange(ArgumentKey key)
