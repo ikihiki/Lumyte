@@ -1,3 +1,4 @@
+import { verifyObservatoryInput } from './observatory-input.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -330,9 +331,18 @@ async function verify() {
             await capturePreviews({ root, call, evaluate, reuse });
         }
     }
+    if (process.argv.includes('--observatory-input-only')) {
+        await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
+        await verifyObservatoryInput({origin,call,evaluate,wait,ready,capture,state,move});
+        assert.deepEqual(errors, []);
+        return;
+    }
     if (process.argv.includes('--observatory-only') || process.argv.includes('--observatory-after-animation')) {
         await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
-        if (process.argv.includes('--observatory-after-animation')) await verifyAnimationGuides({ origin, call, evaluate, wait, ready, capture, state });
+        if (process.argv.includes('--observatory-after-animation')) {
+            await verifyAnimationGuides({ origin, call, evaluate, wait, ready, capture, state });
+            await verifyObservatoryInput({origin,call,evaluate,wait,ready,capture,state,move});
+        }
         await verifyObservatory({ origin, call, evaluate, wait, ready, capture, state, move });
         assert.deepEqual(errors, [], 'Observatory must not emit runtime or GPU errors');
         return;
@@ -467,6 +477,7 @@ async function verify() {
     await verifyDrawingGuides({ origin, call, evaluate, wait, output });
     await verifyEngineGuides({ origin, call, evaluate, wait, ready, click, move, capture, state });
     await verifyAnimationGuides({ origin, call, evaluate, wait, ready, capture, state });
+    await verifyObservatoryInput({origin,call,evaluate,wait,ready,capture,state,move});
     await verifyObservatory({ origin, call, evaluate, wait, ready, capture, state, move });
     await verifyAudioGuides({ origin, call, evaluate, wait });
     await verifyInputGuides({ origin, call, evaluate, wait });

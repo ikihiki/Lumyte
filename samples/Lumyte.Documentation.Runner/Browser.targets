@@ -124,6 +124,9 @@
     <EmbeddedResource Include="../../tests/Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/NotoSansKhmer-Regular.ttf" LogicalName="Lumyte.Parley.Sample.NotoSansKhmer.ttf" />
     <Compile Remove="Host/Native/**/*.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../tools/docs/Lumyte.Documentation.Site/Assets/playground-input.js" Link="wwwroot/drawing2d/input.js" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
   <Import Project="../../tools/shaders/Slang.targets" />
   <Import Project="../../build/Targets/ParleyBrowser.targets" />
   <!-- The two archives share the pinned Rust toolchain, standard-library notices and Emscripten SDK. -->
