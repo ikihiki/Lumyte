@@ -13,6 +13,7 @@ import { verifyGuideLinks } from './guide-links.mjs';
 import { verifyDrawingGuides } from './drawing-guides.mjs';
 import { verifyTouchPreviews } from './touch-previews.mjs';
 import { verifyAnimationGuides } from './animation-guides.mjs';
+import { verifyInputGuides } from './input-guides.mjs';
 import { verifyEngineGuides } from './engine-guides.mjs';
 import { capturePreviews } from './capture-previews.mjs';
 import { browserGpuArguments, installBrowserGpuAudit, verifySoftwareWebGpu } from '../../graphics/browser-gpu.mjs';
@@ -320,6 +321,10 @@ try {
         ...componentQueries.map(([term, slug]) => [term, 'ui/components/' + slug]),
         ['状態を残す','ui/concepts/lifecycle'], ['状態の共有','ui/concepts/sharing'], ['商品検索','ui/tutorial/products'],
         ['音を鳴らす','audio/browser'], ['効果音','audio/browser'], ['Web Audio','audio/browser'],
+        ['入力 Hold','input/hold'], ['アニメーション Hold','animation/hold'], ['入力 Sequence','input/sequence'],
+        ['入力モニター','input/monitor'], ['ゲームパッド','input/gamepad'], ['長押し','input/hold'],
+        ['マルチタッチ','input/touch'], ['デッドゾーン','input/correction'], ['入力バッファ','input/buffer'],
+        ['同時押し','input/chord'], ['RecognitionKind.Sequence','input/sequence'], ['キーコンフィグ','input/rebind'],
         ['キー割り当て','input/overview'], ['画像を読み込む','resources/images'], ['設定を保存','resources/settings'],
         ['Signals','signals/overview'], ['コインラン','game/overview'], ['当たり判定','game/collection'],
         ['ゲームメニュー','ui/tutorial/game'], ['ポーズの仕組み','game/worlds'], ['更新を止める','game/worlds'],
@@ -417,6 +422,7 @@ try {
     await verifyDrawingGuides({ origin, call, evaluate, wait, output });
     await verifyEngineGuides({ origin, call, evaluate, wait, ready, click, move, capture, state });
     await verifyAnimationGuides({ origin, call, evaluate, wait, ready, capture, state });
+    await verifyInputGuides({ origin, call, evaluate, wait });
     await verifyTouchPreviews({ origin, call, evaluate, wait });
     await verifySignals();
     await evaluate(`document.querySelector('iframe').scrollIntoView({block:'center',behavior:'instant'})`);

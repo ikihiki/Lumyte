@@ -14,3 +14,34 @@ dd { font: 600 16px/1.5 ui-monospace,monospace; }
 h2 { margin: 0; font-size: 13px; color: var(--muted); }
 ol { margin: 4px 0 12px; padding-left: 24px; max-height: 90px; overflow: auto; font: 12px/1.6 ui-monospace,monospace; }
 output { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+
+/* Only when a lesson exposes a C# input listener. */
+.input-pad { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+.input-pad:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.input-pad p, .input-pad small { margin: 0; color: var(--muted); font-size: 12px; }
+.input-keys { display:flex; flex-wrap:wrap; gap:6px; align-items:end; }
+.input-wasd { display:grid; grid-template-columns:repeat(3, 44px); gap:4px; }
+.input-wasd button { padding-inline:0; }
+.input-wasd [data-key="W"] { grid-column:2; }
+.input-wasd [data-key="A"] { grid-column:1; }
+.input-keys:not(:empty) { margin-top: 8px; }
+.input-keys button { min-width:44px; min-height:44px; background:color-mix(in srgb, var(--accent) 7%, var(--bg)); font-weight:600; }
+.input-keys [data-key] { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+.input-keys [aria-pressed=true] { background:var(--accent); color:var(--bg); }
+.input-pad label { display:grid; grid-template-columns:1fr auto; gap:2px; margin-top:8px; font-size:13px; }
+.input-pad b { color:var(--accent); font-variant-numeric:tabular-nums; }
+.input-pad input { width:100%; margin:0; grid-column:1/-1; accent-color:var(--accent); min-height:28px; }
+.input-field {
+    position:relative; margin:10px auto 0; width:min(100%,320px); aspect-ratio:2; overflow:hidden;
+    touch-action:none; user-select:none; -webkit-user-select:none; border-radius:8px; background-color:#10273d;
+    background-image:linear-gradient(#ffffff24 1px,transparent 1px),linear-gradient(90deg,#ffffff24 1px,transparent 1px);
+    background-size:12.5% 25%;
+}
+.input-field i { position:absolute; pointer-events:none; left:50%; top:50%; background:#6de1cd; width:14px; height:14px; border-radius:50%; transform:translate(-50%,-50%); box-shadow:0 0 0 4px #6de1cd3d; }
+.input-pen::before {
+    content:""; position:absolute; left:10%; right:10%; top:50%; height:var(--line-width, 1px);
+    transform:translateY(-50%); background:#ffd276; border-radius:6px; pointer-events:none;
+}
+main:has(.input-pad) dl { margin:8px 0; row-gap:0; }
+main:has(.input-pad) dd { color:var(--accent); font-size:14px; }
+main:has(.input-pad) ol { list-style:none; padding-left:0; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }

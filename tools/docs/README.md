@@ -243,6 +243,14 @@ URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作
 5. 専用画面が必要な例はRunnerの `wwwroot/<分野>/<例>/index.html` へMarkdownの相対リンクを張る。サイトでは `/interactive/` 配下に解決する。音声開始のように利用者の操作が必要なら明記する。
 6. [サンプル一覧](../../docs/samples.md)から案内し、Runnerの `--list` と `--verify`、生成サイトの操作結果を確認する。実行IDはソースのパスとマーカーの組で、プレビューの種類は生成カタログで決まる。既存のSignals・2D・チャートの単独URLは `kind` がなくても開ける。
 
+### 入力 Playground
+
+`docs/features/input/*.md` は Native、Browser、掲載コードのテストで共有する。`kind=signals` を使い、操作と `lumyte:verify` の両方で同じ `preview.Input` に入力を渡す。検証では `pad.Send("J", 1)`、`pad.Step(500)`、`pad.Send("J")` のように時刻を制御する。手の速さには依存させない。
+
+- `pad.Listen` で順序付きの入力列と時刻を受け取る。`pad.Connect` は見本専用で `game` の有効化、`ActionSystem.Advance`、履歴、終了時の解放をまとめる。実機と仮想キーは `signals/input.js` で同じ記録に変換し、認識・補正は C# に置く。操作欄外のキーを記録しない。
+- 設定を編集できる例は `int windowMs = 500;` のように初期値を 1 か所に置き、`pad.Slider(nameof(windowMs), ... )` で変数名を渡す。リセットと停止で初期値に戻す。自由な C# を受け付ける機能ではない。
+- `SiteNavigation.cs`、`input-terms.js`、入力の目次・サンプル一覧、`browser-tests/input-guides.mjs` の操作と期待値を一緒に更新する。WebGPU なしの実行、初回の値、操作、掲載コードとの一致、リセットを確認する。タッチ操作は `touch-previews.mjs` で直接起動を確認する。
+
 ### 時間で動く 2D の例
 
 [コインラン](../../docs/features/game/README.md)のように、`DrawingExample2D` の `advance` に方向と経過秒数を受け取る更新処理を渡し、`playing` で次のフレームが必要かを返す。停止中は描画を続けず、ポインターやキーの入力で再開する。描画処理 `record` 自体では時間を進めない。
