@@ -1,9 +1,8 @@
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
-using Lumyte.Tests;
 using Xunit;
 
-namespace Lumyte.Graphics.Svg.Tests;
+namespace Lumyte.Tests.Fakes;
 
 /// <summary>Ensures the CPU spy detects drawing mutations rather than merely counting commands.</summary>
 public sealed class Fake2DTests
@@ -41,7 +40,7 @@ public sealed class Fake2DTests
                 canvas.FillCircle(new(4, 4), 2, blue);
             }
 
-            return canvas.End().Commands.Select(Fake2D.Describe).ToArray();
+            return canvas.End().ObservedCommands().Select(Fake2D.Describe).ToArray();
         }
     }
 
@@ -58,7 +57,7 @@ public sealed class Fake2DTests
         canvas.Begin();
         canvas.ClipPath(path.Build());
         canvas.FillRect(new(0, 0, 10, 10), new SRgba<float>(1, 0, 0, 1));
-        DrawingCommand2D command = Assert.Single(canvas.End().Commands);
+        DrawingCommand2D command = Assert.Single(canvas.End().ObservedCommands());
         Assert.Throws<NotSupportedException>(() => Fake2D.Describe(command, true));
     }
 }
