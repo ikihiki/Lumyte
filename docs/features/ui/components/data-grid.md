@@ -2,9 +2,9 @@
 
 商品名・価格・在庫を行と列で比較します。
 
-## 列の配置
+## Playground
 
-`columns` で列の順序と幅を指定します。
+`columns` で列の順序と幅を指定します。`headerHeight` で見出し行の高さを変えられます。
 
 <!-- lumyte:example id=look-data-grid kind=drawing2d -->
 ```csharp
@@ -41,10 +41,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible control.");
 }
 ```
-
-## Playground
-
-`headerHeight` で見出し行の高さを変えられます。
 
 ## テーマ・スタイルのリファレンス
 

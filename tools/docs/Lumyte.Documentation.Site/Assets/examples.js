@@ -140,7 +140,7 @@ function enhanceExamples() {
             // Existing examples use a dark, full-height viewport. Centered
             // comparison rows leave a known empty margin above and below.
             if (!id.startsWith('look-')) section.classList.add('swatch-original');
-            if (!['look-basic', 'look-style', 'look-color', 'look-size', 'look-icon', 'look-disabled', 'look-state', 'look-value'].includes(id)) {
+            if (!['look-style', 'look-color', 'look-size', 'look-icon', 'look-disabled', 'look-state', 'look-value'].includes(id)) {
                 section.classList.add('swatch-tall');
             }
             const title = section.previousElementSibling.previousElementSibling.textContent.trim();

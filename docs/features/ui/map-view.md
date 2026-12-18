@@ -68,10 +68,6 @@ if (example.Snapshot.Position.X <= -22.5f) throw new InvalidOperationException("
 
 `PreviewMap` は 1 枚の固定タイルを用意します。拡大しても新しい地物は増えません。入力は実際の `UiSurface` と `MapView` が処理し、記録された図形だけをブラウザーの Canvas に描きます。WebGPU は不要です。
 
-**[地図を開く](../../../samples/Lumyte.Documentation.Runner/wwwroot/maps/browser/index.html)**（WebGPU） ／ [デスクトップで起動する](../maps/README.md#ローカルfixture)
-
-淡い黄色の道路の曲がり角を画面の中央から少しずらすようにドラッグします。ボタンを離し、曲がり角にポインターを置いたままホイールを回します。画面の中心ではなく、その地点を基準に拡大・縮小します。
-
 ## 画面に置く
 
 標準の `Compose` のファクトリーではなく、[Lumyte.Maps.UI](../../../src/Maps/Lumyte.Maps.UI/README.md) の `MapView` を直接作ります。上の例では、アプリが用意したセッションを部品に渡し、`UiSurface` のルートに置きます。
@@ -92,4 +88,4 @@ if (example.Snapshot.Position.X <= -22.5f) throw new InvalidOperationException("
 
 画面から部品を外してもセッションは破棄されません。アプリ終了時は `BeginStop()` で新しい取得を止め、停止処理と GPU の使用が終わってから所有者が `DisposeAsync()` を待ちます。
 
-[パンとズームを試す](../maps/browser.md) ／ [2D で地図を描く](../graphics/drawing2d/map.md)
+[ズーム別のタイル切り替え](../maps/browser.md) ／ [デスクトップで起動する](../maps/README.md#ローカルfixture) ／ [2D で地図を描く](../graphics/drawing2d/map.md)

@@ -2,9 +2,9 @@
 
 背景や印に使う色面を描きます。
 
-## 色
+## Playground
 
-`fill` で矩形を塗る色を指定します。
+`fill` で矩形の色を変えます。
 
 <!-- lumyte:example id=try-rectangle kind=drawing2d -->
 ```csharp
@@ -24,10 +24,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible initial drawing.");
 }
 ```
-
-## Playground
-
-`fill` で矩形の色を変えます。
 
 ## 見本の補足
 

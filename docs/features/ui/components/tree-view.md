@@ -2,9 +2,9 @@
 
 項目の親子関係と開閉状態を示します。
 
-## 階層
+## Playground
 
-`childrenSelector` で子項目を指定します。
+`childrenSelector` で子項目を指定します。`indentation` で子の字下げ幅を変えられます。
 
 <!-- lumyte:example id=try-tree-view kind=drawing2d -->
 ```csharp
@@ -28,10 +28,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible initial drawing.");
 }
 ```
-
-## Playground
-
-`indentation` で子の字下げ幅を変えられます。
 
 左の開閉マークを押すと、展開中の項目が `expandedKeys` に反映されます。
 

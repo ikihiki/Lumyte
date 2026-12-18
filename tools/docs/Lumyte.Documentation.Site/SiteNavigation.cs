@@ -24,7 +24,7 @@ public static class SiteNavigation
         ("まず試す", [
             ("game/README", "コインを5枚集めるミニゲームを遊ぶ"),
             ("graphics/drawing2d/shapes", "ポインターとクリックで図形を動かす"),
-            ("maps/browser", "外部サービスに接続せずにパンとズームを試す"),
+            ("maps/browser", "ズーム別に読み込むタイルを比較する"),
             ("composition/README", "親のグリッドと子の配置を切り分ける"),
             ("mathematics/README", "8 ビットの色を描画用の値に直す"),
             ("signals/README", "値の変更から購読までを5つの例で試す"),

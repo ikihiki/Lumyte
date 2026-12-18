@@ -332,8 +332,8 @@ function createControls(panel, bar, story, values, update) {
 
 export async function mount(heading) {
     const path = new URL('.', location.href).pathname;
-    const fallback = document.querySelector('article .drawing-story');
-    const drawing = Boolean(fallback);
+    const fallback = document.querySelector('article .drawing-story, article .component-story');
+    const drawing = Boolean(fallback?.classList.contains('drawing-story'));
     const kind = (drawing ? 'drawing2d/' : '') + path.split('/').at(-2);
     const jump = element('a', 'pg-jump');
     jump.href = '#playground';
@@ -344,7 +344,7 @@ export async function mount(heading) {
     caption.classList.add('swatch-caption');
     const root = element('section', 'playground');
     root.setAttribute('aria-labelledby', heading.id);
-    if (drawing) fallback.prepend(root);
+    if (fallback) fallback.prepend(root);
     else caption.after(root);
     let story;
     try {
@@ -413,9 +413,9 @@ export async function mount(heading) {
         source.hidden = !source.hidden;
         seeCode.setAttribute('aria-expanded', String(!source.hidden));
     };
+    // Keep the static C# accessible until the editor is ready, also without JS.
+    fallback?.querySelector(':scope > pre')?.remove();
     if (drawing) {
-        // Keep the static C# accessible until the editor is ready, also without JS.
-        fallback.querySelector(':scope > pre')?.remove();
         root.classList.add('pg-drawing');
         source.hidden = false;
         seeCode.setAttribute('aria-expanded','true');

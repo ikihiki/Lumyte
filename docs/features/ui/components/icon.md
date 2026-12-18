@@ -2,9 +2,9 @@
 
 小さな図柄で操作や状態を示します。
 
-## 図柄
+## Playground
 
-`source` で表示する図柄を指定します。
+`source` で表示する図柄を指定します。`size` でアイコンの大きさを変えます。
 
 <!-- lumyte:example id=try-icon kind=drawing2d -->
 ```csharp
@@ -33,10 +33,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible initial drawing.");
 }
 ```
-
-## Playground
-
-`size` でアイコンの大きさを変えます。
 
 ## 見本の補足
 

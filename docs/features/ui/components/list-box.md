@@ -2,9 +2,9 @@
 
 全候補を並べて比較し、一つを選択します。
 
-## 選択項目
+## Playground
 
-`items` で選択肢を並べます。
+`items` で選択肢を並べます。`selectedKey` で選択する都市を切り替えられます。
 
 <!-- lumyte:example id=look-list-box kind=drawing2d -->
 ```csharp
@@ -28,10 +28,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible control.");
 }
 ```
-
-## Playground
-
-`selectedKey` で選択する都市を切り替えられます。
 
 ## テーマ・スタイルのリファレンス
 

@@ -1,3 +1,5 @@
+import { replacementFor } from './replaced-examples.js';
+
 const parameters = new URLSearchParams(location.search);
 const key = parameters.get('example');
 // Older links predate explicit host selection. Never import a path from the query string.
@@ -6,7 +8,10 @@ const legacy = key?.startsWith('features/signals/') ? 'signals'
 const requested = parameters.get('kind') ?? legacy;
 const kind = key && (requested === 'drawing2d' || requested === 'signals') ? requested : null;
 const status = document.querySelector('#status');
-if (kind === null) {
+const replacement = replacementFor(key);
+if (replacement && location.pathname.startsWith('/interactive/')) {
+    location.replace(replacement);
+} else if (kind === null) {
     status.dataset.result = 'failed';
     status.textContent = 'Unknown documented sample ID.';
 } else {

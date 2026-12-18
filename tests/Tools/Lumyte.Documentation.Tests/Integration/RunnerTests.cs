@@ -87,12 +87,16 @@ public sealed partial class RunnerTests
 
         foreach (string control in new[] { "button", "switch", "slider", "check-box" })
         {
-            Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind($"features/ui/components/{control}.md#look-basic"));
+            Assert.DoesNotContain($"features/ui/components/{control}.md#look-basic", ids);
+            Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind($"features/ui/components/{control}.md#look-color"));
         }
 
+        Assert.DoesNotContain("features/ui/components/slider.md#look-vertical", ids);
         Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/components/button.md#save"));
         Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/components/check-box.md#mixed"));
-        Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/tutorial/launch.md#settings-launch"));
+        Assert.DoesNotContain("features/ui/components/slider.md#steps", ids);
+        Assert.DoesNotContain("features/ui/tutorial/navigation.md#settings-navigation", ids);
+        Assert.DoesNotContain("features/ui/tutorial/launch.md#settings-launch", ids);
         Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/getting-started.md#light"));
         Assert.Equal("signals", SampleProgramCatalog.PreviewKind("features/animation/README.md#fade"));
         Assert.Equal("signals", SampleProgramCatalog.PreviewKind("features/ui/headless.md#hit-test"));

@@ -302,11 +302,12 @@ public static class SiteBuilder
         MarkdownDocument document = Markdown.Parse(markdown, _pipeline);
         var edits = new List<(int Start, int Length, string Value)>();
 
-        // A drawing lesson compiles the very same fence for its Controls and its
-        // standalone runner ID. Publish one editable story, not a second launch card.
-        bool drawingStory = (source.StartsWith("docs/features/graphics/drawing2d/", StringComparison.Ordinal) || source == "docs/features/ui/map-view.md")
-            && document.OfType<HeadingBlock>().Any(h => h.Level == 2
-                && h.Inline?.FirstChild is LiteralInline { NextSibling: null } title && title.Content.ToString() == "Playground");
+        // Share the Playground's C# fence with the runner. Examples under other
+        // headings (comparison rows, guided exercises) still get their own card.
+        bool component = source.StartsWith("docs/features/ui/components/", StringComparison.Ordinal);
+        bool drawing = source.StartsWith("docs/features/graphics/drawing2d/", StringComparison.Ordinal) || source == "docs/features/ui/map-view.md";
+        HeadingBlock? playground = document.OfType<HeadingBlock>().FirstOrDefault(h => h.Level == 2
+            && h.Inline?.FirstChild is LiteralInline { NextSibling: null } title && title.Content.ToString() == "Playground");
         string? disclosure = null;
         foreach (HtmlBlock block in document.Descendants<HtmlBlock>())
         {
@@ -345,19 +346,24 @@ public static class SiteBuilder
                 continue;
             }
 
-            if (drawingStory && Regex.Match(marker, "^<!-- lumyte:example id=([a-z][a-z0-9-]*) kind=drawing2d -->$", RegexOptions.CultureInvariant) is { Success: true } story)
+            if ((component || drawing) && playground is not null
+                && block.Span.Start > playground.Span.End
+                && !document.OfType<HeadingBlock>().Any(h => h.Level <= 2 && h.Span.Start > playground.Span.End && h.Span.Start < block.Span.Start)
+                && Regex.Match(marker, "^<!-- lumyte:example id=([a-z][a-z0-9-]*) kind=drawing2d -->$", RegexOptions.CultureInvariant) is { Success: true } story)
             {
                 string id = story.Groups[1].Value;
                 string key = System.Net.WebUtility.HtmlEncode(source.Substring("docs/".Length) + "#" + id);
-                string section = $"<section class=\"drawing-story\" id=\"example-{id}\" data-drawing-key=\"{key}\">";
+                string section = component
+                    ? $"<section class=\"component-story\" id=\"example-{id}\">"
+                    : $"<section class=\"drawing-story\" id=\"example-{id}\" data-drawing-key=\"{key}\">";
                 if (block.Parent is not ContainerBlock container || container.ElementAtOrDefault(container.IndexOf(block) + 1) is not FencedCodeBlock code)
                 {
-                    throw new InvalidDataException("Expected a C# fence for the drawing Playground: " + source);
+                    throw new InvalidDataException("Expected a C# fence for the Playground: " + source);
                 }
 
                 edits.Add((block.Span.Start, block.Span.Length, "\n\n" + section + "\n\n"));
                 edits.Add((code.Span.End + 1, 0, "\n\n</section>\n\n"));
-                drawingStory = false;
+                playground = null;
                 continue;
             }
 

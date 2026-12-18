@@ -1,6 +1,6 @@
 # 地図を動かす：同梱データから東京駅周辺へ
 
-[ブラウザー版を実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/maps/browser/index.html) ／ [地図：ブラウザーで表示する](browser.md)
+[地図の配色と線幅](../graphics/drawing2d/map.md) ／ [パンとズーム](../ui/map-view.md) ／ [ズーム別のタイル切り替え](browser.md)
 
 ブラウザー版は同梱の小さな地図データを使うので、外部サービスのキーは不要です。下のローカル版とは実行環境が異なります。
 

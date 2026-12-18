@@ -101,14 +101,25 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
         assert.ok(await evaluate(`document.getElementById('example-${slug}').contains(${canvas})`));
         const original = await evaluate(code);
         assert.doesNotMatch(original, /__LUMYTE_|DrawingExample2D/);
-        assert.match(original, /canvas\./);
-        if (!codeOnly) {
-            // Start once: reset also queues a second render while the cold
-            // Wasm/GPU session is booting. Reset is exercised after editing below.
+        if (slug === 'map') assert.match(original, /\bmap\.Record\(canvas\);/);
+        else if (slug === 'map-view') assert.match(original, /\bsurface\.Record\(canvas\);/);
+        else assert.match(original, /canvas\./);
+        // SVG and maps still render when WebGPU is unavailable.
+        const live = !codeOnly || vector;
+        if (live) {
+            // Unlike a plain start button, a poster forwards the first click into
+            // the drawing (e.g. the rectangle shrinks to its center). Let the cold
+            // start finish before restoring the baseline for the pixel comparison.
+            const poster = await evaluate("!!document.querySelector('.pg-start img')");
             await evaluate("document.querySelector('.pg-start').click()");
             await wait(idle, slug + ' start');
+            if (poster) {
+                await evaluate("document.querySelector('.pg-reset').click()");
+                await wait(idle, slug + ' initial reset');
+            }
+            assert.equal(await evaluate(code), original, slug + ' initial values');
         }
-        const before = codeOnly && !vector ? null : await screenshot();
+        const before = live ? await screenshot() : null;
         await evaluate(`(() => {
             const field = document.getElementById('pg-${key}');
             const edit = value => {
@@ -128,7 +139,7 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
         assert.match(full, /return new DrawingExample2D/);
         assert.ok(full.includes(token + ';') && !full.includes('__LUMYTE_'), slug);
         await evaluate("document.querySelector('.pg-toolbar button').click()");
-        if (codeOnly && !vector) {
+        if (!live) {
             await wait("document.querySelector('.pg-start').disabled", slug + ' code-only mode');
             assert.equal(await evaluate(canvas + '.hidden'), true);
             const overflow = await evaluate(`Array.from(document.querySelectorAll('.pg-stage, .pg-row, .pg-toolbar, .pg-bar'))
