@@ -7,6 +7,7 @@
     <EmbeddedResource Include="Assets/drawing-terms.js" LogicalName="Lumyte.Docs.drawing-terms.js" />
     <EmbeddedResource Include="Assets/search-worker.js" LogicalName="Lumyte.Docs.search-worker.js" />
     <EmbeddedResource Include="Assets/catalog.js" LogicalName="Lumyte.Docs.catalog.js" />
+    <EmbeddedResource Include="Assets/playground-*.js;Assets/playground-*.css" LogicalName="Lumyte.Docs.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets/playground.js" LogicalName="Lumyte.Docs.playground.js" />
     <EmbeddedResource Include="Assets/examples.js" LogicalName="Lumyte.Docs.examples.js" />
     <PackageReference Include="Markdig" />

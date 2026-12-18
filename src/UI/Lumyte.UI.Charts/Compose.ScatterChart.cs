@@ -20,6 +20,14 @@ public static partial class Compose
                 ClipToBounds = true;
             }
 
+            /// <summary>Gets or sets optional mouse/touch pan, wheel zoom and pinch settings.</summary>
+            [ComposeParameter]
+            public ChartNavigation? Navigation { get; set; }
+
+            /// <summary>Gets or sets a callback after a user gesture changes the owned viewport.</summary>
+            [ComposeParameter]
+            public Action<ChartViewport>? OnViewportChanged { get; set; }
+
             /// <summary>Gets or sets optional hover and keyboard point inspection.</summary>
             [ComposeParameter]
             public ChartInspection? Inspection { get; set; }

@@ -67,7 +67,12 @@ public readonly struct UiInputContext
 
     /// <summary>Requests focus for the eligible receiver without updating layout; a disconnected or disposed receiver returns false.</summary>
     /// <returns>Whether this receiver could be focused.</returns>
-    public bool RequestFocus() => _surface.RequestFocus(Receiver);
+    public bool RequestFocus() => RequestFocus(reveal: true);
+
+    /// <summary>Requests focus for the eligible receiver, optionally revealing it in ancestor scroll views on the next layout.</summary>
+    /// <param name="reveal">Whether focus should scroll the receiver into view; use false to preserve pointer gesture coordinates.</param>
+    /// <returns>Whether this receiver could be focused.</returns>
+    public bool RequestFocus(bool reveal) => _surface.RequestFocus(Receiver, reveal);
 
     /// <summary>Attempts capture during key Down; an orphan repeat cannot begin capture.</summary>
     /// <returns>Whether the receiver owns this key series.</returns>

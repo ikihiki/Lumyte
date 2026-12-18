@@ -212,6 +212,7 @@ public static class SiteNavigation
             ("numeric", "数値の範囲と刻みを決める"),
             ("media", "画像や進捗を表示する"),
             ("charts/line-chart", "複数の値を折れ線で比較する"),
+            ("charts/navigation", "チャートのzoom・pan・Touch pinchを設定する"),
             ("text-editing", "Windowsで文字を入力する"),
         ]),
         ("一覧と大量データ", [

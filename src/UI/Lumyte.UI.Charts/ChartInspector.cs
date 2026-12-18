@@ -13,6 +13,8 @@ internal sealed class ChartInspector
     private ChartSeries[] _series = [];
     private Rect2D _plot;
 
+    internal Rect2D Plot => _plot;
+
     internal ChartSelection? Selection => _state.Selection;
 
     internal Widget Wrap(Widget body, ChartInspection? options) => options is null ? body
