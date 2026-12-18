@@ -24,6 +24,7 @@ internal sealed partial class Program
         {
             throw new InvalidOperationException("This example does not accept raw input.");
         }
+
         using var document = JsonDocument.Parse(data);
         JsonElement input = document.RootElement;
         string kind = input.GetProperty("kind").GetString() ?? string.Empty;
