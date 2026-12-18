@@ -278,7 +278,7 @@ jobs:
     - name: Verify server-hosted diagnostic UI
       shell: bash
       env:
-        CHROME: ${{ steps.diagnostics-chrome.outputs.chrome-path }}
+        CHROME: ${{ steps.diagnostics-chrome.outputs.chrome-path || '/opt/lumyte/chrome/chrome-linux64/chrome' }}
       run: |
         bash -eo pipefail -c '        "$CHROME" --version
         LUMYTE_DIAGNOSTICS_PUBLISHED_ROOT=artifacts/test-publish/Integration/_support node tools/diagnostics/verify-browser.mjs'
@@ -1205,7 +1205,7 @@ jobs:
     - name: Prepare browser runtime dependencies
       if: needs.resolve-ci-images.outputs.available != 'true'
       env:
-        CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        CHROME: ${{ steps.chrome.outputs.chrome-path || '/opt/lumyte/chrome/chrome-linux64/chrome' }}
       run: |
         source tools/setup/environment.sh
         source /etc/os-release
@@ -1220,7 +1220,7 @@ jobs:
         test -s "$chrome_directory/libvulkan.so.1"
     - name: Browser / platform API integration (browser-graphics)
       env:
-        CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        CHROME: ${{ steps.chrome.outputs.chrome-path || '/opt/lumyte/chrome/chrome-linux64/chrome' }}
         LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
         LUMYTE_BROWSER_FLIGHT_RECORDER: '1'
         LUMYTE_BROWSER_FLIGHT_RECORDER_SLOW_MS: '5000'
@@ -1230,7 +1230,7 @@ jobs:
         bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestBrowserGraphics --configuration Release --no-build --no-restore'
     - name: Browser / platform API integration (browser-text)
       env:
-        CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        CHROME: ${{ steps.chrome.outputs.chrome-path || '/opt/lumyte/chrome/chrome-linux64/chrome' }}
         LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
         LUMYTE_BROWSER_FLIGHT_RECORDER: '1'
         LUMYTE_BROWSER_FLIGHT_RECORDER_SLOW_MS: '5000'
@@ -1240,7 +1240,7 @@ jobs:
         bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestBrowserText --configuration Release --no-build --no-restore'
     - name: Browser / platform API integration (browser-ui-application)
       env:
-        CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        CHROME: ${{ steps.chrome.outputs.chrome-path || '/opt/lumyte/chrome/chrome-linux64/chrome' }}
         LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
         LUMYTE_BROWSER_FLIGHT_RECORDER: '1'
         LUMYTE_BROWSER_FLIGHT_RECORDER_SLOW_MS: '5000'
@@ -1250,7 +1250,7 @@ jobs:
         bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestBrowserUiApplication --configuration Release --no-build --no-restore'
     - name: Browser / platform API integration (browser-ui-navigation)
       env:
-        CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        CHROME: ${{ steps.chrome.outputs.chrome-path || '/opt/lumyte/chrome/chrome-linux64/chrome' }}
         LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
         LUMYTE_BROWSER_FLIGHT_RECORDER: '1'
         LUMYTE_BROWSER_FLIGHT_RECORDER_SLOW_MS: '5000'
@@ -1260,7 +1260,7 @@ jobs:
         bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestBrowserUiNavigation --configuration Release --no-build --no-restore'
     - name: Browser / platform API integration (browser-ui-pages)
       env:
-        CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        CHROME: ${{ steps.chrome.outputs.chrome-path || '/opt/lumyte/chrome/chrome-linux64/chrome' }}
         LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
         LUMYTE_BROWSER_FLIGHT_RECORDER: '1'
         LUMYTE_BROWSER_FLIGHT_RECORDER_SLOW_MS: '5000'
@@ -1270,7 +1270,7 @@ jobs:
         bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestBrowserUiPages --configuration Release --no-build --no-restore'
     - name: Browser / platform API integration (browser-audio)
       env:
-        CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        CHROME: ${{ steps.chrome.outputs.chrome-path || '/opt/lumyte/chrome/chrome-linux64/chrome' }}
         LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
         LUMYTE_BROWSER_FLIGHT_RECORDER: '1'
         LUMYTE_BROWSER_FLIGHT_RECORDER_SLOW_MS: '5000'
@@ -1351,7 +1351,7 @@ jobs:
     - name: Prepare browser runtime dependencies
       if: needs.resolve-ci-images.outputs.available != 'true'
       env:
-        CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        CHROME: ${{ steps.chrome.outputs.chrome-path || '/opt/lumyte/chrome/chrome-linux64/chrome' }}
       run: |
         source tools/setup/environment.sh
         source /etc/os-release
@@ -1380,7 +1380,7 @@ jobs:
         fi'
     - name: Browser / platform API integration
       env:
-        CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        CHROME: ${{ steps.chrome.outputs.chrome-path || '/opt/lumyte/chrome/chrome-linux64/chrome' }}
         LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
         LUMYTE_BROWSER_FLIGHT_RECORDER: '1'
         LUMYTE_BROWSER_FLIGHT_RECORDER_SLOW_MS: '5000'
@@ -1405,19 +1405,44 @@ jobs:
       LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
   aot-build:
     name: Aot publish (one shared workspace)
+    needs: resolve-ci-images
     runs-on: ubuntu-24.04
+    container:
+      image: ${{ needs.resolve-ci-images.outputs.native }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init --shm-size=1g
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: read
+      packages: read
+    env:
+      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.native }}
     timeout-minutes: 120
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+    - if: needs.resolve-ci-images.outputs.available != 'true'
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
     - name: Cache dependencies
+      if: needs.resolve-ci-images.outputs.available != 'true'
       uses: ./.github/actions/cache-dependencies
       with:
         profile: native
     - name: Mise setup (AOT)
+      if: needs.resolve-ci-images.outputs.available != 'true'
       uses: ./.github/actions/setup-linux
+    - name: Initialize job environment
+      uses: ./.github/actions/initialize-ci
+      with:
+        mode: build
+    - name: Bootstrap AOT build runner from image dependencies
+      if: needs.resolve-ci-images.outputs.available == 'true'
+      run: dotnet build build -c Release -p:UseSharedCompilation=false
     - name: Publish all aot outputs once
       shell: bash
       run: |-
