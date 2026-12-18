@@ -3,7 +3,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Shared/**/*.cs;$(LumyteTestCategory)/**/*.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/**/*.cs;$(MSBuildProjectDirectory)/$(LumyteTestCategory)/**/*.cs" />
   </ItemGroup>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

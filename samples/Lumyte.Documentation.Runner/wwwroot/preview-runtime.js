@@ -37,6 +37,7 @@ async function createRuntime() {
                 : drawing.OpenAsync(id, key, module, context));
             return {
                 input: (...args) => serialize(() => drawing.InputAsync(id, ...args)),
+                interact: (...args) => serialize(() => drawing.InteractAsync(id, ...args)),
                 play: (...args) => serialize(() => drawing.PlayAsync(id, ...args)),
                 stop: () => serialize(() => drawing.Stop(id)),
             };
@@ -47,6 +48,7 @@ async function createRuntime() {
             return {
                 snapshot: () => signals.Snapshot(id),
                 invoke: action => signals.Invoke(id, action),
+                input: (...args) => signals.Input(id, ...args),
                 reset() {
                     signals.Stop(id);
                     signals.Open(id, key);

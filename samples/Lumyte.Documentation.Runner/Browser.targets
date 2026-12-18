@@ -13,7 +13,7 @@
     <AdditionalFiles Include="../../docs/features/composition/README.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/diagnostics/README.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/execution/README.md" LumyteDocumentationPreviewsOnly="true" />
-    <AdditionalFiles Include="../../docs/features/input/README.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/input/*.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/mathematics/README.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/pipelines/README.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/resources/README.md" LumyteDocumentationPreviewsOnly="true" />
@@ -90,6 +90,8 @@
     <ProjectReference Include="../../src/UI/Lumyte.UI/Lumyte.UI.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <ProjectReference Include="../../src/Input/Lumyte.Input/Lumyte.Input.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <ProjectReference Include="../../src/Input/Lumyte.Input.Actions/Lumyte.Input.Actions.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Input/Lumyte.Input.Settings/Lumyte.Input.Settings.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Input/Lumyte.Input.Processing/Lumyte.Input.Processing.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <ProjectReference Include="../../src/Platform/Lumyte.Windowing/Lumyte.Windowing.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <ProjectReference Include="../../src/UI/Lumyte.UI.Windowing.Automation/Lumyte.UI.Windowing.Automation.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <SlangShader Include="Assets/ui-contracts/Shaders/present-vertex.slang" ResourceName="Lumyte.UI.Sample.present-vertex" Stage="vertex" Targets="wgsl" />

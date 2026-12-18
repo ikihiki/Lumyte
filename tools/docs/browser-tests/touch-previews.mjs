@@ -75,6 +75,31 @@ export async function verifyTouchPreviews({ origin, call, evaluate, wait }) {
         console.log('Tablet player: repeated tap, play, reset, stop, restart');
 
         await call('Emulation.setDeviceMetricsOverride', {width:838, height:1100, deviceScaleFactor:2, mobile:true});
+        await open('input/chord', '.input-lesson .guide-source');
+        await tap(run);
+        await wait(ready, 'Tablet input');
+        assert.equal(await evaluate("document.querySelectorAll('.playground, .pg-jump').length"), 0);
+        const chord = view + ".signalDocumentationState.Values['認識回数']";
+        await tap(inside('[data-action="重ねて押す"]'));
+        await wait(chord + " === '1'", 'Tablet input chord');
+        await tap(run);
+        await wait(chord + " === '0' && !" + run + ".disabled", 'Tablet input reset');
+        await tap(inside('[data-key="J"]'));
+        await wait(view + ".signalDocumentationState.Log.some(line => line.endsWith('J ↑'))", 'Tablet key release');
+        // Two independent pointers must be down together. A pair of click()
+        // calls would only test two sequential taps.
+        const points = await evaluate(`['J','K'].map((key, id) => {
+            const box = ${view}.shadowRoot.querySelector('[data-key="' + key + '"]').getBoundingClientRect();
+            return {x:box.left + box.width/2, y:box.top + box.height/2, id:id+1};
+        })`);
+        await call('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:points });
+        await wait(chord + " === '1'", 'Two fingers on J and K');
+        await call('Input.dispatchTouchEvent', { type:'touchCancel', touchPoints:[] });
+        await wait(view + ".signalDocumentationState.Values['J を押下中'] === 'False'", 'Tablet touch cancel');
+        assert.ok(await evaluate(`!${inside('[data-key][aria-pressed=true]')}`));
+        await intact();
+        console.log('Tablet input: chord, reset, virtual keys, two fingers and cancel');
+
         await open('signals/overview', '#example-counter .example-header');
         await tap(run);
         await wait(ready, 'Tablet counter');

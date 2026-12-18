@@ -36,6 +36,17 @@
 - 時刻と値：[透明度](features/animation/README.md) ／ [チャンネル](features/animation/channels.md) ／ [一時停止と中断](features/animation/controls.md) ／ [ループ](features/animation/loop.md) ／ [終端の値](features/animation/fill.md)
 - ゲームと連携：[足音](features/animation/markers.md) ／ [待機へ戻る](features/animation/state-machine.md) ／ [同時入力](features/animation/transitions.md) ／ [着地の時刻](features/animation/state-events.md)
 
+## 入力 Playground（WebGPU 不要）
+
+[ジャンプのキー割り当てを変える](features/input/README.md)ところから始めます。キーボードがない場合も画面のキーや固定時間のボタンで試せます。
+
+- **最初の入力**：[入力モニター](features/input/monitor.md) ／ [入力記録と更新](features/input/records.md)
+- **デバイス別の操作**：[キーボード](features/input/keyboard.md) ／ [マウス](features/input/mouse.md) ／ [タッチ](features/input/touch.md) ／ [ペン](features/input/pen.md) ／ [ゲームパッド](features/input/gamepad.md)
+- **操作と場面**：[Action と Binding](features/input/actions.md) ／ [半押し](features/input/threshold.md) ／ [WASD で移動](features/input/movement.md) ／ [デバイス選択](features/input/devices.md) ／ [Context](features/input/contexts.md) ／ [ポーズ](features/input/menu.md)
+- **操作の認識**：[押下](features/input/press.md) ／ [長押し](features/input/hold.md) ／ [連続押し](features/input/multi-tap.md) ／ [同時押し](features/input/chord.md) ／ [順序入力](features/input/sequence.md) ／ [入力バッファ](features/input/buffer.md)
+- **入力の加工と仮想コントローラー**：[デッドゾーン](features/input/correction.md) ／ [平滑化](features/input/smoothing.md) ／ [仮想スティック](features/input/virtual-stick.md) ／ [ピンチと回転](features/input/gestures.md)
+- **キー設定と診断**：[キー変更](features/input/rebind.md) ／ [競合](features/input/conflicts.md) ／ [設定の保存](features/input/settings.md) ／ [記録と再生](features/input/replay.md) ／ [入力診断](features/input/diagnostics.md)
+
 ## UI：操作から表示まで
 
 [最初のボタン](features/ui/getting-started.md) → [設定画面の完成版](features/ui/tutorial.md) ／ [三つの完成例から選ぶ](features/ui/showcase.md)
@@ -229,3 +240,5 @@ dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/get
 - [LinePlot](features/ui/components/line-plot.md)：ChartScale内に、観測点を入力順に結ぶ線を描きます。
 - [ScatterPlot](features/ui/components/scatter-plot.md)：ChartScale内に、観測した位置の点マーカーを描きます。
 - [ChartLegend](features/ui/components/chart-legend.md)：系列の色・名前と、線や点の記号を表示します。
+
+- [チャートのzoom／pan入力再生](features/ui/charts/line-chart.md#example-viewport-navigation)：通常のwheel・drag入力と明示的な範囲復帰を4段階で試します。

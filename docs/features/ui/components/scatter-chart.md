@@ -31,13 +31,28 @@ if (example.Record().Count == 0)
 }
 ```
 
+## 範囲の操作
+
+`navigation: new ChartNavigation()` でマウスドラッグのpanとホイールzoomを有効にします。
+`panAxes`／`zoomAxes`でX/Yを独立指定し、`onViewportChanged`で現在範囲を受け取れます。
+[Navigationの使い方と状態管理](../charts/navigation.md) ／ [引数の詳細](../charts/reference.md#chartnavigationと範囲変更)
+
+Touchでは1本指でpan、2本指でpinchできます。片方を離すと残った指でpanを続け、Cancelで全接点を解除します。
+
 ## 状態とイベント
 
 表示範囲と選択はScatterChartが管理します。系列・範囲を更新するときは新しい値またはSignalを渡します。
 
 ## Playground
 
-`markerSize` で点の直径を変えます。点同士は線でつなぎません。
+Controlsは部品の引数から自動生成されます。`navigation`を有効にすると、
+`navigation.panAxes`／`navigation.zoomAxes`で対象軸、`navigation.zoomSensitivity`でホイール感度を変更できます。
+変更した設定は見本とC#コードへ反映されます。初期状態はAPIと同じくNavigation無効です。
+
+プレビュー上でドラッグ・ホイール・1本指pan・2本指pinchを試せます。
+範囲変更後は`onViewportChanged`の通知をプレビューの下に表示します。
+「表示範囲を戻す」はControlsの設定を保ったまま初期範囲へ戻し、
+「リセット」は設定と表示を見本の初期状態へ戻します。Touch操作はTouch入力を送れる環境で利用してください。
 
 ## テーマ・スタイルのリファレンス
 
@@ -55,10 +70,12 @@ if (example.Record().Count == 0)
 | `series` | 空 | 観測点の系列 |
 | `markerSize` | 6 | 正の有限な直径。論理単位 |
 | `axes / legend / inspection` | null | 軸・凡例・観測値の操作 |
+| `navigation` | null | ChartNavigationで範囲操作を有効化 |
+| `onViewportChanged` | null | 操作後のChartViewportを通知 |
 
 ## キーボードとアクセシビリティ
 
-`inspection`を指定した場合に限り、Tabでフォーカスし、矢印・Home・Endで観測点を参照できます。Escapeで解除します。
+InspectionまたはNavigationの指定でフォーカスできます。観測点の矢印・Home・End・Escape操作には `inspection` が必要です。Navigationだけでは範囲のキー操作は提供しません。
 値の一覧が必要な場合はTextやDataGridも併置してください。
 
 ## 注意点

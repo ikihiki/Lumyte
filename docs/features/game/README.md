@@ -149,4 +149,4 @@ if (example.Caption?.Contains("0 / 5", StringComparison.Ordinal) != true || exam
 dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/game/README.md#coin-run
 ```
 
-発展：[コインを得点欄まで飛ばす](../animation/player.md) ／ [軌道を曲線で描く](../graphics/drawing2d/curves.md) ／ [動きの速さを比べる](../animation/easing.md) ／ [効果音を試す](../audio/browser.md) ／ [ボタンで操作する HUD を作る](../ui/tutorial/game.md)。これらは独立した例です。
+発展：[方向キーの仕組みを WASD で試す](../input/movement.md) ／ [ポーズの割り当てを変える](../input/menu.md) ／ [コインを得点欄まで飛ばす](../animation/player.md) ／ [軌道を曲線で描く](../graphics/drawing2d/curves.md) ／ [動きの速さを比べる](../animation/easing.md) ／ [効果音を試す](../audio/browser.md) ／ [ボタンで操作する HUD を作る](../ui/tutorial/game.md)。これらは独立した例です。

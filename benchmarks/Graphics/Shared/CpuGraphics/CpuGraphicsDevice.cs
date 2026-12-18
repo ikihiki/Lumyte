@@ -9,11 +9,20 @@ namespace Lumyte.Graphics.Benchmarks.Testing;
 /// <summary>Managed recording test device: no rasterization, shader execution, native initialization or pixel readback.</summary>
 public sealed class CpuGraphicsDevice : IGraphicDevice, IGraphicsDeviceOwner, IDisposable
 {
+    private readonly bool _recordSemaphoreOwnership;
     private bool _disposed;
 
-    /// <summary>Initializes a new instance of the <see cref="CpuGraphicsDevice"/> class.Initializes a new instance of the <see cref="CpuGraphicsDevice"/> class.</summary>
+    /// <summary>Initializes a new instance of the <see cref="CpuGraphicsDevice"/> class with semaphore scheduling unsupported.</summary>
     public CpuGraphicsDevice()
+        : this(false)
     {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="CpuGraphicsDevice"/> class with explicit lifetime-only semaphore support.</summary>
+    /// <param name="recordSemaphoreOwnership">Allow lifetime-only semaphore records without simulating signal/wait scheduling.</param>
+    public CpuGraphicsDevice(bool recordSemaphoreOwnership)
+    {
+        _recordSemaphoreOwnership = recordSemaphoreOwnership;
         Queue = new CpuQueue(this);
     }
 
@@ -303,7 +312,9 @@ public sealed class CpuGraphicsDevice : IGraphicDevice, IGraphicsDeviceOwner, ID
     }
 
     /// <inheritdoc/>
-    public IGraphicsSemaphore CreateSemaphore() => throw new NotSupportedException("CPU benchmark device does not model GPU semaphore scheduling.");
+    public IGraphicsSemaphore CreateSemaphore() => _recordSemaphoreOwnership
+        ? new CpuSemaphore(this)
+        : throw new NotSupportedException("CPU benchmark device does not model GPU semaphore scheduling.");
 
     /// <inheritdoc/>
     public IGraphicsCommandBuffer CreateCommandBuffer(CommandBufferDesc desc)

@@ -21,4 +21,9 @@
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Hosting/Lumyte.Graphics.Hosting.csproj" />
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Shared/Lumyte.Graphics.Shared.csproj" />
   </ItemGroup>
+  <ItemGroup Condition="'$(LumyteTestCategory)' == 'Gpu'">
+    <ProjectReference Include="../../../src/UI/Lumyte.UI.Application/Lumyte.UI.Application.csproj" />
+    <ProjectReference Include="../../../src/UI/Lumyte.UI.Charts/Lumyte.UI.Charts.csproj" />
+    <Compile Include="../Lumyte.Graphics.Tests/Shared/IntegrationGpuFactAttribute.cs" Link="Fixtures/IntegrationGpuFactAttribute.cs" />
+  </ItemGroup>
 </Project>

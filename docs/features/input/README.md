@@ -1,8 +1,12 @@
-# Input
+# 入力の基本：ジャンプのキーを変える
+
+ゲームの操作を「ジャンプ」と決めてから、どの機器のどのボタンでジャンプするかを割り当てます。キーを変えてもゲーム側は `jump` だけを読みます。
+
+**まず 1 回跳んでみましょう。** 「実行」→ 画面の Space →「キーを変更」→ Space → J の順に押します。ジャンプは合計 2 回です。キーボードを使うときは見本の操作欄を選び、表示されたキーを押してください。
 
 ## ジャンプのキーを変える
 
-「キーを変更」を押すと、ジャンプに割り当てるキーがSpaceとJの間で変わります。操作名は同じままです。
+いま割り当てられているキーと回数を見比べます。見本は WebGPU がなくても動きます。
 
 <!-- lumyte:example id=binding kind=signals -->
 ```csharp
@@ -17,11 +21,19 @@ ActionProfile Bind(Key key)
         Compose.Context.Actions()[jump], Compose.Context.Bindings()[binding]]].Build();
 }
 
-var profile = Bind(Key.Space);
-Key Current() => (Key)profile.Bindings[0].Control.Index;
-preview.Text("操作", () => profile.Bindings[0].ActionId);
+var pad = preview.Input;
+var actions = pad.Connect("Space J", Bind(Key.Space));
+int jumps = 0;
+actions.Changed += e => { if (e.Phase == ActionPhase.Started) jumps++; };
+Key Current() => (Key)actions.ExportProfile().Bindings[0].Control.Index;
+preview.Text("操作", () => "jump");
+preview.Text("ジャンプ", () => jumps);
 preview.Text("キー", Current);
-preview.Button("キーを変更", () => profile = Bind(Current() == Key.Space ? Key.J : Key.Space));
+preview.Button("キーを変更", () =>
+{
+    actions.QueueProfile(Bind(Current() == Key.Space ? Key.J : Key.Space));
+    pad.Step(0);
+});
 ```
 
 <!-- lumyte:verify -->
@@ -30,9 +42,41 @@ if (Current() != Key.Space || Bind(Key.J).Bindings[0].Control != InputControl.Fo
 {
     throw new InvalidOperationException("Unexpected preview state.");
 }
+pad.Tap("Space");
+preview.Invoke("キーを変更");
+pad.Tap("Space");
+pad.Tap("J");
+if (jumps != 2 || Current() != Key.J) throw new InvalidOperationException("Updated jump key");
 ```
 
-`Action` はしたいこと、`Binding` は入力との対応、`Context` はその対応が使える場面です。この例は割り当てを作り直します。実際のキー入力は[ブラウザーUI](../ui/browser.md)で試せます。
+`Action` はしたいこと、`Binding` は入力との対応、`Context` はその対応が使える場面です。`QueueProfile` は変更を予約し、次の `Advance` で反映します。`pad.Step(0)` は時間を進めずその更新を行います。
+
+## 入力の目次
+
+- **最初の入力**：[入力モニター](monitor.md) ／ [入力記録と更新](records.md)
+- **デバイス別の操作**：[キーボード](keyboard.md) ／ [マウス](mouse.md) ／ [タッチ](touch.md) ／ [ペン](pen.md) ／ [ゲームパッド](gamepad.md)
+- **操作と場面**：[Action と Binding](actions.md) ／ [半押し](threshold.md) ／ [WASD で移動](movement.md) ／ [デバイス選択](devices.md) ／ [Context](contexts.md) ／ [ポーズ](menu.md)
+- **操作の認識**：[押下](press.md) ／ [長押し](hold.md) ／ [連続押し](multi-tap.md) ／ [同時押し](chord.md) ／ [順序入力](sequence.md) ／ [入力バッファ](buffer.md)
+- **入力の加工と仮想コントローラー**：[デッドゾーン](correction.md) ／ [平滑化](smoothing.md) ／ [仮想スティック](virtual-stick.md) ／ [ピンチと回転](gestures.md)
+- **キー設定と診断**：[キー変更](rebind.md) ／ [競合](conflicts.md) ／ [設定の保存](settings.md) ／ [記録と再生](replay.md) ／ [入力診断](diagnostics.md)
+
+## Playground の使い方
+
+- **実入力と仮想入力**：操作欄の中だけで表示中のキーを拾います。ゲームパッドは「実機を使う」を選んだときだけ読み取ります。機器が手元になくても画面のキーや固定操作を使えます。
+- **値とコード**：設定スライダーと同時押しの組み合わせを変えると「C# コードを表示」の初期値にも反映されます。キーの状態や履歴は実行中の値です。「リセット」で設定と状態が戻ります。
+- **教材とアプリの違い**：`preview` は表示とボタンを受け持ち、[入力パネル](../../../samples/Lumyte.Documentation.Runner/Host/Shared/InputPad.cs)は `InputRecord` を作ります。`pad.Connect` は `game` を有効にして `ActionSystem.Advance` へ記録を渡します。実際のアプリでは[入力記録と更新](records.md)を参照してください。
+
+## チャレンジ：キーを押したまま変更する
+
+<!-- docs:hint -->
+
+キーの割り当てを変える前にすでに押していたキーを区別します。
+
+<!-- docs:answer -->
+
+押したままのキーは一度離してから押し直します。割り当て変更を新しいジャンプとはみなしません。
+
+<!-- docs:end -->
 
 [ゲームで矢印キーを試す](../game/movement.md) ／ [ゲームパッドの Start と Escape を同じ操作にする](../ui/tutorial/game.md#example-game-commands) ／ [割り当てを次の起動に残す仕組み](../resources/settings.md)
 
@@ -40,7 +84,7 @@ if (Current() != Key.Space || Bind(Key.J).Bindings[0].Control != InputControl.Fo
 
 アクション・認識・永続設定を接続します。例は一時ディレクトリの設定ファイルを使用します。
 
-## 実行環境と操作
+### 実行環境と操作
 
 Composition で common コンテキスト内に jump と認識を定義し、game が継承して
 バインディングを上書きします。通常の子要素に Context をネストし、
@@ -65,14 +109,14 @@ QueueCommittedSettings を入力管理スレッドの次回更新に実行して
 タッチバックエンドを接続すると同じ構成で仮想コントローラーを生成できます。
 Advanced.Tests はタッチのスワイプ、ピンチ、回転、キャンセルも検証します。
 
-## 実行コード
+### 実行コード
 
 <!-- lumyte:example id=workflow lane=integration -->
 ```csharp
 global::Lumyte.Input.Advanced.Sample.Program.Run(args);
 ```
 
-## 設定と入力の接続
+### 設定と入力の接続
 
 <!-- lumyte:declarations -->
 ```csharp

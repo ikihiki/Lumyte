@@ -34,7 +34,7 @@ public sealed partial class WheelHostRoutingTests
         host.Platform.PumpEvents();
         var origin = new InputWindowId(Guid.NewGuid());
         host.Source.Windows.Add(window.Id, origin);
-        using var second = new UiSurface(Lumyte.UI.Compose.Panel());
+        using var second = new UiSurface(Lumyte.UI.CoreCompose.Panel());
         second.SetViewport(new(100, 100));
         second.UpdateLayout();
         host.Router.Attach(window, second);
@@ -85,7 +85,7 @@ public sealed partial class WheelHostRoutingTests
         host.Platform.PumpEvents();
         var origin = new InputWindowId(Guid.NewGuid());
         host.Source.Windows.Add(window.Id, origin);
-        using var second = new UiSurface(Lumyte.UI.Compose.Panel());
+        using var second = new UiSurface(Lumyte.UI.CoreCompose.Panel());
         second.SetViewport(new(100, 100));
         second.UpdateLayout();
         router.Attach(window, second);

@@ -125,13 +125,13 @@ public static class UiPreview
     private static DrawingExample2D ShowCore(Func<Widget> build, IDisposable? resource, PreviewPopupHost? popup, ParleyTextEngine2D? engine = null)
     {
         UiSurface? surface = null;
+        var point = new Vector2(32, 32);
+        int clicks = 0;
         try
         {
             surface = new UiSurface(build);
             surface.SetViewport(new(320, 180));
             surface.UpdateLayout();
-            var point = new Vector2(32, 32);
-            int clicks = 0;
             return new DrawingExample2D(
                 record: canvas =>
                 {
@@ -157,12 +157,28 @@ public static class UiPreview
                         clicks++;
                     }
                 },
-                dispose: Dispose);
+                dispose: Dispose).WithInput(popup is null ? Dispatch : null);
         }
         catch
         {
             Dispose();
             throw;
+        }
+
+        void Dispatch(UiInput value)
+        {
+            UiSurface active = surface ?? throw new InvalidOperationException("Preview is unavailable.");
+            active.UpdateLayout();
+            if (value is UiPointerInput pointer)
+            {
+                point = pointer.Position;
+            }
+
+            bool handled = active.Dispatch(value);
+            if (handled && value is UiPointerInput { Phase: UiPointerPhase.Up })
+            {
+                clicks++;
+            }
         }
 
         void Dispose()

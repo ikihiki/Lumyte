@@ -7,11 +7,13 @@ import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
+import { verifyChartPlaygrounds } from './chart-playground.mjs';
 import { verifySourceCopy } from './copy-source.mjs';
 import { verifyGuideLinks } from './guide-links.mjs';
 import { verifyDrawingGuides } from './drawing-guides.mjs';
 import { verifyTouchPreviews } from './touch-previews.mjs';
 import { verifyAnimationGuides } from './animation-guides.mjs';
+import { verifyInputGuides } from './input-guides.mjs';
 import { verifyEngineGuides } from './engine-guides.mjs';
 import { capturePreviews } from './capture-previews.mjs';
 import { browserGpuArguments, installBrowserGpuAudit, verifySoftwareWebGpu } from '../../graphics/browser-gpu.mjs';
@@ -43,7 +45,11 @@ const profile = await mkdtemp(join(tmpdir(), 'lumyte-docs-browser-'));
 let browser, socket;
 const errors = [];
 const signalResults = [];
-try {
+const previewOnly = process.argv.includes('--preview-only');
+const reuse = process.argv.includes('--reuse-previews');
+
+async function verify() {
+    if (previewOnly || reuse) assert.ok(process.argv.includes('--capture-previews'), 'Preview modes require --capture-previews');
     browser = spawn(process.env.CHROME || '/opt/google/chrome/chrome', ['--headless', '--enable-gpu', '--ignore-gpu-blocklist', '--no-sandbox', '--disable-dev-shm-usage', ...browserGpuArguments().filter(argument => argument !== '--disable-vulkan-surface'), '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio:['ignore','ignore','pipe'] });
     let diagnostics = '', launchError;
     browser.on('error', error => { launchError = error; });
@@ -192,7 +198,7 @@ try {
     async function verifySignals() {
         for (const [page, id] of [['getting-started','counter'],['values','equality'],['computed','lazy'],['effects','observation'],['batching','coalesce']]) {
             await call('Page.navigate', {url:origin+'/guides/signals/overview/'});
-            await wait(`document.readyState==='complete' && document.querySelector('button[data-example-src]')`, 'Signal page ' + page);
+            await wait(`location.pathname==='/guides/signals/overview/' && document.readyState==='complete' && document.querySelector('button[data-example-src]')`, 'Signal page ' + page);
             await verifySourceCode('docs/features/signals/README.md');
             assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('article a[href^="#"]')).filter(a => a.hash.length > 1 && !document.getElementById(decodeURIComponent(a.hash.slice(1)))).map(a => a.getAttribute('href'))`), [], 'Signals section links must resolve on the same page');
             assert.equal(await evaluate(`document.querySelectorAll('details.example-verification').length`), 5, 'All five scenarios must be folded on the same page');
@@ -215,6 +221,7 @@ try {
             if (page === 'getting-started') {
                 assert.equal(await value('count'),'0');
                 await activate('increment'); assert.equal(await value('count'),'1');
+                if (previewOnly) return;
                 await evaluate(`document.querySelector('button[data-example-src*="%23${id}"]').closest('.example').scrollIntoView({block:'center'}); document.querySelector('button[data-example-src*="%23${id}"]').click()`);
                 await wait(`${s}?.Values.count==='0'`, 'Signal restart creates fresh state');
                 await call('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:2,mobile:true});
@@ -292,6 +299,54 @@ try {
         return (x,y) => [...png.data.subarray((Math.floor(y*png.height/180)*png.width+Math.floor(x*png.width/320))*4, (Math.floor(y*png.height/180)*png.width+Math.floor(x*png.width/320))*4+4)];
     }
     await call('Page.enable'); await call('Runtime.enable'); await call('Log.enable');
+    async function preparePreviews() {
+        await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
+        await call('Page.addScriptToEvaluateOnNewDocument', {source:`(${installBrowserGpuAudit.toString()})(globalThis); if(globalThis.GPUAdapter){const original=GPUAdapter.prototype.requestDevice;GPUAdapter.prototype.requestDevice=function(...args){globalThis.documentationDeviceCount=(globalThis.documentationDeviceCount||0)+1;const pending=Reflect.apply(original,this,args);pending.then(device=>device.addEventListener('uncapturederror',event=>console.error('WebGPU validation: '+event.error.message)));return pending;};}`});
+        await call('Page.addScriptToEvaluateOnNewDocument', {source: `
+            {
+                const audit = globalThis.documentationCanvasAudit = {webgpu:0,configure:0,acquire:0,readback:0,canvas2d:0};
+                const getContext = HTMLCanvasElement.prototype.getContext;
+                HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+                    if (type === '2d' && globalThis.lumyteDocumentationKey) { audit.canvas2d++; throw new Error('Canvas2D fallback is forbidden'); }
+                    if (type === 'webgpu') audit.webgpu++;
+                    return Reflect.apply(getContext, this, [type, ...args]);
+                };
+                if (globalThis.GPUCanvasContext) {
+                    for (const [method, counter] of [['configure','configure'],['getCurrentTexture','acquire']]) {
+                        const original = GPUCanvasContext.prototype[method];
+                        GPUCanvasContext.prototype[method] = function(...args) { audit[counter]++; return Reflect.apply(original,this,args); };
+                    }
+                }
+                if (globalThis.GPUCommandEncoder) GPUCommandEncoder.prototype.copyTextureToBuffer = function() { audit.readback++; throw new Error('CPU texture readback is forbidden'); };
+            }
+        `});
+        await call('Page.addScriptToEvaluateOnNewDocument', {source:`
+            try { if (parent !== window && ['/guides/signals/overview/', '/guides/animation/overview/'].includes(parent.location.pathname)) Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true}); } catch {}
+        `});
+        if (process.argv.includes('--capture-previews')) {
+            await call('Page.navigate', {url:origin+'/'});
+            await wait("location.pathname==='/' && typeof window.lumytePreviewRuntime==='function'", 'preview host');
+            await capturePreviews({ root, call, evaluate, reuse });
+        }
+    }
+    if (previewOnly) {
+        await preparePreviews();
+        // Exercise both real runtime paths with the same CSP, GPU audit and
+        // pixels as the full suite. Do not mistake a static poster for a frame.
+        await call('Page.navigate', {url:origin+'/guides/graphics/drawing2d/shapes/'});
+        await wait(`location.pathname==='/guides/graphics/drawing2d/shapes/' && document.readyState==='complete' && document.querySelector('.example-header')`, 'drawing launcher');
+        await evaluate(`document.querySelector('button[data-example-src]').click()`);
+        await ready(0);
+        const pixel = await capture(0, 'preview-rectangle');
+        const color = pixel(60,50);
+        assert.ok(color[2]>180 && color[0]<80, `Expected blue rectangle: ${color}`);
+        verifySoftwareWebGpu(await evaluate('globalThis.__lumyteBrowserGpuAudit'));
+        await verifySignals();
+        assert.deepEqual(errors, []);
+        console.log('PASS: PR preview, real Wasm/WebGPU pixels and non-GPU counter under CSP');
+        return;
+    }
+
     await call('Page.navigate', {url:origin+'/'});
     await wait(`document.readyState==='complete' && document.querySelector('article h1')`, 'documentation home');
     for (const route of ['/guides/', '/samples/', '/development/', '/design/']) {
@@ -319,6 +374,10 @@ try {
         ...componentQueries.map(([term, slug]) => [term, 'ui/components/' + slug]),
         ['状態を残す','ui/concepts/lifecycle'], ['状態の共有','ui/concepts/sharing'], ['商品検索','ui/tutorial/products'],
         ['音を鳴らす','audio/browser'], ['効果音','audio/browser'], ['Web Audio','audio/browser'],
+        ['入力 Hold','input/hold'], ['アニメーション Hold','animation/hold'], ['入力 Sequence','input/sequence'],
+        ['入力モニター','input/monitor'], ['ゲームパッド','input/gamepad'], ['長押し','input/hold'],
+        ['マルチタッチ','input/touch'], ['デッドゾーン','input/correction'], ['入力バッファ','input/buffer'],
+        ['同時押し','input/chord'], ['RecognitionKind.Sequence','input/sequence'], ['キーコンフィグ','input/rebind'],
         ['キー割り当て','input/overview'], ['画像を読み込む','resources/images'], ['設定を保存','resources/settings'],
         ['Signals','signals/overview'], ['コインラン','game/overview'], ['当たり判定','game/collection'],
         ['ゲームメニュー','ui/tutorial/game'], ['ポーズの仕組み','game/worlds'], ['更新を止める','game/worlds'],
@@ -385,37 +444,11 @@ try {
     assert.equal(await evaluate('location.search'), '?from=legacy');
     assert.equal(await evaluate('decodeURIComponent(location.hash)'), '#最初のsignal');
     assert.ok(await evaluate(`Boolean(document.getElementById(decodeURIComponent(location.hash.slice(1))))`), 'Legacy anchor must exist on the destination');
-    await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
-    await call('Page.addScriptToEvaluateOnNewDocument', {source:`(${installBrowserGpuAudit.toString()})(globalThis); if(globalThis.GPUAdapter){const original=GPUAdapter.prototype.requestDevice;GPUAdapter.prototype.requestDevice=function(...args){globalThis.documentationDeviceCount=(globalThis.documentationDeviceCount||0)+1;const pending=Reflect.apply(original,this,args);pending.then(device=>device.addEventListener('uncapturederror',event=>console.error('WebGPU validation: '+event.error.message)));return pending;};}`});
-    await call('Page.addScriptToEvaluateOnNewDocument', {source: `
-        {
-            const audit = globalThis.documentationCanvasAudit = {webgpu:0,configure:0,acquire:0,readback:0,canvas2d:0};
-            const getContext = HTMLCanvasElement.prototype.getContext;
-            HTMLCanvasElement.prototype.getContext = function(type, ...args) {
-                if (type === '2d' && globalThis.lumyteDocumentationKey) { audit.canvas2d++; throw new Error('Canvas2D fallback is forbidden'); }
-                if (type === 'webgpu') audit.webgpu++;
-                return Reflect.apply(getContext, this, [type, ...args]);
-            };
-            if (globalThis.GPUCanvasContext) {
-                for (const [method, counter] of [['configure','configure'],['getCurrentTexture','acquire']]) {
-                    const original = GPUCanvasContext.prototype[method];
-                    GPUCanvasContext.prototype[method] = function(...args) { audit[counter]++; return Reflect.apply(original,this,args); };
-                }
-            }
-            if (globalThis.GPUCommandEncoder) GPUCommandEncoder.prototype.copyTextureToBuffer = function() { audit.readback++; throw new Error('CPU texture readback is forbidden'); };
-        }
-    `});
-    await call('Page.addScriptToEvaluateOnNewDocument', {source:`
-        try { if (parent !== window && ['/guides/signals/overview/', '/guides/animation/overview/'].includes(parent.location.pathname)) Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true}); } catch {}
-    `});
-    if (process.argv.includes('--capture-previews')) {
-        await call('Page.navigate', {url:origin+'/'});
-        await wait("location.pathname==='/' && typeof window.lumytePreviewRuntime==='function'", 'preview host');
-        await capturePreviews({ root, call, evaluate });
-    }
+    await preparePreviews();
     await verifyDrawingGuides({ origin, call, evaluate, wait, output });
     await verifyEngineGuides({ origin, call, evaluate, wait, ready, click, move, capture, state });
     await verifyAnimationGuides({ origin, call, evaluate, wait, ready, capture, state });
+    await verifyInputGuides({ origin, call, evaluate, wait });
     await verifyTouchPreviews({ origin, call, evaluate, wait });
     await verifySignals();
     await evaluate(`document.querySelector('iframe').scrollIntoView({block:'center',behavior:'instant'})`);
@@ -501,11 +534,11 @@ try {
     assert.deepEqual(errors,[],'No JS/.NET/WebGPU errors are allowed');
     const result = {status:'passed',signals:signalResults,rectangle:await state(0),circle:await state(1),source:await evaluate(`document.querySelector('footer').textContent`),errors:[...errors]};
     await call('Page.navigate', {url:origin+'/guides/ui/charts/line-chart/'});
-    await wait(`document.readyState==='complete' && document.querySelectorAll('.example-header').length===3`, 'three chart cards');
+    await wait(`document.readyState==='complete' && document.querySelectorAll('.example-header').length===4`, 'four chart cards');
     await verifySourceCode('docs/features/ui/charts/line-chart.md');
     assert.equal(await evaluate(`document.querySelectorAll('iframe').length`), 0, 'Chart sessions must remain on demand');
     const chartResults = [];
-    for (const [index, id] of ['first-line','gaps-and-order','shared-dashboard'].entries()) {
+    for (const [index, id] of ['first-line','gaps-and-order','shared-dashboard','viewport-navigation'].entries()) {
         await evaluate(`document.querySelectorAll('button[data-example-src]')[${index}].click()`);
         await ready(index);
         const pixel = await capture(index, 'chart-' + id);
@@ -521,6 +554,21 @@ try {
         assert.equal(audit.readback,0);
         chartResults.push({id,colored,state:await state(index)});
     }
+    await click(3, 'canvas');
+    await wait(`${frame(3)}.contentWindow.documentationState.Revision===1`, 'chart wheel zoom replay');
+    const zoomedRange = await state(3);
+    assert.ok(zoomedRange.Y < 30 && zoomedRange.X > 0, 'Wheel replay must zoom the owned X range');
+    await click(3, 'canvas');
+    await wait(`${frame(3)}.contentWindow.documentationState.Revision===2`, 'chart drag pan replay');
+    assert.ok((await state(3)).X < zoomedRange.X, 'Drag replay must pan the X range');
+    await capture(3, 'chart-navigation-pan');
+    await click(3, 'canvas');
+    await wait(`${frame(3)}.contentWindow.documentationState.Revision===3`, 'chart zoom out replay');
+    assert.ok(Math.abs((await state(3)).Y - 30) < 0.001, 'Inverse wheel must restore the span');
+    await click(3, 'canvas');
+    await wait(`${frame(3)}.contentWindow.documentationState.Revision===0`, 'chart explicit range reset');
+    assert.equal((await state(3)).X, 0);
+    assert.equal((await state(3)).Y, 30);
     await move(2,319,0);
     await wait(`${frame(2)}.contentWindow.documentationState.X>29`, 'shared chart range movement');
     await evaluate(`${frame(2)}.contentDocument.querySelector('canvas').focus()`);
@@ -707,6 +755,7 @@ try {
         await wait(idle, component + ' individual reset');
         assert.equal(await evaluate(code), initial, component + ' initial C#');
     }
+    await verifyChartPlaygrounds({call, evaluate, wait, origin, output});
     await call('Page.navigate', {url:origin+'/guides/ui/concepts/state/'});
     await wait(`document.querySelector('#example-save .example-header')`, 'labelled button');
     if (process.argv.includes('--capture-previews')) {
@@ -814,6 +863,10 @@ try {
     await writeFile(join(output,'result.json'),JSON.stringify(result,null,2));
     console.log('PASS: actual C# Wasm/WebGPU pixels, pointer, click, keyboard, independent restart, disposal, iframe restart, and explicit unsupported message; CSP enabled.');
 
+}
+
+try {
+    await verify();
 } finally {
     socket?.close();
     if (browser?.pid && browser.exitCode === null) { browser.kill('SIGTERM'); await once(browser,'exit').catch(()=>{}); }
