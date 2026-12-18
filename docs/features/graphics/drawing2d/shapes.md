@@ -1,6 +1,6 @@
 # 2Dの基本図形
 
-**形や色を変えてみたい**なら、[描画命令の一覧](#描画-playground)から [FillRect](rect.md) や [FillCircle](paint.md) を選びます。[文字を描く](../text-browser.md)場合も同じキャンバスを使います。
+**形や色を変えてみたい**なら、[描画命令の一覧](#描画-playground)から [FillRect](rect.md) や [FillCircle](paint.md) を選びます。[文字](../text-browser.md)、[SVG](svg.md)、[地図](map.md)も同じキャンバスに描けます。
 
 ここでは、**入力を受け取って次の絵を変える**ところまで試します。WebGPU に対応したブラウザーで「実行」を押してください。[対応機能を調べる](../browser.md)こともできます。
 
@@ -142,6 +142,11 @@ if (example.Snapshot.Color != SRgba<float>.Orange || example.Snapshot.Revision !
 - [DrawDistanceField](distance-field.md) — 輪郭までの距離から描く
 - [Replay・DrawContent](content.md) — 一度記録した絵を並べる
 - [DrawPacket](packets.md) — 絵を登録し、準備の単位を決める
+
+### SVG と地図
+
+- [SVG を 2D で描く](svg.md) — アイコンを一度読み、異なる倍率で並べる
+- [2D で地図を描く](map.md) — タイルの形とスタイルから道路や建物を描く
 
 ### 文字
 

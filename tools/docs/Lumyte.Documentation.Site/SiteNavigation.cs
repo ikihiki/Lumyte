@@ -176,6 +176,10 @@ public static class SiteNavigation
             ("graphics/drawing2d/content", "一度記録した絵を並べる"),
             ("graphics/drawing2d/packets", "絵を登録し、準備の単位を決める"),
         ]),
+        ("SVG と地図", [
+            ("graphics/drawing2d/svg", "アイコンを一度読み、異なる倍率で並べる"),
+            ("graphics/drawing2d/map", "タイルの形とスタイルから道路や建物を描く"),
+        ]),
         ("文字システム", [
             ("graphics/text-browser", "フォントの登録から段落の配置、描画までを知る"),
             ("graphics/drawing2d/text-quality", "同じ文字の再利用と距離場の準備を選ぶ"),
@@ -197,7 +201,7 @@ public static class SiteNavigation
             ("graphics/drawing2d/text-color", "カラーグリフの色を変える"),
             ("graphics/drawing2d/text-selection", "キャレットと選択範囲を描く"),
         ]),
-        ("画像と SVG", [
+        ("重ねて描く", [
             ("graphics/rendering", "図形から画像・SVG・レイヤーへ進む"),
         ]),
         ("GPU プログラミング", [
@@ -279,6 +283,7 @@ public static class SiteNavigation
             ("controls", "オンとオフを切り替える"),
             ("numeric", "数値の範囲と刻みを決める"),
             ("media", "画像や進捗を表示する"),
+            ("map-view", "地図を UI に置き、ドラッグとホイールで動かす"),
             ("charts/line-chart", "複数の値を折れ線で比較する"),
             ("charts/navigation", "チャートのzoom・pan・Touch pinchを設定する"),
             ("text-editing", "Windowsで文字を入力する"),
@@ -418,9 +423,15 @@ public static class SiteNavigation
             string name = _categories.FirstOrDefault(c => c.Key == category.Key).Name ?? category.Key;
             string directory = Path.Combine(staging, "guides", category.Key);
             Directory.CreateDirectory(directory);
-            toc.Append("- name: ").AppendLine(JsonSerializer.Serialize(name));
-            toc.Append("  href: ").Append(category.Key).AppendLine("/");
-            index.Append("- [").Append(name).Append("](").Append(category.Key).AppendLine("/index.md)");
+
+            // Keep the shared map samples and their old index reachable, but enter via 2D or UI.
+            if (category.Key != "maps")
+            {
+                toc.Append("- name: ").AppendLine(JsonSerializer.Serialize(name));
+                toc.Append("  href: ").Append(category.Key).AppendLine("/");
+                index.Append("- [").Append(name).Append("](").Append(category.Key).AppendLine("/index.md)");
+            }
+
             bool ui = category.Key == "ui";
             var landing = new StringBuilder("# " + name + "\n\n");
             landing.AppendLine(category.Key switch
@@ -429,12 +440,13 @@ public static class SiteNavigation
                 "audio" => "端末の音量を下げて、[最初の効果音](lessons/first/index.md) → [再生と一時停止](lessons/transport/index.md) → [BGM と効果音](lessons/mixer/index.md) の順に試せます。WebGPU は不要です。「実行」で準備し、プレイヤーのボタンを押すまで音は鳴りません。",
                 "input" => "[キーを変えてジャンプ](overview/index.md) → [入力モニター](monitor/index.md) → [キャラクターを動かす](movement/index.md) の順に試せます。各例は WebGPU 不要です。機器がないときは画面のキーや固定操作を使ってください。",
                 "animation" => "[時刻と値の入門](overview/index.md)から始めるか、[プレイヤー](player/index.md)で動きを止めてみましょう。画像付きの例はタッチ端末や WebGPU が使えない環境でも SVG で再生できます。数値の例は 1 ステップずつ試せます。",
-                "graphics" => "[基本図形](drawing2d/shapes/index.md)から始めるか、[文字システム](text-browser/index.md)でフォントと行の配置を学びましょう。各 Playground では見本と C# が一緒に変わります。WebGPU が使えないときも初期画像とコードを確認できます。",
+                "graphics" => "[基本図形](drawing2d/shapes/index.md) ／ [SVG を描く](drawing2d/svg/index.md) ／ [地図を描く](drawing2d/map/index.md) ／ [文字システム](text-browser/index.md)\n\n各 Playground では見本と C# が一緒に変わります。WebGPU が使えないときも初期画像とコードを確認できます。",
+                "maps" => "[2D で地図を描く](../graphics/drawing2d/map/index.md) ／ [UI に地図を置く](../ui/map-view/index.md)\n\nどちらのガイドでも次の地図サンプルを使います。",
                 _ => "目的に合う項目を選んでください。各例は単独で読めます。",
             }).AppendLine();
             if (ui)
             {
-                landing.AppendLine("[クイックスタート](getting-started/index.md) ／ [仕組みを知る](overview/index.md) ／ [部品を探す](components/index.md) ／ [API](api/index.md) ／ [症状から調べる](troubleshooting/index.md)").AppendLine();
+                landing.AppendLine("[クイックスタート](getting-started/index.md) ／ [仕組みを知る](overview/index.md) ／ [部品を探す](components/index.md) ／ [地図を置く](map-view/index.md) ／ [API](api/index.md) ／ [症状から調べる](troubleshooting/index.md)").AppendLine();
                 landing.AppendLine("**作って学ぶ**　[設定画面](tutorial/index.md) → [商品管理アプリ](tutorial/products/index.md) → [ゲームメニュー](tutorial/game/index.md)").AppendLine();
             }
 

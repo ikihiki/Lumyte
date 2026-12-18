@@ -2,7 +2,7 @@
 // pages render the real C# examples. Without JS the ordinary Markdown list remains.
 const pictures = {
     button: ['solid', '保存'], text: ['label', '春の便り'], image: ['landscape', '☀'],
-    icon: ['label', '★'], rectangle: ['solid', ''], separator: ['rule', ''],
+    'map-view': ['map-view', ''], icon: ['label', '★'], rectangle: ['solid', ''], separator: ['rule', ''],
     'busy-indicator': ['label', '◌ 読み込み中'], 'progress-bar': ['meter', ''],
     'line-chart': ['label', '▁▃▂▆▄▇'], 'scatter-chart': ['label', '· •  · •'],
     'chart-scale': ['layers', 'X / Y'], 'line-plot': ['label', '╱╲╱'],
@@ -128,6 +128,10 @@ followMovedExample();
 window.addEventListener('hashchange', followMovedExample);
 
 // Reuse the initial C# frames. Browsing this gallery must never start WebGPU.
+const drawingNotes = {
+    svg: 'デスクトップ用の C#',
+    map: '別画面で試す ・ WebGPU',
+};
 const motionPosters = new Set([
     'player', 'easing', 'keyframes', 'hold', 'timing', 'path', 'hermite', 'rotation',
     'sequence', 'stagger', 'reverse', 'remap', 'blend',
@@ -179,10 +183,13 @@ function drawingGallery() {
             caption.textContent = item.textContent.slice(link.textContent.length).replace(/^\s*—\s*/, '');
             link.append(caption);
             item.replaceChildren(link);
-            if (motion && !motionPosters.has(slug)) {
+            const note = motion
+                ? (!motionPosters.has(slug) && '数値で試す ・ WebGPU 不要')
+                : drawingNotes[slug];
+            if (note) {
                 const badge = document.createElement('span');
-                badge.textContent = '数値で試す ・ WebGPU 不要';
-                badge.className = 'motion-steps';
+                badge.className = 'drawing-note';
+                badge.textContent = note;
                 link.prepend(badge);
                 continue;
             }

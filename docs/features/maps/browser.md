@@ -22,9 +22,9 @@
 
 <!-- docs:end -->
 
-データの作り方は[固定ローカルMVT](fixture.md)、実データを扱う手順は[地図UI](README.md)で確認できます。
-
-描画に使う面と線は [2D 描画](../graphics/rendering.md)、実在の地図を使う場合は[東京駅の例](openfreemap.md)へ進みます。
+- 道路の縁や建物の穴はどう描く？ → [2D で地図を描く](../graphics/drawing2d/map.md)
+- ドラッグとホイールをどう受け取る？ → [UI に地図を置く](../ui/map-view.md)
+- [同梱タイルの作り方](fixture.md) ／ [ローカル版](README.md) ／ [東京駅周辺の実地図](openfreemap.md)
 
 ## 手元での実行と検証
 

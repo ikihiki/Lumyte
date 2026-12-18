@@ -11,12 +11,12 @@ C# でゲームやアプリを作るためのガイドです。最初はブラ�
 
 ## 目的から選ぶ
 
-- 描く：[図形](features/graphics/drawing2d/shapes.md) ／ [描画 Playground 一覧](features/graphics/drawing2d/shapes.md#描画-playground) ／ [文字システム](features/graphics/text-browser.md) ／ [文字を描く](features/graphics/drawing2d/text.md) ／ [画像・SVG](features/graphics/rendering.md)
+- 描く：[図形](features/graphics/drawing2d/shapes.md) ／ [描画 Playground 一覧](features/graphics/drawing2d/shapes.md#描画-playground) ／ [文字システム](features/graphics/text-browser.md) ／ [文字を描く](features/graphics/drawing2d/text.md) ／ [画像](features/graphics/rendering.md) ／ [SVG](features/graphics/drawing2d/svg.md) ／ [地図](features/graphics/drawing2d/map.md)
 - 入力を試す：[キー割り当て](features/input/README.md) ／ [入力モニター](features/input/monitor.md) ／ [タッチ](features/input/touch.md) ／ [ゲームパッド](features/input/gamepad.md) ／ [長押し](features/input/hold.md)
 - 動かす： [アニメーションのしくみ](features/animation/README.md) ／ [キーフレーム](features/animation/keyframes.md) ／ [再生とシーク](features/animation/player.md) ／ [効果音](features/audio/lessons/first.md) ／ [BGM と音量](features/audio/lessons/mixer.md) ／ [ポーズ](features/game/worlds.md)
 - データを扱う：[画像の読み込み](features/resources/images.md) ／ [設定を保存](features/resources/settings.md) ／ [状態遷移](features/state-machines/README.md)
 - 描画の仕組みを知る：[GPU と画面表示](features/graphics/gpu.md) ／ [シェーダー](features/graphics/shaders.md) ／ [RenderGraph](features/graphics/render-graph.md) ／ [メモリの寿命](features/execution/ownership.md)
-- UI を作る：[クイックスタート](features/ui/getting-started.md) ／ [完成例](features/ui/showcase.md) ／ [44 部品の見本](features/ui/components.md) ／ [レシピ](features/ui/recipes.md) ／ [トラブルシューティング](features/ui/troubleshooting.md)
+- UI を作る：[クイックスタート](features/ui/getting-started.md) ／ [完成例](features/ui/showcase.md) ／ [部品の見本](features/ui/components.md) ／ [地図を置く（MapView）](features/ui/map-view.md) ／ [レシピ](features/ui/recipes.md) ／ [トラブルシューティング](features/ui/troubleshooting.md)
 
 ## もっと調べる
 

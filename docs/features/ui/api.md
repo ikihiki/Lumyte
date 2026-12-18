@@ -5,6 +5,8 @@
 部品名から引く C# の索引です。名前を選ぶと使い方と主な引数、定義を選ぶとビルド対象コミットの宣言を開きます。
 `Compose.Definitions` は宣言、`Compose` はそれを作るファクトリーです。たとえば `IsEnabled` は名前付き引数 `isEnabled` に対応します。
 
+地図を表示する [MapView](map-view.md) は標準部品とは別に [Lumyte.Maps.UI](../../../src/Maps/Lumyte.Maps.UI/MapView.cs) が提供します。`new MapView { Session = map }` で作成します。
+
 ## 共通の引数
 
 | 引数 | 型 | 既定 | 用途 |

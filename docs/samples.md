@@ -9,7 +9,7 @@
 - **描画（WebGPU）**：[図形](features/graphics/drawing2d/shapes.md) ／ [色とサイズを比較](features/graphics/drawing2d/paint.md) ／ [動きを比較](features/animation/easing.md)
 - **計算だけで試す（WebGPU 不要）**：[当たり判定](features/game/collection.md) ／ [ポーズの仕組み](features/game/worlds.md) ／ [スコアと通知](features/signals/README.md) ／ [キー割り当て](features/input/README.md)
 - **音と地図**：[コイン音](features/audio/lessons/first.md)は Web Audio、[パンとズーム](features/maps/browser.md)は WebGPU を使います。
-- **手元で試す**：[設定の永続化](features/resources/settings.md) ／ [東京駅周辺の地図](features/maps/openfreemap.md)
+- **手元で試す**：[設定の永続化](features/resources/settings.md) ／ [SVG を 2D で描く](features/graphics/drawing2d/svg.md) ／ [東京駅周辺の地図](features/maps/openfreemap.md)
 
 [専用画面の一覧](#ブラウザーで直接開く) ／ [ローカルの実行 ID](#手元での実行と検証) ／ [値とボタンの例](#値の変化を試すwebgpu不要)
 
@@ -112,7 +112,7 @@ Wasmに対応したブラウザーを使います。WebGPUにはHTTPSまたはlo
 - [ページ移動を実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/navigation-browser/index.html)：ホームから詳細へ移動（[説明とコード](features/ui/navigation-browser.md)）
 - [ページとDIを実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/pages-browser/index.html)：共有する値と画面の寿命（[説明とコード](features/ui/pages-browser.md)）
 - [画面遷移を実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html)：[順次切り替え](../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html?sequential)・[共有要素の移動](../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html?same-content)と0.5秒ずつ進めて比較（[説明とコード](features/ui/transitions-browser.md)）
-- [地図を実行](../samples/Lumyte.Documentation.Runner/wwwroot/maps/browser/index.html)：同梱データを表示（[説明とコード](features/maps/browser.md)）
+- [地図を実行](../samples/Lumyte.Documentation.Runner/wwwroot/maps/browser/index.html)：同梱データを表示（[2D 描画](features/graphics/drawing2d/map.md) ／ [UI と操作](features/ui/map-view.md) ／ [実行コード](features/maps/browser.md#実行コード)）
 - [GPUの機能を実行](../samples/Lumyte.Documentation.Runner/wwwroot/graphics/browser/index.html)：対応機能と制限値を確認（[説明とコード](features/graphics/browser.md)）
 - [文字の配置を実行](../samples/Lumyte.Documentation.Runner/wwwroot/graphics/text-browser/index.html)：付属フォントを使って描画（[説明とコード](features/graphics/text-browser.md)）
 - [音声を実行](../samples/Lumyte.Documentation.Runner/wwwroot/audio/browser/index.html)：再生・停止を試す（[説明とコード](features/audio/browser.md)）

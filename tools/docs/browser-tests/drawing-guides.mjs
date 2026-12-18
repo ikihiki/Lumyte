@@ -63,12 +63,15 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
         await call('Page.navigate', { url: origin + '/guides/graphics/' });
         const gallery = "document.querySelectorAll('article .drawing-grid a')";
         await wait(gallery + '.length', 'Drawing gallery', origin + '/guides/graphics/');
-        assert.deepEqual(await evaluate(`Array.from(${gallery}, a => a.pathname.split('/').at(-2))`), cases.map(([slug]) => slug));
+        const stories = "document.querySelectorAll('article .drawing-grid a:not(:has(.drawing-note))')";
+        const notes = "document.querySelectorAll('article .drawing-grid a:has(.drawing-note)')";
+        assert.deepEqual(await evaluate(`Array.from(${notes}, a => a.pathname.split('/').at(-2))`), ['svg', 'map']);
+        assert.deepEqual(await evaluate(`Array.from(${stories}, a => a.pathname.split('/').at(-2))`), cases.map(([slug]) => slug));
         if (process.argv.includes('--capture-previews')) {
-            await wait(`Array.from(${gallery}).every(a => a.querySelector('img')?.naturalWidth === 320)`, 'Published drawing frames');
+            await wait(`Array.from(${stories}).every(a => a.querySelector('img')?.naturalWidth === 320)`, 'Published drawing frames');
         }
         assert.equal(await evaluate('globalThis.documentationDeviceCount || 0'), 0, 'Gallery must not start a GPU');
-        for (const [query, slug] of [['角丸', 'rounded-rect'], ['DrawTextRun', 'text-run'], ['縁取り', 'text-run'], ['折り返し', 'text-wrap']]) {
+        for (const [query, slug] of [['角丸', 'rounded-rect'], ['DrawTextRun', 'text-run'], ['縁取り', 'text-run'], ['折り返し', 'text-wrap'], ['SVG', 'svg'], ['MapSession', 'map']]) {
             const paths = await evaluate(`(() => {
                 const input = document.querySelector('article input[type=search]');
                 input.value = '${query}';

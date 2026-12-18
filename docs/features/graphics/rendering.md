@@ -12,18 +12,7 @@
 
 ## 静的なベクター画像を使う
 
-デスクトップの [SVG アダプター](../../../src/Graphics/Lumyte.Graphics.Svg/README.md)を使う場合は、圧縮していない UTF-8 の SVG を一度解析します。次は用意済みの `svgUtf8Bytes` と `canvas` に対する抜粋です。
-
-```csharp
-using Lumyte.Graphics.Svg;
-
-var svg = SvgDocument2D.Parse(svgUtf8Bytes);
-canvas.Begin();
-svg.Draw(canvas);
-var drawing = canvas.End();
-```
-
-外部リソースを読み込まず、任意の Web ページやアニメーションを再生する仕組みではありません。現時点でこのアダプターはブラウザー用ではありません。
+デスクトップでコインの輪郭を拡大して描くなら、[SVG を 2D で描く](drawing2d/svg.md)の例で `SvgDocument2D.Parse` と `Draw` を使います。背景に道路や建物を重ねる場合は、[2D で地図を描く](drawing2d/map.md)でタイルの形と描画順を決めます。
 
 ## レイヤーが必要になるとき
 
