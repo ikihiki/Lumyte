@@ -208,6 +208,99 @@ if (example.Snapshot.Position.Y != 0 || example.Snapshot.Revision != 3)
 同様に、日時を使う場合は利用側で共通原点からの経過秒などへ変換し、日時書式とタイムゾーンも利用側で扱います。
 取得・ライブ更新・更新停止の仕組みはチャートには含みません。
 
+## 表示範囲をzoom／panする
+
+[Navigationの設定と状態管理](navigation.md)では、操作の種類・軸指定・Signal同期とリセットを説明しています。
+
+通常の `LineChart`／`ScatterChart` に `navigation: new ChartNavigation()` を指定すると、
+プロット内のマウスドラッグでpan、ホイールでポインター位置を中心にzoomできます。
+`panAxes` と `zoomAxes` はそれぞれ `X`・`Y`・`Both`・`None` を選べます。既定は両軸です。
+既定のChartは操作を取り込まず、既存の読み取り用表示を維持します。
+
+通常のアプリではホストのpointer／wheelをそのまま使います。**このカードは入力の再生例です。**
+クリック（またはEnter）ごとに、Xだけのzoom → 右へのdrag → zoom-out → 初期範囲へ戻す、
+という固定の通常入力を配送します。カードのホイールや押下・解放の全経路を追加する例ではありません。
+
+<!-- lumyte:example id=viewport-navigation kind=drawing2d -->
+```csharp
+using System.Numerics;
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.Signals;
+using Lumyte.UI;
+using Lumyte.UI.Charts;
+using static Lumyte.UI.Charts.Compose;
+
+var initial = new ChartViewport(0, 30, 0, 100);
+var bounds = Signal.Create(initial);
+var options = new ChartNavigation(panAxes: ChartNavigationAxes.X, zoomAxes: ChartNavigationAxes.X);
+var values = new ChartSeries("data", "Observations", Enumerable.Range(0, 61)
+    .Select(i => new ChartPoint(i, 50 + (30 * Math.Sin(i / 5d)))), new(0.15f, 0.45f, 0.85f, 1));
+var surface = new UiSurface(LineChart(viewport: bounds, series: new[] { values },
+    navigation: options, onViewportChanged: viewport => bounds.Value = viewport));
+surface.SetViewport(new(320, 180));
+surface.UpdateLayout();
+int step = 0;
+return new DrawingExample2D(
+    record: canvas => { surface.UpdateLayout(); surface.Record(canvas); },
+    snapshot: () => new DrawingExampleState(new((float)bounds.Value.MinimumX,
+        (float)(bounds.Value.MaximumX - bounds.Value.MinimumX)), values.Color, step),
+    click: () =>
+    {
+        var center = new Vector2(160, 90);
+        if (step == 0 || step == 2)
+        {
+            surface.Dispatch(new UiWheelInput(center, new(0, step == 0 ? -120 : 120)));
+        }
+        else if (step == 1)
+        {
+            surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, center));
+            surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Move, center + new Vector2(48, 0)));
+            surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Up, center + new Vector2(48, 0)));
+        }
+        else
+        {
+            bounds.Value = initial;
+        }
+
+        step = (step + 1) % 4;
+        surface.UpdateLayout();
+    },
+    caption: () => $"X={bounds.Value.MinimumX:F1}..{bounds.Value.MaximumX:F1}; next step {step + 1}/4",
+    dispose: surface.Dispose);
+```
+
+<!-- lumyte:verify -->
+```csharp
+example.Click();
+float zoomed = example.Snapshot.Position.X;
+if (example.Snapshot.Position.Y >= 30 || zoomed <= 0)
+{
+    throw new InvalidOperationException("Wheel input must zoom the X range.");
+}
+
+example.Click();
+if (example.Snapshot.Position.X >= zoomed)
+{
+    throw new InvalidOperationException("Dragging right must pan the X range left.");
+}
+
+example.Click();
+example.Click();
+if (example.Snapshot.Position != new Vector2(0, 30) || example.Record().Count == 0)
+{
+    throw new InvalidOperationException("Explicit application range must restore the initial view.");
+}
+```
+
+Chartが現在範囲を管理し、`onViewportChanged` は操作で範囲が変わった後に通知します。
+通知を共通Signalへ書けば他Chartも追従します。元の宣言を書き換える機能ではありません。
+外部から異なる `viewport` を渡すと、その明示範囲を優先します。
+同じ宣言で別の部品だけを更新しても、操作後の範囲は保持します。
+マウスドラッグは4論理単位の閾値を越えてから範囲を動かし、Up／Cancel／フォーカス喪失で終了します。
+Touchでは1本指のpanと2本指のpinchに対応します。2本指の距離比でzoomし、中心の移動でpanします。
+片方の指を離した後も、残った指で飛びなくpanを続けられます。Cancelでは2本とも解除します。
+Navigationを指定したChartは親ScrollViewよりTouch操作を優先します。Penのpan、キーによるzoom／pan、範囲選択は含みません。
+
 ## 通常のChartと高度な合成
 
 通常は`LineChart`または`ScatterChart`を使います。データと表示範囲を渡すと、
@@ -301,7 +394,7 @@ hoverはポインターをcaptureせず、通常のMoveを消費しません。
 値表示は別の描画レイヤーを更新し、既存の線分チャンクは再生成しません。
 探索自体は全点走査です。空間インデックス・大量点での応答時間保証・カーソル同期は未対応です。
 この操作機能は通常のChart向けで、`ChartScale`単独の合成にはまだ公開していません。
-zoom・pan・範囲選択の操作は含みません。
+zoom／panは別途 `navigation` を指定します。範囲選択の操作は含みません。
 
 ## 仮想化と現在の制限
 
@@ -319,7 +412,7 @@ retained sceneの画面外除外やGPU転送量のデモではありません。
 大量の点を渡せば常に軽くなる、という保証ではありません。
 
 自動目盛り・凡例・点マーカーと、通常ChartでのTooltip・キーによる値参照は利用できます。
-範囲選択・対数軸・組み込みのzoom／panは未対応です。
+通常Chartのzoom／panは `navigation` で有効にできます。範囲選択・対数軸は未対応です。
 `automationName`はチャートの説明用で、系列値の読み上げや操作を提供するものではありません。
 数値の一覧が必要なら、外側にTextやDataGridを併置してください。
 

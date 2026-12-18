@@ -26,7 +26,7 @@ public sealed partial class UiSurface
 
     internal bool IsFocused(UiElement target) => ReferenceEquals(_focusedElement, target);
 
-    internal bool RequestFocus(UiElement target)
+    internal bool RequestFocus(UiElement target, bool reveal = true)
     {
         if (_isDisposed || !IsFocusEligible(target))
         {
@@ -34,7 +34,7 @@ public sealed partial class UiSurface
         }
 
         _focusRequest++;
-        return ChangeFocus(target);
+        return ChangeFocus(target, reveal);
     }
 
     internal bool CaptureKey(UiElement target, UiInput input)
@@ -94,7 +94,7 @@ public sealed partial class UiSurface
     private bool IsFocusEligible(UiElement target) =>
         !target.IsTransitioning && AcceptsCurrentInput(target) && ReferenceEquals(target.Surface, this) && ReferenceEquals(target.InputVersion, _inputVersion) && target.InputFocusable;
 
-    private bool ChangeFocus(UiElement? target)
+    private bool ChangeFocus(UiElement? target, bool reveal = true)
     {
         if (target is not null && !IsFocusEligible(target))
         {
@@ -103,12 +103,17 @@ public sealed partial class UiSurface
 
         if (ReferenceEquals(_focusedElement, target))
         {
+            if (!reveal && ReferenceEquals(_revealFocus, target))
+            {
+                _revealFocus = null;
+            }
+
             return true;
         }
 
         UiElement? previous = _focusedElement;
         _focusedElement = target;
-        _revealFocus = target;
+        _revealFocus = reveal ? target : null;
         long revision = ++_focusChange;
         KeyValuePair<Key, UiElement>[] captures = _keyCaptures.ToArray();
         _keyCaptures.Clear();

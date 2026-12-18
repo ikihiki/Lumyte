@@ -146,7 +146,7 @@ public sealed partial class HostedRetainedPixelTests
         UiWindowPresentationView top = view with { Window = new(source.SourceId, 2), BoundsInPresentation = new(5, 6, 10, 10), StackingOrder = 1 };
         await using IUiWindowPresentation one = await source.PreparePresentationAsync(view, surface, default);
         await using IUiWindowPresentation two = await source.PreparePresentationAsync(top, overlay, default);
-        for (int frame = 0; frame < 8; frame++)
+        for (int frame = 0; frame < 16; frame++)
         {
             if (frame == 2)
             {
@@ -207,13 +207,64 @@ public sealed partial class HostedRetainedPixelTests
                 Assert.NotNull(Assert.IsType<LineChartElement>(surface.RootElement).Selection);
             }
 
-            top = top with { IsVisible = frame != 3 && frame != 6 && frame != 7 };
+            if (frame == 8 || frame == 10 || frame == 12 || frame == 14)
+            {
+                var points = new ChartSeries("navigation", "Navigation", new ChartPoint[] { new(0, 0), new(5, 8), new(10, 2) }, new(0, 0, 1, 1));
+                surface.Rebuild(frame == 8 || frame == 12
+                    ? Lumyte.UI.Charts.Compose.LineChart(viewport: new ChartViewport(0, 10, 0, 10), series: new[] { points }, navigation: new ChartNavigation())
+                    : Lumyte.UI.Charts.Compose.ScatterChart(viewport: new ChartViewport(0, 10, 0, 10), series: new[] { points }, navigation: new ChartNavigation()));
+                surface.UpdateLayout();
+                if (frame < 12)
+                {
+                    surface.Dispatch(new UiWheelInput(new(30, 20), new(0, -100)));
+                }
+                else
+                {
+                    surface.Dispatch(new UiPointerInput(21, UiPointerPhase.Down, new(20, 20)) { Device = UiPointerDevice.Touch });
+                    surface.Dispatch(new UiPointerInput(22, UiPointerPhase.Down, new(40, 20)) { Device = UiPointerDevice.Touch });
+                    surface.Dispatch(new UiPointerInput(21, UiPointerPhase.Move, new(10, 20)) { Device = UiPointerDevice.Touch });
+                    surface.Dispatch(new UiPointerInput(22, UiPointerPhase.Move, new(50, 20)) { Device = UiPointerDevice.Touch });
+                }
+
+                surface.UpdateLayout();
+            }
+
+            if (frame == 9 || frame == 11)
+            {
+                surface.Dispatch(new UiPointerInput(11, UiPointerPhase.Down, new(30, 20)));
+                surface.Dispatch(new UiPointerInput(11, UiPointerPhase.Move, new(36, 24)));
+                surface.UpdateLayout();
+                surface.Dispatch(new UiPointerInput(11, UiPointerPhase.Up, new(36, 24)));
+            }
+
+            if (frame == 13 || frame == 15)
+            {
+                surface.Dispatch(new UiPointerInput(22, UiPointerPhase.Up, new(50, 20)) { Device = UiPointerDevice.Touch });
+                surface.Dispatch(new UiPointerInput(21, UiPointerPhase.Move, new(16, 24)) { Device = UiPointerDevice.Touch });
+                surface.UpdateLayout();
+                surface.Dispatch(new UiPointerInput(21, UiPointerPhase.Cancel, default) { Device = UiPointerDevice.Touch });
+            }
+
+            ChartViewport? navigated = surface.RootElement switch
+            {
+                LineChartElement line => line.Viewport,
+                ScatterChartElement scatter => scatter.Viewport,
+                _ => null,
+            };
+            top = top with { IsVisible = frame != 3 && frame != 6 && frame < 7 };
             two.Update(top);
             using DrawingSnapshot2D scene = source.RecordRetainedFrame(frame == 4 ? 1ul : 0ul);
             source.CompleteFrame();
             if (frame == 7)
             {
                 Assert.NotNull(Assert.IsType<LineChartElement>(surface.RootElement).Selection);
+            }
+
+            if (frame >= 8)
+            {
+                ChartViewport? published = surface.RootElement is LineChartElement line ? line.Viewport : ((ScatterChartElement)surface.RootElement).Viewport;
+                Assert.Equal(navigated, published);
+                Assert.True(published!.MaximumX - published.MinimumX < 10);
             }
 
             var canvas = new Canvas2D();
