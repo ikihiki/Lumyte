@@ -132,6 +132,7 @@
     <AdditionalFiles Include="../../docs/features/maps/README.md" />
     <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Drawing2D.RenderGraph/Lumyte.Graphics.Drawing2D.RenderGraph.csproj" />
     <ProjectReference Include="../../src/Maps/Lumyte.Maps.Http/Lumyte.Maps.Http.csproj" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Svg/Lumyte.Graphics.Svg.csproj" />
     <ProjectReference Include="../../src/Maps/Lumyte.Maps.UI/Lumyte.Maps.UI.csproj" />
     <ProjectReference Include="../../src/Maps/Lumyte.Maps.Mvt/Lumyte.Maps.Mvt.csproj" />
     <AdditionalFiles Include="../../docs/features/diagnostics/remote.md" />

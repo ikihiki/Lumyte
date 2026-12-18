@@ -33,6 +33,16 @@ export async function verifyGuideLinks(root) {
             }
         }
     }
+    // Two learning paths, one map application. Check the actual entry points, not just link validity.
+    for (const [page, href] of [
+        ['graphics', 'drawing2d/svg/index.html'],
+        ['graphics', 'drawing2d/map/index.html'],
+        ['ui', 'map-view/index.html'],
+        ['graphics/drawing2d/map', '/interactive/maps/browser/index.html'],
+        ['ui/map-view', '/interactive/maps/browser/index.html'],
+    ]) {
+        assert.ok(pages.get(`guides/${page}/index.html`)?.article.includes(`href="${href}"`), `Missing guide link: ${page} → ${href}`);
+    }
     let componentReferences = 0;
     for (const [path, { article }] of pages) {
         if (/^guides\/ui\/components\/[^/]+\/index\.html$/u.test(path)) {
@@ -41,7 +51,8 @@ export async function verifyGuideLinks(root) {
         }
         if (article.includes('data-drawing-key=')) {
             const slug = path.split('/').at(-2);
-            assert.ok(article.includes(`data-drawing-key="features/graphics/drawing2d/${slug}.md#${slug}"`), path);
+            const source = path.split('/').slice(1, -1).join('/');
+            assert.ok(article.includes(`data-drawing-key="features/${source}.md#${slug}"`), path);
             assert.ok(!article.includes('data-example-src='), 'Duplicate launch card: ' + path);
             assert.equal((article.match(/class="drawing-story"/gu) || []).length, 1, path);
         }

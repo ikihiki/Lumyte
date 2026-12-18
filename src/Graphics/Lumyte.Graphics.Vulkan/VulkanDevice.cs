@@ -657,6 +657,7 @@ public sealed unsafe partial class VulkanDevice : IGraphicDevice, IDisposable
             MaxComputeWorkgroupSizeY = limits.MaxComputeWorkGroupSize[1],
             MaxComputeWorkgroupSizeZ = limits.MaxComputeWorkGroupSize[2],
             MaxComputeInvocationsPerWorkgroup = limits.MaxComputeWorkGroupInvocations,
+            MaxComputeSharedMemoryBytes = limits.MaxComputeSharedMemorySize,
             CopyBufferOffsetAlignment = 1,
             CopyBufferSizeAlignment = 1,
             CopyBytesPerRowAlignment = 1,

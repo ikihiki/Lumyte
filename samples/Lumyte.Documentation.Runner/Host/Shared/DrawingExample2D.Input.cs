@@ -22,7 +22,7 @@ public sealed partial class DrawingExample2D
     /// <summary>Attaches an optional UI input capability to this example.</summary>
     /// <param name="input">The owned surface's input receiver.</param>
     /// <returns>This example.</returns>
-    internal DrawingExample2D WithInput(Action<UiInput>? input)
+    public DrawingExample2D WithInput(Action<UiInput>? input)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _input = input;

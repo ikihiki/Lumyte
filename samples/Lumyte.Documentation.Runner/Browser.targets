@@ -126,6 +126,18 @@
   </ItemGroup>
   <Import Project="../../tools/shaders/Slang.targets" />
   <Import Project="../../build/Targets/ParleyBrowser.targets" />
+  <!-- The two archives share the pinned Rust toolchain, standard-library notices and Emscripten SDK. -->
+  <PropertyGroup>
+    <_DocumentationSvgOutput>$(_LumyteParleyRepositoryRoot)artifacts/svg-usvg/wasm</_DocumentationSvgOutput>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Svg/Lumyte.Graphics.Svg.csproj" AdditionalProperties="LumyteDocumentationSvgWasm=true;LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <NativeFileReference Include="$(_DocumentationSvgOutput)/lumyte_svg_usvg.a" />
+    <Content Include="../../native/lumyte_svg_usvg/THIRD-PARTY-NOTICES.md" Link="wwwroot/SVG-THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+  <Target Name="BuildDocumentationSvg" BeforeTargets="PrepareForBuild" DependsOnTargets="_SetupEmscripten;_PrepareLumyteBuildInvocation" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="$(_LumyteParleyBuildCommand) --target Native --native-backend usvg-wasm --root &quot;$(_LumyteParleyInvocationRoot).&quot; --repository-root &quot;$(_LumyteParleyRepositoryRoot).&quot; --output &quot;$(_DocumentationSvgOutput)&quot; --toolchain &quot;$(LumyteParleyWasmToolchain)&quot; --emsdk &quot;$([MSBuild]::EnsureTrailingSlash('$(EmscriptenSdkToolsPath)')).&quot; --cache &quot;$([MSBuild]::EnsureTrailingSlash('$(EmscriptenCacheSdkCacheDir)')).&quot; --node &quot;$(EmscriptenNodeToolsPath)bin/node$(_ExeExt)&quot; --python &quot;$(LumyteParleyPythonPath)&quot;" WorkingDirectory="$(_LumyteParleyRepositoryRoot)" />
+  </Target>
   <!-- Interop libraries resolve module URLs against the entry page. Every page
        shares the same Wasm runtime, but needs the current product JS beside it. -->
   <Target Name="StageDocumentedBrowserInterop" AfterTargets="Publish">

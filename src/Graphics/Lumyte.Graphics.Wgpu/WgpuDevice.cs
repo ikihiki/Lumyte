@@ -59,6 +59,7 @@ public sealed class WgpuDevice : IGraphicDevice, IDisposable
             MaxComputeWorkgroupSizeY = limits.maxComputeWorkgroupSizeY,
             MaxComputeWorkgroupSizeZ = limits.maxComputeWorkgroupSizeZ,
             MaxComputeInvocationsPerWorkgroup = limits.maxComputeInvocationsPerWorkgroup,
+            MaxComputeSharedMemoryBytes = limits.maxComputeWorkgroupStorageSize,
             CopyBufferOffsetAlignment = 4,
             CopyBufferSizeAlignment = 4,
             CopyBytesPerRowAlignment = 256,

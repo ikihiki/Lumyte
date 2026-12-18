@@ -26,7 +26,7 @@ public sealed partial class ControlsGenerator : IIncrementalGenerator
         IncrementalValueProvider<ImmutableArray<(string Path, string Text)>> stories = context.AdditionalTextsProvider.Where(file =>
             file.Path.EndsWith(".story", StringComparison.Ordinal)
             || (file.Path.EndsWith(".md", StringComparison.Ordinal) && (file.Path.Replace('\\', '/').Contains("/features/ui/components/")
-                || file.Path.Replace('\\', '/').Contains("/features/graphics/drawing2d/"))))
+                || IsDrawing(file.Path))))
             .Select((file, token) => (Path: file.Path, Text: file.GetText(token)?.ToString() ?? string.Empty))
             .Where(file => file.Path.EndsWith(".story", StringComparison.Ordinal) || Regex.IsMatch(file.Text, @"(?m)^## Playground\r?$"))
             .Collect();
@@ -87,8 +87,12 @@ public sealed partial class ControlsGenerator : IIncrementalGenerator
         });
     }
 
+    private static bool IsDrawing(string path) =>
+        path.Replace('\\', '/').Contains("/features/graphics/drawing2d/")
+        || path.Replace('\\', '/').EndsWith("/features/ui/map-view.md", StringComparison.Ordinal);
+
     private static string StoryKey(string path) =>
-        (path.Replace('\\', '/').Contains("/features/graphics/drawing2d/") ? "drawing2d/" : string.Empty)
+        (IsDrawing(path) ? "drawing2d/" : string.Empty)
         + System.IO.Path.GetFileNameWithoutExtension(path);
 
     private static void Generate(SourceProductionContext output, Compilation compilation, string name, bool light, string source)

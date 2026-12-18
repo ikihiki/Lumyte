@@ -115,3 +115,18 @@ class VirtualDrawingBoundaryTests(unittest.TestCase):
         integration = ET.parse(folder / 'Lumyte.Maps.UI.Tests.Integration.csproj')
         self.assertTrue(any('Lumyte.UI.Application.Headless.csproj' in item.attrib['Include']
                             for item in integration.iter('ProjectReference')))
+
+    def test_fake2d_self_tests_are_independent_of_svg(self):
+        folder = ROOT / 'tests/Lumyte.Tests.Fake2D.Tests'
+        refs = [item.attrib['Include'] for item in ET.parse(folder / 'Lumyte.Tests.Fake2D.Tests.csproj').iter('ProjectReference')]
+        self.assertEqual(['../Lumyte.Tests.Fake2D/Lumyte.Tests.Fake2D.csproj'], refs)
+        self.assertFalse((ROOT / 'tests/Graphics/Lumyte.Graphics.Svg.Tests/Fake2DTests.cs').exists())
+        source = (folder / 'Fake2DTests.cs').read_text()
+        self.assertEqual(5, source.count('[InlineData('))
+        self.assertIn('ComplexClipsAreRejectedInsteadOfApproximated', source)
+        self.assertNotIn('SvgDocument2D', source)
+        svg = (ROOT / 'tests/Graphics/Lumyte.Graphics.Svg.Tests/SvgDrawingTests.cs').read_text()
+        self.assertIn('.ObservedCommands()', svg)
+        self.assertNotIn('.Commands', svg)
+        drawing = (ROOT / 'src/Graphics/Lumyte.Graphics.Drawing2D/Lumyte.Graphics.Drawing2D.csproj').read_text()
+        self.assertNotIn('InternalsVisibleTo Include="Lumyte.Graphics.Svg.Tests"', drawing)

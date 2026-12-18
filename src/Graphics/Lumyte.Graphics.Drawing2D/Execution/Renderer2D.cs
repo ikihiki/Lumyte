@@ -30,6 +30,12 @@ public sealed partial class Renderer2D(IGraphicDevice device, DrawingCommandRend
     {
     }
 
+    /// <summary>Gets the path fill policy for direct lists and retained scenes.</summary>
+    public DrawingPathFillMode2D PathFillMode { get; init; } = DrawingPathFillMode2D.Auto;
+
+    /// <summary>Gets the stroke policy for direct lists and retained scenes.</summary>
+    public DrawingPathStrokeMode2D PathStrokeMode { get; init; } = DrawingPathStrokeMode2D.Auto;
+
     /// <summary>Gets the argument table policy used for direct and retained preparation.</summary>
     public DrawingArgumentTableMode ArgumentTableMode { get; init; } = DrawingArgumentTableMode.Auto;
 
@@ -76,7 +82,7 @@ public sealed partial class Renderer2D(IGraphicDevice device, DrawingCommandRend
                         {
                             cancellationToken.ThrowIfCancellationRequested();
                             IPreparedCommandBatch2D batch = IsBuiltinRenderer(list.Commands[index]) && context.RecordResources() is not null
-                                ? await PreparedRecordBatch2D.PrepareAsync(context, TakeBuiltinBatch(list, ref index, list.Commands.Count), cancellationToken).ConfigureAwait(false)
+                                ? await PrepareBuiltinAsync(context, list, ref index, cancellationToken).ConfigureAwait(false)
                                 : list.Commands[index] switch
                                 {
                                     FillRectCommand2D => await _renderers.FillRect.PrepareAsync(context, TakeBatch<FillRectCommand2D>(list, ref index, list.Commands.Count), cancellationToken).ConfigureAwait(false),
@@ -219,7 +225,62 @@ public sealed partial class Renderer2D(IGraphicDevice device, DrawingCommandRend
         return list.GetCommands<T>(begin, index - begin);
     }
 
-    private ReadOnlyMemory<DrawingCommand2D> TakeBuiltinBatch(DrawList2D list, ref int index, int end)
+    private ValueTask<IPreparedCommandBatch2D> PrepareBuiltinAsync(RenderPreparationContext2D context, DrawList2D list, ref int index, CancellationToken token, bool allowPathBatches = true)
+    {
+        int end = list.Commands.Count;
+        bool fills = allowPathBatches && PathFillMode != DrawingPathFillMode2D.Analytic
+            && _renderers.FillPath is DefaultFillPathRenderer2D && context.CanPrepareScanlines;
+        bool strokes = allowPathBatches && PathStrokeMode != DrawingPathStrokeMode2D.Records
+            && _renderers.StrokePath is DefaultStrokePathRenderer2D && PreparedStrokePatchBatch2D.Supports(context);
+        int cursor = index;
+        while ((fills || strokes) && cursor < end && IsBuiltinRenderer(list.Commands[cursor]))
+        {
+            int first = cursor;
+            long segments = 0;
+            bool strokeRun = strokes && list.Commands[cursor] is StrokePathCommand2D;
+            if (strokeRun)
+            {
+                while (cursor < end && list.Commands[cursor] is StrokePathCommand2D { Paint.Root: SolidPaintNode2D, Style.EdgeSoftness: 0 } stroke
+                    && PreparedScanlineBatch2D.SupportsClip(context, stroke.State.Clip))
+                {
+                    segments += stroke.Path.Segments.Count;
+                    cursor++;
+                }
+            }
+            else if (fills)
+            {
+                while (cursor < end && list.Commands[cursor] is FillPathCommand2D fill && PreparedScanlineBatch2D.Supports(context, fill))
+                {
+                    segments += fill.Path.Segments.Count;
+                    cursor++;
+                }
+            }
+
+            if (first == cursor)
+            {
+                cursor++;
+                continue;
+            }
+
+            bool force = strokeRun ? PathStrokeMode == DrawingPathStrokeMode2D.GpuPatches : PathFillMode == DrawingPathFillMode2D.GpuScanline;
+            if (force || segments >= 512)
+            {
+                if (first == index)
+                {
+                    DrawingCommand2D[] commands = TakeBuiltinBatch(list, ref index, cursor);
+                    return strokeRun ? PreparedStrokePatchBatch2D.PrepareAsync(context, commands, token)
+                        : PreparedScanlineBatch2D.PrepareAsync(context, commands, token);
+                }
+
+                end = first;
+                break;
+            }
+        }
+
+        return PreparedRecordBatch2D.PrepareAsync<DrawingCommand2D>(context, TakeBuiltinBatch(list, ref index, end), token);
+    }
+
+    private DrawingCommand2D[] TakeBuiltinBatch(DrawList2D list, ref int index, int end)
     {
         int first = index;
         while (index < end && IsBuiltinRenderer(list.Commands[index]))

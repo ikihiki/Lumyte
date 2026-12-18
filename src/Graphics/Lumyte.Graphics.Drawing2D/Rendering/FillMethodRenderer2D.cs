@@ -4,7 +4,7 @@ using Lumyte.Graphics.Abstractions;
 
 namespace Lumyte.Graphics.Drawing2D;
 
-// Offscreen experimental renderer. Every fill is resolved in painter order;
+// Scanline and comparison paths resolve fills in painter order;
 // intervening strokes use the existing optimized GPU-patch backend.
 internal sealed partial class FillMethodRenderer2D : IDisposable
 {
@@ -14,6 +14,7 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
     private readonly DrawingTargetInfo2D _target;
     private readonly FillMethod2D _method;
     private readonly bool _batchScanline;
+    private readonly int _rowLimit;
     private readonly bool _retainRowPlans;
     private readonly bool _retainStrokePlacements;
     private readonly ScanlineGeometryCache2D? _scanlineGeometry;
@@ -22,7 +23,7 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
     private readonly bool _retainCpuPreparation;
     private readonly List<IDisposable> _owned = [];
     private readonly List<StrokeMethodRenderer2D> _common = [];
-    private readonly IGraphicsPipeline _strips;
+    private readonly IGraphicsPipeline? _strips;
     private readonly IGraphicsPipeline? _fan;
     private readonly IGraphicsPipeline? _resolve;
     private readonly IGraphicsComputePipeline? _compute;
@@ -90,6 +91,7 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
         _tiling = tiling;
         (_device, _target, _method) = (device, target, method);
         _batchScanline = batchScanline;
+        _rowLimit = retainScanline ? 2048 : 1024;
         _retainCpuPreparation = retainCpuPreparation;
         _strokeGeometryCache = retainCpuPreparation ? new StrokeShapeCache2D() : null;
         _retainRowPlans = retainRowPlans;
@@ -112,25 +114,38 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
             return;
         }
 
-        _strips = Pipeline("stroke-strips-vertex", "stroke-strips-fragment");
-        _capture = Own(new DrawingCaptureTarget2D(device, target.Description));
-        if (method == FillMethod2D.StencilCover)
+        try
         {
-            _fan = Pipeline("fill-fan", "stroke-white-fragment");
-            _resolve = Pipeline("stroke-resolve-vertex", "stroke-resolve-fragment");
-            _atlasSize = Math.Max(target.Description.Width, target.Description.Height) * 4;
-            _mask = Own(device.CreateTexture(new() { Width = _atlasSize, Height = _atlasSize, Format = TextureFormat.R8Unorm, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled }));
-            _maskView = Own(_mask.CreateView());
-            _depth = Own(device.CreateTexture(new() { Width = _atlasSize, Height = _atlasSize, Format = TextureFormat.Depth24Stencil8, Usage = TextureUsage.RenderAttachment }));
-            _depthView = Own(_depth.CreateView());
-            _sampler = Own(device.CreateSampler(new() { MinFilter = FilterMode.Nearest, MagFilter = FilterMode.Nearest }));
+            if (method is FillMethod2D.CpuScanline or FillMethod2D.StencilCover)
+            {
+                _strips = Pipeline("stroke-strips-vertex", "stroke-strips-fragment");
+            }
+
+            _capture = Own(new DrawingCaptureTarget2D(device, target.Description));
+            if (method == FillMethod2D.StencilCover)
+            {
+                _fan = Pipeline("fill-fan", "stroke-white-fragment");
+                _resolve = Pipeline("stroke-resolve-vertex", "stroke-resolve-fragment");
+                _atlasSize = Math.Max(target.Description.Width, target.Description.Height) * 4;
+                _mask = Own(device.CreateTexture(new() { Width = _atlasSize, Height = _atlasSize, Format = TextureFormat.R8Unorm, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled }));
+                _maskView = Own(_mask.CreateView());
+                _depth = Own(device.CreateTexture(new() { Width = _atlasSize, Height = _atlasSize, Format = TextureFormat.Depth24Stencil8, Usage = TextureUsage.RenderAttachment }));
+                _depthView = Own(_depth.CreateView());
+                _sampler = Own(device.CreateSampler(new() { MinFilter = FilterMode.Nearest, MagFilter = FilterMode.Nearest }));
+            }
+            else if (method != FillMethod2D.CpuScanline)
+            {
+                _resolve = Pipeline("stroke-compute-resolve-vertex", "stroke-compute-resolve-fragment");
+                IGraphicsShader shader = Shader(method != FillMethod2D.GpuScanline ? "fill-edge-compute"
+                    : retainScanline ? "fill-scanline-compute" : "fill-scanline-compact-compute");
+                _compute = Own(device.CreateComputePipeline(new() { ComputeShader = shader }));
+                _coverage = Own(device.CreateBuffer<uint>(new() { Count = 2048 * (ulong)(method == FillMethod2D.GpuScanline ? 2048 : target.Description.Height), Usage = BufferUsage.ShaderRead | BufferUsage.ShaderWrite, Memory = MemoryPreference.Automatic }));
+            }
         }
-        else if (method != FillMethod2D.CpuScanline)
+        catch
         {
-            _resolve = Pipeline("stroke-compute-resolve-vertex", "stroke-compute-resolve-fragment");
-            IGraphicsShader shader = Shader(method == FillMethod2D.GpuScanline ? "fill-scanline-compute" : "fill-edge-compute");
-            _compute = Own(device.CreateComputePipeline(new() { ComputeShader = shader }));
-            _coverage = Own(device.CreateBuffer<uint>(new() { Count = 2048 * (ulong)(method == FillMethod2D.GpuScanline ? 2048 : target.Description.Height), Usage = BufferUsage.ShaderRead | BufferUsage.ShaderWrite, Memory = MemoryPreference.Automatic }));
+            Dispose();
+            throw;
         }
     }
 
@@ -258,6 +273,24 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
         RecordPreparedUploads(commands);
 
         await RecordPartsAsync(commands, view).ConfigureAwait(false);
+    }
+
+    internal void RecordScanlines(IGraphicsCommandBuffer commands, IGraphicsTextureView view)
+    {
+        _presentation = Matrix3x2.Identity;
+        _frameOutputView = view;
+        try
+        {
+            RecordPreparedUploads(commands);
+            foreach (ScanlineBatch batch in _scanlineBatches)
+            {
+                RecordScanlineBatch(commands, batch);
+            }
+        }
+        finally
+        {
+            _frameOutputView = null;
+        }
     }
 
     internal void ResetCoverageStatistics() => CoverageCacheHits = CoverageComputeBatches = CoverageDispatches = 0;
@@ -471,7 +504,7 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
             else if (_method == FillMethod2D.CpuScanline)
             {
                 IRenderEncoder render = OutputPass(commands);
-                SetState(render, _strips, _target.Description.Width, _target.Description.Height, true);
+                SetState(render, _strips!, _target.Description.Width, _target.Description.Height, true);
                 var args = new StrokeStripArguments2D(_rasterRef!, new(_target.Description.Width, _target.Description.Height), 1, (uint)part.First);
                 if (part.Count != 0)
                 {
@@ -738,7 +771,7 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
 
                     uint shapeAndRule = ((uint)shape * 2) + (fill.Rule == FillRule2D.EvenOdd ? 1u : 0u);
                     int count = cachedRow?.Count ?? row?.Count ?? 0, padded = 1;
-                    if (count > 2048)
+                    if (count > _rowLimit)
                     {
                         int masks = data.Count;
                         FillExperimentGeometry2D.AppendDenseRowMasks(data, retained is null ? data : _scanlineGeometry!.Data, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(row), retained is null ? Vector2.Zero : transform.Translation, tight, bounds, y, fill.Rule);
@@ -838,6 +871,11 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
         {
             ClearData();
             ulong limit = Math.Min(_device.Caps.MaxBufferSize, _device.Caps.MaxStorageBufferBindingSize) / 16;
+            if ((ulong)data.Count > limit)
+            {
+                throw new NotSupportedException("Fill inputs exceed the device storage buffer limit.");
+            }
+
             ulong capacity = Math.Max((ulong)data.Count, Math.Min(limit, (ulong)data.Count + ((ulong)data.Count / 4) + 256));
             _upload = _device.CreateBuffer<Vector4>(new() { Count = capacity, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload });
             _data = _device.CreateBuffer<Vector4>(new() { Count = capacity, Usage = BufferUsage.CopyDestination | BufferUsage.ShaderRead, Memory = MemoryPreference.Automatic });
@@ -1024,7 +1062,7 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
             DepthStencilAttachment = new() { View = _depthView!, DepthLoadOp = _maskUsed ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear, StencilLoadOp = _maskUsed ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear },
         });
         var fanArgs = new StrokeStripArguments2D(_rasterRef!, new(_atlasSize), 1);
-        SetState(mask, _strips, _atlasSize, _atlasSize, false);
+        SetState(mask, _strips!, _atlasSize, _atlasSize, false);
         _rasterResources!.Draw(mask, in fanArgs, 6, 1, firstInstance: (uint)part.Cover);
         bool evenOdd = part.Rule == FillRule2D.EvenOdd;
         var stencil = new DepthStencilStateDesc
@@ -1041,7 +1079,7 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
             _rasterResources!.Draw(mask, in windingArgs, 3, (uint)part.Count, firstInstance: (uint)part.First);
         }
 
-        SetState(mask, _strips, _atlasSize, _atlasSize, false, new()
+        SetState(mask, _strips!, _atlasSize, _atlasSize, false, new()
         {
             StencilTestEnable = true,
             Front = new() { Compare = CompareFunction.NotEqual, Pass = StencilOperation.Zero },

@@ -7,6 +7,35 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Checks that ordinary resource helpers select final-storage unmanaged encoder overloads.</summary>
 public sealed partial class ShaderResourcesUnmanagedTests
 {
+    /// <summary>Discard and rollback invalidate handles without disturbing other reservations or their order.</summary>
+    [Fact]
+    public void MembershipTracksDiscardAndRollback()
+    {
+        using var plan = new ArgumentTablePlan(new NumericDevice());
+        using var foreign = new ArgumentTablePlan(new NumericDevice());
+        ShaderResources first = plan.CreateShaderResources();
+        ShaderResources removed = plan.CreateShaderResources();
+        ShaderResources last = plan.CreateShaderResources();
+        ArgumentTableReservation[] order = plan.Reservations.ToArray();
+        Assert.Throws<ArgumentException>(() => plan.Discard([order[1], foreign.Reserve()]));
+        Assert.True(plan.Owns(removed));
+        plan.Discard([order[1]]);
+        Assert.False(plan.Owns(removed));
+        Assert.Throws<ArgumentException>(() => plan.ConfigureExecution(removed, 1));
+        Assert.Equal([order[0], order[2]], plan.Reservations);
+
+        ArgumentTableCheckpoint checkpoint = plan.Checkpoint();
+        ShaderResources rolledBack = plan.CreateShaderResources();
+        plan.Rollback(checkpoint);
+        ShaderResources replacement = plan.CreateShaderResources();
+        Assert.False(plan.Owns(rolledBack));
+        Assert.Throws<InvalidOperationException>(() => rolledBack.CreateSibling());
+        Assert.True(plan.Owns(first));
+        Assert.True(plan.Owns(last));
+        Assert.True(plan.Owns(replacement));
+        plan.MaterializeResources([replacement, first, last]);
+    }
+
     /// <summary>Each helper forwards raw values and execution arguments without a compatibility snapshot.</summary>
     /// <param name="operation">Draw, indexed draw, or compute dispatch.</param>
     [Theory]

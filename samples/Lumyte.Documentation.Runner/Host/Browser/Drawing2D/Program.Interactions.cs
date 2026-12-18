@@ -89,7 +89,6 @@ internal sealed partial class Program
             session._example.Dispatch(value);
         }
 
-        await session.RenderAsync(width, height);
-        return playground.Snapshot(session._example);
+        return await session.RenderPlaygroundAsync(playground, width, height);
     }
 }

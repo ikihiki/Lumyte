@@ -98,12 +98,108 @@ public sealed class VirtualImagePixelTests
         }
     }
 
-    private static async Task<byte[]> RenderAsync(IGraphicDevice device, DrawList2D content)
+    /// <summary>Mixed direct batches preserve painter order, fractional clipping, alpha and holes.</summary>
+    /// <returns>The comparison of independently prepared path coverage methods.</returns>
+    [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
+    [GpuFact]
+    public async Task ScanlineMatchesAnalyticFillsAsync()
     {
-        using var renderer = new Renderer2D(device, DrawingCommandRenderers2D.CreateDefault());
+        using var device = WgpuDevice.Create();
+        var path = new PathBuilder2D();
+        foreach (int inset in new[] { 1, 5 })
+        {
+            path.MoveTo(new(inset, inset));
+            path.LineTo(new(16 - inset, inset));
+            path.LineTo(new(16 - inset, 16 - inset));
+            path.LineTo(new(inset, 16 - inset));
+            path.Close();
+        }
+
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.FillRect(new(0, 0, 16, 16), SRgba<float>.Blue);
+        canvas.ClipRect(new(2.5f, 0, 12, 16));
+        canvas.FillPath(path.Build(), SRgba<float>.Red.WithAlpha(0.5f), FillRule2D.EvenOdd);
+        canvas.FillRect(new(3, 3, 2, 2), SRgba<float>.White);
+        DrawList2D list = canvas.End();
+        byte[] expected = await RenderAsync(device, list, DrawingPathFillMode2D.Analytic);
+        byte[] pixels = await RenderAsync(device, list, DrawingPathFillMode2D.GpuScanline, expectedBatches: 1);
+        Assert.Equal(expected, pixels);
+        Assert.Equal(255, pixels[((3 * 16) + 3) * 4]);
+        Assert.Equal(0, pixels[((7 * 16) + 7) * 4]);
+        Assert.InRange(pixels[((7 * 16) + 4) * 4], 180, 195);
+    }
+
+    /// <summary>Rows exceeding the compact shader limit preserve even-odd parity.</summary>
+    /// <returns>The automatic scanline pixel check.</returns>
+    [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
+    [GpuFact]
+    public async Task DenseScanlineRowsAsync()
+    {
+        using var device = WgpuDevice.Create();
+        var path = new PathBuilder2D();
+        for (int i = 0; i < 513; i++)
+        {
+            path.MoveTo(new(1, 1));
+            path.LineTo(new(15, 1));
+            path.LineTo(new(15, 15));
+            path.LineTo(new(1, 15));
+            path.Close();
+        }
+
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.FillPath(path.Build(), SRgba<float>.Red, FillRule2D.EvenOdd);
+        byte[] pixels = await RenderAsync(device, canvas.End(), expectedBatches: 1);
+        Assert.Equal(255, pixels[((7 * 16) + 7) * 4]);
+        Assert.Equal(0, pixels[0]);
+    }
+
+    /// <summary>Separate stroke batches share a mask while preserving the clip, order and alpha.</summary>
+    /// <returns>The Wgpu comparison against ordinary records.</returns>
+    [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
+    [GpuFact]
+    public async Task StrokePatchesPreserveOrderAsync()
+    {
+        using var device = WgpuDevice.Create();
+        var path = new PathBuilder2D();
+        path.MoveTo(new(0, 8));
+        path.LineTo(new(16, 8));
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.FillRect(new(0, 0, 16, 16), SRgba<float>.Blue);
+        canvas.ClipRect(new(2.5f, 0, 12, 16));
+        canvas.StrokePath(path.Build(), SRgba<float>.Red.WithAlpha(0.5f), new() { Width = 4 });
+        canvas.FillRect(new(5, 6, 6, 4), SRgba<float>.White);
+        path = new PathBuilder2D();
+        path.MoveTo(new(8, 0));
+        path.LineTo(new(8, 16));
+        canvas.StrokePath(path.Build(), SRgba<float>.Black, new() { Width = 2 });
+        DrawList2D list = canvas.End();
+        byte[] expected = await RenderAsync(device, list, strokes: DrawingPathStrokeMode2D.Records);
+        byte[] actual = await RenderAsync(device, list, strokes: DrawingPathStrokeMode2D.GpuPatches, expectedPatches: 2);
+        Assert.InRange(actual[((8 * 16) + 4) * 4], 180, 195);
+        Assert.Equal(255, actual[((8 * 16) + 6) * 4]);
+        Assert.Equal(0, actual[((8 * 16) + 8) * 4]);
+        Assert.Equal(0, actual[((8 * 16) + 1) * 4]);
+        for (int i = 0; i < actual.Length; i++)
+        {
+            Assert.InRange(Math.Abs(actual[i] - expected[i]), 0, 2);
+        }
+    }
+
+    private static async Task<byte[]> RenderAsync(IGraphicDevice device, DrawList2D content, DrawingPathFillMode2D mode = DrawingPathFillMode2D.Auto, int expectedBatches = 0, DrawingPathStrokeMode2D strokes = DrawingPathStrokeMode2D.Auto, int expectedPatches = 0)
+    {
+        using var renderer = new Renderer2D(device, DrawingCommandRenderers2D.CreateDefault()) { PathFillMode = mode, PathStrokeMode = strokes };
         using IGraphicsTexture texture = device.CreateTexture(new() { Width = 16, Height = 16, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource });
         using IGraphicsTextureView view = texture.CreateView();
         using PreparedDraw2D drawing = await renderer.PrepareAsync(content, new() { View = view, LoadOp = AttachmentLoadOp.Clear, ClearColor = SRgba<float>.Black });
+        Assert.Equal(expectedBatches, drawing.ScanlineBatchCount);
+        Assert.Equal(expectedPatches, drawing.StrokePatchBatchCount);
+
         using IGraphicsBuffer<byte> readback = device.CreateBuffer<byte>(new() { Count = 16 * 256, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
         var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);

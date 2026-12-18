@@ -47,9 +47,9 @@ internal sealed partial class Program : IDisposable
             {
                 _surface = _device!.CreateSurface(context);
             }
-            else if (_example.Timeline is null)
+            else if (_example.Timeline is null && !VectorShape.Supports(key))
             {
-                throw new NotSupportedException("Only seekable motion previews can run without a GPU surface.");
+                throw new NotSupportedException("Expected a vector preview.");
             }
         }
         catch
@@ -100,11 +100,11 @@ internal sealed partial class Program : IDisposable
         _sessions[id].DispatchAsync(action, x, y, width, height);
 
     [JSExport]
-    internal static void OpenMotion(int id, string key)
+    internal static void OpenVector(int id, string key)
     {
-        if (!key.StartsWith("features/animation/", StringComparison.Ordinal))
+        if (!key.StartsWith("features/animation/", StringComparison.Ordinal) && !VectorShape.Supports(key))
         {
-            throw new ArgumentException("Expected an animation lesson.", nameof(key));
+            throw new ArgumentException("Expected a vector lesson.", nameof(key));
         }
 
         _sessions.Add(id, new Program(key, null));
@@ -112,7 +112,7 @@ internal sealed partial class Program : IDisposable
 
     [JSExport]
     internal static string Controls(string key) =>
-        JsonSerializer.Serialize(Playground.Describe(key), BrowserJsonContext.Default.PlaygroundStory);
+        JsonSerializer.Serialize(Playground.Describe(key) with { Vector = VectorShape.Supports(key) }, BrowserJsonContext.Default.PlaygroundStory);
 
     [JSExport]
     internal static async Task<string> PlayAsync(int id, string settings, double x, double y, int width, int height)
@@ -120,8 +120,7 @@ internal sealed partial class Program : IDisposable
         Program session = _sessions[id];
         Playground playground = session._playground ?? throw new InvalidOperationException("Not a playground.");
         playground.Update(session._example, settings, x, y);
-        await session.RenderAsync(width, height);
-        return playground.Snapshot(session._example);
+        return await session.RenderPlaygroundAsync(playground, width, height);
     }
 
     [JSExport]
@@ -198,6 +197,18 @@ internal sealed partial class Program : IDisposable
 
         DrawingExampleState state = _example.Snapshot;
         return JsonSerializer.Serialize(new BrowserState(state.Position.X, state.Position.Y, state.Color.R, state.Color.G, state.Color.B, state.Revision, _frames, _example.IsTimed, _example.IsPlaying, _example.Caption, _example.Timeline?.Duration ?? 0, _example.Timeline?.Position() ?? 0, _example.Timeline?.OptionLabel, shapes), BrowserJsonContext.Default.BrowserState);
+    }
+
+    private async Task<string> RenderPlaygroundAsync(Playground playground, int width, int height)
+    {
+        if (_surface is null)
+        {
+            await _example.PrepareAsync();
+            return playground.Snapshot(_example, VectorShape.Record(_example.Record()));
+        }
+
+        await RenderAsync(width, height);
+        return playground.Snapshot(_example);
     }
 
     private async Task RenderAsync(int width, int height)

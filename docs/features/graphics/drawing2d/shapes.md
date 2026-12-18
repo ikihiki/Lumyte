@@ -1,6 +1,6 @@
 # 2Dの基本図形
 
-**形や色を変えてみたい**なら、[描画命令の一覧](#描画-playground)から [FillRect](rect.md) や [FillCircle](paint.md) を選びます。[文字を描く](../text-browser.md)場合も同じキャンバスを使います。
+**形や色を変えてみたい**なら、[描画命令の一覧](#描画-playground)から [FillRect](rect.md) や [FillCircle](paint.md) を選びます。[文字](../text-browser.md)、[SVG](svg.md)、[地図](map.md)も同じキャンバスに描けます。
 
 ここでは、**入力を受け取って次の絵を変える**ところまで試します。WebGPU に対応したブラウザーで「実行」を押してください。[対応機能を調べる](../browser.md)こともできます。
 
@@ -143,12 +143,19 @@ if (example.Snapshot.Color != SRgba<float>.Orange || example.Snapshot.Revision !
 - [Replay・DrawContent](content.md) — 一度記録した絵を並べる
 - [DrawPacket](packets.md) — 絵を登録し、準備の単位を決める
 
+### SVG と地図
+
+- [SVG を 2D で描く](svg.md) — アイコンの倍率と回転角度を変える
+- [2D で地図を描く](map.md) — 水域・建物の色と道路の幅や縁取りを変える
+
+この 2 例と [UI の MapView](../../ui/map-view.md) は WebGPU がなくても操作できます。
+
 ### 文字
 
 [文字システム](../text-browser.md) ／ [DrawText](text.md) ／ [DrawTextRun](text-run.md) ／ [DrawGlyphRun](text-glyphs.md)
 
 ## 実行と検証の境界
 
-実行例はそれぞれの状態とキャンバスを持ち、同じページ内の .NET Wasm ランタイムと GPU デバイスを共有します。「停止」は対象の描画完了を待って資源を解放します。WebGPU がない環境では初期画像と C# を読み、対応した環境で操作を試せます。
+実行例はそれぞれの状態とキャンバスを持ち、同じページ内の .NET Wasm ランタイムと GPU デバイスを共有します。「停止」は対象の描画完了を待って資源を解放します。WebGPU を使う例も、非対応の環境で初期画像と C# を確認できます。
 
 [描画記録と GPU 資源の寿命](../../../../src/Graphics/Lumyte.Graphics.Drawing2D/README.md) ／ [見本の作成と検証](../../../../tools/docs/README.md)

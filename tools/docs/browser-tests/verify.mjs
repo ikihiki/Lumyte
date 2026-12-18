@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
+import { createBrowserWait } from './browser-wait.mjs';
 import { verifyChartPlaygrounds } from './chart-playground.mjs';
 import { verifySourceCopy } from './copy-source.mjs';
 import { verifyGuideLinks } from './guide-links.mjs';
@@ -92,15 +93,7 @@ async function verify() {
         if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
         return result.result.value;
     }
-    async function wait(expression, label, destination = '') {
-        const deadline = Date.now() + 120000;
-        while (Date.now() < deadline) {
-            // A client-side redirect destroys the old JS context. Wait for the destination before evaluating.
-            if (mainFrameUrl.startsWith(destination) && await evaluate(expression)) return;
-            await delay(100);
-        }
-        throw new Error('Timed out: ' + label + '; errors: ' + errors.join('\n'));
-    }
+    const wait = createBrowserWait({ evaluate, currentUrl: () => mainFrameUrl, errors: () => errors });
     async function verifySourceCode(source) {
         const markdown = await readFile(source, 'utf8');
         const expected = [...markdown.matchAll(/^```csharp\r?\n([\s\S]*?)^```/gmu)].map(match => match[1].replace(/\r\n/gu, '\n').trimEnd());
@@ -364,15 +357,19 @@ async function verify() {
     await call('Page.navigate', {url:origin+'/guides/ui/components/'});
     await wait(`document.querySelector('.component-count') && !document.querySelector('#search-query').disabled`, 'UI catalog and search');
     const entries = await evaluate(`[...document.querySelectorAll('.component-grid a')].map(a => a.pathname)`);
-    assert.equal(entries.length, 49, 'All UI components are listed');
+    assert.equal(entries.filter(path => path.startsWith('/guides/ui/components/')).length, 49, 'All standard UI components are listed');
+    assert.ok(entries.includes('/guides/ui/map-view/'));
     assert.ok(entries.includes('/guides/ui/components/button/'));
     assert.equal(new Set(entries).size, entries.length, 'Each component appears once');
-    await evaluate(`(() => {
-        const filter = document.querySelector('article input[type=search]');
-        filter.value = '音量';
-        filter.dispatchEvent(new Event('input'));
-    })()`);
-    assert.ok(await evaluate(`document.querySelector('.component-grid li:not([hidden]) a').pathname.endsWith('/slider/')`));
+    for (const [term, path] of [['音量', '/guides/ui/components/slider/'], ['地図', '/guides/ui/map-view/'], ['MAP', '/guides/ui/map-view/'], ['MapView', '/guides/ui/map-view/']]) {
+        const first = await evaluate(`(() => {
+            const filter = document.querySelector('article input[type=search]');
+            filter.value = ${JSON.stringify(term)};
+            filter.dispatchEvent(new Event('input'));
+            return document.querySelector('.component-grid li:not([hidden]) a')?.pathname;
+        })()`);
+        assert.equal(first, path, term);
+    }
     const componentQueries = [
         ['ボタン','button'], ['Button','button'], ['チェックボックス','check-box'], ['ラジオボタン','radio-group'],
         ['すいっち','switch'], ['ｽﾗｲﾀﾞｰ','slider'], ['音量 確定','slider'], ['トースト','toast'],
@@ -402,6 +399,9 @@ async function verify() {
         ['フォールバック','graphics/drawing2d/text-fonts'], ['折り返し','graphics/drawing2d/text-wrap'],
         ['字間','graphics/drawing2d/text-spacing'], ['縁取り','graphics/drawing2d/text-run'],
         ['キャレット','graphics/drawing2d/text-selection'], ['MTSDF','graphics/drawing2d/text-quality'],
+        ['SVG','graphics/drawing2d/svg'], ['SvgDocument2D','graphics/drawing2d/svg'],
+        ['MAP','graphics/drawing2d/map'], ['2D 地図','graphics/drawing2d/map'],
+        ['MapView','ui/map-view'], ['UI 地図','ui/map-view'], ['地図 パン','maps/browser'],
         ['RenderGraph','graphics/render-graph'], ['シェーダー','graphics/shaders'],
         ['メモリ管理','execution/ownership'], ['完了通知','pipelines/overview'], ['バッファの返却','execution/overview'],
         ['イージング','animation/easing'], ['東京駅','maps/openfreemap'], ['スプライト','graphics/rendering'],
