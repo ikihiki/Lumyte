@@ -40,6 +40,10 @@ public static partial class Compose
             [ComposeParameter]
             public float HeaderHeight { get; set; } = 24;
 
+            /// <summary>Gets or sets theme-relative background, border and corner overrides.</summary>
+            [ComposeParameter]
+            public ControlSurfaceStyle? Style { get; set; }
+
             /// <inheritdoc/>
             protected override UiElement CreateElement() => new TabViewElement(this);
 

@@ -62,7 +62,30 @@ public static class ModernThemes
             .With(Selection, dark ? Color(0x234b48) : Color(0xd4eee8))
             .With(ThemeTokens.Typography.FontSize, 15f)
             .With(ThemeTokens.Typography.LineHeight, 1.5f);
+        var panel = new ControlSurfaceStyle
+        {
+            BackgroundToken = Raised,
+            BorderColorToken = ThemeTokens.Colors.DisabledSurface,
+            DisabledBackgroundToken = ThemeTokens.Colors.DisabledSurface,
+            CornerRadiusToken = Radius,
+            BorderWidth = 1,
+        };
+        var header = new ControlSurfaceStyle
+        {
+            BackgroundToken = ThemeTokens.Colors.Surface,
+            HoverBackgroundToken = Hover,
+            PressedBackgroundToken = Selection,
+            SelectedBackgroundToken = Selection,
+            DisabledBackgroundToken = ThemeTokens.Colors.DisabledSurface,
+            CornerRadiusToken = Radius,
+        };
         return theme
+            .With(ControlSurfaceStyle.ExpanderKey, header)
+            .With(ControlSurfaceStyle.TabItemKey, header)
+            .With(ControlSurfaceStyle.TabViewKey, panel)
+            .With(ControlSurfaceStyle.MenuKey, panel)
+            .With(ControlSurfaceStyle.DialogContentKey, panel)
+            .With(ControlSurfaceStyle.ToastKey, panel)
             .With(ButtonStyle.ThemeKey, new ButtonStyle
             {
                 CornerRadiusToken = Radius,

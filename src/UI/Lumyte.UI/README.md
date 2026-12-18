@@ -58,3 +58,30 @@ RadioButtonは円形を維持する。専用ThemeKeyのないレイアウト・�
 ```sh
 LUMYTE_THEME_CAPTURE="$PWD/artifacts/modern-theme" dotnet test tests/UI/Lumyte.UI.Styling.Tests -c Release --filter ModernThemeTests
 ```
+
+### 複合コントロールのサーフェス
+
+Expander・TabItem・TabView・Menu・DialogContent・Toastは
+`ControlSurfaceStyle` の部品別キーから背景・状態色・枠・角丸を解決する。
+`ModernThemes` はこれらのキーにもレシピを登録する。
+従来の `StandardThemes` では未登録の面は透明のままになる。
+
+```csharp
+var theme = ModernThemes.Light.With(ControlSurfaceStyle.ExpanderKey,
+    new ControlSurfaceStyle { CornerRadiusToken = ModernThemes.Radius, BorderWidth = 1,
+        BorderColorToken = ThemeTokens.Colors.Outline });
+using var surface = new UiSurface(Theme(theme)[
+    Expander(isExpanded: true)[
+        Expander.Header()[Text(value: "表示設定")],
+        Expander.Content()[Text(value: "内容")]
+    ]
+]);
+```
+
+解決順はTheme → 局所UiStyle → 部品のstyle引数。固定値は同じプロパティの
+トークン指定より優先し、Themeの差し替えは既存Elementの描画へ反映する。
+TabItemの選択色・Expander／TabItemのホバーと押下色はヘッダーだけに適用する。
+枠は内側に描画するが、余白・寸法・入力対象は変えない。
+子の不透明な背景は従来どおりテーマ背景を覆う。
+Dialog／Popup本体はホストの所有であり、表示内容のDialogContent等にテーマを適用する。
+Tooltipの別SurfaceやWebView内部のページを、このスタイルで暗黙に変更することはない。

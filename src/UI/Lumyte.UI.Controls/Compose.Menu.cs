@@ -27,6 +27,10 @@ public static partial class Compose
             [ComposeParameter]
             public IMenuPopupHost? PopupHost { get; set; }
 
+            /// <summary>Gets or sets theme-relative background, border and corner overrides.</summary>
+            [ComposeParameter]
+            public ControlSurfaceStyle? Style { get; set; }
+
             /// <inheritdoc/>
             protected override UiElement CreateElement() => new MenuElement(this);
 

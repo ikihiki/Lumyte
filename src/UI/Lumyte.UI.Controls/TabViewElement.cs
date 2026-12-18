@@ -7,6 +7,8 @@ namespace Lumyte.UI.Controls;
 /// <summary>Owns accepted single selection and roving header focus.</summary>
 public class TabViewElement : UiElement<TabViewWidget>
 {
+    private readonly ControlSurfaceAppearance _appearance = new();
+
     private TabItemElement? _activeHeader;
 
     /// <summary>Initializes a new instance of the <see cref="TabViewElement"/> class.</summary>
@@ -93,12 +95,14 @@ public class TabViewElement : UiElement<TabViewWidget>
     /// <inheritdoc/>
     protected override Action? PrepareUpdate(TabViewWidget next, UiElementUpdateContext context)
     {
+        Action? appearance = _appearance.Prepare(context, ControlSurfaceStyle.TabViewKey, next.Style, InvalidateDrawing);
         string? selection = ReferenceEquals(next, Widget) ? SelectedKey : next.SelectedKey;
         bool exists = context.GetChildren(next.Children).Any(child => string.Equals(child.Widget.Key, selection, StringComparison.Ordinal));
         long request = Surface?.FocusRequest ?? 0;
         bool ownedFocus = Surface?.FocusedElement is { } previousFocus && Options.Any(tab => tab.EnumerateSubtree().Contains(previousFocus));
         return () =>
         {
+            appearance?.Invoke();
             SelectedKey = exists ? selection : null;
             foreach (TabItemElement tab in Options)
             {
@@ -114,6 +118,13 @@ public class TabViewElement : UiElement<TabViewWidget>
             }
         };
     }
+
+    /// <inheritdoc/>
+    protected override void OnRecord(Lumyte.Graphics.Drawing2D.DrawingCanvas2D canvas) =>
+        _appearance.Record(canvas, new(0, 0, ContentSize.X, ContentSize.Y), IsEffectivelyEnabled);
+
+    /// <inheritdoc/>
+    protected override void OnEnabledEnvironmentChanged() => InvalidateDrawing();
 
     /// <inheritdoc/>
     protected override Vector2 LayoutOverride(UiBoxConstraints constraints)

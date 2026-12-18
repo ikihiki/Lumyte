@@ -119,34 +119,7 @@ public sealed class ModernThemeTests
                 DrawList2D drawing = canvas.End();
                 Assert.NotEmpty(drawing.Commands);
                 svg.Append(CultureInfo.InvariantCulture, $"<g transform='translate({x + 352} {y})'>");
-                foreach (DrawingCommand2D command in drawing.Commands)
-                {
-                    if (command is StrokePathCommand2D stroke)
-                    {
-                        var path = new StringBuilder();
-                        foreach (PathSegment2D segment in stroke.Path.Segments)
-                        {
-                            path.Append(segment.Verb switch
-                            {
-                                PathVerb2D.Move => FormattableString.Invariant($"M{segment.P0.X} {segment.P0.Y}"),
-                                PathVerb2D.Line => FormattableString.Invariant($"L{segment.P0.X} {segment.P0.Y}"),
-                                PathVerb2D.Cubic => FormattableString.Invariant($"C{segment.P0.X} {segment.P0.Y} {segment.P1.X} {segment.P1.Y} {segment.P2.X} {segment.P2.Y}"),
-                                PathVerb2D.Quadratic => FormattableString.Invariant($"Q{segment.P0.X} {segment.P0.Y} {segment.P1.X} {segment.P1.Y}"),
-                                _ => "Z",
-                            });
-                        }
-
-                        System.Numerics.Matrix3x2 transform = stroke.State.Transform;
-                        SRgba<float> strokeColor = Assert.IsType<SolidPaintNode2D>(stroke.Paint.Root).Color;
-                        svg.Append(CultureInfo.InvariantCulture, $"<path d='{path}' fill='none' stroke='{Css(strokeColor)}' stroke-width='{stroke.Style.Width}' transform='matrix({transform.M11} {transform.M12} {transform.M21} {transform.M22} {transform.M31} {transform.M32})'/>");
-                        continue;
-                    }
-
-                    FillRoundedRectCommand2D rect = Assert.IsType<FillRoundedRectCommand2D>(command);
-                    SRgba<float> color = Assert.IsType<SolidPaintNode2D>(rect.Paint.Root).Color;
-                    System.Numerics.Matrix3x2 t = rect.State.Transform;
-                    svg.Append(CultureInfo.InvariantCulture, $"<rect x='{rect.Rect.X}' y='{rect.Rect.Y}' width='{rect.Rect.Width}' height='{rect.Rect.Height}' rx='{rect.Radius}' fill='{Css(color)}' transform='matrix({t.M11} {t.M12} {t.M21} {t.M22} {t.M31} {t.M32})'/>");
-                }
+                AppendDrawing(svg, drawing);
 
                 svg.Append("</g>");
                 if (row < 3)
@@ -167,6 +140,43 @@ public sealed class ModernThemeTests
         }
     }
 
+    internal static void AppendDrawing(StringBuilder svg, DrawList2D drawing)
+    {
+        foreach (DrawingCommand2D command in drawing.Commands)
+        {
+            if (command is StrokePathCommand2D stroke)
+            {
+                var path = new StringBuilder();
+                foreach (PathSegment2D segment in stroke.Path.Segments)
+                {
+                    path.Append(segment.Verb switch
+                    {
+                        PathVerb2D.Move => FormattableString.Invariant($"M{segment.P0.X} {segment.P0.Y}"),
+                        PathVerb2D.Line => FormattableString.Invariant($"L{segment.P0.X} {segment.P0.Y}"),
+                        PathVerb2D.Cubic => FormattableString.Invariant($"C{segment.P0.X} {segment.P0.Y} {segment.P1.X} {segment.P1.Y} {segment.P2.X} {segment.P2.Y}"),
+                        PathVerb2D.Quadratic => FormattableString.Invariant($"Q{segment.P0.X} {segment.P0.Y} {segment.P1.X} {segment.P1.Y}"),
+                        _ => "Z",
+                    });
+                }
+
+                System.Numerics.Matrix3x2 transform = stroke.State.Transform;
+                SRgba<float> strokeColor = Assert.IsType<SolidPaintNode2D>(stroke.Paint.Root).Color;
+                svg.Append(CultureInfo.InvariantCulture, $"<path d='{path}' fill='none' stroke='{Css(strokeColor)}' stroke-width='{stroke.Style.Width}' transform='matrix({transform.M11} {transform.M12} {transform.M21} {transform.M22} {transform.M31} {transform.M32})'/>");
+                continue;
+            }
+
+            FillRoundedRectCommand2D rect = Assert.IsType<FillRoundedRectCommand2D>(command);
+            SRgba<float> color = Assert.IsType<SolidPaintNode2D>(rect.Paint.Root).Color;
+            System.Numerics.Matrix3x2 t = rect.State.Transform;
+            svg.Append(CultureInfo.InvariantCulture, $"<rect x='{rect.Rect.X}' y='{rect.Rect.Y}' width='{rect.Rect.Width}' height='{rect.Rect.Height}' rx='{rect.Radius}' fill='{Css(color)}' transform='matrix({t.M11} {t.M12} {t.M21} {t.M22} {t.M31} {t.M32})'/>");
+        }
+    }
+
+    internal static string Css(SRgba<float> c) => string.Create(CultureInfo.InvariantCulture, $"rgb({c.R * 255:F0},{c.G * 255:F0},{c.B * 255:F0})");
+
+    internal static void Label(StringBuilder svg, float x, float y, string value, string color, int size) =>
+        svg.Append(CultureInfo.InvariantCulture, $"<text x='{x}' y='{y}' fill='{color}' font-family='DejaVu Sans,sans-serif' font-size='{size}'>{value}</text>");
+
     private static T Resolve<T>(UiTheme theme)
         where T : class, IUiComponentStyle<T>, new()
     {
@@ -185,9 +195,4 @@ public sealed class ModernThemeTests
         double right = Luminance(b);
         return (Math.Max(left, right) + 0.05) / (Math.Min(left, right) + 0.05);
     }
-
-    private static string Css(SRgba<float> c) => string.Create(CultureInfo.InvariantCulture, $"rgb({c.R * 255:F0},{c.G * 255:F0},{c.B * 255:F0})");
-
-    private static void Label(StringBuilder svg, float x, float y, string value, string color, int size) =>
-        svg.Append(CultureInfo.InvariantCulture, $"<text x='{x}' y='{y}' fill='{color}' font-family='DejaVu Sans,sans-serif' font-size='{size}'>{value}</text>");
 }

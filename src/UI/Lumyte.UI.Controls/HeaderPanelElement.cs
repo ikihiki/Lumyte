@@ -8,9 +8,14 @@ namespace Lumyte.UI.Controls;
 public abstract class HeaderPanelElement<TWidget>(TWidget widget) : UiElement<TWidget>(widget)
     where TWidget : Widget
 {
+    private readonly ControlSurfaceAppearance _appearance = new();
     private readonly UiActivationRecognizer _activation = new();
     private Vector2 _headerSize;
     private Vector2 _headerOffset;
+    private bool _pointerInHeader;
+
+    /// <summary>Gets a value indicating whether the header uses its selected background.</summary>
+    protected virtual bool SurfaceSelected => false;
 
     /// <summary>Gets the header declaration slot.</summary>
     protected abstract WidgetChildren HeaderSlot { get; }
@@ -40,6 +45,33 @@ public abstract class HeaderPanelElement<TWidget>(TWidget widget) : UiElement<TW
     }
 
     /// <inheritdoc/>
+    protected override Action? PrepareUpdate(TWidget next, UiElementUpdateContext context) =>
+        next switch
+        {
+            Compose.Definitions.Expander expander => _appearance.Prepare(context, ControlSurfaceStyle.ExpanderKey, expander.Style, InvalidateDrawing),
+            Compose.Definitions.TabItem tab => _appearance.Prepare(context, ControlSurfaceStyle.TabItemKey, tab.Style, InvalidateDrawing),
+            _ => null,
+        };
+
+    /// <inheritdoc/>
+    protected override void OnRecord(Lumyte.Graphics.Drawing2D.DrawingCanvas2D canvas) =>
+        _appearance.Record(canvas, new(_headerOffset.X, _headerOffset.Y, _headerSize.X, _headerSize.Y), IsEffectivelyEnabled, _activation.IsPressed, _pointerInHeader, SurfaceSelected);
+
+    /// <inheritdoc/>
+    protected override void OnPointerOverChanged(bool isOver)
+    {
+        if (!isOver)
+        {
+            _pointerInHeader = false;
+        }
+
+        InvalidateDrawing();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnEnabledEnvironmentChanged() => InvalidateDrawing();
+
+    /// <inheritdoc/>
     protected override bool IsChildActive(UiElement child) => !GetChildren(ContentSlot).Contains(child) || ContentActive;
 
     /// <inheritdoc/>
@@ -57,11 +89,22 @@ public abstract class HeaderPanelElement<TWidget>(TWidget widget) : UiElement<TW
 
         UiInputResult disposition = context.Input is UiPointerInput { Phase: UiPointerPhase.Down } && context.PointerPosition is { } position ? OnProbePointerDown(position) : UiInputResult.Unhandled;
         bool? inside = context.PointerPosition is { } at ? OnProbePointerDown(at) == UiInputResult.Handled : null;
-        return _activation.HandleInput(in context, disposition, Activate, inside);
+        if (context.Input is UiPointerInput && context.PointerPosition is { } pointer)
+        {
+            _pointerInHeader = OnProbePointerDown(pointer) == UiInputResult.Handled;
+        }
+
+        UiInputResult result = _activation.HandleInput(in context, disposition, Activate, inside);
+        InvalidateDrawing();
+        return result;
     }
 
     /// <inheritdoc/>
-    protected override void OnPointerCaptureChanged(UiPointerCaptureState state) => _activation.PointerCaptureChanged(state with { IsInside = state.IsInside && OnProbePointerDown(state.Position - InputOrigin) == UiInputResult.Handled });
+    protected override void OnPointerCaptureChanged(UiPointerCaptureState state)
+    {
+        _activation.PointerCaptureChanged(state with { IsInside = state.IsInside && OnProbePointerDown(state.Position - InputOrigin) == UiInputResult.Handled });
+        InvalidateDrawing();
+    }
 
     /// <summary>Accepts one recognized header activation.</summary>
     protected abstract void Activate();

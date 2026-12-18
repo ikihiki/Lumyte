@@ -7,6 +7,8 @@ namespace Lumyte.UI.Controls;
 /// <summary>Owns menu membership, layout and roving item focus.</summary>
 public class MenuElement : UiElement<MenuWidget>
 {
+    private readonly ControlSurfaceAppearance _appearance = new();
+
     private MenuItemElement? _active;
 
     /// <summary>Initializes a new instance of the <see cref="MenuElement"/> class.</summary>
@@ -43,7 +45,7 @@ public class MenuElement : UiElement<MenuWidget>
             context.CancelInput();
         }
 
-        return null;
+        return _appearance.Prepare(context, ControlSurfaceStyle.MenuKey, next.Style, InvalidateDrawing);
     }
 
     /// <inheritdoc/>
@@ -83,6 +85,13 @@ public class MenuElement : UiElement<MenuWidget>
 
         return UiInputResult.Handled;
     }
+
+    /// <inheritdoc/>
+    protected override void OnRecord(Lumyte.Graphics.Drawing2D.DrawingCanvas2D canvas) =>
+        _appearance.Record(canvas, new(0, 0, ContentSize.X, ContentSize.Y), IsEffectivelyEnabled);
+
+    /// <inheritdoc/>
+    protected override void OnEnabledEnvironmentChanged() => InvalidateDrawing();
 
     /// <inheritdoc/>
     protected override Vector2 LayoutOverride(UiBoxConstraints constraints)
