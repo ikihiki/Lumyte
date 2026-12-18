@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
+import { createBrowserWait } from './browser-wait.mjs';
 import { verifyChartPlaygrounds } from './chart-playground.mjs';
 import { verifySourceCopy } from './copy-source.mjs';
 import { verifyGuideLinks } from './guide-links.mjs';
@@ -91,15 +92,7 @@ async function verify() {
         if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
         return result.result.value;
     }
-    async function wait(expression, label, destination = '') {
-        const deadline = Date.now() + 120000;
-        while (Date.now() < deadline) {
-            // A client-side redirect destroys the old JS context. Wait for the destination before evaluating.
-            if (mainFrameUrl.startsWith(destination) && await evaluate(expression)) return;
-            await delay(100);
-        }
-        throw new Error('Timed out: ' + label + '; errors: ' + errors.join('\n'));
-    }
+    const wait = createBrowserWait({ evaluate, currentUrl: () => mainFrameUrl, errors: () => errors });
     async function verifySourceCode(source) {
         const markdown = await readFile(source, 'utf8');
         const expected = [...markdown.matchAll(/^```csharp\r?\n([\s\S]*?)^```/gmu)].map(match => match[1].replace(/\r\n/gu, '\n').trimEnd());
