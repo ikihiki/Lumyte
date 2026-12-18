@@ -127,6 +127,7 @@ async function copySource(code, status) {
 }
 
 
+const inputLesson = location.pathname.startsWith('/guides/input/');
 function enhanceExamples() {
     for (const [index, section] of [...document.querySelectorAll('.example')].entries()) {
         const code = section.nextElementSibling;
@@ -188,9 +189,13 @@ function enhanceExamples() {
         placeholder.append(element('strong', '', 'このサンプルを試す'));
         placeholder.append(element('span', '', hint?.textContent || 'WebGPU対応ブラウザーで実行できます。'));
         preview.append(placeholder);
-        const motion = location.pathname.startsWith('/guides/animation/');
-        if (motion || location.pathname.startsWith('/guides/ui/')) {
-            if (motion) {
+        const lesson = inputLesson || location.pathname.startsWith('/guides/animation/');
+        if (inputLesson) {
+            section.classList.add('input-lesson');
+            previewHeader.firstChild.textContent = 'Playground';
+        }
+        if (lesson || location.pathname.startsWith('/guides/ui/')) {
+            if (lesson) {
                 // A single disclosure reveals the full, runnable source.
                 editor.classList.add('is-expanded');
                 expand.remove();
@@ -207,7 +212,8 @@ function enhanceExamples() {
 enhanceExamples();
 showPosters().catch(() => {}); // Missing posters never block interaction.
 const playground = document.querySelector('article h2#playground');
-if (playground) {
+// Input lessons have their own C# controls, not a widget property editor.
+if (playground && !inputLesson) {
     import('./playground.js').then(module => module.mount(playground));
 }
 warmOnApproach();

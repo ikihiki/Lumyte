@@ -133,6 +133,27 @@ const motionPosters = new Set([
     'sequence', 'stagger', 'reverse', 'remap', 'blend',
 ]);
 
+function inputCatalog() {
+    if (!/^\/guides\/input\/(?:index\.html)?$/.test(location.pathname)) return;
+    const groups = [];
+    for (const list of document.querySelectorAll('article h2 + ul')) {
+        groups.push({list, heading:list.previousElementSibling});
+        list.classList.add('drawing-grid');
+        for (const item of list.children) {
+            const link = item.querySelector('a');
+            const route = link.pathname.replace(/^\/guides\//, '').replace(/\/(index\.html)?$/, '');
+            const terms = inputTerms[route] ?? [];
+            item.dataset.terms = terms.join(' ');
+            const caption = document.createElement('span');
+            caption.textContent = item.textContent.slice(link.textContent.length).replace(/^\s*—\s*/, '');
+            link.append(caption);
+            item.replaceChildren(link);
+        }
+    }
+    installFilter(groups, '入力の例', '長押し、ActionSystem');
+}
+inputCatalog();
+
 function drawingGallery() {
     const motion = /^\/guides\/animation\/(?:index\.html)?$/.test(location.pathname);
     if (!motion && !/^\/guides\/graphics\/(?:drawing2d\/shapes\/|text-browser\/)?(?:index\.html)?$/.test(location.pathname)) return;

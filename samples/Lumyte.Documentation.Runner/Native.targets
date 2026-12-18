@@ -16,7 +16,7 @@
     <AdditionalFiles Include="../../docs/features/diagnostics/README.md" />
     <AdditionalFiles Include="../../docs/features/execution/README.md" />
     <AdditionalFiles Include="../../docs/features/composition/README.md" />
-    <AdditionalFiles Include="../../docs/features/input/README.md" />
+    <AdditionalFiles Include="../../docs/features/input/*.md" />
     <AdditionalFiles Include="../../docs/features/pipelines/README.md" />
     <AdditionalFiles Include="../../docs/features/mathematics/README.md" />
     <AdditionalFiles Include="../../docs/features/resources/README.md" />
