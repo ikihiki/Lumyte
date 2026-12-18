@@ -36,7 +36,7 @@
     <InternalsVisibleTo Include="Lumyte.UI.Navigation.Tests" />
     <InternalsVisibleTo Include="Lumyte.UI.Navigation.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Tests" />
-    <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Gpu" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Hosting.Tests.Gpu" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Integration" />
     <!-- The former developer probes now share one sample assembly. -->
     <InternalsVisibleTo Include="Lumyte.Documentation.Runner" />
