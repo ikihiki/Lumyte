@@ -83,6 +83,7 @@
     <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests" />
     <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests.Integration" />
+    <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests.Gpu" />
     <InternalsVisibleTo Include="Lumyte.Graphics.RenderGraph.Tests" />
     <InternalsVisibleTo Include="Lumyte.Graphics.RenderGraph.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.Diagnostics.UI.Automation.Tests" />

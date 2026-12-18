@@ -10,7 +10,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
-    <ProjectReference Condition="'$(LumyteTestCategory)' == 'Integration'" Include="../../../src/UI/Lumyte.UI.Application.Headless/Lumyte.UI.Application.Headless.csproj" />
+    <ProjectReference Include="../../../src/UI/Lumyte.UI.Application.Headless/Lumyte.UI.Application.Headless.csproj" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Application.Navigation.Diagnostics/Lumyte.UI.Application.Navigation.Diagnostics.csproj" />
   </ItemGroup>
   <ItemGroup>

@@ -10,13 +10,10 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
-    <ProjectReference Condition="'$(LumyteTestCategory)' == 'Integration'" Include="../../../src/UI/Lumyte.UI.Application.Headless/Lumyte.UI.Application.Headless.csproj" />
+    <ProjectReference Include="../../../src/UI/Lumyte.UI.Application.Headless/Lumyte.UI.Application.Headless.csproj" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Application.Diagnostics/Lumyte.UI.Application.Diagnostics.csproj" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Media/Lumyte.UI.Media.csproj" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Charts/Lumyte.UI.Charts.csproj" />
-    <ProjectReference Condition="'$(LumyteTestCategory)' == 'Integration'" Include="../../../src/UI/Lumyte.UI.TextEditing.Parley/Lumyte.UI.TextEditing.Parley.csproj" />
-    <ProjectReference Condition="'$(LumyteTestCategory)' == 'Integration'" Include="../../../src/Graphics/Lumyte.Graphics.Drawing2D.RenderGraph/Lumyte.Graphics.Drawing2D.RenderGraph.csproj" />
-    <ProjectReference Condition="'$(LumyteTestCategory)' == 'Integration'" Include="../../../src/Graphics/Lumyte.Graphics.Text.Parley/Lumyte.Graphics.Text.Parley.csproj" />
     <Compile Include="../../Platform/Lumyte.Platform.Tests/Shared/TestPlatform.cs" Link="Fixtures/TestPlatform.cs" />
     <Compile Include="../../Platform/Lumyte.Platform.Tests/Shared/TestWindow.cs" Link="Fixtures/TestWindow.cs" />
     <Compile Include="../Lumyte.UI.IntegrationTests/OrderedFixture.cs" Link="Fixtures/OrderedFixture.cs" />

@@ -53,7 +53,7 @@ DI スコープ内の `InputOverrideService` を通常の Input 読み取りと�
 
 ## 実行コード
 
-<!-- lumyte:example id=workflow lane=integration -->
+<!-- lumyte:example id=workflow lane=cpu -->
 ```csharp
 using System.Diagnostics;
 using System.Diagnostics.Metrics;

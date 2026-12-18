@@ -17,7 +17,7 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.WebView/Lumyte.UI.WebView.csproj" />
-    <ProjectReference Condition="'$(LumyteTestCategory)' == 'Integration'" Include="../../../src/UI/Lumyte.UI.Application.Headless/Lumyte.UI.Application.Headless.csproj" />
+    <ProjectReference Include="../../../src/UI/Lumyte.UI.Application.Headless/Lumyte.UI.Application.Headless.csproj" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Application.WebView.Cef/Lumyte.UI.Application.WebView.Cef.csproj" />
     <ProjectReference Condition="'$(LumyteTestCategory)' == 'Integration'" Include="../../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj" AdditionalProperties="LumyteSamplePlatform=Helper" ReferenceOutputAssembly="false" />
     <Compile Include="../../Graphics/Lumyte.Graphics.Drawing2D.Tests/Shared/DispatchTexture.cs" Link="DispatchTexture.cs" />
