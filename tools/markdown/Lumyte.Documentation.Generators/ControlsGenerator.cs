@@ -370,7 +370,7 @@ public sealed partial class ControlsGenerator : IIncrementalGenerator
     }
 
     // Expand only immutable settings whose complete optional constructor maps to public scalar properties.
-    // Providers, callbacks, required dependencies and recursive graphs stay reference-only.
+    // Required-dependency overloads are not candidates; providers, callbacks and recursive graphs stay reference-only.
     private static IMethodSymbol? SettingsConstructor(ITypeSymbol value)
     {
         if (value is not INamedTypeSymbol { IsRecord: true, IsAbstract: false, IsValueType: false, IsGenericType: false, ContainingType: null, DeclaredAccessibility: Accessibility.Public } named)
@@ -378,7 +378,8 @@ public sealed partial class ControlsGenerator : IIncrementalGenerator
             return null;
         }
 
-        IMethodSymbol[] constructors = named.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public).ToArray();
+        IMethodSymbol[] constructors = named.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public
+            && c.Parameters.All(p => p.HasExplicitDefaultValue)).ToArray();
         if (constructors.Length != 1 || constructors[0].Parameters.Length == 0)
         {
             return null;

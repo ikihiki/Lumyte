@@ -17,6 +17,8 @@ public sealed partial class GeneratorTests
     [InlineData("public sealed record Options(System.Action? changed = null) { public System.Action? Changed { get; } = changed; }", false)]
     [InlineData("public sealed record Options { public Options(double speed = 1) { Other = speed; } public double Other { get; } }", false)]
     [InlineData("public sealed record Options { public Options() : this(1) { } public Options(double speed = 1) { Speed = speed; } public double Speed { get; } }", false)]
+    [InlineData("public sealed record Options { public Options(Axes axes = Axes.Both, double speed = 0.0025) { Axes = axes; Speed = speed; } public Options(System.Action changed, Axes axes = Axes.Both, double speed = 0.0025) : this(axes, speed) { } public Axes Axes { get; } public double Speed { get; } }", true)]
+    [InlineData("public sealed record Options { public Options(Axes axes = Axes.Both, double speed = 0.0025) { Axes = axes; Speed = speed; } public Options(string label = \"\") : this(Axes.Both, 0.0025) { } public Axes Axes { get; } public double Speed { get; } }", false)]
     public void ControlsExpandOnlyUnambiguousOptionalSettings(string settings, bool expanded)
     {
         string stub = """
