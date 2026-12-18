@@ -46,7 +46,10 @@ using var surface = new UiSurface(Theme(theme)[
 `ModernThemes` は集約ライブラリ側に配置し、下位のStylingからControlsへの依存を作らない。
 色は意味トークン、寸法は `Radius`・`MarkSize`・`SwitchSize`・`Gap` で共有し、
 部品のStyleと局所Styleによる上書きも維持する。Button・選択部品・Slider・RangeSlider・
-ScrollBar・ProgressBar・ComboBox・CollectionItem・DataGrid・TextBoxの型付きレシピを登録する。
+ScrollBar・ProgressBar・ComboBox・CollectionItem・DataGrid・TextBox・ImeCandidate・MenuItem・BusyIndicatorの型付きレシピを登録する。
+角丸対応部品は共通の4論理単位へ統一し、Switchも同じRadiusトークンに追従する。
+RadioButtonは円形を維持する。専用ThemeKeyのないレイアウト・画像・チャート・WebViewなどは、
+背景や系列の色をアプリ側で明示指定する（[部品別対応](../../../docs/features/ui/styling/reference.md)）。
 文字サービスとフォントは従来どおりホストが所有する。
 
 一覧画像の元SVGは、実部品のCPU描画コマンドから以下で再生成できる。

@@ -2,7 +2,10 @@ using System.Globalization;
 using System.Text;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
+using Lumyte.UI.Collections;
 using Lumyte.UI.Controls;
+using Lumyte.UI.Media;
+using Lumyte.UI.TextEditing;
 using Xunit;
 using static Lumyte.UI.Compose;
 
@@ -22,8 +25,34 @@ public sealed class ModernThemeTests
         Assert.Equal(SRgba<float>.Red, style.SelectedTrackColor);
         style = UiComponentStyleState<CheckBoxStyle>.Resolve(theme, UiStyle.Empty, new() { CornerRadius = 2 });
         Assert.Equal(2, style.CornerRadius);
-        Assert.Equal(8, UiComponentStyleState<CheckBoxStyle>.Resolve(ModernThemes.Light, UiStyle.Empty).CornerRadius);
+        Assert.Equal(4, UiComponentStyleState<CheckBoxStyle>.Resolve(ModernThemes.Light, UiStyle.Empty).CornerRadius);
         Assert.NotEqual(ModernThemes.Light.Colors.Surface, ModernThemes.Dark.Colors.Surface);
+    }
+
+    /// <summary>Every standard component recipe is present and all noncircular corners share one token.</summary>
+    [Fact]
+    public void AllComponentRecipesUseTheSharedTheme()
+    {
+        foreach (UiTheme theme in new[] { ModernThemes.Light, ModernThemes.Dark })
+        {
+            UiTheme changed = theme.With(ModernThemes.Radius, 3f);
+            Assert.Equal(3, changed.Get(ButtonStyle.ThemeKey, ButtonStyle.Default).ResolveTokens(new(changed)).CornerRadius);
+            Assert.Equal(3, Resolve<CheckBoxStyle>(changed).CornerRadius);
+            Assert.Equal(3, Resolve<SwitchStyle>(changed).CornerRadius);
+            Assert.Equal(3, Resolve<ToggleButtonStyle>(changed).CornerRadius);
+            Assert.Equal(3, Resolve<SliderStyle>(changed).CornerRadius);
+            Assert.Equal(3, Resolve<RangeSliderStyle>(changed).CornerRadius);
+            Assert.Equal(3, Resolve<ScrollBarStyle>(changed).CornerRadius);
+            Assert.Equal(3, Resolve<ProgressBarStyle>(changed).CornerRadius);
+            Assert.Equal(3, Resolve<ComboBoxStyle>(changed).CornerRadius);
+            Assert.Equal(12, Resolve<RadioButtonStyle>(changed).CornerRadius);
+            Resolve<CollectionItemStyle>(changed);
+            Resolve<DataGridStyle>(changed);
+            Resolve<TextBoxStyle>(changed);
+            Resolve<ImeCandidateStyle>(changed);
+            Resolve<MenuItemStyle>(changed);
+            Resolve<BusyIndicatorStyle>(changed);
+        }
     }
 
     /// <summary>Both palettes keep normal text and filled-button text readable.</summary>
@@ -54,7 +83,7 @@ public sealed class ModernThemeTests
             string ink = Css(theme.Colors.OnSurface);
             svg.Append(CultureInfo.InvariantCulture, $"<rect x='{x}' y='105' width='630' height='865' rx='20' fill='{Css(theme.Colors.Surface)}'/>");
             Label(svg, x + 28, 149, palette == 0 ? "01 / LIGHT" : "02 / DARK", ink, 22);
-            Label(svg, x + 28, 180, "Teal accent · 8px radius · 22px selection marks", ink, 13);
+            Label(svg, x + 28, 180, "Teal accent · 4px radius · 22px selection marks", ink, 13);
             string[] names = ["Button / default", "Button / hover", "Button / pressed", "CheckBox / off · on · mixed", "RadioButton / choice", "Switch / off · on", "ToggleButton / off · on", "Slider / 62%", "RangeSlider / 20–80%", "ProgressBar / 68%"];
             for (int row = 0; row < names.Length; row++)
             {
@@ -136,6 +165,16 @@ public sealed class ModernThemeTests
             Directory.CreateDirectory(directory);
             File.WriteAllText(Path.Combine(directory, "modern-components.svg"), svg.ToString());
         }
+    }
+
+    private static T Resolve<T>(UiTheme theme)
+        where T : class, IUiComponentStyle<T>, new()
+    {
+        T fallback = new();
+        Assert.NotSame(fallback, theme.Get(T.ThemeKey, fallback));
+        T resolved = UiComponentStyleState<T>.Resolve(theme, UiStyle.Empty);
+        resolved.Validate();
+        return resolved;
     }
 
     private static double Contrast(SRgba<float> a, SRgba<float> b)

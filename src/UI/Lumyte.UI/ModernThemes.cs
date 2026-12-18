@@ -54,7 +54,7 @@ public static class ModernThemes
             dark ? Color(0x263740) : Color(0xe5ebef),
             dark ? Color(0x96aab5) : Color(0x566b78)));
         theme = theme
-            .With(Radius, 8f).With(MarkSize, 22f).With(SwitchSize, 36f).With(Gap, 10f)
+            .With(Radius, 4f).With(MarkSize, 22f).With(SwitchSize, 36f).With(Gap, 10f)
             .With(Raised, dark ? Color(0x1a2831) : Color(0xffffff))
             .With(Hover, dark ? Color(0x304650) : Color(0xdce8ec))
             .With(AccentHover, dark ? Color(0x7be5d1) : Color(0x066b60))
@@ -89,7 +89,7 @@ public static class ModernThemes
             })
             .With(SwitchStyle.ThemeKey, new SwitchStyle
             {
-                CornerRadius = 12,
+                CornerRadiusToken = Radius,
                 MarkSizeToken = SwitchSize,
                 GapToken = Gap,
                 TrackColorToken = ThemeTokens.Colors.DisabledSurface,
@@ -141,6 +141,24 @@ public static class ModernThemes
                 HeaderBackgroundToken = ThemeTokens.Colors.DisabledSurface,
                 CellBackgroundToken = Raised,
                 SelectedBackgroundToken = Selection,
+            })
+            .With(MenuItemStyle.ThemeKey, new MenuItemStyle
+            {
+                ForegroundToken = ThemeTokens.Colors.OnSurface,
+                DisabledForegroundToken = ThemeTokens.Colors.OnDisabledSurface,
+            })
+            .With(BusyIndicatorStyle.ThemeKey, new BusyIndicatorStyle
+            {
+                ColorToken = ThemeTokens.Colors.Primary,
+            })
+            .With(ImeCandidateStyle.ThemeKey, new ImeCandidateStyle
+            {
+                BackgroundToken = Raised,
+                ForegroundToken = ThemeTokens.Colors.OnSurface,
+                SelectedBackgroundToken = Selection,
+                SelectedForegroundToken = ThemeTokens.Colors.OnSurface,
+                PaddingToken = Gap,
+                RowSpacing = 4,
             })
             .With(TextBoxStyle.ThemeKey, new TextBoxStyle
             {
