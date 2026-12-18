@@ -26,9 +26,11 @@ both lanes, so fixtures requiring an integration dependency belong under
 
 These rules remove unnecessary direct test references. They do not make every UI
 CPU project's transitive closure graph-free: the production `UI.Application`
-assembly still references Drawing2D.RenderGraph and graphics hosting. Tests of
-that assembly retain those production dependencies. Separating that product
-assembly is a distinct architectural change.
+assembly still references the optional graphics resource runtime through
+`Resources.Graphics`, which itself references RenderGraph. Image-layer
+composition no longer uses that graph: it records retained Draw2D segments and
+direct image batches into one command buffer. Tests of the complete application
+assembly still inherit its separate resource-runtime dependency.
 
 Run `python3 -m unittest tools/ci/test_ui_test_boundaries.py` to check the direct
 reference, fixture and fake-device boundaries.

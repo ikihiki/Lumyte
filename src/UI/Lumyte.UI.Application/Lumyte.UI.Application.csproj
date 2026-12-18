@@ -19,7 +19,6 @@
     <ProjectReference Include="../Lumyte.UI.Windowing.Automation/Lumyte.UI.Windowing.Automation.csproj" />
     <ProjectReference Include="../Lumyte.UI.TextEditing.Automation/Lumyte.UI.TextEditing.Automation.csproj" />
     <ProjectReference Include="../../Graphics/Lumyte.Graphics.Hosting/Lumyte.Graphics.Hosting.csproj" />
-    <ProjectReference Include="../../Graphics/Lumyte.Graphics.Drawing2D.RenderGraph/Lumyte.Graphics.Drawing2D.RenderGraph.csproj" />
     <ProjectReference Include="../../Graphics/Lumyte.Graphics.Drawing2D.DependencyInjection/Lumyte.Graphics.Drawing2D.DependencyInjection.csproj" />
     <ProjectReference Include="../../Graphics/Lumyte.Resources.Graphics/Lumyte.Resources.Graphics.csproj" />
     <ProjectReference Include="../../Core/Lumyte.Execution/Lumyte.Execution.csproj" />

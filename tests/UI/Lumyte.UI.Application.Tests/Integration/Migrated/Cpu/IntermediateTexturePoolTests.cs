@@ -1,5 +1,4 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.UI.Application.Tests;
@@ -18,21 +17,28 @@ public sealed partial class IntermediateTexturePoolTests
         var factory = new Factory();
         using var pool = new UiIntermediateTexturePool(factory.Create);
         var queue = new RetainedFrameFixture.FailingQueue();
-        await using var session = new GraphicsPipelineSession(RetainedFrameFixture.CreatePreviewDevice(queue), new GraphicsSessionLayoutBuilder().Build(), new());
+        IGraphicDevice device = RetainedFrameFixture.CreatePreviewDevice(queue);
+        using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
+        commands.Finish();
         var frame = new UiHostPresenter.Frame(Guid.Empty)
         {
             Intermediate = pool.Rent(10, 10, TextureFormat.Rgba8Srgb),
             Image = new Image(),
         };
         Task reacquire = frame.WaitForImageReturnAsync().AsTask();
-        await Assert.ThrowsAsync<ArithmeticException>(() => frame.SubmitPreviewAsync(async attempt =>
+        await Assert.ThrowsAsync<ArithmeticException>(() => frame.SubmitPreviewAsync(attempt =>
         {
-            GraphicsPipelineSubmission receipt = await session.SubmitAsync(new PreviewDefinition(insideQueue), 0, attempt: attempt);
-            return new(receipt.Completion);
+            if (!insideQueue)
+            {
+                throw new ArithmeticException("recording failed before submission");
+            }
+
+            attempt.Submit(queue, new() { CommandBuffers = [commands] });
+            return ValueTask.FromResult(new UiPreviewSubmission(attempt.Completion!));
         }).AsTask());
         frame.Intermediate.Discard();
-        Assert.Equal(GraphicsSubmissionState.NotSubmitted, frame.CompositionState);
-        Assert.Equal(insideQueue ? GraphicsSubmissionState.Unknown : GraphicsSubmissionState.NotSubmitted, frame.PreviewState);
+        Assert.Equal(UiSubmissionState.NotSubmitted, frame.CompositionState);
+        Assert.Equal(insideQueue ? UiSubmissionState.Unknown : UiSubmissionState.NotSubmitted, frame.PreviewState);
         Assert.Equal(insideQueue, queue.Commands is not null);
         await frame.DrainAsync();
         if (insideQueue)

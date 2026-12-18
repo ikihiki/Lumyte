@@ -1,8 +1,6 @@
 using System.Diagnostics;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
-using Lumyte.Graphics.Drawing2D.RenderGraph;
-using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.UI.Application;
 
@@ -10,30 +8,16 @@ namespace Lumyte.UI.Application;
 internal sealed class UiImageLayerRenderer : IDisposable
 {
     private readonly IGraphicDevice _device;
-    private readonly GraphicsPipelineSession _session;
-    private readonly DrawingPipelineResources2D _resources;
-    private readonly DrawingImageCompositor2D _compositor;
+    private readonly DirectDrawingImageCompositor2D _compositor;
     private readonly Dictionary<object, IUiImageLayer> _layers = new(ReferenceEqualityComparer.Instance);
     private readonly List<Segment> _segments = [];
     private readonly HashSet<Frame> _frames = [];
-    private readonly Definition _definition = new();
     private Task _lastDrawing = Task.CompletedTask;
 
     internal UiImageLayerRenderer(IGraphicDevice device)
     {
         _device = device;
-        _session = new(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 512L * 1024 * 1024 });
-        try
-        {
-            _resources = new(device);
-            _compositor = new(device);
-        }
-        catch
-        {
-            _resources?.Dispose();
-            _session.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            throw;
-        }
+        _compositor = new(device);
     }
 
     public void Dispose()
@@ -41,7 +25,7 @@ internal sealed class UiImageLayerRenderer : IDisposable
         // The window has drained the presenter or confirmed device retirement.
         foreach (Frame frame in _frames.ToArray())
         {
-            frame.Release();
+            frame.Release(retired: true);
         }
 
         foreach (Segment segment in _segments)
@@ -49,8 +33,6 @@ internal sealed class UiImageLayerRenderer : IDisposable
             segment.Dispose();
         }
 
-        _session.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        _resources.Dispose();
         _compositor.Dispose();
         foreach (IUiImageLayer layer in _layers.Values)
         {
@@ -94,7 +76,10 @@ internal sealed class UiImageLayerRenderer : IDisposable
     {
         private readonly List<Layer> _layers = [];
         private readonly List<DrawingSceneReadLease2D?> _reads = [];
+        private readonly List<Step> _steps = [];
         private readonly long _started = Stopwatch.GetTimestamp();
+        private IGraphicsCommandBuffer? _commands;
+        private IGraphicsSubmission? _submission;
         private bool _updated;
         private bool _inFlight;
         private double _recordMilliseconds;
@@ -141,7 +126,7 @@ internal sealed class UiImageLayerRenderer : IDisposable
                 int end = i < _layers.Count ? _layers[i].Index : entries.Count;
                 if (owner._segments.Count <= i)
                 {
-                    owner._segments.Add(new(owner._session));
+                    owner._segments.Add(new(owner._device));
                 }
 
                 Segment segment = owner._segments[i];
@@ -158,7 +143,7 @@ internal sealed class UiImageLayerRenderer : IDisposable
                 if (segment.Entries.Count == 0 && segment.HasContent)
                 {
                     segment.Dispose();
-                    owner._segments[i] = new(owner._session);
+                    owner._segments[i] = new(owner._device);
                 }
 
                 _reads.Add(segment.Entries.Count == 0 ? null : segment.Record());
@@ -167,31 +152,61 @@ internal sealed class UiImageLayerRenderer : IDisposable
 
             _recordMilliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             IGraphicsTexture texture = target.View.Texture;
-            var output = new DrawingTarget2D
+            _steps.Add(new(null, owner._compositor.Prepare(target, default, new(0, 0, texture.Width, texture.Height))));
+            RenderTarget2D loaded = target with { LoadOp = AttachmentLoadOp.Load };
+            for (int index = 0; index < _reads.Count; index++)
             {
-                Description = new() { Width = texture.Width, Height = texture.Height, Format = texture.Format, Usage = texture.Usage },
-                Image = new(texture, attachmentBarrier.BeforeState, attachmentBarrier.Before),
-                PixelScale = 1,
-                LoadOp = AttachmentLoadOp.Clear,
-                ClearColor = target.ClearColor,
-            };
+                if (_reads[index] is { } read)
+                {
+                    _steps.Add(new(await owner._segments[index].Renderer.PrepareAsync(read, loaded), null));
+                }
+
+                if (index < _layers.Count)
+                {
+                    Layer layer = _layers[index];
+                    _steps.Add(new(null, owner._compositor.Prepare(loaded, layer.Images?.Images ?? default, layer.Clip)));
+                }
+            }
+
             return SubmitAsync;
 
-            async ValueTask<UiPreviewSubmission> SubmitAsync(GraphicsSubmissionAttempt attempt)
+            ValueTask<UiPreviewSubmission> SubmitAsync(UiSubmissionAttempt attempt)
             {
+                long append = Stopwatch.GetTimestamp();
                 try
                 {
-                    GraphicsPipelineSubmission submission = await owner._session.SubmitAsync(owner._definition, (this, output), "ui-image-layers", attempt);
-                    _inFlight = true;
-                    owner._lastDrawing = FinishAsync(submission.Completion, Stopwatch.GetTimestamp(), texture);
-                    return new(owner._lastDrawing);
-                }
-                catch
-                {
-                    _inFlight = attempt.State != GraphicsSubmissionState.NotSubmitted;
-                    if (!_inFlight)
+                    _commands = owner._device.CreateCommandBuffer(new() { Label = "ui-image-layers" });
+                    var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorRead | ResourceAccess.ColorWrite);
+                    _commands.Barrier(attachmentBarrier);
+                    for (int index = 0; index < _steps.Count; index++)
                     {
-                        await owner._session.ResetAsync();
+                        if (index != 0)
+                        {
+                            _commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.ColorAttachment, Before = color, After = color });
+                        }
+
+                        _steps[index].Record(_commands);
+                    }
+
+                    _commands.Finish();
+                    _appendMilliseconds = Stopwatch.GetElapsedTime(append).TotalMilliseconds;
+                    _submission = attempt.Submit(owner._device.Queue, new() { CommandBuffers = [_commands] });
+                    _inFlight = true;
+                    foreach (Step step in _steps)
+                    {
+                        step.Scene?.AttachSubmission(_submission);
+                    }
+
+                    owner._lastDrawing = FinishAsync(attempt.Completion!, Stopwatch.GetTimestamp(), texture);
+                    attempt.TrackCompletion(owner._lastDrawing);
+                    return ValueTask.FromResult(new UiPreviewSubmission(owner._lastDrawing));
+                }
+                catch (Exception failure)
+                {
+                    _inFlight = attempt.State != UiSubmissionState.NotSubmitted;
+                    if (_inFlight)
+                    {
+                        owner._lastDrawing = Task.FromException(failure);
                     }
 
                     throw;
@@ -199,38 +214,16 @@ internal sealed class UiImageLayerRenderer : IDisposable
             }
         }
 
-        public void AppendTo(GraphicsPipelineBuilder builder, DrawingTarget2D input, CancellationToken cancellationToken = default)
-        {
-            long start = Stopwatch.GetTimestamp();
-            DrawingTarget2D target = input;
-            for (int i = 0; i < _reads.Count; i++)
-            {
-                if (_reads[i] is { } read)
-                {
-                    owner._segments[i].Renderer.AppendTo(builder, read, target, owner._resources, cancellationToken);
-                    target = target with { LoadOp = AttachmentLoadOp.Load };
-                }
-
-                if (i < _layers.Count)
-                {
-                    Layer layer = _layers[i];
-                    owner._compositor.AppendImages(builder, target, layer.Images?.Images ?? default, layer.Clip);
-                    target = target with { LoadOp = AttachmentLoadOp.Load };
-                }
-            }
-
-            _appendMilliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-        }
-
         internal void Add(object key, int index, Rect2D clip, UiImageLayerFrame? frame) => _layers.Add(new(key, index, clip, frame));
 
-        internal void Release()
+        internal void Release(bool retired = false)
         {
-            if (!owner._frames.Remove(this))
+            if (!owner._frames.Contains(this))
             {
                 return;
             }
 
+            ReleaseDrawing(retired);
             foreach (DrawingSceneReadLease2D? read in _reads)
             {
                 read?.Dispose();
@@ -240,6 +233,46 @@ internal sealed class UiImageLayerRenderer : IDisposable
             {
                 layer.Images?.Dispose();
             }
+
+            owner._frames.Remove(this);
+        }
+
+        private void ReleaseDrawing(bool retired)
+        {
+            _commands?.Dispose();
+            _commands = null;
+            while (_steps.Count != 0)
+            {
+                Step step = _steps[^1];
+                if (step.Scene is { } scene)
+                {
+                    if (retired)
+                    {
+                        scene.ReleaseAfterDeviceRetirement();
+                    }
+                    else if (_submission is not null)
+                    {
+                        scene.Retire();
+                    }
+                    else if (step.Recorded)
+                    {
+                        scene.AbortUnsubmitted();
+                    }
+                    else
+                    {
+                        scene.Dispose();
+                    }
+
+                    step.Scene = null;
+                }
+
+                step.Images?.Dispose();
+                step.Images = null;
+                _steps.RemoveAt(_steps.Count - 1);
+            }
+
+            _submission?.Dispose();
+            _submission = null;
         }
 
         private async Task FinishAsync(Task completion, long submitted, IGraphicsTexture target)
@@ -248,6 +281,7 @@ internal sealed class UiImageLayerRenderer : IDisposable
             _inFlight = false;
             try
             {
+                ReleaseDrawing(retired: false);
                 UiImageLayerTiming timing = new(_started, submitted, Stopwatch.GetTimestamp(), target.Width, target.Height, _updated, _recordMilliseconds, _appendMilliseconds);
                 foreach (Layer layer in _layers)
                 {
@@ -260,7 +294,7 @@ internal sealed class UiImageLayerRenderer : IDisposable
                     return;
                 }
 
-                foreach ((object key, IUiImageLayer layer) in owner._layers)
+                foreach ((object key, IUiImageLayer layer) in owner._layers.ToArray())
                 {
                     if (!owner._frames.Any(frame => frame._layers.Exists(item => ReferenceEquals(item.Key, key))))
                     {
@@ -276,6 +310,22 @@ internal sealed class UiImageLayerRenderer : IDisposable
         }
 
         private readonly record struct Layer(object Key, int Index, Rect2D Clip, UiImageLayerFrame? Images);
+
+        private sealed class Step(PreparedDrawingFrame2D? scene, PreparedDraw2D? images)
+        {
+            internal PreparedDrawingFrame2D? Scene { get; set; } = scene;
+
+            internal PreparedDraw2D? Images { get; set; } = images;
+
+            internal bool Recorded { get; private set; }
+
+            internal void Record(IGraphicsCommandBuffer commands)
+            {
+                Recorded = true;
+                Scene?.Record(commands);
+                Images?.Record(commands);
+            }
+        }
     }
 
     private sealed class Segment : IDisposable
@@ -284,12 +334,12 @@ internal sealed class UiImageLayerRenderer : IDisposable
         private readonly List<(DrawingNodeId2D Node, DrawingScenePlacementCache2D Cache)> _nodes = [];
         private readonly DrawingSceneEntry2D[] _single = new DrawingSceneEntry2D[1];
 
-        internal Segment(GraphicsPipelineSession session)
+        internal Segment(IGraphicDevice device)
         {
-            Renderer = new DrawingPipelineBuilder2D().CacheComponentSelection().Use(DrawingPipelineComponents2D.GpuScanline).UsePreparedContent().Build(session);
+            Renderer = new(device, DrawingCommandRenderers2D.CreateDefault());
         }
 
-        internal DrawingRenderer2D Renderer { get; }
+        internal Renderer2D Renderer { get; }
 
         internal List<DrawingSceneEntry2D> Entries { get; } = [];
 
@@ -336,11 +386,5 @@ internal sealed class UiImageLayerRenderer : IDisposable
             HasContent = true;
             return _scene.Borrow();
         }
-    }
-
-    private sealed class Definition : IGraphicsPipelineDefinition<(Frame Frame, DrawingTarget2D Target)>
-    {
-        public void AppendTo(GraphicsPipelineBuilder builder, (Frame Frame, DrawingTarget2D Target) input, CancellationToken cancellationToken = default)
-            => input.Frame.AppendTo(builder, input.Target, cancellationToken);
     }
 }

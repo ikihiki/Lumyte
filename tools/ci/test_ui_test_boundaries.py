@@ -43,6 +43,18 @@ class UiTestBoundaryTests(unittest.TestCase):
         for path in (folder / 'Cpu').glob('*.cs'):
             self.assertNotIn('.Commands', path.read_text(), str(path))
 
+    def test_image_layer_composition_uses_direct_drawing(self):
+        folder = ROOT / 'src/UI/Lumyte.UI.Application'
+        source = (folder / 'UiImageLayerRenderer.cs').read_text()
+        self.assertIn('DirectDrawingImageCompositor2D', source)
+        for forbidden in ('GraphicsPipelineSession', 'DrawingPipelineBuilder2D',
+                          'DrawingPipelineResources2D', 'Drawing2D.RenderGraph', 'Graphics.Pipelines'):
+            self.assertNotIn(forbidden, source)
+        refs = [item.attrib['Include'] for item in ET.parse(folder / 'Lumyte.UI.Application.csproj').iter('ProjectReference')]
+        self.assertFalse(any('Drawing2D.RenderGraph' in target for target in refs))
+        for path in folder.glob('*.cs'):
+            self.assertNotIn('using Lumyte.Graphics.Pipelines;', path.read_text(), str(path))
+
     def test_webview_helper_is_staged_only_for_integration(self):
         path = UI / 'Lumyte.UI.WebView.Tests/Lumyte.UI.WebView.Tests.props'
         target = next(item for item in ET.parse(path).iter('Target')

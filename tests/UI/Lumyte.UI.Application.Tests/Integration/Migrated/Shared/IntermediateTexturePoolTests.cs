@@ -1,5 +1,4 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.UI.Application.Tests;
 
@@ -91,17 +90,6 @@ public sealed partial class IntermediateTexturePoolTests
             }
 
             cleanup();
-        }
-    }
-
-    private sealed class PreviewDefinition(bool insideQueue) : IGraphicsPipelineDefinition<int>
-    {
-        public void AppendTo(GraphicsPipelineBuilder builder, int input, CancellationToken cancellationToken = default)
-        {
-            if (!insideQueue)
-            {
-                throw new ArithmeticException("declare");
-            }
         }
     }
 

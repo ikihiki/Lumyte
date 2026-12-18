@@ -1,5 +1,4 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.UI.Application.Tests;
@@ -202,8 +201,8 @@ public sealed partial class FrameTests
         fixture.Record();
         var queue = new RetainedFrameFixture.FailingQueue();
         Assert.Throws<ArithmeticException>(() => fixture.Frame.Submit(queue, new() { CommandBuffers = [fixture.Commands] }));
-        Assert.Equal(GraphicsSubmissionState.Unknown, fixture.Frame.CompositionState);
-        Assert.Equal(GraphicsSubmissionState.NotSubmitted, fixture.Frame.PreviewState);
+        Assert.Equal(UiSubmissionState.Unknown, fixture.Frame.CompositionState);
+        Assert.Equal(UiSubmissionState.NotSubmitted, fixture.Frame.PreviewState);
         await fixture.Frame.DrainAsync();
         Assert.Throws<InvalidOperationException>(fixture.Frame.Dispose);
         Assert.Empty(fixture.Publications);

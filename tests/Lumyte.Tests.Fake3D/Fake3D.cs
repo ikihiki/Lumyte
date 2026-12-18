@@ -19,9 +19,18 @@ public sealed class Fake3D : IGraphicDevice, IDisposable
     /// <summary>Initializes a new instance of the <see cref="Fake3D"/> class with explicit lifetime-only semaphore support.</summary>
     /// <param name="recordSemaphoreOwnership">Allow lifetime-only semaphore records without simulating signal/wait scheduling.</param>
     public Fake3D(bool recordSemaphoreOwnership)
+        : this(recordSemaphoreOwnership, static queue => queue)
     {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="Fake3D"/> class with an injectable recording queue boundary.</summary>
+    /// <param name="recordSemaphoreOwnership">Whether to record semaphore lifetimes without executing scheduling.</param>
+    /// <param name="queueFactory">Wraps the recording queue to inject completion gates or submission failures.</param>
+    public Fake3D(bool recordSemaphoreOwnership, Func<IGraphicsQueue, IGraphicsQueue> queueFactory)
+    {
+        ArgumentNullException.ThrowIfNull(queueFactory);
         _recordSemaphoreOwnership = recordSemaphoreOwnership;
-        Queue = new CpuQueue(this);
+        Queue = queueFactory(new CpuQueue(this)) ?? throw new InvalidOperationException("A recording queue wrapper cannot return null.");
     }
 
     /// <inheritdoc/>
