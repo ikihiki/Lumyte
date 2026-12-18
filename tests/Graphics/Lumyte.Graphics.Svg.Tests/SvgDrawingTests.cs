@@ -18,7 +18,7 @@ public sealed class SvgDrawingTests
         canvas.Begin();
         canvas.Translate(new(4, 4));
         svg.Draw(canvas);
-        FillPathCommand2D command = Assert.IsType<FillPathCommand2D>(Assert.Single(canvas.End().Commands));
+        FillPathCommand2D command = Assert.IsType<FillPathCommand2D>(Assert.Single(canvas.End().ObservedCommands()));
         Assert.Equal(new Vector2(16), svg.Size);
         Assert.Equal(new Rect2D(4, 4, 20, 20), command.Path.ControlBounds);
         Assert.Equal(new SRgba<float>(1, 0, 0, 1), Assert.IsType<SolidPaintNode2D>(command.Paint.Root).Color);
@@ -40,7 +40,7 @@ public sealed class SvgDrawingTests
         svg.Draw(canvas);
         canvas.FillRect(new(20, 20, 2, 2), new SRgba<float>(0, 1, 0, 1));
         svg.Draw(canvas);
-        DrawingCommand2D[] commands = canvas.End().Commands.ToArray();
+        DrawingCommand2D[] commands = canvas.End().ObservedCommands().ToArray();
         Assert.Equal(3, commands.Length);
         Assert.IsType<FillPathCommand2D>(commands[0]);
         FillRectCommand2D overlay = Assert.IsType<FillRectCommand2D>(commands[1]);

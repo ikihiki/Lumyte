@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
+import { drawingStartupTimeoutMs } from './browser-wait.mjs';
 
 const cases = [
     ['rect', 'width', '256'],
@@ -99,7 +100,7 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
         assert.match(original, /canvas\./);
         if (!codeOnly) {
             await evaluate("document.querySelector('.pg-reset').click()");
-            await wait(idle, slug + ' start');
+            await wait(idle, slug + ' start', '', { timeoutMs: drawingStartupTimeoutMs });
         }
         const before = codeOnly ? null : await screenshot();
         await evaluate(`(() => {

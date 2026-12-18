@@ -183,6 +183,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Lumyte.Tests.Fake2D/Lumyte.Tests.Fake2D.csproj" />
+    <Project Path="tests/Lumyte.Tests.Fake2D.Tests/Lumyte.Tests.Fake2D.Tests.csproj" />
     <Project Path="tests/Lumyte.Tests.Fake3D/Lumyte.Tests.Fake3D.csproj" />
   </Folder>
   <Folder Name="/tests/Platform/">
