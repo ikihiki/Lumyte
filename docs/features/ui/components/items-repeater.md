@@ -2,9 +2,9 @@
 
 項目を同じ形式で繰り返し表示します。
 
-## 項目の表示
+## Playground
 
-`itemTemplate` で各項目の表示を揃えます。
+`itemTemplate` で各項目の表示を揃えます。`orientation` で項目の並ぶ方向を変えられます。
 
 <!-- lumyte:example id=try-items-repeater kind=drawing2d -->
 ```csharp
@@ -26,10 +26,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible initial drawing.");
 }
 ```
-
-## Playground
-
-`orientation` で項目の並ぶ方向を変えられます。
 
 ## 見本の補足
 

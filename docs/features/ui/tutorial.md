@@ -15,25 +15,18 @@ return UiPreview.WithText(settings.Build);
 <!-- lumyte:verify -->
 ```csharp
 if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
-example.MovePointer(new(30, 51));
-example.Click();
-if (example.Record().Count == 0 || example.Snapshot.Revision != 1) throw new InvalidOperationException("Expected click 1: settings-tour.");
-example.MovePointer(new(240, 115));
-example.Click();
-if (example.Record().Count == 0 || example.Snapshot.Revision != 2) throw new InvalidOperationException("Expected click 2: settings-tour.");
-example.MovePointer(new(55, 149));
-example.Click();
-if (example.Record().Count == 0 || example.Snapshot.Revision != 3) throw new InvalidOperationException("Expected click 3: settings-tour.");
-example.MovePointer(new(212, 119));
-example.Click();
-if (example.Record().Count == 0 || example.Snapshot.Revision != 4) throw new InvalidOperationException("Expected click 4: settings-tour.");
-example.MovePointer(new(212, 149));
-example.Click();
-if (example.Record().Count == 0 || example.Snapshot.Revision != 5) throw new InvalidOperationException("Expected click 5: settings-tour.");
+// Review, return, discard, then edit again and confirm the save.
+foreach (var point in new System.Numerics.Vector2[] { new(32, 51), new(240, 115), new(55, 150), new(212, 119), new(212, 150), new(270, 115), new(55, 150), new(58, 119) })
+{
+    example.MovePointer(point);
+    example.Click();
+    if (example.Record().Count == 0) throw new InvalidOperationException("Missing drawing after input.");
+}
+if (example.Snapshot.Revision != 8) throw new InvalidOperationException("Not all controls responded.");
 ```
 
 この画面は[最終回の SettingsScreen](tutorial/launch.md#画面と状態を共有する)です。設定はメモリー内にだけ残ります。
-各回のコードは前回の続きですが、実行は独立しています。途中から試すときも入力や準備は不要です。
+第 8 回ではこの完成版で確認と保存を試し、第 9 回では同じ画面を独立したアプリとして起動します。
 
 ## 作る順番
 

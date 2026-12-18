@@ -2,23 +2,9 @@
 
 音量などを連続した範囲から選びます。
 
-<!-- lumyte:example id=look-basic kind=drawing2d -->
-```csharp
-using Lumyte.Mathematics.Colors;
-using Lumyte.UI;
-using static Lumyte.UI.Compose;
+## Playground
 
-return UiPreview.Show(() =>
-    Slider(value: 0.65,width: 210,height: 24,automationName: "音量",with: [Align.Center()],style: new Lumyte.UI.Controls.SliderStyle { TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), ThumbColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1) }));
-```
-
-<!-- lumyte:verify -->
-```csharp
-if (example.Record().Count == 0)
-{
-    throw new InvalidOperationException("Expected a visible control.");
-}
-```
+`step` でつまみの刻み幅を試せます。縦向きにするには、`orientation` を `Vertical`、`width` を `24`、`height` を `112` に変えてください。
 
 ## 位置
 
@@ -100,32 +86,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible control.");
 }
 ```
-
-## 縦向き
-
-`orientation` で操作の向きを変えます。
-
-<!-- lumyte:example id=look-vertical kind=drawing2d -->
-```csharp
-using Lumyte.Mathematics.Colors;
-using Lumyte.UI;
-using static Lumyte.UI.Compose;
-
-return UiPreview.Show(() =>
-    Slider(orientation: UiOrientation.Vertical,value: 0.65,width: 24,height: 112,automationName: "音量",with: [Align.Center()],style: new Lumyte.UI.Controls.SliderStyle { TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), ThumbColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1) }));
-```
-
-<!-- lumyte:verify -->
-```csharp
-if (example.Record().Count == 0)
-{
-    throw new InvalidOperationException("Expected a visible control.");
-}
-```
-
-## Playground
-
-`step` でつまみの刻み幅を試せます。
 
 ## テーマ・スタイルのリファレンス
 
@@ -258,38 +218,7 @@ if (example.Snapshot.Revision == 0 || example.Record().Count == 0)
 
 ## 刻み幅を指定する
 
-1から5までの整数だけを選べます。
-
-<!-- lumyte:example id=steps kind=drawing2d -->
-```csharp
-using Lumyte.Signals;
-using Lumyte.UI;
-using static Lumyte.UI.Compose;
-
-var volume = Signal.Create(2d);
-
-return UiPreview.WithText(font =>
-    Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: $"速度 {volume.Value} 倍"),
-        Slider(min: 1, max: 5, step: 1, value: volume.Value,
-            onChanged: v => volume.Value = v, automationName: "速度",
-            width: 240, height: 32)
-    ]);
-```
-
-<!-- lumyte:verify -->
-```csharp
-if (example.Record().Count == 0)
-{
-    throw new InvalidOperationException("Expected a visible initial drawing.");
-}
-example.MovePointer(new(180, 62));
-example.Click();
-if (example.Snapshot.Revision == 0 || example.Record().Count == 0)
-{
-    throw new InvalidOperationException("Expected the control to handle the click and render.");
-}
-```
+音量の例では `step: 5` で 5 ポイント刻みにしています。[Slider の Playground](slider.md#playground) で `min` を 1、`max` を 5、`step` を 1、`value` を 2 にすると、1 から 5 までの整数だけを選べます。
 
 ## 値を確定した回数を数える
 

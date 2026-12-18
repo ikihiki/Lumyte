@@ -8,7 +8,7 @@
 - **ゲーム（WebGPU）**：[コインランを遊ぶ](features/game/README.md) ／ [移動を調整する](features/game/movement.md)
 - **描画（WebGPU）**：[図形](features/graphics/drawing2d/shapes.md) ／ [色とサイズを比較](features/graphics/drawing2d/paint.md) ／ [動きを比較](features/animation/easing.md)
 - **計算だけで試す（WebGPU 不要）**：[当たり判定](features/game/collection.md) ／ [ポーズの仕組み](features/game/worlds.md) ／ [スコアと通知](features/signals/README.md) ／ [キー割り当て](features/input/README.md)
-- **音と独立アプリ**：[コイン音](features/audio/lessons/first.md)は Web Audio、[別画面の地図アプリ](features/maps/browser.md)は WebGPU を使います。
+- **音を鳴らす**：[コイン音](features/audio/lessons/first.md)を 1 回鳴らして、[一時停止と停止](features/audio/lessons/transport.md)の違いを試します（Web Audio）。
 - **SVG・地図の Playground（WebGPU 不要）**：[SVG の倍率と回転](features/graphics/drawing2d/svg.md) ／ [道路の幅と配色](features/graphics/drawing2d/map.md) ／ [MapView の移動とズーム](features/ui/map-view.md)
 - **手元で試す**：[設定の永続化](features/resources/settings.md) ／ [東京駅周辺の地図](features/maps/openfreemap.md)
 
@@ -82,8 +82,7 @@
 
 ## UI の操作と組み合わせ（WebGPU）
 
-- 状態と操作：[保存と二重送信の防止](features/ui/concepts/state.md) ／ [通知と選択](features/ui/controls.md) ／ [音量と値の確定](features/ui/numeric.md)
-- 設定画面：[スイッチ](features/ui/controls.md) ／ [スライダー](features/ui/numeric.md) ／ [進捗バー](features/ui/media.md)
+- 状態と操作：[保存と二重送信の防止](features/ui/concepts/state.md) ／ [通知と選択](features/ui/controls.md) ／ [音量と値の確定](features/ui/numeric.md) ／ [進捗バー](features/ui/media.md)
 - 一覧：[色を選ぶ](features/ui/collections.md) ／ [スクロール](features/ui/scroll.md) ／ [1万行の仮想化](features/ui/virtualization.md)
 - データ表示：[階層を開く](features/ui/tree-view.md) ／ [列を揃える](features/ui/data-grid.md) ／ [チャートの欠測と範囲共有](features/ui/charts/line-chart.md) ／ [軸と凡例](features/ui/components/line-chart.md#example-axes-and-legend) ／ [観測点の値表示](features/ui/components/line-chart.md#example-inspect-point)
 - 表示の切り替え：[タブ](features/ui/tabs.md) ／ [メニュー](features/ui/menus.md) ／ [通知](features/ui/dialogs.md)
@@ -113,10 +112,10 @@ Wasmに対応したブラウザーを使います。WebGPUにはHTTPSまたはlo
 - [ページ移動を実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/navigation-browser/index.html)：ホームから詳細へ移動（[説明とコード](features/ui/navigation-browser.md)）
 - [ページとDIを実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/pages-browser/index.html)：共有する値と画面の寿命（[説明とコード](features/ui/pages-browser.md)）
 - [画面遷移を実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html)：[順次切り替え](../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html?sequential)・[共有要素の移動](../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html?same-content)と0.5秒ずつ進めて比較（[説明とコード](features/ui/transitions-browser.md)）
-- [地図を実行](../samples/Lumyte.Documentation.Runner/wwwroot/maps/browser/index.html)：同梱データを表示（[2D 描画](features/graphics/drawing2d/map.md) ／ [UI と操作](features/ui/map-view.md) ／ [実行コード](features/maps/browser.md#実行コード)）
+- [地図のタイルを切り替える](../samples/Lumyte.Documentation.Runner/wwwroot/maps/browser/index.html)：ズームによって表示される範囲の違いを調べる（[課題とコード](features/maps/browser.md)）
 - [GPUの機能を実行](../samples/Lumyte.Documentation.Runner/wwwroot/graphics/browser/index.html)：対応機能と制限値を確認（[説明とコード](features/graphics/browser.md)）
 - [文字の配置を実行](../samples/Lumyte.Documentation.Runner/wwwroot/graphics/text-browser/index.html)：付属フォントを使って描画（[説明とコード](features/graphics/text-browser.md)）
-- [音声を実行](../samples/Lumyte.Documentation.Runner/wwwroot/audio/browser/index.html)：再生・停止を試す（[説明とコード](features/audio/browser.md)）
+- [Web Audio の自動検証](../samples/Lumyte.Documentation.Runner/wwwroot/audio/browser/index.html)：自然終了・ループ・所有権の検査（[検証内容](features/audio/browser.md#手元での実行と検証)）
 - [音声と実行基盤を実行](../samples/Lumyte.Documentation.Runner/wwwroot/audio/execution-browser/index.html)：処理の完了を確認（[説明とコード](features/audio/execution-browser.md)）
 
 ## 手元の環境が必要な例

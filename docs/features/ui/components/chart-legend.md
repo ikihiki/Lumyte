@@ -2,7 +2,7 @@
 
 系列の色・名前と、線や点の記号を表示します。
 
-## 線と点の記号
+## Playground
 
 `showLines` と `showMarkers` で記号を選びます。項目は幅に応じて折り返します。
 
@@ -34,10 +34,6 @@ if (example.Record().Count == 0)
 ## 状態とイベント
 
 データを変更するイベントは持ちません。表示したい系列をseriesへ渡します。
-
-## Playground
-
-`showLines` と `showMarkers` で記号を選びます。項目は幅に応じて折り返します。
 
 ## 主なプロパティ
 

@@ -1,6 +1,6 @@
 # Audio：OpenAL
 
-[ブラウザー版を実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/audio/browser/index.html) ／ [Audio：ブラウザーで再生する](browser.md)
+[ブラウザーで効果音を試す](lessons/first.md) ／ [Audio：ブラウザーで再生する](browser.md)
 
 ブラウザー版はWeb Audioで再生、一時停止、ループ、終了を確認します。下のローカル版とは実行環境が異なります。
 

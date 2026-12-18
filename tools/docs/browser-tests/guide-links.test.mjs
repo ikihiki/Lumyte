@@ -9,22 +9,24 @@ async function fixture(t, linked) {
     const root = await mkdtemp(join(tmpdir(), 'lumyte-guide-links-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const guide = 'guides/ui/charts/virtual-data/index.html';
+    const link = linked ? '<a href="../guides/ui/charts/virtual-data/index.html#example-virtual-line">Virtual data</a>' : '';
     const pages = {
-        'samples/index.html': '<article><h1>Samples</h1>' + (linked ? '<a href="../guides/ui/charts/virtual-data/index.html#example-virtual-line">Virtual data</a>' : '') + '</article>',
-        [guide]: '<article><div id="example-virtual-line" data-example-src="/interactive/index.html?example=virtual-line"></div></article>',
-        'guides/graphics/index.html': '<article><a href="drawing2d/svg/index.html">SVG</a><a href="drawing2d/map/index.html">Map</a></article>',
-        'guides/graphics/drawing2d/svg/index.html': '<article>SVG</article>',
-        'guides/graphics/drawing2d/map/index.html': '<article><a href="/interactive/maps/browser/index.html">Map</a></article>',
-        'guides/ui/index.html': '<article><a href="map-view/index.html">MapView</a></article>',
-        'guides/ui/map-view/index.html': '<article><a href="/interactive/maps/browser/index.html">MapView</a></article>',
+        'samples/index.html': '<h1>Samples</h1>' + link,
+        [guide]: '<div id="example-virtual-line" data-example-src="/interactive/index.html?example=virtual-line"></div>',
+        'guides/graphics/index.html': '<a href="drawing2d/svg/index.html">SVG</a><a href="drawing2d/map/index.html">Map</a>',
+        'guides/graphics/drawing2d/svg/index.html': 'SVG',
+        'guides/graphics/drawing2d/map/index.html': '<a href="/guides/maps/browser/">Tiles</a>',
+        'guides/ui/index.html': '<a href="map-view/index.html">MapView</a>',
+        'guides/ui/map-view/index.html': '<a href="/guides/maps/browser/">Tiles</a>',
+        'guides/maps/browser/index.html': '<a href="/interactive/maps/browser/index.html">WebGPU</a>',
     };
-    await mkdir(join(root, 'interactive/maps/browser'), { recursive: true });
-    await writeFile(join(root, 'interactive/maps/browser/index.html'), '<main>Map application</main>');
-    for (const [file, html] of Object.entries(pages)) {
-        await mkdir(join(root, file, '..'), { recursive: true });
-        await writeFile(join(root, file), html);
+    for (const [path, content] of Object.entries(pages)) {
+        await mkdir(join(root, path, '..'), { recursive: true });
+        await writeFile(join(root, path), '<article>' + content + '</article>');
     }
-    await writeFile(join(root, 'index.json'), JSON.stringify(Object.fromEntries(Object.keys(pages).map(file => [file, {}]))));
+    await mkdir(join(root, 'interactive/maps/browser'), { recursive: true });
+    await writeFile(join(root, 'interactive/maps/browser/index.html'), 'WebGPU');
+    await writeFile(join(root, 'index.json'), JSON.stringify(pages));
     return root;
 }
 

@@ -2,9 +2,9 @@
 
 保存と印刷のように複数の命令を並べます。
 
-## 項目
+## Playground
 
-`MenuItem` の `key` で各項目を区別します。
+`MenuItem` の `key` で各項目を区別します。`width` でメニューの幅を変えられます。
 
 <!-- lumyte:example id=look-menu kind=drawing2d -->
 ```csharp
@@ -25,10 +25,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible control.");
 }
 ```
-
-## Playground
-
-`width` でメニューの幅を変えられます。
 
 ## テーマ・スタイルのリファレンス
 

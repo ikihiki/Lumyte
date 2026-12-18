@@ -522,7 +522,7 @@ article :is(.lesson-hint, .lesson-answer, .lesson-source)[open] { padding-bottom
     article :is(.lesson-hint, .lesson-answer, .lesson-source) { padding-inline: .5rem; }
 }
 
-.drawing-story { scroll-margin-top: 100px; }
+.drawing-story, .component-story { scroll-margin-top: 100px; }
 .pg-context { color: var(--docs-muted); font-size: 12px; padding: 8px 14px; margin: 0; }
 article .drawing-grid[hidden], .drawing-grid li[hidden] { display: none; }
 article .drawing-grid {

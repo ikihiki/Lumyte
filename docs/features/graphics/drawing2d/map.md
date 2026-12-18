@@ -59,10 +59,6 @@ if (withOutline < 5 || example.Record().Count >= withOutline) throw new InvalidO
 
 `PreviewMap` は同梱の MVT を読み込み、最初のタイルが揃ってから表示する教材用のヘルパーです。表示には C# が記録した塗りと線を使います。外部サービスのキーも WebGPU も不要です。
 
-**[同梱の地図を開く](../../../../samples/Lumyte.Documentation.Runner/wwwroot/maps/browser/index.html)**（WebGPU） ／ [デスクトップで起動する](../../maps/README.md#ローカルfixture)
-
-曲がった道路の縁と、中央に穴のある建物を探してください。実在の地図や外部サービスのキーは不要です。
-
 ## 1 本の道路に 2 本の線を引く理由
 
 [同梱のベクトルタイル](../../maps/fixture.md)は、水域・建物の輪郭と道路の中心線を持っています。形にどの色を付け、どの順に描くかを決めるのがスタイルです。
@@ -86,6 +82,7 @@ if (withOutline < 5 || example.Record().Count >= withOutline) throw new InvalidO
 
 ## 次に試す
 
+- [ズームごとに読み込むタイルを切り替える](../../maps/browser.md) ／ [デスクトップで起動する](../../maps/README.md#ローカルfixture)
 - [UI に地図を置く](../../ui/map-view.md) — 表示領域と入力を部品に任せます。
 - [東京駅周辺の実地図に切り替える](../../maps/openfreemap.md) — 同梱のデータから外部のタイルに切り替えます。
 - [タイル単位で描画を再利用する](../../../../src/Maps/Lumyte.Maps/README.md) — 表示する画像の準備と返却を調べます。

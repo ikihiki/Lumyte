@@ -2,9 +2,9 @@
 
 限られた幅を子に分けます。
 
-## 幅の配分
+## Playground
 
-`Flex.Expanded()` で残り幅を割り当てます。
+`Flex.Expanded()` で残り幅を割り当てます。`spacing` で項目の間隔を変えます。
 
 <!-- lumyte:example id=try-flex kind=drawing2d -->
 ```csharp
@@ -25,10 +25,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible initial drawing.");
 }
 ```
-
-## Playground
-
-`spacing` で項目の間隔を変えます。
 
 ## 見本の補足
 

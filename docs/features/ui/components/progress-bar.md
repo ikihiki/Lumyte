@@ -2,7 +2,7 @@
 
 完了量が分かる処理の進み具合を示します。
 
-## 進捗率
+## Playground
 
 `value` で完了した割合を示します。
 
@@ -27,10 +27,6 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible control.");
 }
 ```
-
-## Playground
-
-`value` で上のバーの長さを変えます。
 
 ## テーマ・スタイルのリファレンス
 

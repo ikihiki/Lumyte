@@ -1,24 +1,20 @@
 # Audio：ブラウザーで再生する
 
-Web Audioで再生、一時停止、ループ、終了を確認します。
-
-**[ブラウザーで実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/audio/browser/index.html)**（Web Audio対応）
+Web Audio で音を出すには、ブラウザーの再生許可と出力デバイスの準備が必要です。
 
 ## 効果音を鳴らす
 
-1. 端末の音量を下げて「再生」を押します。音源は同梱の C# で生成する短いテスト音です。
-2. 「ループ」を選び、もう一度再生します。音量を変えてから「一時停止」→「再生」で続きに戻ります。「停止」は先頭に戻ります。
-3. 「自動検証」はプレイヤーとは別です。再生・停止・自然終了の契約を検査し、結果を表示します。
+[コイン音の Playground](lessons/first.md)で「実行」を押し、端末の音量を下げてから「再生」を押します。WebGPU は不要です。
+
+- 途中から続きを聴くには [一時停止と停止](lessons/transport.md) を比べます。
+- BGM を繰り返すには [ループ](lessons/loop.md) をオンにして、[音量](lessons/gain.md) を調整します。
 
 `CreateClip` は音のデータを用意し、`CreateVoice` が再生位置や音量を持ちます。効果音を重ねるなら同じクリップから複数のボイスを作ります。BGM をループするときは毎フレーム `Play` を呼ぶのではなく、ボイスの `Loop` を設定します。終了時にはボイス、クリップ、デバイスの順に解放します。
 
 [ゲームで取得を判定する](../game/collection.md) ／ [音量を保存する](../resources/settings.md) ／ [処理を別の実行基盤へ渡す](execution-browser.md) ／ [OpenAL で鳴らす](openal.md)
 
-音声の開始には利用者の操作が必要です。ブラウザーが再生を許可するまで自動では鳴らしません。
-
 ## 音が出ないとき
 
-- 「実行」はプレイヤーを準備する操作です。音量を下げてから、プレイヤー内の再生ボタンを押します。WebGPU は不要です。
 - 出力が `Suspended` のときは、クリックから `ResumeOutputAsync` を開始します。音源のダウンロードなどを先に待つと、ユーザー操作として扱われないことがあります。モジュールの準備は先に済ませます。
 - 位置が進む場合は、タブのミュート、端末の出力先、[3 段階の音量](lessons/mixer.md) を確認します。`Unavailable` なら [出力を作り直します](recovery.md)。
 
@@ -28,9 +24,9 @@ Web Audioで再生、一時停止、ループ、終了を確認します。
 
 PCM は Clip 作成時に Web Audio の AudioBuffer へコピーされます。再開や [再生位置の変更](lessons/seek.md) ではブラウザー側の再生ノードが置き換わりますが、アプリが Voice を作り直す必要はありません。
 
-ページ内で試す：[最初のコイン音](lessons/first.md) ／ [繰り返し再生](lessons/loop.md) ／ [2 曲の切り替え](lessons/crossfade.md)
-
 ## 手元での実行と検証
+
+[Web Audio の自動検証を開く](../../../samples/Lumyte.Documentation.Runner/wwwroot/audio/browser/index.html)と、短いテスト音で再生・終了・ループなどの契約を確認できます。音量を下げてから開始ボタンを押してください。
 
 ## 実行環境と操作
 
@@ -73,49 +69,6 @@ internal static partial class Program
 {
     private static WebAudioDevice? _device;
     private static string _report = string.Empty;
-    private static IAudioClip? _clip;
-    private static IAudioVoice? _voice;
-
-    [JSExport]
-    internal static async Task<string> ControlAsync(string action, double gain, bool loop)
-    {
-        WebAudioDevice device = _device ??= await WebAudioDevice.CreateAsync("./lumyte-audio.js", 2);
-        if (action == "play")
-        {
-            await device.ResumeOutputAsync();
-            _clip ??= device.CreateClip(new(48000, 1), AudioExercise.Tone(24000));
-            _voice ??= device.CreateVoice(_clip);
-        }
-
-        if (_voice is null)
-        {
-            return "Stopped";
-        }
-
-        device.Update();
-        if (action != "status")
-        {
-            _voice.Gain = (float)gain;
-            _voice.Loop = loop;
-            switch (action)
-            {
-                case "play": _voice.Play(); break;
-                case "pause" when _voice.State == AudioPlaybackState.Playing: _voice.Pause(); break;
-                case "stop": _voice.Stop(); break;
-            }
-        }
-
-        device.Update();
-        return _voice.State.ToString();
-    }
-
-    private static void ClosePlayer()
-    {
-        _voice?.Dispose();
-        _voice = null;
-        _clip?.Dispose();
-        _clip = null;
-    }
 
     [JSExport]
     internal static string GetReport() => _report;
@@ -124,7 +77,6 @@ internal static partial class Program
     internal static async Task RunAsync()
     {
         WebAudioDevice device = _device ??= await WebAudioDevice.CreateAsync("./lumyte-audio.js", 2);
-        ClosePlayer();
         try
         {
             await device.ResumeOutputAsync();

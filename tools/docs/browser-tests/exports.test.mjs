@@ -49,14 +49,21 @@ test('chart components are grouped and linked from all reference entry points', 
     }
 });
 
-test('chart playgrounds follow the examples and precede properties like other components', async () => {
+test('chart playgrounds own the first example and precede property references', async () => {
     for (const slug of ['line-chart', 'scatter-chart', 'chart-scale', 'line-plot', 'scatter-plot', 'chart-legend']) {
         const source = await readFile(new URL(`docs/features/ui/components/${slug}.md`, root), 'utf8');
         const headings = [...source.matchAll(/^## (.+)$/gmu)].map(match => match[1]);
         const index = headings.indexOf('Playground');
-        assert.ok(index >= 0, slug);
-        assert.equal(headings[index + 1], '主なプロパティ', slug);
-        assert.ok(source.lastIndexOf('<!-- lumyte:example') < source.indexOf('## Playground'), slug);
+        assert.equal(index, 0, slug);
+        assert.ok(headings.indexOf('主なプロパティ') > index, slug);
+        const playground = source.split(/^## /gmu)[1];
+        assert.equal(playground.match(/<!-- lumyte:example /gu)?.length, 1, slug);
+        assert.ok(playground.includes('kind=drawing2d -->'), slug);
+        if (slug === 'line-chart') {
+            for (const id of ['axes-and-legend', 'inspect-point']) {
+                assert.ok(source.includes('<!-- lumyte:example id=' + id + ' kind=drawing2d -->'), id);
+            }
+        }
     }
 });
 
