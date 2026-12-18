@@ -8,6 +8,11 @@ internal sealed class CpuSubmission(CpuGraphicsDevice owner) : CpuResource(owner
     {
         get
         {
+            if (Disposed)
+            {
+                return SubmissionStatus.Disposed;
+            }
+
             Check();
             return SubmissionStatus.Completed;
         }

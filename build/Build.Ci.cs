@@ -78,8 +78,8 @@ internal sealed partial class Build
 
             return OperatingSystem.IsLinux() && name is "Lumyte.Graphics.Tests.Gpu"
                 or "Lumyte.Graphics.Hosting.Tests.Gpu" or "Lumyte.Graphics.Drawing.Tests.Gpu"
-                or "Lumyte.Maps.Session.Tests.Gpu" or "Lumyte.Graphics.Svg.Tests.Gpu"
-                or "Lumyte.Graphics.Wgpu.Tests.Gpu" or "Lumyte.UI.Application.Tests.Gpu";
+                or "Lumyte.Graphics.Drawing.Conformance.Tests.Gpu"
+                or "Lumyte.Graphics.Wgpu.Tests.Gpu";
         }
 
         bool linuxX64 = OperatingSystem.IsLinux()

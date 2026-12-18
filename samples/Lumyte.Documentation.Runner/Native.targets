@@ -78,7 +78,6 @@
     <SlangShader Include="Assets/ui-contracts/Shaders/present-fragment.slang" ResourceName="Lumyte.UI.Sample.present-fragment" Stage="fragment" />
     <InternalsVisibleTo Include="Lumyte.UI.EndToEnd.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Tests" />
-    <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Gpu" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests" />
     <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests.Integration" />
