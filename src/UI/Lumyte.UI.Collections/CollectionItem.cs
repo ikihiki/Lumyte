@@ -11,6 +11,8 @@ internal sealed class CollectionItem : Widget
         Content = CreateChildren(1);
     }
 
+    internal CollectionItemStyle? Style { get; init; }
+
     internal WidgetChildren Content { get; }
 
     internal bool PassiveRow { get; set; }

@@ -20,10 +20,10 @@ public sealed partial class ColorAdmissionTests
             var bad = new SRgba<float>(channels[0], channels[1], channels[2], channels[3]);
             ImeCandidateStyle original = ImeCandidateStyle.Default;
             SRgba<float> good = new(0, 0, 0, 1);
-            Assert.Throws<ArgumentOutOfRangeException>(() => new ImeCandidateStyle(bad, good, good, good));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new ImeCandidateStyle(good, bad, good, good));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new ImeCandidateStyle(good, good, bad, good));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new ImeCandidateStyle(good, good, good, bad));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ImeCandidateStyle { Background = bad, Foreground = good, SelectedBackground = good, SelectedForeground = good });
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ImeCandidateStyle { Background = good, Foreground = bad, SelectedBackground = good, SelectedForeground = good });
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ImeCandidateStyle { Background = good, Foreground = good, SelectedBackground = bad, SelectedForeground = good });
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ImeCandidateStyle { Background = good, Foreground = good, SelectedBackground = good, SelectedForeground = bad });
             Assert.Throws<ArgumentOutOfRangeException>(() => original with { Background = bad });
             Assert.Throws<ArgumentOutOfRangeException>(() => original with { Foreground = bad });
             Assert.Throws<ArgumentOutOfRangeException>(() => original with { SelectedBackground = bad });

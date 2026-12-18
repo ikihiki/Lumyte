@@ -56,9 +56,11 @@ public partial class ButtonElement : ButtonElementBase<ButtonWidget>
     {
         UiTheme theme = context.ReadContext(UiThemeContext.Theme, StandardThemes.Light);
         UiStyle scoped = context.ReadContext(UiStyleContext.Style, UiStyle.Empty, static (parent, local) => parent.Overlay(local));
-        ButtonStyle style = theme.Get(ButtonStyle.ThemeKey, ButtonStyle.Default).Overlay(scoped.Get(ButtonStyle.ThemeKey, ButtonStyle.Default)).Overlay(next.Style);
+        var resolver = new ThemeResolver(theme, scoped);
+        theme = resolver.ResolveTheme();
+        ButtonStyle style = theme.Get(ButtonStyle.ThemeKey, ButtonStyle.Default).Overlay(scoped.Get(ButtonStyle.ThemeKey, ButtonStyle.Default)).Overlay(next.Style).ResolveTokens(resolver);
         style.Validate();
-        if (ReferenceEquals(_theme, theme) && _style == style)
+        if (_theme.Colors == theme.Colors && _style == style)
         {
             return null;
         }

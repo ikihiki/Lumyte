@@ -200,6 +200,31 @@ if (example.Record().Count == 0)
 
 `width` と `fill` で幅や背景色を試せます。
 
+## テーマ・スタイルのリファレンス
+
+登録キー：`ButtonStyle.ThemeKey`。個別指定：`Button(style: new ButtonStyle { ... })`。
+
+| プロパティ | 型・制約 | 未指定時の標準解決値 | 役割・適用先 |
+| --- | --- | --- | --- |
+| `Background` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` | 通常背景。Filled以外でも明示すると塗りを描画 |
+| `BackgroundToken` | `ThemeToken<SRgba<float>>?` | `null`（参照指定なし） | `Background` を供給する参照。解決後は同じ制約を適用 |
+| `HoverBackground` | `SRgba<float>?`、各成分0〜1 | `Background` → `Colors.Primary` | 有効かつホバー中の背景 |
+| `HoverBackgroundToken` | `ThemeToken<SRgba<float>>?` | `null`（参照指定なし） | `HoverBackground` を供給する参照。解決後は同じ制約を適用 |
+| `PressedBackground` | `SRgba<float>?`、各成分0〜1 | `Background` → `Colors.Primary` | 有効かつ押下中の背景。ホバーより優先 |
+| `PressedBackgroundToken` | `ThemeToken<SRgba<float>>?` | `null`（参照指定なし） | `PressedBackground` を供給する参照。解決後は同じ制約を適用 |
+| `CornerRadius` | float?、有限・0以上 | `4` | 塗り・枠・フォーカス枠の角丸半径（論理単位） |
+| `CornerRadiusToken` | `ThemeToken<float>?` | `null`（参照指定なし） | `CornerRadius` を供給する参照。解決後は同じ制約を適用 |
+
+無効時の背景は `Colors.DisabledSurface`、通常の枠は `Colors.Outline`、無効時の枠は `Colors.OnDisabledSurface` です。これらの専用Styleプロパティはありません。
+
+`Button.Background()[...]` の明示指定（空も含む）は標準背景・枠を置き換えます。`variant`・`size` は直接引数です。子Textは文字設定を継承し、`OnPrimary` へ自動変更されません。
+
+表の値は未指定のまま解決した場合のフォールバックです。Styleオブジェクトの初期値は各項目とも `null`（継承）で、明示した0・透明色は継承ではありません。部品Styleはテーマ → 外側Style → 内側Style → 個別指定の順に重ねます。
+
+[テーマとStyleの解決順序](../styling/theme.md) ／ [文字設定の詳細](../styling/typography.md)
+
+同じ項目の固定値とToken参照を同じStyleへ指定した場合は固定値が優先されます。内側Styleの参照は外側の固定値を置き換えます。[トークンの定義と解決](../styling/theme.md#型付きテーマトークン)を参照してください。
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

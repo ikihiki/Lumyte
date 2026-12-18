@@ -4,7 +4,6 @@ namespace Lumyte.Audio.Benchmark.Tests;
 
 /// <summary>Correctness oracles for the exact benchmark bodies, not timing assertions.</summary>
 [Collection("Audio backend serial")]
-[Trait("Execution", "Integration")]
 public sealed partial class BackendAndExecutionTests
 {
     /// <summary>Serializes native contexts and generated static endpoint ownership within this test assembly.</summary>

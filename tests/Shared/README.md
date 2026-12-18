@@ -56,12 +56,17 @@ live in Graphics.Drawing.Conformance.Tests, alongside the GPU conformance suite.
 Maps.UI's virtual image worker also uses Drawing2D directly.
 
 `Lumyte.UI.Application` owns presentation and image-layer composition.
-`UiImageLayerRenderer` builds the 2D pipeline and appends `DrawingTarget2D` work;
-UI tests also exercise RenderTargetBinding2D/DrawingTargetInfo2D palette
-admission. These contracts require Drawing2D.RenderGraph, not only the command
-model in Drawing2D. Frame lifetime and preview submission tests use
-Graphics.Pipelines through the host's transitive references. Removing a direct
-test ProjectReference does not remove that production dependency.
+`UiImageLayerRenderer` prepares ordinary retained segments with `Renderer2D` and
+image batches with `DirectDrawingImageCompositor2D`, then records them in painter
+order into one direct command buffer. Its queue tracker distinguishes rejected,
+uncertain and accepted submissions without a Graphics.Pipelines session.
+Image pins and argument bindings remain alive until confirmed completion or
+explicit device retirement. No fake device execution is pixel evidence.
+
+The application still references `Resources.Graphics` for optional
+`GraphicsResourceRuntime` recovery. That resource subsystem retains a transitive
+RenderGraph dependency; it is separate from image-layer composition. Explicit
+RenderTargetBinding2D/DrawingTargetInfo2D admission tests remain Integration tests.
 
 UI application tests have no direct ProjectReference to Graphics.Pipelines,
 Graphics.Wgpu or Documentation.Runner. Wgpu was unused. Profiling tests

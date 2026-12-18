@@ -43,7 +43,7 @@ public sealed class ParleyUiTextLayoutProvider : IUiTextLayoutProvider
             throw new ArgumentOutOfRangeException(nameof(maximumWidth));
         }
 
-        return new Layout(document, _engine.CreateDetailedLayout(document.Text, Options(document.Text, maximumWidth, style)));
+        return new Layout(document, _engine.CreateDetailedLayout(document.Text, Options(document.Text, maximumWidth, style), style?.Foreground is { } color ? Lumyte.Graphics.Drawing2D.PaintGraph2D.Solid(color) : null));
     }
 
     private ParleyTextOptions2D Options(string text, float width, Lumyte.UI.Styling.TextStyle? style)

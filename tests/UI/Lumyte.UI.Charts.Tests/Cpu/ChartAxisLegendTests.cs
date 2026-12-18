@@ -2,6 +2,7 @@ using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
 using Lumyte.Mathematics.Colors;
+using Lumyte.Tests;
 using Lumyte.UI.Media;
 using Xunit;
 using static Lumyte.UI.Charts.Compose;
@@ -72,8 +73,8 @@ public sealed class ChartAxisLegendTests
     {
         using var surface = new UiSurface(ChartScale(viewport: new ChartViewport(0, 10, 0, 10), axes: new ChartAxes(new Labels(60, 10), intervals: 20, automaticTicks: false)));
         DrawList2D drawing = Record(surface, 200, 100);
-        Assert.Equal(44, drawing.Commands.OfType<DrawLineCommand2D>().Count());
-        FillRectCommand2D[] labels = drawing.Commands.OfType<FillRectCommand2D>().ToArray();
+        Assert.Equal(44, drawing.ObservedCommands().OfType<DrawLineCommand2D>().Count());
+        FillRectCommand2D[] labels = drawing.ObservedCommands().OfType<FillRectCommand2D>().ToArray();
         Assert.InRange(labels.Length, 1, 15);
         Rect2D[] boxes = labels.Select(label => new Rect2D(label.State.Transform.M31, label.State.Transform.M32, 60, 10)).ToArray();
         for (int a = 0; a < boxes.Length; a++)
@@ -104,9 +105,9 @@ public sealed class ChartAxisLegendTests
         using var surface = new UiSurface(Lumyte.UI.CoreCompose.Panel()[ChartLegend(series: Series(), labels: labels)]);
         DrawList2D drawing = Record(surface, 100, 100, tight: false);
         Assert.Equal(new Vector2(86, 44), Assert.Single(surface.RootElement.Children).Size);
-        Assert.Equal(3, drawing.Commands.OfType<DrawLineCommand2D>().Count());
-        Assert.Equal(3, drawing.Commands.OfType<FillCircleCommand2D>().Count());
-        Assert.Equal(3, drawing.Commands.OfType<FillRectCommand2D>().Count());
+        Assert.Equal(3, drawing.ObservedCommands().OfType<DrawLineCommand2D>().Count());
+        Assert.Equal(3, drawing.ObservedCommands().OfType<FillCircleCommand2D>().Count());
+        Assert.Equal(3, drawing.ObservedCommands().OfType<FillRectCommand2D>().Count());
         Assert.Equal(new[] { "CPU", "Memory", "Disk" }, labels.Values);
     }
 
@@ -128,8 +129,8 @@ public sealed class ChartAxisLegendTests
         Assert.Equal(56, scale.Size.Y);
         Assert.Equal(56, key.Bounds.Y);
         Assert.Equal(44, key.Size.Y);
-        Assert.Equal(scatter ? 0 : 3, drawing.Commands.OfType<DrawLineCommand2D>().Count());
-        Assert.Equal(scatter ? 3 : 0, drawing.Commands.OfType<FillCircleCommand2D>().Count());
+        Assert.Equal(scatter ? 0 : 3, drawing.ObservedCommands().OfType<DrawLineCommand2D>().Count());
+        Assert.Equal(scatter ? 3 : 0, drawing.ObservedCommands().OfType<FillCircleCommand2D>().Count());
         using UiDrawingScene2D scene = surface.CreateDrawingScene();
         scene.Update();
         scene.Update();
@@ -162,7 +163,7 @@ public sealed class ChartAxisLegendTests
 
         surface.SetViewport(new(width, height));
         surface.UpdateLayout();
-        var canvas = new Canvas2D();
+        var canvas = new Fake2D();
         canvas.Begin();
         surface.Record(canvas);
         return canvas.End();

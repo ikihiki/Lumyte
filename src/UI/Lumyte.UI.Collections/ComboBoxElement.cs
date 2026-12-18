@@ -1,6 +1,7 @@
 using System.Numerics;
 using Lumyte.Input.Abstractions;
 using Lumyte.Signals;
+using Lumyte.UI.Styling;
 
 namespace Lumyte.UI.Collections;
 
@@ -9,6 +10,7 @@ namespace Lumyte.UI.Collections;
 public class ComboBoxElement<T> : ItemsRepeaterElement<T>
     where T : notnull
 {
+    private readonly UiComponentStyleState<ComboBoxStyle> _appearance = new();
     private readonly UiActivationRecognizer _activation = new();
     private readonly Signal<long> _displayRevision = Signal.Create(0L);
     private IDisposable? _popup;
@@ -106,11 +108,18 @@ public class ComboBoxElement<T> : ItemsRepeaterElement<T>
     protected override void OnUnmounted() => Close();
 
     /// <inheritdoc/>
-    protected override Action? PrepareUpdate(Compose.Definitions.ItemsRepeater<T> next, UiElementUpdateContext context)
-    {
-        context.CancelInput();
-        return null;
-    }
+    protected override Action? PrepareUpdate(Compose.Definitions.ItemsRepeater<T> next, UiElementUpdateContext context) =>
+        _appearance.Prepare(context, ((Compose.Definitions.ComboBox<T>)next).Style, InvalidateDrawing);
+
+    /// <inheritdoc/>
+    protected override void OnPointerOverChanged(bool isOver) => InvalidateDrawing();
+
+    /// <inheritdoc/>
+    protected override void OnEnabledEnvironmentChanged() => InvalidateDrawing();
+
+    /// <inheritdoc/>
+    protected override void OnRecord(Lumyte.Graphics.Drawing2D.DrawingCanvas2D canvas) =>
+        canvas.FillRoundedRect(new(0, 0, ContentSize.X, ContentSize.Y), _appearance.Value.CornerRadius!.Value, UiStyleValues.StateColor(_appearance.Value.Background!.Value, _appearance.Value.DisabledBackground, null, _appearance.Value.HoverBackground, IsEffectivelyEnabled, false, IsPointerOver));
 
     private void Open()
     {
@@ -128,6 +137,7 @@ public class ComboBoxElement<T> : ItemsRepeaterElement<T>
         {
             var list = new Compose.Definitions.ListBox<T>
             {
+                ItemStyle = declaration.ItemStyle,
                 Items = Items,
                 KeySelector = declaration.KeySelector,
 

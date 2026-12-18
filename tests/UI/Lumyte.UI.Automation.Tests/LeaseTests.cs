@@ -1,5 +1,4 @@
 using Lumyte.Input.Abstractions;
-using Lumyte.UI.SampleSupport;
 using Xunit;
 using static Lumyte.UI.Controls.Compose;
 using static Lumyte.UI.CoreCompose;
@@ -114,7 +113,7 @@ public sealed class LeaseTests
     {
         await using var fixture = new Fixture(Panel());
         byte[] image = [1, 2, 3];
-        var host = new UiSampleScreenshotHost(fixture.Host, _ => ValueTask.FromResult(image));
+        var host = new ScreenshotHost(fixture.Host, _ => ValueTask.FromResult(image));
         var page = new UiAutomationPage(host);
         Assert.Same(image, await page.ScreenshotAsync());
     }
@@ -141,6 +140,19 @@ public sealed class LeaseTests
         Assert.False(fixture.Surface.CaptureAutomationSnapshot().Nodes[1].HasActivePress);
         Assert.Contains(fixture.Host.Sent, input => keyboard ? input is UiKeyCancelInput : input is UiPointerInput { Phase: UiPointerPhase.Cancel });
         await using IUiAutomationInputLease next = await fixture.Host.AcquireInputAsync();
+    }
+
+    private sealed class ScreenshotHost(IUiAutomationHost host, Func<CancellationToken, ValueTask<byte[]>> capture) : IUiAutomationHost, IUiAutomationScreenshotHost
+    {
+        public TimeProvider TimeProvider => host.TimeProvider;
+
+        public ValueTask<T> RunOnUiThreadAsync<T>(Func<UiSurface, T> action, CancellationToken cancellationToken = default) => host.RunOnUiThreadAsync(action, cancellationToken);
+
+        public ValueTask NextFrameAsync(CancellationToken cancellationToken = default) => host.NextFrameAsync(cancellationToken);
+
+        public ValueTask<IUiAutomationInputLease> AcquireInputAsync(CancellationToken cancellationToken = default) => host.AcquireInputAsync(cancellationToken);
+
+        public ValueTask<byte[]> CapturePngAsync(CancellationToken cancellationToken = default) => capture(cancellationToken);
     }
 
     private sealed class FailureHost(IUiAutomationHost host, bool keyboard, Exception failure) : IUiAutomationHost

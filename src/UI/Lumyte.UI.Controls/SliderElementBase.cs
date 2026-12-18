@@ -17,6 +17,39 @@ public abstract class SliderElementBase<TWidget>(TWidget widget) : SliderInterac
     /// <summary>Gets the standard thumb color.</summary>
     protected abstract SRgba<float> ThumbColor { get; }
 
+    /// <summary>Gets the corner radius for built-in track and thumb drawing.</summary>
+    protected virtual float CornerRadius => 0;
+
+    /// <inheritdoc/>
+    protected override UiInputResult OnInput(in UiInputContext context)
+    {
+        bool before = HasAutomationActivePress;
+        try
+        {
+            return base.OnInput(in context);
+        }
+        finally
+        {
+            if (before != HasAutomationActivePress)
+            {
+                InvalidateDrawing();
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPointerCaptureChanged(UiPointerCaptureState state)
+    {
+        base.OnPointerCaptureChanged(state);
+        InvalidateDrawing();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPointerOverChanged(bool isOver) => InvalidateDrawing();
+
+    /// <inheritdoc/>
+    protected override void OnEnabledEnvironmentChanged() => InvalidateDrawing();
+
     /// <inheritdoc/>
     protected override void RecordOverride(DrawingCanvas2D canvas)
     {
@@ -40,7 +73,7 @@ public abstract class SliderElementBase<TWidget>(TWidget widget) : SliderInterac
     {
         if (!HasTrackVisual)
         {
-            canvas.FillRect(new(0, 0, ContentSize.X, ContentSize.Y), TrackColor);
+            canvas.FillRoundedRect(new(0, 0, ContentSize.X, ContentSize.Y), CornerRadius, TrackColor);
             RecordBuiltinThumbs(canvas);
         }
     }
@@ -64,7 +97,7 @@ public abstract class SliderElementBase<TWidget>(TWidget widget) : SliderInterac
             float length = Orientation == UiOrientation.Horizontal ? ContentSize.X : ContentSize.Y;
             float extent = Math.Min(10, length);
             float start = position * Math.Max(0, length - extent);
-            canvas.FillRect(Orientation == UiOrientation.Horizontal ? new(start, 0, extent, ContentSize.Y) : new(0, start, ContentSize.X, extent), ThumbColor);
+            canvas.FillRoundedRect(Orientation == UiOrientation.Horizontal ? new(start, 0, extent, ContentSize.Y) : new(0, start, ContentSize.X, extent), CornerRadius, ThumbColor);
         }
     }
 }

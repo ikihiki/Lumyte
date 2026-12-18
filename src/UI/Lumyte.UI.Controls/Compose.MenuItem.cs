@@ -1,6 +1,5 @@
 using System.Numerics;
 using Lumyte.Composition;
-using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.UI.Controls;
 
@@ -26,6 +25,10 @@ public static partial class Compose
             [ComposeContent]
             public WidgetChildren Children { get; }
 
+            /// <summary>Gets or sets optional theme-relative appearance overrides.</summary>
+            [ComposeParameter]
+            public MenuItemStyle? Style { get; set; }
+
             /// <summary>Gets or sets the latest command callback.</summary>
             [ComposeParameter]
             public Action? OnInvoke { get; set; }
@@ -45,10 +48,6 @@ public static partial class Compose
             /// <summary>Gets or sets the latest accepted user-check callback.</summary>
             [ComposeParameter]
             public Action<bool>? OnChanged { get; set; }
-
-            /// <summary>Gets or sets the explicit check and submenu mark color.</summary>
-            [ComposeParameter]
-            public SRgba<float> Foreground { get; set => field = ControlStyle.Validate(value); } = new(1, 1, 1, 1);
 
             /// <summary>Gets or sets positive finite popup dimensions.</summary>
             [ComposeParameter]

@@ -32,6 +32,27 @@ if (example.Record().Count == 0)
 
 `value` で上のバーの長さを変えます。
 
+## テーマ・スタイルのリファレンス
+
+`ProgressBarStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。個別指定は `style: new ProgressBarStyle { ... }` です。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+
+| プロパティ | 型・制約 | 未指定時の標準解決値 | 役割・適用先 |
+| --- | --- | --- | --- |
+| `Foreground` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` | 進捗部分の塗り色 |
+| `ForegroundToken` | `ThemeToken<SRgba<float>>?` | `null`（参照指定なし） | `Foreground` を供給する参照。解決後は同じ制約を適用 |
+| `Background` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` | 標準背景の色 |
+| `BackgroundToken` | `ThemeToken<SRgba<float>>?` | `null`（参照指定なし） | `Background` を供給する参照。解決後は同じ制約を適用 |
+| `CornerRadius` | `float?`、有限・0以上 | `0` | 標準描画の角丸半径（論理単位） |
+| `CornerRadiusToken` | `ThemeToken<float>?` | `null`（参照指定なし） | `CornerRadius` を供給する参照。解決後は同じ制約を適用 |
+
+Track／Fillスロットを明示した部分は標準描画を置き換えます。Valueはテーマでは変更しません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
+
+表の値は未指定のまま解決した場合のフォールバックです。Styleオブジェクトの初期値は各項目とも `null`（継承）で、明示した0・透明色は継承ではありません。部品Styleはテーマ → 外側Style → 内側Style → 個別指定の順に重ねます。
+
+同じ項目の固定値とToken参照を同じStyleへ指定した場合は固定値が優先されます。内側Styleの参照は外側の固定値を置き換えます。[トークンの定義と解決](../styling/theme.md#型付きテーマトークン)を参照してください。
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

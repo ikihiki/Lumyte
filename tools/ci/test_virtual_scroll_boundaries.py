@@ -111,8 +111,9 @@ class VirtualDrawingBoundaryTests(unittest.TestCase):
             self.assertNotIn(forbidden, names)
         folder = ROOT / 'tests/Maps/Lumyte.Maps.UI.Tests'
         self.assertFalse((folder / 'Shared/ApplicationRetirementTests.cs').exists())
-        self.assertTrue((folder / 'Integration/ApplicationRetirementTests.Fixtures.cs').exists())
-        integration = ET.parse(folder / 'Lumyte.Maps.UI.Tests.Integration.csproj')
+        self.assertTrue((folder / 'Host/ApplicationRetirementTests.Fixtures.cs').exists())
+        integration = ET.parse(folder / 'Lumyte.Maps.UI.Host.Tests.csproj')
+        self.assertEqual('Cpu', next(integration.iter('LumyteTestCategory')).text)
         self.assertTrue(any('Lumyte.UI.Application.Headless.csproj' in item.attrib['Include']
                             for item in integration.iter('ProjectReference')))
 

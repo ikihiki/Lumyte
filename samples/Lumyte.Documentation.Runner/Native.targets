@@ -17,6 +17,7 @@
     <AdditionalFiles Include="../../docs/features/execution/README.md" />
     <AdditionalFiles Include="../../docs/features/composition/README.md" />
     <AdditionalFiles Include="../../docs/features/input/*.md" />
+    <AdditionalFiles Include="../../docs/features/audio/lessons/*.md" />
     <AdditionalFiles Include="../../docs/features/pipelines/README.md" />
     <AdditionalFiles Include="../../docs/features/mathematics/README.md" />
     <AdditionalFiles Include="../../docs/features/resources/README.md" />
@@ -41,6 +42,7 @@
     <ProjectReference Include="../../src/UI/Lumyte.UI.Application.Headless/Lumyte.UI.Application.Headless.csproj" />
     <ProjectReference Include="../../src/UI/Lumyte.UI/Lumyte.UI.csproj" />
     <ProjectReference Include="../../src/Audio/Lumyte.Audio.Abstractions/Lumyte.Audio.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Audio/Lumyte.Resources.Audio/Lumyte.Resources.Audio.csproj" />
     <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.RenderGraph/Lumyte.Graphics.RenderGraph.csproj" />
     <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Abstractions/Lumyte.Graphics.Abstractions.csproj" />
     <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Generators/Lumyte.Graphics.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
@@ -81,6 +83,7 @@
     <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests" />
     <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests.Integration" />
+    <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests.Gpu" />
     <InternalsVisibleTo Include="Lumyte.Graphics.RenderGraph.Tests" />
     <InternalsVisibleTo Include="Lumyte.Graphics.RenderGraph.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.Diagnostics.UI.Automation.Tests" />

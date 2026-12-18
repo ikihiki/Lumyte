@@ -1,4 +1,5 @@
 using System.Numerics;
+using Lumyte.UI.Styling;
 
 namespace Lumyte.UI.Collections;
 
@@ -11,6 +12,8 @@ internal sealed class DataGridHeader : Widget
         ClipToBounds = true;
         Content = CreateChildren(1);
     }
+
+    internal DataGridStyle? Style { get; init; }
 
     internal WidgetChildren Content { get; }
 
@@ -26,6 +29,7 @@ internal sealed class DataGridHeader : Widget
 
     private sealed class HeaderElement(DataGridHeader widget) : UiElement<DataGridHeader>(widget)
     {
+        private readonly UiComponentStyleState<DataGridStyle> _appearance = new();
         private readonly UiActivationRecognizer _activation = new();
         private bool _resizing;
         private long? _resizePointer;
@@ -103,6 +107,13 @@ internal sealed class DataGridHeader : Widget
                 _resizing = false;
             }
         }
+
+        protected override Action? PrepareUpdate(DataGridHeader next, UiElementUpdateContext context) => _appearance.Prepare(context, next.Style, InvalidateDrawing);
+
+        protected override void OnEnabledEnvironmentChanged() => InvalidateDrawing();
+
+        protected override void OnRecord(Lumyte.Graphics.Drawing2D.DrawingCanvas2D canvas) =>
+            canvas.FillRect(new(0, 0, ContentSize.X, ContentSize.Y), !IsEffectivelyEnabled ? _appearance.Value.DisabledBackground!.Value : _appearance.Value.HeaderBackground!.Value);
 
         protected override Vector2 LayoutOverride(UiBoxConstraints constraints)
         {

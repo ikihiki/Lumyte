@@ -133,8 +133,9 @@ const motionPosters = new Set([
     'sequence', 'stagger', 'reverse', 'remap', 'blend',
 ]);
 
-function inputCatalog() {
-    if (!/^\/guides\/input\/(?:index\.html)?$/.test(location.pathname)) return;
+function lessonCatalog() {
+    const audio = /^\/guides\/audio\/(?:index\.html)?$/.test(location.pathname);
+    if (!audio && !/^\/guides\/input\/(?:index\.html)?$/.test(location.pathname)) return;
     const groups = [];
     for (const list of document.querySelectorAll('article h2 + ul')) {
         groups.push({list, heading:list.previousElementSibling});
@@ -142,7 +143,7 @@ function inputCatalog() {
         for (const item of list.children) {
             const link = item.querySelector('a');
             const route = link.pathname.replace(/^\/guides\//, '').replace(/\/(index\.html)?$/, '');
-            const terms = inputTerms[route] ?? [];
+            const terms = (audio ? audioTerms : inputTerms)[route] ?? [];
             item.dataset.terms = terms.join(' ');
             const caption = document.createElement('span');
             caption.textContent = item.textContent.slice(link.textContent.length).replace(/^\s*—\s*/, '');
@@ -150,9 +151,10 @@ function inputCatalog() {
             item.replaceChildren(link);
         }
     }
-    installFilter(groups, '入力の例', '長押し、ActionSystem');
+    if (audio) installFilter(groups, 'オーディオの例', '重ね鳴らし、SetBusGain');
+    else installFilter(groups, '入力の例', '長押し、ActionSystem');
 }
-inputCatalog();
+lessonCatalog();
 
 function drawingGallery() {
     const motion = /^\/guides\/animation\/(?:index\.html)?$/.test(location.pathname);

@@ -10,46 +10,12 @@ namespace Lumyte.Audio.Benchmark.Tests;
 /// <summary>Category-specific test cases.</summary>
 public sealed partial class BackendAndExecutionTests
 {
-    /// <summary>One runtime per process: use environment selection for isolated placement/native coverage.</summary>
-    [Fact]
-    public void RetainedRuntimeExecutesFiniteWavesAndOrderedCleanup()
+    /// <summary>Checks the retained runtime through the actual OpenAL backend when explicitly enabled.</summary>
+    [BenchmarkOpenALFact]
+    public void NativeRetainedRuntimeExecutesFiniteWavesAndOrderedCleanup()
     {
-        bool native = Environment.GetEnvironmentVariable("LUMYTE_BENCHMARK_EXECUTION_NATIVE") == "1";
-        OwnerPlacement placement = Environment.GetEnvironmentVariable("LUMYTE_BENCHMARK_OWNER") == "Host" ? OwnerPlacement.Host : OwnerPlacement.Dedicated;
-        ExecutionWorkload fixture = native ? new NativeExecutionBenchmarks() : new CpuExecutionBenchmarks();
-        fixture.Placement = placement;
-        fixture.Voices = 8;
-        int caller = Environment.CurrentManagedThreadId;
-        fixture.Setup();
-        CountingAudioDevice? counter = fixture.CounterDevice;
-        try
-        {
-            Assert.Equal(placement == OwnerPlacement.Host, fixture.OwnerThreadId == caller);
-            for (int wave = 0; wave < 3; wave++)
-            {
-                int before = counter?.Controls ?? 0;
-                Assert.Equal(8, fixture.IndividualControls());
-                Assert.Equal(8, fixture.BatchedControls());
-                Assert.Equal(501, fixture.ResourceLifecycle());
-                if (counter is not null)
-                {
-                    Assert.Equal(98, counter.Controls - before);
-                    Assert.Equal(1, counter.LiveClips);
-                    Assert.Equal(8, counter.LiveVoices);
-                }
-            }
-        }
-        finally
-        {
-            fixture.Cleanup();
-        }
-
-        if (counter is not null)
-        {
-            Assert.True(counter.IsDisposed);
-            Assert.Equal(0, counter.LiveClips);
-            Assert.Equal(0, counter.LiveVoices);
-        }
+        OpenALBenchmarks.RequireNullOutput();
+        VerifyRetainedRuntime(new NativeExecutionBenchmarks(), OwnerPlacement.Dedicated);
     }
 
     /// <summary>Native clips retain public format/frame metadata and independent state for odd pooled frame counts.</summary>
