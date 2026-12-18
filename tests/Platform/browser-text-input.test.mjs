@@ -110,8 +110,8 @@ try {
         result=await evaluate("document.querySelector('#result')?.textContent ?? 'running'");
         if(result==="running")await delay(30);
     }
-    assert.equal(result,"PASS 18",`${result}\n${errors.join("\n")}\n${diagnostics}`);
-    console.log("Browser textarea lifecycle PASS 18 (synthetic DOM events; no OS IME)");
+    assert.equal(result,"PASS 31",`${result}\n${errors.join("\n")}\n${diagnostics}`);
+    console.log("Browser textarea lifecycle PASS 31 (synthetic DOM events; no OS IME)");
 
 } finally {
     socket?.close();

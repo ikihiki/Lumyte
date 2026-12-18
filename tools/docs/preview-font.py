@@ -9,6 +9,8 @@ from fontTools.ttLib import TTFont
 root = Path(__file__).resolve().parents[2]
 out = root / "samples/Lumyte.Documentation.Runner/Assets/ui-preview/Labels.otf"
 characters = set(map(chr, range(32, 127)))
+# PasswordBox emits this mask internally rather than taking it from a story string.
+characters.add("●")
 # Keep short, editable playground labels useful without shipping the full CJK collection.
 for first, last in (("ぁ", "ゖ"), ("ァ", "ヶ")):
     characters.update(map(chr, range(ord(first), ord(last) + 1)))

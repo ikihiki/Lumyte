@@ -27,6 +27,14 @@
 
 | 名前 | 接尾辞 | 主な引数・スロット | 定義 |
 | --- | --- | --- | --- |
+| [Autocomplete](components/autocomplete.md) | `.Collections.Compose` | `text`、`candidates`、`popupHost`、`itemTemplate`、`maxSuggestions`、`onSelected` | [宣言](../../../src/UI/Lumyte.UI.Collections/Compose.Autocomplete.cs) |
+| [DatePicker](components/date-picker.md) | `.TextEditing.Compose` | `value`、`min`、`max`、`onChanged`、`onCommitted` | [宣言](../../../src/UI/Lumyte.UI.TextEditing/Compose.DatePicker.cs) |
+| [TimePicker](components/time-picker.md) | `.TextEditing.Compose` | `value`、`min`、`max`、`onChanged`、`onCommitted` | [宣言](../../../src/UI/Lumyte.UI.TextEditing/Compose.TimePicker.cs) |
+| [TextArea](components/text-area.md) | `.TextEditing.Compose` | `text`、`wrapText`、`onTextChanged`、`Background` | [宣言](../../../src/UI/Lumyte.UI.TextEditing/Compose.TextArea.cs) |
+| [PasswordBox](components/password-box.md) | `.TextEditing.Compose` | `text`、`onTextChanged`、`Background` | [宣言](../../../src/UI/Lumyte.UI.TextEditing/Compose.PasswordBox.cs) |
+| [FormField](components/form-field.md) | `.Controls.Compose` | `isInvalid`、`Label`、`Editor`、`Validation` | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.FormField.cs) |
+| [ValidationMessage](components/validation-message.md) | `.Controls.Compose` | 通常の子として検証結果を表示 | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.FormField.cs) |
+| [SplitView](components/split-view.md) | `.Compose` | `orientation`、`dividerThickness`、`smallStep`、`largeStep`、`onChanged`、`onCommitted`、`Pane` | [宣言](../../../src/UI/Lumyte.UI.Core/Compose.SplitView.cs) |
 | [BusyIndicator](components/busy-indicator.md) | `.Media.Compose` | `color` | [宣言](../../../src/UI/Lumyte.UI.Media/Compose.BusyIndicator.cs) |
 | [Button](components/button.md) | `.Compose` | `onClick`、`Background` | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.Button.cs) |
 | [CheckBox](components/check-box.md) | `.Controls.Compose` | `isChecked`、`onChanged`、`threeState`、`markSize`、`gap` | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.CheckBox.cs) |
@@ -68,7 +76,7 @@
 | [TabItem](components/tab-item.md) | `.Controls.Compose` | `Header`、`Content` | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.TabItem.cs) |
 | [TabView](components/tab-view.md) | `.Controls.Compose` | `selectedKey`、`onSelectionChanged`、`headerWidth`、`headerHeight` | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.TabView.cs) |
 | [Text](components/text.md) | `.Media.Compose` | `value`、`layoutProvider` | [宣言](../../../src/UI/Lumyte.UI.Media/Compose.Text.cs) |
-| [TextBox](components/text-box.md) | `.TextEditing.Compose` | `text`、`layoutProvider`、`isReadOnly`、`onTextChanged`、`onCompositionChanged` | [宣言](../../../src/UI/Lumyte.UI.TextEditing/Compose.TextBox.cs) |
+| [TextBox](components/text-box.md) | `.TextEditing.Compose` | `text`、`isReadOnly`、`onTextChanged`、`onCompositionChanged` | [宣言](../../../src/UI/Lumyte.UI.TextEditing/Compose.TextBox.cs) |
 | [Toast](components/toast.md) | `.Controls.Compose` | `onDismissRequested`、`dismissName`、`Dismiss`、`Header`、`Content` | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.Toast.cs) |
 | [ToastHost](components/toast-host.md) | `.Controls.Compose` | `controller` | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.ToastHost.cs) |
 | [ToggleButton](components/toggle-button.md) | `.Controls.Compose` | `isChecked`、`onChanged`、`markSize`、`gap`、`foreground` | [宣言](../../../src/UI/Lumyte.UI.Controls/Compose.ToggleButton.cs) |

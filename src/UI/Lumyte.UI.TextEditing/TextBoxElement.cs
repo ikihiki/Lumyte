@@ -23,6 +23,8 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     private ulong _layoutRevision = ulong.MaxValue;
     private float _layoutWidth = float.NaN;
     private float _offset;
+    private float _verticalOffset;
+    private float _availableWidth = float.PositiveInfinity;
     private bool _focused;
 
     /// <summary>Initializes a new instance of the <see cref="TextBoxElement"/> class.</summary>
@@ -52,7 +54,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
         {
             if (_document is null)
             {
-                _document = new(DeclaredText);
+                _document = new(DeclaredText, acceptsReturn: AcceptsReturn);
                 _lastDeclaredText = DeclaredText;
                 _textPending = false;
             }
@@ -67,13 +69,27 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     /// <summary>Gets the horizontal offset.</summary>
     public float HorizontalOffset => _offset;
 
+    /// <summary>Gets a value indicating whether Enter inserts a line break.</summary>
+    public virtual bool AcceptsReturn => false;
+
+    /// <summary>Gets a value indicating whether clipboard export and diagnostic text inspection are forbidden.</summary>
+    public virtual bool IsPassword => false;
+
+    /// <inheritdoc/>
+    public bool AllowsClipboardExport => !IsPassword;
+
+    /// <summary>Gets the vertical viewport offset.</summary>
+    public float VerticalOffset => _verticalOffset;
+
     internal IUiTextInputHandler? InputHandler => UiTextInputScope.Resolve(Surface);
+
+    internal float NavigationMaxWidth => AcceptsReturn ? _availableWidth : float.PositiveInfinity;
 
     internal bool SourceUpdatesBlocked { get; set; }
 
     internal ulong SourceRevision => _sourceRevision;
 
-    internal bool HasSourceValueChange => (_textPending || _lastDeclaredText != DeclaredText) && TextDocument.Normalize(DeclaredText) != Document.CaptureSnapshot().CommittedText;
+    internal bool HasSourceValueChange => (_textPending || _lastDeclaredText != DeclaredText) && Document.NormalizeInput(DeclaredText) != Document.CaptureSnapshot().CommittedText;
 
     /// <summary>Gets the application text adopted by this editor.</summary>
     protected virtual string DeclaredText => Widget.Text;
@@ -96,6 +112,9 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     /// <inheritdoc/>
     protected override UiAutomationActions AutomationActions => UiAutomationActions.Focus | UiAutomationActions.Edit;
 
+    /// <summary>Gets the shaping width for visual navigation.</summary>
+    protected virtual float LayoutMaxWidth => float.PositiveInfinity;
+
     /// <summary>Navigate.</summary>
     /// <param name = "document">The document.</param>
     /// <param name = "direction">The direction.</param>
@@ -108,7 +127,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             return document.Selection;
         }
 
-        UiTextLayout layout = Font.CreateLayout(document, float.PositiveInfinity, TextStyle);
+        UiTextLayout layout = Font.CreateLayout(LayoutSnapshot(document), NavigationMaxWidth, TextStyle);
         var current = new UiTextCaret(document.Selection.Active, document.Selection.ActiveAffinity);
         UiTextCaret next = direction switch
         {
@@ -118,6 +137,11 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             TextNavigation.End => layout.CaretStops.LastOrDefault(),
             _ => throw new ArgumentOutOfRangeException(nameof(direction)),
         };
+        if (IsPassword && next.Position > 0 && next.Position < document.Text.Length && char.IsLowSurrogate(document.Text[next.Position]))
+        {
+            next = next with { Position = direction == TextNavigation.Next ? next.Position + 1 : next.Position - 1 };
+        }
+
         return new(extend ? document.Selection.Anchor : next.Position, next.Position, extend ? document.Selection.AnchorAffinity : next.Affinity, next.Affinity);
     }
 
@@ -136,7 +160,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             return true;
         }
 
-        string value = TextDocument.Normalize(DeclaredText);
+        string value = Document.NormalizeInput(DeclaredText);
         TextDocumentSnapshot snapshot = document.CaptureSnapshot();
         if (snapshot.CommittedText != value)
         {
@@ -173,7 +197,20 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
         InvalidateLayout();
     }
 
-    internal UiTextCaret HitCaret(Vector2 position) => _layout?.HitTest(position + new Vector2(_offset, 0)) ?? default;
+    internal UiTextCaret HitCaret(Vector2 position)
+    {
+        UiTextCaret caret = _layout?.HitTest(position + new Vector2(_offset, _verticalOffset)) ?? default;
+        if (IsPassword)
+        {
+            string text = Document.CaptureSnapshot().Text;
+            if (caret.Position > 0 && caret.Position < text.Length && char.IsLowSurrogate(text[caret.Position]))
+            {
+                caret = caret with { Position = caret.Position - 1 };
+            }
+        }
+
+        return caret;
+    }
 
     internal void SetPointerSelection(Vector2 position, bool extend)
     {
@@ -189,6 +226,11 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             DocumentChanged();
         }
     }
+
+    /// <summary>Transforms the snapshot before passing it to a drawing provider.</summary>
+    /// <param name="snapshot">The private editing snapshot.</param>
+    /// <returns>The snapshot safe for drawing.</returns>
+    protected virtual TextDocumentSnapshot LayoutSnapshot(TextDocumentSnapshot snapshot) => snapshot;
 
     /// <summary>Observes a committed user edit before the application text callback.</summary>
     /// <param name="change">The coalesced edit.</param>
@@ -286,6 +328,21 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             }
         }
 
+        if (AcceptsReturn && context.Input is UiWheelInput wheel && _layout is not null)
+        {
+            float horizontal = Math.Clamp(_offset + wheel.Delta.X, 0, MathF.Max(0, _layout.Size.X - ContentSize.X));
+            float vertical = Math.Clamp(_verticalOffset + wheel.Delta.Y, 0, MathF.Max(0, _layout.Size.Y - ContentSize.Y));
+            if (horizontal == _offset && vertical == _verticalOffset)
+            {
+                return UiInputResult.Unhandled;
+            }
+
+            _offset = horizontal;
+            _verticalOffset = vertical;
+            InvalidateDrawing();
+            return UiInputResult.Handled;
+        }
+
         if (InputHandler is { } handler)
         {
             return handler.HandleInput(this, context);
@@ -350,7 +407,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             throw new InvalidOperationException("Layout must be updated after editing before recording.");
         }
 
-        canvas.Translate(new(-_offset, 0));
+        canvas.Translate(new(-_offset, -_verticalOffset));
         int start = Math.Min(snapshot.Selection.Anchor, snapshot.Selection.Active);
         int length = Math.Abs(snapshot.Selection.Active - snapshot.Selection.Anchor);
         foreach (Rect2D rect in _layout.GetRangeBounds(new(start, length)))
@@ -407,6 +464,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
 
     private Vector2 LayoutEditor(UiBoxConstraints constraints)
     {
+        _availableWidth = AcceptsReturn && float.IsFinite(LayoutMaxWidth) ? constraints.MaxWidth : LayoutMaxWidth;
         SynchronizeText();
         if (Document is null || Font is null)
         {
@@ -423,16 +481,16 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
         }
 
         TextDocumentSnapshot snapshot = Document.CaptureSnapshot();
-        float width = constraints.MaxWidth;
-        if (_layout is null || _layoutRevision != snapshot.Revision || _layoutWidth != width || !ReferenceEquals(Document, _layoutDocument) || (!ReferenceEquals(Font, _layoutProvider) || _layoutStyle != TextStyle))
+        float width = _availableWidth;
+        if (_layout is null || _layoutRevision != snapshot.Revision || _layoutWidth != width || !ReferenceEquals(Document, _layoutDocument) || !ReferenceEquals(Font, _layoutProvider) || _layoutStyle != TextStyle)
         {
-            // A single-line editor shapes without wrapping; its viewport clips the overflow.
-            _layout = Font.CreateLayout(snapshot, float.PositiveInfinity, TextStyle);
-            if (_layout.DocumentRevision != snapshot.Revision)
+            UiTextLayout prepared = Font.CreateLayout(LayoutSnapshot(snapshot), width, TextStyle);
+            if (prepared.DocumentRevision != snapshot.Revision)
             {
                 throw new InvalidOperationException("The text layout does not match the document revision.");
             }
 
+            _layout = prepared;
             _layoutDocument = Document;
             _layoutProvider = Font;
             _layoutStyle = TextStyle;
@@ -456,6 +514,22 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
         }
 
         if (_offset != previousOffset)
+        {
+            InvalidateDrawing();
+        }
+
+        float oldVerticalOffset = _verticalOffset;
+        _verticalOffset = Math.Clamp(_verticalOffset, 0, MathF.Max(0, _layout.Size.Y - size.Y));
+        if (caret.Y + caret.Height - _verticalOffset > size.Y)
+        {
+            _verticalOffset = MathF.Max(0, caret.Y + caret.Height - size.Y);
+        }
+        else if (caret.Y < _verticalOffset)
+        {
+            _verticalOffset = caret.Y;
+        }
+
+        if (oldVerticalOffset != _verticalOffset)
         {
             InvalidateDrawing();
         }

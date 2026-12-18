@@ -360,6 +360,11 @@ public static class SiteNavigation
             ("components/range-slider", "価格帯など、下端と上端を一つの範囲として操作します"),
             ("components/numeric-box", "金額や倍率をキーボードから正確に指定します"),
             ("components/text-box", "ユーザーが編集できる文字列を扱います"),
+            ("components/text-area", "改行を含む文章を編集します"),
+            ("components/password-box", "本文をマスクして入力します"),
+            ("components/autocomplete", "入力から候補を絞って選択します"),
+            ("components/date-picker", "範囲付きの日付を直接入力します"),
+            ("components/time-picker", "分精度の時刻を直接入力します"),
             ("components/ime-candidate-view", "変換中の候補一覧をアプリ側で表示します"),
         ]),
         ("部品：レイアウト", [
@@ -371,6 +376,11 @@ public static class SiteNavigation
             ("components/sized-box", "余白や固定寸法の領域を確保します"),
             ("components/scroll-view", "決まった大きさの枠で長い内容を表示します"),
             ("components/scroll-bar", "表示領域の位置を別の部品から変更します"),
+            ("components/split-view", "境界の操作でペイン配分を変更します"),
+        ]),
+        ("部品：フォーム", [
+            ("components/form-field", "ラベル・入力欄・検証表示を関連付けます"),
+            ("components/validation-message", "アプリケーションの検証結果を表示します"),
         ]),
         ("部品：一覧とデータ", [
             ("components/items-repeater", "同じ形式を繰り返し、選択を必要としない一覧を作ります"),

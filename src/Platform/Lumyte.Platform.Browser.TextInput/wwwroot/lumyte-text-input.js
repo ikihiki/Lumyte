@@ -25,11 +25,12 @@ export function create(canvas) {
         h.queue.push({kind, session:h.session, generation:h.generation, sequence:(++h.sequence).toString(), value:textarea.value, anchor:backward?b:a, active:backward?a:b, composing:h.composing, start, length, code:event?.code??null, down:event?.type==="keydown", repeat:!!event?.repeat, shift:!!event?.shiftKey, control:!!event?.ctrlKey, alt:!!event?.altKey, meta:!!event?.metaKey});
     };
     const listen = (target, name, callback) => { target.addEventListener(name, callback); h.listeners.push([target,name,callback]); };
+    for (const operation of ["copy", "cut", "dragstart"]) listen(textarea,operation,event => { if (h.allowsClipboardExport === false) event.preventDefault(); });
     listen(textarea,"compositionstart", () => { h.composing=true; h.start=textarea.selectionStart; h.data=textarea.value.slice(textarea.selectionStart,textarea.selectionEnd); emit("start"); });
     listen(textarea,"compositionupdate", event => { h.data=event.data??""; });
     listen(textarea,"compositionend", () => { h.composing=false; emit("end"); });
     listen(textarea,"beforeinput", event => {
-        if (h.gated) { event.preventDefault(); return; }
+        if (h.gated || (h.active && !h.allowsClipboardExport && event.inputType === "deleteByCut")) { event.preventDefault(); return; }
         h.lastInputType=event.inputType;
         if (event.isComposing && event.data != null) h.data=event.data;
     });
@@ -43,7 +44,7 @@ export function create(canvas) {
         const ime = h.composing || event.isComposing || event.keyCode===229 || event.code==="Process";
         h.held.set(event.code, ime);
         if (ime) { h.imeTail.add(event.code); return; }
-        if (event.code==="Tab" || event.code==="Enter" || event.code==="Escape") {
+        if (["Tab","Enter","Escape","ArrowUp","ArrowDown"].includes(event.code)) {
             emit("key",event);
             event.preventDefault();
             if (textarea.lumyteFocusBridge?.(event) === false) { h.queue.length=0; h.overflow=true; }
@@ -54,7 +55,7 @@ export function create(canvas) {
         const ime=h.held.get(event.code) || h.imeTail.has(event.code) || event.isComposing || event.keyCode===229;
         h.held.delete(event.code); h.imeTail.delete(event.code);
         if (ime) { event.preventDefault(); return; }
-        if (["Tab","Enter","Escape"].includes(event.code)) { emit("key",event); event.preventDefault(); if (textarea.lumyteFocusBridge?.(event) === false) { h.queue.length=0; h.overflow=true; } }
+        if (["Tab","Enter","Escape","ArrowUp","ArrowDown"].includes(event.code)) { emit("key",event); event.preventDefault(); if (textarea.lumyteFocusBridge?.(event) === false) { h.queue.length=0; h.overflow=true; } }
     });
     const lost = () => { if (h.active) { h.composing=false; h.ending=true; emit("lost"); } };
     listen(textarea,"blur", event => { if (event.relatedTarget!==canvas && event.relatedTarget!==textarea) lost(); });
@@ -79,8 +80,9 @@ function position(h) {
 }
 
 export function proxy(h) { return h.textarea; }
-export function begin(h,session,generation,value,anchor,active) {
+export function begin(h,session,generation,value,anchor,active,allowsClipboardExport = true) {
     if (h.released || !h.canvas.isConnected || !h.textarea.isConnected) return false;
+    h.allowsClipboardExport=allowsClipboardExport;
     h.session=session; h.generation=generation; h.sequence=0n; h.queue.length=0; h.overflow=false; h.composing=false; h.ending=false; h.active=true; h.held.clear(); h.imeTail.clear(); h.blocked=new Set(h.textarea.lumyteBlockedKeys??[]);
     h.textarea.readOnly=!!h.gated;
     synchronize(h,value,anchor,active);
@@ -105,7 +107,7 @@ export function requestEnd(h) { h.ending=true; if (document.activeElement===h.te
 export function endReady(h) { return h.ending && !h.composing && !pending(h); }
 export function geometry(h,x,y,w,height) { h.caret=[x,y,w,height]; position(h); }
 export function quiescent(h) { return !pending(h) && !h.composing && h.held.size===0 && (h.blocked?.size??0)===0 && (h.textarea.lumyteHeldKeys?.size??0)===0; }
-export function release(h) { h.textarea.lumyteConsumedKeys=new Set([...h.held.keys(),...h.imeTail,...(h.blocked??[])]); h.active=false; h.textarea.readOnly=true; h.queue.length=0; h.held.clear(); h.imeTail.clear(); }
+export function release(h) { h.textarea.lumyteConsumedKeys=new Set([...h.held.keys(),...h.imeTail,...(h.blocked??[])]); h.active=false; h.textarea.readOnly=true; h.textarea.value=""; h.queue.length=0; h.held.clear(); h.imeTail.clear(); }
 export function destroy(h) { h.released=true; h.active=false; h.observer.disconnect(); for(const [target,name,fn] of h.listeners) target.removeEventListener(name,fn); h.listeners.length=0; h.textarea.remove(); }
 
 export function setInputGate(handle, gated) { handle.gated = gated; handle.textarea.readOnly = gated || !handle.active; }

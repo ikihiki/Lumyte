@@ -14,6 +14,8 @@ public sealed class PreviewPopupHost : IMenuPopupHost, ICollectionPopupHost, IDi
     private UiSurface? _surface;
     private Vector2 _offset;
 
+    internal bool HasActiveInput => _current is { Passive: false, Closing: false };
+
     /// <inheritdoc/>
     public IDisposable Open(UiElement anchor, Vector2 size, Func<Widget> createContent, Action closed) =>
         Open(anchor, size, createContent, false, closed);

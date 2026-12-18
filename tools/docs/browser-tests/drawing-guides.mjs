@@ -190,7 +190,13 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
         await evaluate("document.querySelector('.pg-reset').click()");
         await wait(idle, slug + ' reset');
         assert.equal(await evaluate(code), original);
-        assert.ok(PNG.sync.read(await screenshot()).data.equals(a.data), slug + ' reset must restore all pixels');
+        const reset = await screenshot();
+        const restored = PNG.sync.read(reset);
+        if (!restored.data.equals(a.data)) {
+            await writeFile(join(output, 'drawing-' + slug + '-before.png'), before);
+            await writeFile(join(output, 'drawing-' + slug + '-reset.png'), reset);
+        }
+        assert.ok(restored.data.equals(a.data), slug + ' reset must restore all pixels');
         console.log('Verified drawing: ' + slug);
         assert.equal(await evaluate('globalThis.documentationDeviceCount || 0'), vector ? 0 : 1, slug + ' GPU device count');
         if (slug === 'strokes') {
