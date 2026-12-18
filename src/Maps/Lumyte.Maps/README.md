@@ -52,7 +52,7 @@ UI でタイルを表示するときは [MapView](../Lumyte.Maps.UI/README.md) �
 リポジトリの環境とSDKで、`tests/Maps`内のRelease試験を実行します。実GPUでの読戻しは明示的に有効化します。
 
 ```sh
-LUMYTE_MAPS_GPU_TESTS=1 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json dotnet test tests/Maps/Lumyte.Maps.Session.Tests/Lumyte.Maps.Session.Tests.Gpu.csproj -c Release
+LUMYTE_MAPS_GPU_TESTS=1 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json dotnet test tests/Graphics/Lumyte.Graphics.Drawing.Conformance.Tests/Lumyte.Graphics.Drawing.Conformance.Tests.Gpu.csproj -c Release
 ```
 
 CPU試験は記録までを対象とします。NativeのGPU実行、trim付きpublish、NativeAOT publish、Browser実行は別々の検証です。一つの成功から他の成功を推測せず、[検証手順](../../../tests/Maps/README.md)と実装の検証記録を確認してください。

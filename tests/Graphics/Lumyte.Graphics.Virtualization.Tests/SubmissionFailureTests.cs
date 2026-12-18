@@ -1,6 +1,6 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.Benchmarks.Testing;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Tests.Graphics;
 using Xunit;
 
 namespace Lumyte.Graphics.Virtualization.Tests;
@@ -60,7 +60,7 @@ public sealed class SubmissionFailureTests
             remove => Inner.DeviceLost -= value;
         }
 
-        public CpuGraphicsDevice Inner { get; } = new();
+        public Fake3D Inner { get; } = new();
 
         public bool ThrowAfterSubmit { get; init; }
 

@@ -12,6 +12,9 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Validation/Lumyte.Graphics.Validation.csproj" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Text/Lumyte.Graphics.Text.csproj" />
+    <ProjectReference Include="../../Lumyte.Tests.Fake3D/Lumyte.Tests.Fake3D.csproj" />
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Svg/Lumyte.Graphics.Svg.csproj" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI/Lumyte.UI.csproj" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Media/Lumyte.UI.Media.csproj" />

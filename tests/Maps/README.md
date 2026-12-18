@@ -3,7 +3,7 @@
 すべての試験データは手作りで、ネットワークや再配布されたOSMデータを使いません。
 
 - `Lumyte.Maps.Tests`：座標正規化、レイヤーごとのextent、輪郭・穴・複数外周、不正／途中終了のprotobufとcommand、独立した容量上限、ローカルsource／stageの同一性、観測revision、Managerによる共有を検証します。
-- `Lumyte.Maps.Session.Tests`：容量制限付き受付、queue満杯時の再試行、0サイズviewport、停止時の実処理完了待ち、cache hitの計上、内容世代のPinを検証します。明示的に有効化した場合は実Vulkanでの解析的な期待画素と、直接描画／MapViewの保持型描画の出力一致も確認します。既定ではGPU試験を明示的にskipします。
+- `Lumyte.Maps.Tests`（旧Sessionテストも統合）：容量制限付き受付、queue満杯時の再試行、0サイズviewport、停止時の実処理完了待ち、cache hitの計上、内容世代のPinを検証します。描画契約はFake2D、画像・atlasの資源寿命はCPU recording deviceで検証します。Graph固有のCPU検証と実GPU画素検証は `Lumyte.Graphics.Drawing.Conformance.Tests` へ分離しています。
 - `Lumyte.Maps.UI.Tests`：記録のみの保持型描画再利用、無効化、交換、mount／unmountを検証します。
 
 リポジトリ共通のSDK・環境とSlangのPATHを使用し、各projectを`dotnet test -c Release`で実行します。実GPUの読戻しには既存CIの`LUMYTE_GRAPHICS_GPU_TESTS=1`（`LUMYTE_MAPS_GPU_TESTS=1`も別名として利用可能）と、実際のdeviceを確認した`VK_DRIVER_FILES`のmanifestを指定してください。PNG成果物は`/tmp/lumyte-map-gpu-rgba.bin`の読戻し結果を変換したもので、デスクトップのスクリーンショットではありません。
@@ -29,6 +29,19 @@ M3 の固定移動試験は public `UiSurface.Dispatch`／layout／直接と保�
 
 ## M4 の空間 session
 
-4 引数 constructor の動的需要、visible-first／距離／ID 順、未配送取消、latest-content 採用、先読み／親 fallback、LRU と Manager の実 generation 回収を `Lumyte.Maps.Session.Tests` で検証します。real Cooperative ResourceRuntime の32回移動では、停止前30／停止後32の Stage.Release を要求します。Manager の snapshot pin を残したまま counter を返金しない共有 maintenance barrier と、fixed／finite が最後の owner になった場合も含めます。
+4 引数 constructor の動的需要、visible-first／距離／ID 順、未配送取消、latest-content 採用、先読み／親 fallback、LRU と Manager の実 generation 回収を `Lumyte.Maps.Tests` で検証します。real Cooperative ResourceRuntime の32回移動では、停止前30／停止後32の Stage.Release を要求します。Manager の snapshot pin を残したまま counter を返金しない共有 maintenance barrier と、fixed／finite が最後の owner になった場合も含めます。
 
 既存 Native sample／launcher の headless 実行は、16中心＋再訪の固定経路で tile arrival・実回収・停止を検査します。strict NativeAOT／trim の publish と実行は別 gate です。Browser は M3 有限集合の互換経路を維持し、既知の全体 smoke の赤を合格へ変更しません。詳細と raw log は [M4 検証記録](M4-IMPLEMENTATION-EVIDENCE.md) を参照してください。
+
+## CPUテストの依存境界
+
+`Maps.Tests`は座標・source・style・session・描画契約を一つのCPU projectで検証します。
+`Drawing2D.RenderGraph`、`Graphics.RenderGraph`、`Graphics.Pipelines`への直接・推移参照はありません。
+Graph canvas、component builder、graph sessionを使う検証はGraphicsのconformance projectに置きます。
+
+`Lumyte.Tests.Fake2D`はDraw2D呼出しの記録用spyです。`Lumyte.Tests.Fake3D`の
+`Fake3D`はGPUを初期化せず、texture/buffer/atlas/submit等の資源操作と寿命を記録します。
+前者だけでは文字atlasやtile画像、frame pinの所有権を検証できないため、両者を使い分けます。
+Fake3DはGraphics.Abstractionsだけを参照し、HostingやSharedにも依存しません。
+Drawing2D内部のcoverage検証はDrawing2D.Testsへ置き、Maps.TestsにはDrawing2DのInternalsVisibleToを与えません。
+sceneの命令・配置観測はFake2Dのテスト専用APIを使います。

@@ -4,7 +4,7 @@
 
 `DrawingTileRasterizer2D` implements `IDrawingTileRasterizer2D` from `Lumyte.Graphics.Drawing2D`. Its `RenderAsync` method renders a scene in local pixel coordinates into an owned, sampleable texture. Run it serially on a worker. The supplied callback controls when each GPU submission can start. A simple item uses a single target. Dense paths use an internal scratch attachment and several clipped submissions, and the result becomes available when the entire image is ready.
 
-Use [VirtualScroll](../../Core/Lumyte.Virtualization/README.md) to schedule immutable `DrawingScene2D` recordings and keep the returned images in a one- or two-dimensional ring. `DrawingImageCompositor2D.AppendImages` accepts multiple placements and clips in painter order. Pass a load target when drawing over existing content. Wait for GPU completion and release session views before destroying retired images. The [row readback test](../../../tests/Maps/Lumyte.Maps.Session.Tests/SceneRasterizationGpuTests.VirtualTile.cs) shows how the command and result lifetimes fit together.
+Use [VirtualScroll](../../Core/Lumyte.Virtualization/README.md) to schedule immutable `DrawingScene2D` recordings and keep the returned images in a one- or two-dimensional ring. `DrawingImageCompositor2D.AppendImages` accepts multiple placements and clips in painter order. Pass a load target when drawing over existing content. Wait for GPU completion and release session views before destroying retired images. The [row readback test](../../../tests/Graphics/Lumyte.Graphics.Drawing.Conformance.Tests/Gpu/SceneRasterizationGpuTests.VirtualTile.cs) shows how the command and result lifetimes fit together.
 
 ## Scoped virtual viewports
 

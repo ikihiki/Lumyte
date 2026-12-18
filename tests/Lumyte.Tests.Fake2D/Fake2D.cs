@@ -15,6 +15,30 @@ public sealed class Fake2D : DrawingCanvas2D, IBlendLayerCanvas2D
     /// <inheritdoc/>
     protected override int SaveBoundary => _layers.TryPeek(out LayerFrame? layer) ? layer.SaveDepth : 0;
 
+    /// <summary>Captures borrowed scene observations without exposing Drawing2D internal entry types.</summary>
+    /// <param name="scene">The active scene read lease; retain it while using the observations.</param>
+    /// <returns>Immutable observations of the lease's entries.</returns>
+    public static IReadOnlyList<SceneEntry> Inspect(DrawingSceneReadLease2D scene)
+        => ((IDrawingSceneSource2D)scene).Entries.Select(entry => new SceneEntry(entry)).ToArray();
+
+    /// <summary>Captures borrowed observations of an immutable scene snapshot.</summary>
+    /// <param name="scene">The active snapshot; retain it while using the observations.</param>
+    /// <returns>The snapshot entry observations.</returns>
+    public static IReadOnlyList<SceneEntry> Inspect(DrawingSnapshot2D scene)
+        => ((IDrawingSceneSource2D)scene).Entries.Select(entry => new SceneEntry(entry)).ToArray();
+
+    /// <summary>Gets instance count from an actual content-reference command, rejecting other command types.</summary>
+    /// <param name="command">The command to observe.</param>
+    /// <returns>The referenced instance count.</returns>
+    public static int ContentInstanceCount(DrawingCommand2D command)
+        => command is ContentReferenceCommand2D reference ? reference.Instances.Count : throw new ArgumentException("Expected a content reference.", nameof(command));
+
+    /// <summary>Checks an explicit deferred content marker rather than an omitted drawing.</summary>
+    /// <param name="command">The recorded command.</param>
+    /// <returns>Whether this is an empty content reference with a preparation identity.</returns>
+    public static bool IsDeferred(DrawingCommand2D command)
+        => command is ContentReferenceCommand2D { Instances.Count: 0 } && command.State.PreparationGroup is not null;
+
     /// <summary>Describes drawing values, excluding preparation identities and redundant axis-aligned clips.</summary>
     /// <param name="command">The command to compare.</param>
     /// <returns>A structural value snapshot, not a rasterized image.</returns>
@@ -273,6 +297,48 @@ public sealed class Fake2D : DrawingCanvas2D, IBlendLayerCanvas2D
     /// <summary>The isolated group completes before subsequent ordinary commands.</summary>
     /// <param name="State">The restored caller state.</param>
     public sealed record EndLayer(DrawingState2D State) : DrawingCommand2D(State);
+
+    /// <summary>Borrowed scene-entry observation for upper-layer contract tests.</summary>
+    public sealed record SceneEntry
+    {
+        private readonly DrawingSceneEntry2D _entry;
+
+        internal SceneEntry(DrawingSceneEntry2D entry)
+        {
+            _entry = entry;
+        }
+
+        /// <summary>Gets the stable scene node.</summary>
+        public DrawingNodeId2D Node => _entry.Node;
+
+        /// <summary>Gets the borrowed recorded content.</summary>
+        public DrawList2D Content => _entry.Content;
+
+        /// <summary>Gets the placement transform.</summary>
+        public Matrix3x2 Transform => _entry.Transform;
+
+        /// <summary>Gets the inherited clip observations.</summary>
+        public IReadOnlyList<SceneClip> Clips => _entry.Clips.Select(clip => new SceneClip(clip.Path, clip.Rule, clip.Transform, clip.DeviceSpace)).ToArray();
+
+        /// <summary>Gets a value indicating whether the entry is visible.</summary>
+        public bool Visible => _entry.Visible;
+
+        /// <summary>Gets optional geometry bounds.</summary>
+        public Rect2D? LocalGeometryBounds => _entry.LocalGeometryBounds;
+
+        /// <summary>Gets an optional camera transform.</summary>
+        public Matrix3x2? CameraTransform => _entry.CameraTransform;
+
+        /// <summary>Gets optional geometry clipping.</summary>
+        public Path2D? GeometryClip => _entry.GeometryClip;
+    }
+
+    /// <summary>Immutable clip observation with no renderer implementation types.</summary>
+    /// <param name="Path">Borrowed clip geometry.</param>
+    /// <param name="Rule">The clip fill rule.</param>
+    /// <param name="Transform">The clip transform.</param>
+    /// <param name="DeviceSpace">Whether the clip uses device coordinates.</param>
+    public sealed record SceneClip(Path2D Path, FillRule2D Rule, Matrix3x2 Transform, bool DeviceSpace);
 
     private sealed record LayerFrame(DrawingState2D State, int SaveDepth);
 }

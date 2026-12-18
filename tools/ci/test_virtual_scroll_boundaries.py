@@ -42,3 +42,43 @@ class VirtualDrawingBoundaryTests(unittest.TestCase):
     def test_dependency_guard_runs_in_cpu_ci(self):
         text = (ROOT / '.github/workflows/composition.yml').read_text()
         self.assertIn('python3 -m unittest tools/ci/test_virtual_scroll_boundaries.py', text)
+
+    def test_merged_maps_cpu_tests_are_graph_free(self):
+        seen = set()
+
+        def visit(path):
+            path = path.resolve()
+            if path in seen:
+                return
+            seen.add(path)
+            tree = ET.parse(path)
+            for item in tree.iter('Import'):
+                target = item.attrib.get('Project', '')
+                if target and '$' not in target:
+                    visit(path.parent / target)
+            for item in tree.iter('ProjectReference'):
+                target = item.attrib['Include']
+                if '$' in target:
+                    self.assertEqual('$(_LumyteShaderToolProject)', target)
+                    continue
+                visit(path.parent / target)
+
+        visit(ROOT / 'tests/Maps/Lumyte.Maps.Tests/Lumyte.Maps.Tests.csproj')
+        names = {path.stem for path in seen}
+        self.assertNotIn('Lumyte.Graphics.Drawing2D.RenderGraph', names)
+        self.assertNotIn('Lumyte.Graphics.RenderGraph', names)
+        self.assertNotIn('Lumyte.Graphics.Pipelines', names)
+        self.assertNotIn('Lumyte.Pipelines', names)
+        self.assertIn('Lumyte.Tests.Fake2D', names)
+        self.assertIn('Lumyte.Tests.Fake3D', names)
+        self.assertNotIn('Lumyte.Graphics.BenchmarkDevice', names)
+        self.assertNotIn('Lumyte.Graphics.Hosting', names)
+        self.assertFalse((ROOT / 'tests/Maps/Lumyte.Maps.Session.Tests/Lumyte.Maps.Session.Tests.csproj').exists())
+
+    def test_fake3d_references_only_abstractions(self):
+        path = ROOT / 'tests/Lumyte.Tests.Fake3D/Lumyte.Tests.Fake3D.csproj'
+        refs = [item.attrib['Include'] for item in ET.parse(path).iter('ProjectReference')]
+        self.assertEqual(['../../src/Graphics/Lumyte.Graphics.Abstractions/Lumyte.Graphics.Abstractions.csproj'], refs)
+        drawing = (ROOT / 'src/Graphics/Lumyte.Graphics.Drawing2D/Lumyte.Graphics.Drawing2D.csproj').read_text()
+        self.assertNotIn('InternalsVisibleTo Include="Lumyte.Maps.Tests"', drawing)
+        self.assertTrue((ROOT / 'tests/Graphics/Lumyte.Graphics.Drawing2D.Tests/Cpu/ScanlineCoveragePlanTests.cs').exists())

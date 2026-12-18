@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.Benchmarks.Testing;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Tests.Graphics;
 using Lumyte.UI;
 using Lumyte.Virtualization;
 using Xunit;
@@ -17,7 +17,7 @@ public sealed class ViewportTests
     [Fact]
     public async Task PanningReusesContentWithoutWaitingForRasterizationAsync()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         var source = new Source();
         var renderer = new Rasterizer(device);
         await using var viewport = new DrawingVirtualViewport2D<string, long>(source, renderer, new() { MaxImageBytes = 512 });
@@ -48,7 +48,7 @@ public sealed class ViewportTests
     [Fact]
     public async Task RevisionChangesRejectObsoleteWorkAsync()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         var source = new Source();
         var renderer = new Rasterizer(device);
         await using var viewport = new DrawingVirtualViewport2D<string, long>(source, renderer, new() { MaxImageBytes = 512 });
@@ -70,7 +70,7 @@ public sealed class ViewportTests
     [Fact]
     public async Task StoppedViewportKeepsItsCompletedFallbackAsync()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         var renderer = new Rasterizer(device);
         renderer.Gate.SetResult();
         await using var viewport = new DrawingVirtualViewport2D<string, long>(new Source(), renderer);
@@ -88,7 +88,7 @@ public sealed class ViewportTests
     [Fact]
     public async Task UiLayerBorrowsTheViewportWithoutBlockingDisposalAsync()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         var renderer = new Rasterizer(device);
         renderer.Gate.SetResult();
         await using var viewport = new DrawingVirtualViewport2D<string, long>(new Source(), renderer);
@@ -110,7 +110,7 @@ public sealed class ViewportTests
     [Fact]
     public async Task WorkerCompletionRequestsAnOwnerFrameAsync()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         var renderer = new Rasterizer(device);
         await using var viewport = new DrawingVirtualViewport2D<string, long>(new Source(), renderer);
         var dispatcher = new Dispatcher();
@@ -146,7 +146,7 @@ public sealed class ViewportTests
     [Fact]
     public async Task ForeignImageReservationIsRejectedWithoutBlockingTheOwnerAsync()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         var renderer = new ForeignRasterizer(device);
         await using var viewport = new DrawingVirtualViewport2D<string, long>(new Source(), renderer);
         viewport.Update(View(), [Request(1, 0)]);
@@ -162,7 +162,7 @@ public sealed class ViewportTests
     [Fact]
     public async Task StopRetriesUnpublishedImageDestructionAsync()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         var renderer = new LateRasterizer(device);
         await using var viewport = new DrawingVirtualViewport2D<string, long>(new Source(), renderer);
         viewport.Update(View(), [Request(1, 0)]);
@@ -261,7 +261,7 @@ public sealed class ViewportTests
         }
     }
 
-    private sealed class LateRasterizer(CpuGraphicsDevice device) : IDrawingImageRasterizer2D
+    private sealed class LateRasterizer(Fake3D device) : IDrawingImageRasterizer2D
     {
         internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -279,7 +279,7 @@ public sealed class ViewportTests
         }
     }
 
-    private sealed class ForeignRasterizer(CpuGraphicsDevice device) : IDrawingImageRasterizer2D
+    private sealed class ForeignRasterizer(Fake3D device) : IDrawingImageRasterizer2D
     {
         internal DrawingImageBudget2D Budget { get; } = new(256);
 
@@ -294,7 +294,7 @@ public sealed class ViewportTests
         }
     }
 
-    private sealed class Rasterizer(CpuGraphicsDevice device) : IDrawingImageRasterizer2D
+    private sealed class Rasterizer(Fake3D device) : IDrawingImageRasterizer2D
     {
         internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 

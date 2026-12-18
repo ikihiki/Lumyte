@@ -31,7 +31,7 @@ foreach (var row in scroll.Visible)
 - 画像が残っていれば命令が退避済みでもすぐに使えます。画像が失われた場合は保持中の命令から再描画します。GPU が読んでいる命令は準備完了まで保持し、キャンセル後に完成した画像は破棄します。`StopAsync` は画像を残して準備を停止し、`DisposeAsync` が画像も解放します。
 - `GetState`、`GetError`、`Retry` で失敗を扱えます。`CommandBuilds` は命令作成の開始数、`Renders` は先読みを含む画像生成の開始数、`VisibleRenders` はそのうち開始時点で表示対象だった件数です。`TryGetResult` は次の進行または破棄までの借用です。描画先が画像ビューを保持する場合、ビューが解放されるまで実テクスチャの破棄を遅らせます。
 
-[リスト行の実行例と画素検査](../../../tests/Maps/Lumyte.Maps.Session.Tests/SceneRasterizationGpuTests.VirtualTile.cs) と [地図のタイル準備](../../Maps/Lumyte.Maps/MapTileViewport.Generation.cs) も参照してください。
+[リスト行の実行例と画素検査](../../../tests/Graphics/Lumyte.Graphics.Drawing.Conformance.Tests/Gpu/SceneRasterizationGpuTests.VirtualTile.cs) と [地図のタイル準備](../../Maps/Lumyte.Maps/MapTileViewport.Generation.cs) も参照してください。
 
 ## 命令やデータだけを保持する場合
 

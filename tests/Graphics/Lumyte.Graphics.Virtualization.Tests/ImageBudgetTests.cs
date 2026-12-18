@@ -1,7 +1,7 @@
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.Benchmarks.Testing;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Tests.Graphics;
 using Lumyte.UI;
 using Xunit;
 
@@ -14,7 +14,7 @@ public sealed class ImageBudgetTests
     [Fact]
     public void FramePinsKeepRetiredImagesCharged()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         var budget = new DrawingImageBudget2D(256);
         using DrawingImageReservation2D reservation = budget.TryReserve(256)!;
         IGraphicsTexture texture = device.CreateTexture(new() { Width = 8, Height = 8, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.Sampled });
@@ -40,7 +40,7 @@ public sealed class ImageBudgetTests
     [Fact]
     public void FrameSnapshotsSurviveCacheEviction()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         var budget = new DrawingImageBudget2D(256);
         using DrawingImageReservation2D reservation = budget.TryReserve(256)!;
         using DrawingVirtualImage2D image = reservation.Publish(device.CreateTexture(new() { Width = 8, Height = 8, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.Sampled }));
@@ -63,7 +63,7 @@ public sealed class ImageBudgetTests
     [Fact]
     public void UiFramesTransformPlacementAndReleaseOnlyAfterCompletion()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         var budget = new DrawingImageBudget2D(256);
         using DrawingImageReservation2D reservation = budget.TryReserve(256)!;
         using DrawingVirtualImage2D image = reservation.Publish(device.CreateTexture(new() { Width = 8, Height = 8, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.Sampled }));
@@ -97,7 +97,7 @@ public sealed class ImageBudgetTests
     [Fact]
     public void FailedImageDestructionKeepsTheFrameCharge()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         var budget = new DrawingImageBudget2D(256);
         using DrawingImageReservation2D reservation = budget.TryReserve(256)!;
         var texture = new ThrowOnceTexture(device.CreateTexture(new() { Width = 8, Height = 8, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.Sampled }));
@@ -116,7 +116,7 @@ public sealed class ImageBudgetTests
     [Fact]
     public void CancelledReservationDoesNotTakeImageOwnership()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         var budget = new DrawingImageBudget2D(256);
         using DrawingImageReservation2D reservation = budget.TryReserve(256)!;
         reservation.Dispose();

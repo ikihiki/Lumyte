@@ -1,10 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <LumyteTestCategory>Cpu</LumyteTestCategory>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <Import Project="Lumyte.Maps.Tests.props" />
   <ItemGroup>
+    <Compile Include="*.cs;Cpu/**/*.cs;Shared/**/*.cs" />
+    <EmbeddedResource Include="Fixtures/maplibre-expressions.json" LogicalName="MapLibre.Expressions.Corpus.json" />
+    <None Include="Fixtures/Fake2D/*.verified.json.gz" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../../../src/Maps/Lumyte.Maps.Images.Stb/Lumyte.Maps.Images.Stb.csproj" />
-    <ProjectReference Include="../../../src/Maps/Lumyte.Maps.Mvt/Lumyte.Maps.Mvt.csproj" />
   </ItemGroup>
 </Project>
