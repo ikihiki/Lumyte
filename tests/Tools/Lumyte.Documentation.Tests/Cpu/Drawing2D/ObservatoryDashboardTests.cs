@@ -59,4 +59,12 @@ public sealed class ObservatoryDashboardTests
         Assert.True(first.IsPlaying);
         Assert.Equal(0, first.Snapshot.Position.X);
     }
+
+    /// <summary>Status columns batch into three fills and coalesced state intervals.</summary>
+    [Fact]
+    public void StatusPanelsUseBoundedBatchedGeometry()
+    {
+        using DrawingExample2D example = UiPreview.WithText(font => new ObservatoryPanels(new ShopScenario(), font, 0, 900, () => 480));
+        Assert.InRange(example.Record().Count, 1, 200);
+    }
 }

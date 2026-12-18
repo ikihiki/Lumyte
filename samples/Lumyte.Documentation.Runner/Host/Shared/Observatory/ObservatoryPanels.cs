@@ -64,28 +64,53 @@ public sealed class ObservatoryPanels : Widget
             canvas.DrawText(Widget._font.CreateLayout("HTTP % | 2xx / 4xx / 5xx", 300), new(6, 2));
             canvas.DrawText(Widget._font.CreateLayout("Instances 1-8 | healthy / slow / down / off", 300), new(322, 2));
             const int Columns = 120;
-            for (int column = 0; column < Columns; column++)
+            ShopSample[] points = Enumerable.Range(0, Columns).Select(column => Widget._source.Sample((int)Math.Round(
+                Widget._minimum + ((Widget._maximum - Widget._minimum) * (column + 0.5) / Columns)))).ToArray();
+            for (int band = 0; band < 3; band++)
             {
-                double start = Widget._minimum + ((Widget._maximum - Widget._minimum) * column / Columns);
-                double end = Widget._minimum + ((Widget._maximum - Widget._minimum) * (column + 1) / Columns);
-                ShopSample point = Widget._source.Sample((int)Math.Round((start + end) / 2));
-                float client = (float)(point.ClientErrors / point.Requests);
-                float server = (float)(point.ServerErrors / point.Requests);
-                float success = 1 - client - server;
-                float x = 6 + (column * 296f / Columns);
-                float width = 296f / Columns;
-                canvas.FillRect(new(x, 24 + ((1 - success) * 46), width, success * 46), _success);
-                canvas.FillRect(new(x, 24 + (server * 46), width, client * 46), _warning);
-                canvas.FillRect(new(x, 24, width, server * 46), _error);
-                for (int row = 0; row < 8; row++)
+                var path = new PathBuilder2D();
+                for (int column = 0; column < Columns; column++)
                 {
-                    SRgba<float> state = row >= point.Instances ? _absent : point.Degraded && row < 4 ? _warning : _healthy;
-                    if (row < 2 && point.Second is >= 470 and <= 510)
+                    float lower = Boundary(points[column], band);
+                    var left = new Vector2(6 + (column * 296f / Columns), 70 - (lower * 46));
+                    if (column == 0)
                     {
-                        state = _error;
+                        path.MoveTo(left);
+                    }
+                    else
+                    {
+                        path.LineTo(left);
                     }
 
-                    canvas.FillRect(new(348 + (column * 270f / Columns), 24 + (row * 6), 270f / Columns, 4), state);
+                    path.LineTo(new(6 + ((column + 1) * 296f / Columns), left.Y));
+                }
+
+                for (int column = Columns - 1; column >= 0; column--)
+                {
+                    float upper = Boundary(points[column], band + 1);
+                    float y = 70 - (upper * 46);
+                    path.LineTo(new(6 + ((column + 1) * 296f / Columns), y));
+                    path.LineTo(new(6 + (column * 296f / Columns), y));
+                }
+
+                path.Close();
+                canvas.FillPath(path.Build(), band == 0 ? _success : band == 1 ? _warning : _error);
+            }
+
+            for (int row = 0; row < 8; row++)
+            {
+                int first = 0;
+                while (first < Columns)
+                {
+                    SRgba<float> color = State(points[first], row);
+                    int last = first + 1;
+                    while (last < Columns && State(points[last], row) == color)
+                    {
+                        last++;
+                    }
+
+                    canvas.FillRect(new(348 + (first * 270f / Columns), 24 + (row * 6), (last - first) * 270f / Columns, 4), color);
+                    first = last;
                 }
             }
 
@@ -96,6 +121,24 @@ public sealed class ObservatoryPanels : Widget
                 canvas.DrawLine(new(6 + (position * 296), 24), new(6 + (position * 296), 70), _warning, new StrokeStyle2D { Width = 1 });
                 canvas.DrawLine(new(348 + (position * 270), 24), new(348 + (position * 270), 72), _warning, new StrokeStyle2D { Width = 1 });
             }
+        }
+
+        private static float Boundary(ShopSample point, int band) => band switch
+        {
+            0 => 0,
+            1 => (float)(1 - ((point.ClientErrors + point.ServerErrors) / point.Requests)),
+            2 => (float)(1 - (point.ServerErrors / point.Requests)),
+            _ => 1,
+        };
+
+        private static SRgba<float> State(ShopSample point, int row)
+        {
+            if (row >= point.Instances)
+            {
+                return _absent;
+            }
+
+            return row < 2 && point.Second is >= 470 and <= 510 ? _error : point.Degraded && row < 4 ? _warning : _healthy;
         }
     }
 }

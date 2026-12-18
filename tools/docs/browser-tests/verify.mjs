@@ -330,8 +330,9 @@ async function verify() {
             await capturePreviews({ root, call, evaluate, reuse });
         }
     }
-    if (process.argv.includes('--observatory-only')) {
+    if (process.argv.includes('--observatory-only') || process.argv.includes('--observatory-after-animation')) {
         await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
+        if (process.argv.includes('--observatory-after-animation')) await verifyAnimationGuides({ origin, call, evaluate, wait, ready, capture, state });
         await verifyObservatory({ origin, call, evaluate, wait, ready, capture, state, move });
         assert.deepEqual(errors, [], 'Observatory must not emit runtime or GPU errors');
         return;

@@ -1,3 +1,4 @@
+import { createStopGate, shouldAdvance } from './stop-gate.js';
 // One controller per example, whether its DOM belongs to a standalone
 // document, a desktop iframe or an inline preview in the guide.
 export function mount(root, host, parameters, loadRuntime) {
@@ -70,13 +71,13 @@ export function mount(root, host, parameters, loadRuntime) {
     let tick, previous;
     function schedule() {
         const state = host.documentationState;
-        if (failed || stopped || !state?.Timed || document.hidden || (!state.Playing && !keys.size)) {
+        if (failed || stopped || !state?.Timed || document.hidden || !shouldAdvance(state, keys.size)) {
             previous = undefined;
             return;
         }
         if (tick !== undefined) return;
         tick = requestAnimationFrame(async now => {
-            if (!document.hidden && (keys.size || host.documentationState.Playing)) {
+            if (!document.hidden && shouldAdvance(host.documentationState, keys.size)) {
                 const dx = Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'));
                 const dy = Number(keys.has('ArrowDown')) - Number(keys.has('ArrowUp'));
                 const seconds = previous === undefined ? 0 : (now - previous) / 1000;
@@ -166,6 +167,7 @@ export function mount(root, host, parameters, loadRuntime) {
     function input(action, x = 0, y = 0) {
         queue = queue.then(async () => {
             if (stopped || failed) return;
+            if (action === 'advance' && !shouldAdvance(host.documentationState, keys.size)) return;
             if (!session) await start();
             const { width, height } = dimensions();
             if (action === 'frame' && lastWidth === width) return;
@@ -186,21 +188,23 @@ export function mount(root, host, parameters, loadRuntime) {
         }).catch(fail);
         return queue;
     }
-    async function stop() {
-        await queue;
-        if (!stopped) {
+    const stop = createStopGate({
+        pending: () => queue,
+        seal: () => {
+            stopped = true;
             lifetime.abort();
             resizeObserver.disconnect();
             window.removeEventListener('resize', resize);
             resolution.removeEventListener('change', resolutionChanged);
-            stopped = true;
             release();
             cancelAnimationFrame(tick);
+        },
+        dispose: async () => {
             await session?.stop();
             status.dataset.result = 'stopped';
             status.textContent = '停止しました。描画資源を解放しました。';
-        }
-    }
+        },
+    });
     host.stopDocumentationExample = stop;
     host.resetDocumentationExample = () => { release(); return input('reset'); };
     let point, scheduled = false;
