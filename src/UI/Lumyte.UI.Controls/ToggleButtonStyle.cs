@@ -9,6 +9,36 @@ public sealed record ToggleButtonStyle : IUiComponentStyle<ToggleButtonStyle>
     /// <summary>Gets the shared appearance identity.</summary>
     public static ThemeKey<ToggleButtonStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local));
 
+    /// <summary>Gets the optional token supplying Foreground when no fixed value is specified.</summary>
+    public ThemeToken<SRgba<float>>? ForegroundToken { get; init; }
+
+    /// <summary>Gets the optional token supplying TrackColor when no fixed value is specified.</summary>
+    public ThemeToken<SRgba<float>>? TrackColorToken { get; init; }
+
+    /// <summary>Gets the optional token supplying SelectedTrackColor when no fixed value is specified.</summary>
+    public ThemeToken<SRgba<float>>? SelectedTrackColorToken { get; init; }
+
+    /// <summary>Gets the optional token supplying HoverTrackColor when no fixed value is specified.</summary>
+    public ThemeToken<SRgba<float>>? HoverTrackColorToken { get; init; }
+
+    /// <summary>Gets the optional token supplying PressedTrackColor when no fixed value is specified.</summary>
+    public ThemeToken<SRgba<float>>? PressedTrackColorToken { get; init; }
+
+    /// <summary>Gets the optional token supplying DisabledTrackColor when no fixed value is specified.</summary>
+    public ThemeToken<SRgba<float>>? DisabledTrackColorToken { get; init; }
+
+    /// <summary>Gets the optional token supplying DisabledForeground when no fixed value is specified.</summary>
+    public ThemeToken<SRgba<float>>? DisabledForegroundToken { get; init; }
+
+    /// <summary>Gets the optional token supplying MarkSize when no fixed value is specified.</summary>
+    public ThemeToken<float>? MarkSizeToken { get; init; }
+
+    /// <summary>Gets the optional token supplying Gap when no fixed value is specified.</summary>
+    public ThemeToken<float>? GapToken { get; init; }
+
+    /// <summary>Gets the optional token supplying CornerRadius when no fixed value is specified.</summary>
+    public ThemeToken<float>? CornerRadiusToken { get; init; }
+
     /// <summary>Gets the optional Foreground override.</summary>
     public SRgba<float>? Foreground { get; init => field = UiStyleValues.Color(value, nameof(Foreground)); }
 
@@ -61,17 +91,60 @@ public sealed record ToggleButtonStyle : IUiComponentStyle<ToggleButtonStyle>
     /// <inheritdoc/>
     public ToggleButtonStyle Overlay(ToggleButtonStyle? local) => local is null ? this : this with
     {
-        Foreground = local.Foreground ?? Foreground,
-        TrackColor = local.TrackColor ?? TrackColor,
-        SelectedTrackColor = local.SelectedTrackColor ?? SelectedTrackColor,
-        HoverTrackColor = local.HoverTrackColor ?? HoverTrackColor,
-        PressedTrackColor = local.PressedTrackColor ?? PressedTrackColor,
-        DisabledTrackColor = local.DisabledTrackColor ?? DisabledTrackColor,
-        DisabledForeground = local.DisabledForeground ?? DisabledForeground,
-        MarkSize = local.MarkSize ?? MarkSize,
-        Gap = local.Gap ?? Gap,
-        CornerRadius = local.CornerRadius ?? CornerRadius,
+        Foreground = local.Foreground ?? (local.ForegroundToken is null ? Foreground : null),
+        ForegroundToken = local.Foreground is not null ? null : local.ForegroundToken ?? ForegroundToken,
+        TrackColor = local.TrackColor ?? (local.TrackColorToken is null ? TrackColor : null),
+        TrackColorToken = local.TrackColor is not null ? null : local.TrackColorToken ?? TrackColorToken,
+        SelectedTrackColor = local.SelectedTrackColor ?? (local.SelectedTrackColorToken is null ? SelectedTrackColor : null),
+        SelectedTrackColorToken = local.SelectedTrackColor is not null ? null : local.SelectedTrackColorToken ?? SelectedTrackColorToken,
+        HoverTrackColor = local.HoverTrackColor ?? (local.HoverTrackColorToken is null ? HoverTrackColor : null),
+        HoverTrackColorToken = local.HoverTrackColor is not null ? null : local.HoverTrackColorToken ?? HoverTrackColorToken,
+        PressedTrackColor = local.PressedTrackColor ?? (local.PressedTrackColorToken is null ? PressedTrackColor : null),
+        PressedTrackColorToken = local.PressedTrackColor is not null ? null : local.PressedTrackColorToken ?? PressedTrackColorToken,
+        DisabledTrackColor = local.DisabledTrackColor ?? (local.DisabledTrackColorToken is null ? DisabledTrackColor : null),
+        DisabledTrackColorToken = local.DisabledTrackColor is not null ? null : local.DisabledTrackColorToken ?? DisabledTrackColorToken,
+        DisabledForeground = local.DisabledForeground ?? (local.DisabledForegroundToken is null ? DisabledForeground : null),
+        DisabledForegroundToken = local.DisabledForeground is not null ? null : local.DisabledForegroundToken ?? DisabledForegroundToken,
+        MarkSize = local.MarkSize ?? (local.MarkSizeToken is null ? MarkSize : null),
+        MarkSizeToken = local.MarkSize is not null ? null : local.MarkSizeToken ?? MarkSizeToken,
+        Gap = local.Gap ?? (local.GapToken is null ? Gap : null),
+        GapToken = local.Gap is not null ? null : local.GapToken ?? GapToken,
+        CornerRadius = local.CornerRadius ?? (local.CornerRadiusToken is null ? CornerRadius : null),
+        CornerRadiusToken = local.CornerRadius is not null ? null : local.CornerRadiusToken ?? CornerRadiusToken,
     };
+
+    /// <summary>Resolves token references after all property overlays.</summary>
+    /// <param name="resolver">The current token environment.</param>
+    /// <returns>A concrete immutable style.</returns>
+    public ToggleButtonStyle ResolveTokens(ThemeResolver resolver)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        ToggleButtonStyle value = this with
+        {
+            Foreground = Foreground ?? (ForegroundToken is { } tokenForeground ? resolver.Resolve(tokenForeground) : (SRgba<float>?)null),
+            ForegroundToken = null,
+            TrackColor = TrackColor ?? (TrackColorToken is { } tokenTrackColor ? resolver.Resolve(tokenTrackColor) : (SRgba<float>?)null),
+            TrackColorToken = null,
+            SelectedTrackColor = SelectedTrackColor ?? (SelectedTrackColorToken is { } tokenSelectedTrackColor ? resolver.Resolve(tokenSelectedTrackColor) : (SRgba<float>?)null),
+            SelectedTrackColorToken = null,
+            HoverTrackColor = HoverTrackColor ?? (HoverTrackColorToken is { } tokenHoverTrackColor ? resolver.Resolve(tokenHoverTrackColor) : (SRgba<float>?)null),
+            HoverTrackColorToken = null,
+            PressedTrackColor = PressedTrackColor ?? (PressedTrackColorToken is { } tokenPressedTrackColor ? resolver.Resolve(tokenPressedTrackColor) : (SRgba<float>?)null),
+            PressedTrackColorToken = null,
+            DisabledTrackColor = DisabledTrackColor ?? (DisabledTrackColorToken is { } tokenDisabledTrackColor ? resolver.Resolve(tokenDisabledTrackColor) : (SRgba<float>?)null),
+            DisabledTrackColorToken = null,
+            DisabledForeground = DisabledForeground ?? (DisabledForegroundToken is { } tokenDisabledForeground ? resolver.Resolve(tokenDisabledForeground) : (SRgba<float>?)null),
+            DisabledForegroundToken = null,
+            MarkSize = MarkSize ?? (MarkSizeToken is { } tokenMarkSize ? resolver.Resolve(tokenMarkSize) : (float?)null),
+            MarkSizeToken = null,
+            Gap = Gap ?? (GapToken is { } tokenGap ? resolver.Resolve(tokenGap) : (float?)null),
+            GapToken = null,
+            CornerRadius = CornerRadius ?? (CornerRadiusToken is { } tokenCornerRadius ? resolver.Resolve(tokenCornerRadius) : (float?)null),
+            CornerRadiusToken = null,
+        };
+        value.Validate();
+        return value;
+    }
 
     /// <inheritdoc/>
     public void Validate()

@@ -17,8 +17,9 @@ public sealed class UiComponentStyleState<T>
     {
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(scoped);
-        T value = T.CreateDefault(theme).Overlay(theme.Get(T.ThemeKey, new T()))
-            .Overlay(scoped.Get(T.ThemeKey, new T())).Overlay(local);
+        var resolver = new ThemeResolver(theme, scoped);
+        T value = T.CreateDefault(resolver.ResolveTheme()).Overlay(theme.Get(T.ThemeKey, new T()))
+            .Overlay(scoped.Get(T.ThemeKey, new T())).Overlay(local).ResolveTokens(resolver);
         value.Validate();
         return value;
     }

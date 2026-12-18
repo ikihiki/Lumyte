@@ -180,6 +180,71 @@ public sealed class ComponentThemeTests
         Assert.Equal(SRgba<float>.Red, provider.Style!.Foreground);
     }
 
+    /// <summary>Token changes reach layout and paint without replacing the control.</summary>
+    [Fact]
+    public void TokenUpdatesReachLayoutAndPaint()
+    {
+        var size = new ThemeToken<float>("App.MarkSize");
+        var color = new ThemeToken<SRgba<float>>("App.Track");
+        Widget Build(float mark, SRgba<float> fill) => Standard.Theme(StandardThemes.Light.With(size, mark).With(color, fill))[
+            Standard.Stack()[Standard.CheckBox(style: new CheckBoxStyle { MarkSizeToken = size, Gap = 0, TrackColorToken = color })]];
+        using var surface = new UiSurface(Build(20, SRgba<float>.Red));
+        surface.SetViewport(new(100));
+        surface.UpdateLayout();
+        UiElement original = surface.RootElement.Children[0];
+        Assert.Equal(new Vector2(20), original.ContentSize);
+        Assert.Equal(SRgba<float>.Red, Paint(Record(surface).GetCommands<FillRoundedRectCommand2D>(0, 1).Span[0].Paint));
+        surface.Rebuild(Build(30, SRgba<float>.White));
+        surface.UpdateLayout();
+        Assert.Same(original, surface.RootElement.Children[0]);
+        Assert.Equal(new Vector2(30), original.ContentSize);
+        Assert.Equal(SRgba<float>.White, Paint(Record(surface).GetCommands<FillRoundedRectCommand2D>(0, 1).Span[0].Paint));
+    }
+
+    /// <summary>Token rebinding preserves an accepted slider value and active drag.</summary>
+    [Fact]
+    public void TokenUpdatesKeepSliderInputState()
+    {
+        Widget Build(SRgba<float> color) => Standard.Theme(StandardThemes.Light.With(ThemeTokens.Colors.Primary, color))[
+            Standard.Slider(width: 100, height: 20)];
+        using var surface = new UiSurface(Build(SRgba<float>.Red));
+        surface.SetViewport(new(200));
+        surface.UpdateLayout();
+        SliderElement element = Assert.IsType<SliderElement>(surface.RootElement);
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, new(50, 10)));
+        double value = element.Value;
+        surface.Rebuild(Build(SRgba<float>.White));
+        surface.UpdateLayout();
+        Assert.Same(element, surface.RootElement);
+        Assert.Equal(value, element.Value);
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Move, new(85, 10)));
+        Assert.True(element.Value > value);
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Up, new(85, 10)));
+    }
+
+    /// <summary>A failed reference resolution never publishes a partially updated appearance.</summary>
+    [Fact]
+    public void MissingTokenKeepsThePreviousAppearance()
+    {
+        var color = new ThemeToken<SRgba<float>>("App.Track");
+        Widget Build(UiTheme theme) => Standard.Theme(theme)[Standard.CheckBox(style: new CheckBoxStyle { TrackColorToken = color })];
+        using var surface = new UiSurface(Build(StandardThemes.Light.With(color, SRgba<float>.Red)));
+        surface.SetViewport(new(100));
+        surface.UpdateLayout();
+        UiElement original = surface.RootElement;
+        Widget originalWidget = original.Widget;
+        Assert.Equal(SRgba<float>.Red, Paint(Record(surface).GetCommands<FillRoundedRectCommand2D>(0, 1).Span[0].Paint));
+        surface.Rebuild(Build(StandardThemes.Light));
+        Assert.Throws<InvalidOperationException>(surface.UpdateLayout);
+        Assert.Same(original, surface.RootElement);
+        Assert.Same(originalWidget, original.Widget);
+        Assert.Throws<InvalidOperationException>(() => Record(surface));
+        surface.Rebuild(Build(StandardThemes.Light.With(color, SRgba<float>.Red)));
+        surface.UpdateLayout();
+        Assert.Same(original, surface.RootElement);
+        Assert.Equal(SRgba<float>.Red, Paint(Record(surface).GetCommands<FillRoundedRectCommand2D>(0, 1).Span[0].Paint));
+    }
+
     private static void CheckDefaults<T>()
         where T : class, IUiComponentStyle<T>, new()
     {
