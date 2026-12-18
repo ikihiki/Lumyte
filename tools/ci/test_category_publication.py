@@ -15,6 +15,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @unittest.skipUnless(shutil.which('dotnet'), 'requires a .NET SDK for the MSBuild traversal test')
 class CategoryPublicationTests(unittest.TestCase):
+    def test_category_build_is_the_default_target_not_project_collection(self):
+        import xml.etree.ElementTree as ET
+        for category in ('Cpu', 'Integration', 'Gpu'):
+            project = ROOT / 'tests/Categories' / ('Test' + category + '.proj')
+            self.assertEqual('Build', ET.parse(project).getroot().attrib['DefaultTargets'])
+
     def test_ci_builds_category_graphs_before_packaging_only_publish(self):
         for path in (ROOT / '.github/workflows').glob('*.yml'):
             for name, job in yaml.safe_load(path.read_text()).get('jobs', {}).items():
@@ -77,8 +83,14 @@ class CategoryPublicationTests(unittest.TestCase):
                 (path.parent / 'Probe.cs').write_text('public class Probe' + name.replace('.', '') + inheritance + ' {}')
                 paths.append(path.relative_to(root).as_posix())
             (root / 'Lumyte.slnx').write_text('<Solution>' + ''.join('<Project Path="' + name + '" />' for name in paths) + '</Solution>')
-            result = subprocess.run(['dotnet', 'publish', str(categories / 'TestCpu.proj'), '-c', 'Release', '-nologo'],
+            result = subprocess.run(['dotnet', 'build', str(categories / 'TestCpu.proj'), '-c', 'Release', '-nologo'],
                                     cwd=root, text=True, capture_output=True, timeout=90)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(['built'], (root / 'tests/Shared/builds.txt').read_text().splitlines())
+            self.assertTrue((root / 'tests/Alpha.Tests/bin/Release/net10.0/Alpha.Tests.dll').exists())
+            result = subprocess.run(['dotnet', 'publish', str(categories / 'TestCpu.proj'), '-c', 'Release',
+                                     '--no-build', '--no-restore', '-nologo'],
+                                    cwd=root, text=True, capture_output=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(['built'], (root / 'tests/Shared/builds.txt').read_text().splitlines())
             output = root / 'artifacts/test-publish/Cpu'
