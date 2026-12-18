@@ -50,7 +50,16 @@ CIでは、Native の CPU・統合テストをサイト生成・Browser 検証�
 共有する依存プロジェクトの出力を Native／Browser が上書きしないよう、別ワークスペースを使う。
 Native テストは `dotnet build tools/docs/Documentation.Tests.slnx -c Release` で両方を一括ビルドし、
 各プロジェクトを `dotnet test -c Release --no-build --no-restore` で実行する。
-テストを省略する設定ではなく、公開は両ジョブの成功後だけ行う。新しいコミットが来た場合は古い CI をキャンセルする。
+新しいコミットが来た場合は古い CI をキャンセルする。公開と検証の関係は次のとおり。
+
+- PR の `Documentation site` は静的検査・全ガイドのリンク検査・初期画像・実際の Wasm の起動確認（WebGPU の矩形の画素、GPU なしのカウンター操作）に成功するとプレビューを渡す。上のコマンドの末尾に `--preview-only` を付けて再現する。
+- 別の `Documentation checks` は Native のテストを並行して進め、同じ PR の head SHA で成功した `documentation-site` 成果物を読み取る。静的検査で CSP を再設定し、ページの SHA を照合する。`--capture-previews --reuse-previews` を使い、画像を上書きせず全操作を検査する。成果物がない場合、古い版への代替はしない。マージ前に両 workflow を確認する。
+- main は毎回再ビルドして初期画像も再生成する。標準の Browser 全件検査と、再利用可能な workflow で呼び出した Native 両テストの成功を待ってから公開する。CI での検証用スクリーンショットのアップロードは失敗時だけ。
+
+PR では固定された Browser 環境の digest と、エンジン・フォント・生成器・実行コードなどの入力が一致したときだけ、公開用 Wasm ホストとガイドごとの `controls.json`／`previews.json` をまとめて再利用する。
+コードフェンス・マーカー・その行位置はキーに含むため、本文の修正でもコードの行が移動すれば再ビルドになる。
+部分一致の復元はしない。欠落や破損を検出した場合はビルドし直し、対象ページの構成や実行時の部品定義・例 ID と一致しない画像は公開しない。
+HTML・リンク・目次・検索・SHA は毎回生成する。キャッシュ検査は `python3 -m unittest discover -s tools/ci -p test_documentation_workflow.py` で実行する。
 
 Nodeはここではブラウザー検証とCloudflare配信のために使い、サイトを生成しない。
 Browser検証はChromeと既存のsoftware WebGPU設定を使い、CSPを有効にした状態で、
