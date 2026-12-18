@@ -1,6 +1,8 @@
 // Shared by the search worker and the gallery's local filter.
 const drawingTerms = {
     'graphics/drawing2d/shapes': ['2D描画', '2D 描画', '図形を描く', '描画命令', '描画Playground', 'Canvas2D', 'Begin', 'End', 'Cancel'],
+    'graphics/drawing2d/svg': ['SVG', 'SVG を描く', 'SVG画像', 'SvgDocument2D', 'SvgDocument2D.Parse', 'usvg', 'ベクター画像'],
+    'graphics/drawing2d/map': ['地図', 'Map', 'Maps', 'マップ', '地図を描く', '2D 地図', '2D Map', 'MapSession', 'MapSession.Record', 'MapStyle', 'ベクトルタイル'],
     'graphics/text-browser': ['文字システム', '文字描画', 'Parley', 'ParleyTextEngine2D', 'TextLayout2D', 'シェーピング'],
     'graphics/drawing2d/text-quality': ['MSDF', 'MTSDF', '文字のキャッシュ', 'TextDrawingContext2D', 'アトラス'],
     'graphics/drawing2d/rect': ['FillRect', '矩形', '長方形', '四角形', '背景を塗る'],
