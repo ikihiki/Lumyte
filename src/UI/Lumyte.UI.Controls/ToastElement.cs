@@ -1,5 +1,4 @@
 using System.Numerics;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Controls;
 
@@ -22,7 +21,7 @@ public class ToastElement : UiElement<Compose.Definitions.Toast>
         var declaration = (Compose.Definitions.Toast)next;
         ArgumentException.ThrowIfNullOrWhiteSpace(declaration.DismissName);
         object generation = new();
-        Lumyte.UI.Compose.Definitions.Button dismiss = Lumyte.UI.Compose.Button(width: 24, height: 24, automationName: declaration.DismissName, onClick: () =>
+        Lumyte.UI.Controls.Compose.Definitions.Button dismiss = Lumyte.UI.Controls.Compose.Button(width: 24, height: 24, automationName: declaration.DismissName, onClick: () =>
         {
             if (IsMounted && ReferenceEquals(_generation, generation))
             {

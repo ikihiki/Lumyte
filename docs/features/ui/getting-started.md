@@ -12,6 +12,7 @@ WebGPU対応のブラウザーで「実行」を選び、色の付いた部分�
 
 <!-- lumyte:example id=light kind=drawing2d -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using static Lumyte.UI.Compose;

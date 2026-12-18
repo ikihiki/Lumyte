@@ -14,9 +14,7 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
-using static Lumyte.UI.Controls.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 var left = Signal.Create(0);
 var right = Signal.Create(0);
@@ -27,10 +25,10 @@ return UiPreview.WithText(font =>
     Widget Count(string name, Signal<int> value) =>
         Button(width: 128, height: 44, onClick: () => value.Value++)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.1f, 0.36f, 0.65f, 1))],
-            Text(value: $"{name} {value.Value}", layoutProvider: font, with: [Align.Center()])];
+            Text(value: $"{name} {value.Value}", with: [Align.Center()])];
     return Stack(spacing: 12, with: [Padding.All(12)])[
         Switch(isOn: linked.Value, height: 32, onChanged: v => linked.Value = v)[
-            Text(value: "左の値を共有", layoutProvider: font)],
+            Text(value: "左の値を共有")],
         Stack(orientation: UiOrientation.Horizontal, spacing: 12)[
             Count("左", left), Count("右", linked.Value ? left : right)]
     ];
@@ -72,15 +70,14 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 var count = Signal.Create(1);
 var total = Signal.Computed(() => count.Value * 120);
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         Button(width: 164, height: 40, onClick: () => count.Value++)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.06f, 0.41f, 0.46f, 1))],
-            Text(value: "ノートを追加", layoutProvider: font, with: [Align.Center()])],
-        Text(value: $"{count.Value} 冊 ／ 計 {total.Value} 円", layoutProvider: font)
+            Text(value: "ノートを追加", with: [Align.Center()])],
+        Text(value: $"{count.Value} 冊 ／ 計 {total.Value} 円")
     ]);
 ```
 

@@ -33,8 +33,9 @@ public sealed class ParleyUiTextLayoutProvider : IUiTextLayoutProvider
     /// <summary>Create Layout.</summary>
     /// <param name = "document">The document.</param>
     /// <param name = "maximumWidth">The maximum width.</param>
+    /// <param name="style">The resolved resource-free typography, or null for service defaults.</param>
     /// <returns>The operation result.</returns>
-    public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth)
+    public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         if (float.IsNaN(maximumWidth) || maximumWidth < 0)
@@ -42,7 +43,29 @@ public sealed class ParleyUiTextLayoutProvider : IUiTextLayoutProvider
             throw new ArgumentOutOfRangeException(nameof(maximumWidth));
         }
 
-        return new Layout(document, _engine.CreateDetailedLayout(document.Text, _options with { WrappingLength = maximumWidth == 0 ? float.PositiveInfinity : maximumWidth, }));
+        return new Layout(document, _engine.CreateDetailedLayout(document.Text, Options(document.Text, maximumWidth, style), style?.Foreground is { } color ? Lumyte.Graphics.Drawing2D.PaintGraph2D.Solid(color) : null));
+    }
+
+    private ParleyTextOptions2D Options(string text, float width, Lumyte.UI.Styling.TextStyle? style)
+    {
+        style?.Validate();
+        ParleyTextOptions2D options = _options with
+        {
+            WrappingLength = width == 0 ? float.PositiveInfinity : width,
+            FontFamily = style?.FontFamily ?? _options.FontFamily,
+            FontSize = style?.FontSize ?? _options.FontSize,
+            LineHeight = style?.LineHeight ?? _options.LineHeight,
+            LetterSpacing = style?.LetterSpacing ?? _options.LetterSpacing,
+        };
+        if (style is not null && text.Length > 0 && (style.FontWeight is not null || style.Italic is not null))
+        {
+            options = options with
+            {
+                TextRuns = new[] { new ParleyTextRun2D { Start = 0, End = text.Length, FontWeight = style.FontWeight, Italic = style.Italic } }.Concat(_options.TextRuns).ToArray(),
+            };
+        }
+
+        return options;
     }
 
     private sealed class Layout : UiTextLayout

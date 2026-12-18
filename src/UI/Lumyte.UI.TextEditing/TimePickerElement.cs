@@ -22,14 +22,16 @@ public sealed class TimePickerElement(Compose.Definitions.TimePicker widget) : T
     /// <inheritdoc/>
     protected override Action? PrepareUpdate(Compose.Definitions.TextBox next, UiElementUpdateContext context)
     {
+        Action? textUpdate = base.PrepareUpdate(next, context);
         if (ReferenceEquals(next, Widget))
         {
-            return null;
+            return textUpdate;
         }
 
         context.CancelInput();
         return () =>
         {
+            textUpdate?.Invoke();
             Value = ((Compose.Definitions.TimePicker)next).Value;
             IsValid = true;
         };

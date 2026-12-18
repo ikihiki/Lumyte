@@ -6,6 +6,9 @@ namespace Lumyte.UI.Application;
 /// <summary>Controls the shared owner queue and frame budgets.</summary>
 public sealed record UiApplicationOptions
 {
+    /// <summary>Gets the immutable default theme supplied by this UI host.</summary>
+    public Lumyte.UI.Styling.UiTheme Theme { get; init; } = Lumyte.UI.Styling.StandardThemes.Light;
+
     /// <summary>Gets the application clock.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
@@ -38,6 +41,7 @@ public sealed record UiApplicationOptions
 
     internal void Validate()
     {
+        ArgumentNullException.ThrowIfNull(Theme);
         ArgumentNullException.ThrowIfNull(Motion);
         Motion.Validate();
         ArgumentNullException.ThrowIfNull(TimeProvider);

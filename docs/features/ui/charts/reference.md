@@ -74,6 +74,8 @@ var mixed = ChartScale(viewport: range, width: 320, height: 180)[
 `key` は空白不可、`name` はnull不可、色の各成分は0〜1の有限値です。
 `Points` は読み取り専用です。更新には新しい系列を作って `series` を置き換えます。
 
+第5引数に `virtualize: true` を渡すと、昇順Xを検証して範囲索引を構築します。折れ線では[共通仮想ページと間引き](virtual-data.md)を使用します。元データと索引の初期作成はO(N)です。
+
 [ChartPoint](../../../../src/UI/Lumyte.UI.Charts/ChartPoint.cs) ／ [ChartSeries](../../../../src/UI/Lumyte.UI.Charts/ChartSeries.cs)
 
 ### ChartViewport
@@ -120,6 +122,32 @@ interface型のprovider変数をFactoryへ渡す場合は、
 
 [ChartLegendOptions](../../../../src/UI/Lumyte.UI.Charts/ChartLegendOptions.cs) ／ [ChartLegend](../../../../src/UI/Lumyte.UI.Charts/Compose.ChartLegend.cs)
 
+## ChartNavigationと範囲変更
+
+[設定・Touch操作・Signal同期の詳しいガイド](navigation.md)を参照してください。
+
+通常Chartの `navigation` は `ChartNavigation?`、既定nullです。指定しない場合は入力を取り込みません。
+`new ChartNavigation(panAxes: ChartNavigationAxes.Both, zoomAxes: ChartNavigationAxes.Both, zoomSensitivity: 0.0025)` で有効にします。
+
+- `panAxes`／`zoomAxes`：`None`・`X`・`Y`・`Both`。独立して有効にする軸を選びます。
+- `zoomSensitivity`：正の有限な `double`。論理wheel pixelごとの指数倍率です。
+- プロット内のマウスドラッグでpanします。押下時にcaptureし、4論理単位を越えてから範囲を変更します。
+- ホイールのY差分が負ならzoom-in、正ならzoom-outです。ポインター下のデータ座標を基準にします。
+- 軸・凡例・プロット外のwheelは扱いません。Touchの1本指panと2本指pinchも同じ軸マスクを使います。Penとキーによる範囲操作は未対応です。
+- オーバーフローやゼロ幅となる範囲は適用しません。倍率の指数は一回の入力で-20〜20に制限します。
+- pinchは2接点の距離比で拡大縮小し、中心の移動はpanAxesへ反映します。接点の追加・解放では現在範囲から基準を取り直します。
+- 距離1論理単位未満の接点は基準を取り直し、ゼロ距離から無限の倍率を作りません。3本目以降の接点は扱いません。
+- Cancel・フォーカス喪失でTouch gestureを終了します。Navigation指定時のTouch gestureは親ScrollViewより優先します。
+- `onViewportChanged`：`Action<ChartViewport>?`、既定null。操作で変化した範囲を通知します。
+  共通Signalへ書き戻して他Chartと同期できます。異なる外部 `viewport` は操作後の範囲を上書きします。
+- `LineChartElement.Viewport`／`ScatterChartElement.Viewport` から現在範囲を参照できます。
+  宣言の値とは独立した状態であり、入力後の次のtree／layout更新で描画へ反映します。
+
+ChartScale／Plotへはこの引数を追加していません。高度な合成では利用側が共通範囲を管理します。
+既定の読み取り表示とInspectionはそのまま使えます。pan中は古い観測点の選択を解除します。
+
+[ChartNavigation](../../../../src/UI/Lumyte.UI.Charts/ChartNavigation.cs) ／ [軸指定](../../../../src/UI/Lumyte.UI.Charts/ChartNavigationAxes.cs) ／ [入力を再生する例](line-chart.md#表示範囲をzoompanする)
+
 ## ChartInspectionと選択状態
 
 通常Chartの `inspection` に `new ChartInspection(labels, hitRadius: 12, format: null)` を指定します。
@@ -137,7 +165,7 @@ interface型のprovider変数をFactoryへ渡す場合は、
 `PointIndex` は元の系列の0始まりの点番号です。選択変更の外部通知イベントはありません。
 
 Inspectionを指定しないChartはフォーカスを受け取りません。hoverはcaptureせず、通常のMoveを消費しません。
-値表示は別レイヤーで更新しますが、点探索は全点走査です。大量点での応答時間保証はありません。
+値表示は別レイヤーで更新します。通常系列の点探索は全点走査、索引化系列はX範囲で絞り込みます。大量点での応答時間保証はありません。
 範囲選択・チャート間のカーソル同期は未対応です。
 
 [ChartInspection](../../../../src/UI/Lumyte.UI.Charts/ChartInspection.cs) ／ [ChartSelection](../../../../src/UI/Lumyte.UI.Charts/ChartSelection.cs) ／ [操作できる見本](../components/line-chart.md#観測点の値を表示する)
@@ -145,7 +173,7 @@ Inspectionを指定しないChartはフォーカスを受け取りません。ho
 ## 描画とアクセシビリティ
 
 retained描画の折れ線はScene所有Viewportへチャンクで登録し、画面外の描画準備を除外します。
-全期間を縮小表示すると全チャンクが可視になります。間引きや末尾だけの差分更新の保証はありません。
+全期間を縮小表示すると全チャンクが可視になります。索引化系列では折れ線LODを有効にできます。末尾だけの差分更新の保証はありません。
 詳細は[仮想化と制限](line-chart.md#仮想化と現在の制限)を参照してください。
 
 `automationName` は内容の説明であり、全系列値の読み上げを提供しません。

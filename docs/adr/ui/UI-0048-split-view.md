@@ -42,7 +42,7 @@ using System.Collections.Generic;
 using Lumyte.UI;
 using Lumyte.Mathematics.Colors;
 using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 static Widget CreatePanes(Action<IReadOnlyList<float>> saveSizes)
 {
@@ -85,7 +85,7 @@ Escape、ポインターCancel、フォーカス喪失は操作を取り消す�
 主要な追加は以下のとおりである。数値は宣言の採用時に検査し、不正値はArgumentOutOfRangeExceptionとする。
 
 ```diff
- namespace Lumyte.UI.Compose.Definitions
+ namespace Lumyte.UI.CoreCompose.Definitions
  {
 +    public partial class SplitView : Panel
 +    {
@@ -111,8 +111,8 @@ Escape、ポインターCancel、フォーカス喪失は操作を取り消す�
 +    {
 +        // 既定値1、0、float.MaxValue。weightは正、minimumは非負。
 +        // 全て有限でmaximum >= minimum。不正値は適用時に拒否する。
-+        public static Action<Compose.Definitions.Widget> Pane(
-+            this Compose.Definitions.SplitViewFactory factory,
++        public static Action<Widget> Pane(
++            this CoreCompose.Definitions.SplitViewFactory factory,
 +            UiArgument<float> weight = default,
 +            UiArgument<float> minimum = default,
 +            UiArgument<float> maximum = default);

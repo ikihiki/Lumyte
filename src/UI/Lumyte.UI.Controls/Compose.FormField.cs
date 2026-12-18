@@ -1,5 +1,4 @@
 using Lumyte.Composition;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Controls;
 
@@ -10,7 +9,7 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>Associates an explicit label and editor without mutating either declaration.</summary>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class FormField : Widget
         {
             /// <summary>Initializes a new instance of the <see cref="FormField"/> class.</summary>
@@ -63,8 +62,8 @@ public static partial class Compose
         }
 
         /// <summary>Application supplied validation content; does not run validation or announce globally.</summary>
-        [Composable]
-        public partial class ValidationMessage : Lumyte.UI.Compose.Definitions.Panel
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
+        public partial class ValidationMessage : Lumyte.UI.CoreCompose.Definitions.Panel
         {
             /// <summary>Initializes a new instance of the <see cref="ValidationMessage"/> class.</summary>
             public ValidationMessage()

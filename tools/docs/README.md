@@ -50,7 +50,16 @@ CIでは、Native の CPU・統合テストをサイト生成・Browser 検証�
 共有する依存プロジェクトの出力を Native／Browser が上書きしないよう、別ワークスペースを使う。
 Native テストは `dotnet build tools/docs/Documentation.Tests.slnx -c Release` で両方を一括ビルドし、
 各プロジェクトを `dotnet test -c Release --no-build --no-restore` で実行する。
-テストを省略する設定ではなく、公開は両ジョブの成功後だけ行う。新しいコミットが来た場合は古い CI をキャンセルする。
+新しいコミットが来た場合は古い CI をキャンセルする。公開と検証の関係は次のとおり。
+
+- PR の `Documentation site` は静的検査・全ガイドのリンク検査・初期画像・実際の Wasm の起動確認（WebGPU の矩形の画素、GPU なしのカウンター操作）に成功するとプレビューを渡す。上のコマンドの末尾に `--preview-only` を付けて再現する。
+- 別の `Documentation checks` は Native のテストを並行して進め、同じ PR の head SHA で成功した `documentation-site` 成果物を読み取る。静的検査で CSP を再設定し、ページの SHA を照合する。`--capture-previews --reuse-previews` を使い、画像を上書きせず全操作を検査する。成果物がない場合、古い版への代替はしない。マージ前に両 workflow を確認する。
+- main は毎回再ビルドして初期画像も再生成する。標準の Browser 全件検査と、再利用可能な workflow で呼び出した Native 両テストの成功を待ってから公開する。CI での検証用スクリーンショットのアップロードは失敗時だけ。
+
+PR では固定された Browser 環境の digest と、エンジン・フォント・生成器・実行コードなどの入力が一致したときだけ、公開用 Wasm ホストとガイドごとの `controls.json`／`previews.json` をまとめて再利用する。
+コードフェンス・マーカー・その行位置はキーに含むため、本文の修正でもコードの行が移動すれば再ビルドになる。
+部分一致の復元はしない。欠落や破損を検出した場合はビルドし直し、対象ページの構成や実行時の部品定義・例 ID と一致しない画像は公開しない。
+HTML・リンク・目次・検索・SHA は毎回生成する。キャッシュ検査は `python3 -m unittest discover -s tools/ci -p test_documentation_workflow.py` で実行する。
 
 Nodeはここではブラウザー検証とCloudflare配信のために使い、サイトを生成しない。
 Browser検証はChromeと既存のsoftware WebGPU設定を使い、CSPを有効にした状態で、
@@ -96,10 +105,12 @@ JavaScript無効時は、通常のコードブロックと説明をそのまま�
 
 [線の太さ・線端・接合](../../docs/features/graphics/drawing2d/strokes.md)を最小の雛形にする。UI の属性を参照する部品見本とは異なり、描画は最初の `kind=drawing2d` の C# に書いた変数から編集欄を作る。任意の C# をブラウザーでコンパイルしない。
 
-1. `docs/features/graphics/drawing2d/<slug>.md` に `## Playground` と操作説明を 1 段落、その下に独立した実行例と `lumyte:verify` を書く。このディレクトリは共有 props から登録される。`shapes.md` は独立した入力の教材として別に登録し、実行例のない `text-quality.md` は除外する。Playground から実行例までに別の見出しを挟まない。掲載した C# は JavaScript が利用できない場合にも読めるように残し、初期化に成功した場合は同じ位置に編集欄と同期するコードだけを表示する。
+1. `docs/features/graphics/drawing2d/<slug>.md` に `## Playground` と操作説明を 1 段落、その下に独立した実行例と `lumyte:verify` を書く。このディレクトリは共有 props から登録される。`shapes.md` は独立した入力の教材として別に登録し、実行例のない `text-quality.md` は除外する。`ui/map-view.md` は UI の章から同じ描画用 Playground を使うため個別に登録する。Playground から実行例までに別の見出しを挟まない。掲載した C# は JavaScript が利用できない場合にも読めるように残し、初期化に成功した場合は同じ位置に編集欄と同期するコードだけを表示する。
 2. using の後は編集する初期値を 1 変数ずつ型付きで宣言する。対応するのは `int`、`float`、`bool`、`string`、`SRgba<float>` と `Lumyte.Graphics.Drawing2D` / `Lumyte.Graphics.Text.Parley` の列挙型。初期値は単独で評価できるリテラル、列挙値、色の生成式を使う。日本語名と数値の範囲は `Assets/playground.js` の `hints` と `limits` に足す。
 3. 初期化が必要な場合、最後の編集用変数の後に `var` で始まる準備処理を置く。フォントを用意して `dispose:`、または画像を用意して `texture:` を渡した見本では、この部分は「プレビュー全体」にのみ入る。画像を使う例の CPU 検証は `example.Texture.Pixels` と入力状態、GPU 上の描画結果は Chrome 検証で確認する。次に `void Draw(Canvas2D canvas)` の本体を書き、操作回数など描画に不要な変数は関数の後に宣言する。最後は `return new DrawingExample2D(record: Draw, ...)` で終える。`ControlsGenerator.Drawing.cs` が編集値と C# の変数を接続し、「描画のみ」には宣言と関数の中身、「プレビュー全体」には実行例全体を出力する。入力で値を変える場合も同じ変数を使う。
 4. `SiteNavigation` の該当グループ、基本図形か文字システムの目次、サンプル一覧から案内する。`Assets/drawing-terms.js` に命令名と利用目的の両方を入れ、目次の絞り込みと検索で共用する。`drawing-guides.mjs` に変更する変数と期待する C# リテラルを追加する。`--capture-previews` で得た `controls.json` の最初の画像を一覧・編集欄で共有する。画面の操作、コードの更新、リセット前後の一致と WebGPU なしでの編集を検査する。変更後のコピー用コードは `artifacts/documentation-browser-tests/drawing-sources.json` で確認できる。
+
+SVG と 2 種類の地図は `VectorShape.Supports` で選び、WebGPU がないブラウザーでも操作可能にする。教材の SVG は usvg の Wasm 版で解析する。地図は `PreviewMap` が同梱 MVT を読み込み、`PrepareAsync` を待ってから初期画面を描く。パスとクリップは C# の記録から取得し、初期画像・操作時ともにブラウザーの Canvas で表示する。対象は単色の塗りと線に限定し、外部 SVG や地図サービスを読み込まない。追加時は `capture-previews.mjs` と `drawing-guides.mjs` を一緒に更新する。
 
 ### 部品の Playground
 
@@ -151,7 +162,7 @@ Controls の「API 既定値」は引数を省いた場合の値。行ごと、�
 ブラウザー向けDrawing2DにはWGSLだけを含め、ネイティブ向けとは出力先を分ける。
 単色で複雑なクリップを使わない輪郭には専用パイプラインを使い、その他は従来の経路で描画する。
 
-Browser検証ではGPUCanvasContext.configure／getCurrentTextureを監査し、Canvas2Dの取得とcopyTextureToBufferを禁止した状態で実画素を検査する。
+WebGPU を使う例の Browser 検証では GPUCanvasContext.configure／getCurrentTexture を監査し、Canvas2Dの取得とcopyTextureToBufferを禁止した状態で実画素を検査する。
 
 LinuxのCanvas提示検証はXvfb（xauthを含む）と--enable-gpuを使い、Vulkan surfaceを無効化しない。
 Dawnの描画が成功してもheadless compositorが白画面を返す構成を成功扱いしない。
@@ -242,6 +253,23 @@ URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作
 4. 追加したMarkdownをRunnerのNative.targets、Browser.targets、テストの共通propsに登録する。ローカル専用の宣言や通常の実行例が同居する場合、Browser.targetsでは `LumyteDocumentationPreviewsOnly="true"` にしてカードだけをコンパイルする。Aot／Probe／Helperにはカードを含めない。
 5. 専用画面が必要な例はRunnerの `wwwroot/<分野>/<例>/index.html` へMarkdownの相対リンクを張る。サイトでは `/interactive/` 配下に解決する。音声開始のように利用者の操作が必要なら明記する。
 6. [サンプル一覧](../../docs/samples.md)から案内し、Runnerの `--list` と `--verify`、生成サイトの操作結果を確認する。実行IDはソースのパスとマーカーの組で、プレビューの種類は生成カタログで決まる。既存のSignals・2D・チャートの単独URLは `kind` がなくても開ける。
+
+### オーディオ Playground
+
+[最初の効果音](../../docs/features/audio/lessons/first.md) をひな形に、`docs/features/audio/lessons/<slug>.md` に `kind=signals` の実行例を 1 件置く。音源には同梱の `LessonSounds` の PCM を使い、外部素材や自動再生に依存させない。
+
+- 再生処理は `preview.Audio.Connect` の中に置く。`Keep` で Clip、`Track` で Voice を登録すると、終了時に登録の逆順で解放される。再生を伴う操作だけを `PlayButton` にし、クリックから出力を再開する。停止や一時停止は `preview.Button` でよい。
+- 編集可能な値は `int music = 50;` のような独立した初期値にし、`Slider(nameof(music), ...)` で同名の変数に結び付ける。初期化時にも変更処理が走る。スライダー、掲載コード、コピー結果、リセット後の値を照合する。
+- `lumyte:verify` は出力デバイスなしで実行するため、音源データや計算式を検証する。Web Audio での再生・状態遷移・解放は `browser-tests/audio-guides.mjs` で、タッチ端末の直接起動は `touch-previews.mjs` で確認する。ヘッドレス検証は実機のスピーカーから聞こえる音までは保証しない。
+- 目次と検索は `SiteNavigation.cs` と `Assets/audio-terms.js`、サンプル一覧は `docs/samples.md` で更新する。
+
+### 入力 Playground
+
+`docs/features/input/*.md` は Native、Browser、掲載コードのテストで共有する。`kind=signals` を使い、操作と `lumyte:verify` の両方で同じ `preview.Input` に入力を渡す。検証では `pad.Send("J", 1)`、`pad.Step(500)`、`pad.Send("J")` のように時刻を制御する。手の速さには依存させない。
+
+- `pad.Listen` で順序付きの入力列と時刻を受け取る。`pad.Connect` は見本専用で `game` の有効化、`ActionSystem.Advance`、履歴、終了時の解放をまとめる。実機と仮想キーは `signals/input.js` で同じ記録に変換し、認識・補正は C# に置く。操作欄外のキーを記録しない。
+- 設定を編集できる例は `int windowMs = 500;` のように初期値を 1 か所に置き、`pad.Slider(nameof(windowMs), ... )` で変数名を渡す。リセットと停止で初期値に戻す。自由な C# を受け付ける機能ではない。
+- `SiteNavigation.cs`、`input-terms.js`、入力の目次・サンプル一覧、`browser-tests/input-guides.mjs` の操作と期待値を一緒に更新する。WebGPU なしの実行、初回の値、操作、掲載コードとの一致、リセットを確認する。タッチ操作は `touch-previews.mjs` で直接起動を確認する。
 
 ### 時間で動く 2D の例
 

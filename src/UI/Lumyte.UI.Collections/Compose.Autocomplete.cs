@@ -1,6 +1,5 @@
 using System.Numerics;
 using Lumyte.Composition;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Collections;
 
@@ -11,7 +10,7 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>An editable string selector with ordinal case-insensitive substring filtering.</summary>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class Autocomplete : Lumyte.UI.TextEditing.Compose.Definitions.TextBox
         {
             /// <summary>Gets or sets the finite source candidates.</summary>

@@ -2,7 +2,7 @@ using System.Numerics;
 using Lumyte.Signals;
 using Lumyte.UI.Windowing;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Application.Tests;
 
@@ -24,7 +24,7 @@ public sealed partial class StagedRevisionTests
         await using IUiStagedWindowPresentation staged = source.BeginReplacement(null, view, surface);
         await staged.PrepareAsync(default);
         Assert.True(staged.TryValidateCommit(out _));
-        Lumyte.UI.Compose.Definitions.Widget root = surface.Root;
+        Lumyte.UI.Widget root = surface.Root;
         object? input = surface.InputVersionForWindowing;
         width.Value = 20;
         Assert.Same(root, surface.Root);

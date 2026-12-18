@@ -1,5 +1,4 @@
 using Lumyte.Composition;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Collections;
 
@@ -11,7 +10,7 @@ public static partial class Compose
     {
         /// <summary>A lazy keyed hierarchy with surface-local expansion and selection.</summary>
         /// <typeparam name="T">The node type.</typeparam>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class TreeView<T> : Widget
             where T : notnull
         {
@@ -21,6 +20,10 @@ public static partial class Compose
                 Role = UiRole.Tree;
                 Height = 160;
             }
+
+            /// <summary>Gets or sets the standard item background and expansion glyph patch.</summary>
+            [ComposeParameter]
+            public CollectionItemStyle? ItemStyle { get; set; }
 
             /// <summary>Gets or sets copied root nodes.</summary>
             [ComposeParameter]

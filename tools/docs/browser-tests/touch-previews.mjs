@@ -38,6 +38,47 @@ export async function verifyTouchPreviews({ origin, call, evaluate, wait }) {
     await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     try {
         await call('Emulation.setDeviceMetricsOverride', {width:838, height:1100, deviceScaleFactor:2, mobile:true});
+        for (const [page, element, expected] of [
+            ['graphics/drawing2d/svg', 'degrees', '45'],
+            ['graphics/drawing2d/map', 'outline', 'false'],
+            ['ui/map-view', 'mapZoom', '0'],
+        ]) {
+            await open(page, '.playground > button, .pg-start');
+            if (await evaluate("!!document.querySelector('.playground > button')")) {
+                await tap("document.querySelector('.playground > button')");
+                await wait("document.querySelector('.pg-start')", page + ' controls');
+            }
+            const preview = "document.querySelector('.pg-stage canvas')";
+            const hasPoster = await evaluate("!!document.querySelector('.pg-start img')");
+            const idle = `!${preview}.hidden && !document.querySelector('.pg-stage').hasAttribute('aria-busy')`;
+            await tap("document.querySelector('.pg-start')");
+            await wait(idle, page + ' tap');
+            // A plain start button draws the initial frame without forwarding a tap.
+            if (!hasPoster) {
+                await tap(preview);
+                await wait(idle, page + ' canvas tap');
+            }
+            assert.equal(await evaluate(`(() => {
+                const el = document.getElementById('pg-${element}');
+                return el.type === 'checkbox' ? String(el.checked) : el.value;
+            })()`), expected);
+            if (element === 'mapZoom') {
+                const point = await evaluate(`(() => {
+                    const r = ${preview}.getBoundingClientRect();
+                    return {x:r.x + r.width / 2, y:r.y + r.height / 2};
+                })()`);
+                await call('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[point]});
+                await call('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x:point.x + 45, y:point.y}]});
+                await call('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+                await wait("Number(document.querySelector('#pg-longitude').value) < 0", 'Tablet map pan');
+                await tap("document.getElementById('pg-mapZoom')");
+                await wait("Number(document.querySelector('#pg-mapZoom').value) > 0", 'Tablet map zoom');
+            }
+            await intact();
+            assert.equal(await evaluate('documentationCanvasAudit.webgpu'), 0);
+            console.log('Tablet vector: ' + page);
+        }
+
         await open('animation/player', '#example-player .guide-source');
         await evaluate(`(() => {
             const load = window.lumytePreviewRuntime;
@@ -75,6 +116,44 @@ export async function verifyTouchPreviews({ origin, call, evaluate, wait }) {
         console.log('Tablet player: repeated tap, play, reset, stop, restart');
 
         await call('Emulation.setDeviceMetricsOverride', {width:838, height:1100, deviceScaleFactor:2, mobile:true});
+        await open('audio/lessons/mixer', '.audio-lesson .guide-source');
+        await tap(run);
+        await wait(ready, 'Tablet mixer');
+        const tracks = view + '.signalDocumentationState.Audio.Tracks';
+        await tap(inside('[data-action="BGM を再生"]'));
+        await wait(tracks + "[0].Position > 0", 'Tablet music advances');
+        await tap(run);
+        await wait(ready + ' && ' + tracks + '[0].Position === 0', 'Tablet music reset');
+        await tap("document.querySelector('.example-stop')");
+        await wait('!' + view + ' && !' + run + '.disabled', 'Tablet mixer stopped');
+        await intact();
+        console.log('Tablet mixer: play, reset and close without reloading');
+
+        await open('input/chord', '.input-lesson .guide-source');
+        await tap(run);
+        await wait(ready, 'Tablet input');
+        assert.equal(await evaluate("document.querySelectorAll('.playground, .pg-jump').length"), 0);
+        const chord = view + ".signalDocumentationState.Values['認識回数']";
+        await tap(inside('[data-action="重ねて押す"]'));
+        await wait(chord + " === '1'", 'Tablet input chord');
+        await tap(run);
+        await wait(chord + " === '0' && !" + run + ".disabled", 'Tablet input reset');
+        await tap(inside('[data-key="J"]'));
+        await wait(view + ".signalDocumentationState.Log.some(line => line.endsWith('J ↑'))", 'Tablet key release');
+        // Two independent pointers must be down together. A pair of click()
+        // calls would only test two sequential taps.
+        const points = await evaluate(`['J','K'].map((key, id) => {
+            const box = ${view}.shadowRoot.querySelector('[data-key="' + key + '"]').getBoundingClientRect();
+            return {x:box.left + box.width/2, y:box.top + box.height/2, id:id+1};
+        })`);
+        await call('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:points });
+        await wait(chord + " === '1'", 'Two fingers on J and K');
+        await call('Input.dispatchTouchEvent', { type:'touchCancel', touchPoints:[] });
+        await wait(view + ".signalDocumentationState.Values['J を押下中'] === 'False'", 'Tablet touch cancel');
+        assert.ok(await evaluate(`!${inside('[data-key][aria-pressed=true]')}`));
+        await intact();
+        console.log('Tablet input: chord, reset, virtual keys, two fingers and cancel');
+
         await open('signals/overview', '#example-counter .example-header');
         await tap(run);
         await wait(ready, 'Tablet counter');

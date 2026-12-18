@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
+import { drawingStartupTimeoutMs } from './browser-wait.mjs';
 
 const cases = [
     ['rect', 'width', '256'],
@@ -22,6 +23,8 @@ const cases = [
     ['distance-field', 'fieldSize', '72'],
     ['content', 'iconGap', '54'],
     ['packets', 'sunY', '20'],
+    ['svg', 'iconScale', '1.5f'],
+    ['map', 'roadWidth', '19'],
     ['text', 'fontSize', '27'],
     ['text-fonts', 'mixedSize', '21'],
     ['text-wrap', 'wrapWidth', '132'],
@@ -68,7 +71,7 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
             await wait(`Array.from(${gallery}).every(a => a.querySelector('img')?.naturalWidth === 320)`, 'Published drawing frames');
         }
         assert.equal(await evaluate('globalThis.documentationDeviceCount || 0'), 0, 'Gallery must not start a GPU');
-        for (const [query, slug] of [['角丸', 'rounded-rect'], ['DrawTextRun', 'text-run'], ['縁取り', 'text-run'], ['折り返し', 'text-wrap']]) {
+        for (const [query, slug] of [['角丸', 'rounded-rect'], ['DrawTextRun', 'text-run'], ['縁取り', 'text-run'], ['折り返し', 'text-wrap'], ['SVG', 'svg'], ['MapSession', 'map']]) {
             const paths = await evaluate(`(() => {
                 const input = document.querySelector('article input[type=search]');
                 input.value = '${query}';
@@ -83,13 +86,15 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
     }
 
     if (codeOnly) await call('Emulation.setDeviceMetricsOverride', {width:320,height:800,deviceScaleFactor:1,mobile:true});
-    for (const [slug, key, token] of cases) {
-        const url = base + slug + '/';
+    const playgrounds = [...cases, ['map-view', 'mapZoom', '0.5f']];
+    for (const [slug, key, token] of playgrounds) {
+        const vector = ['svg', 'map', 'map-view'].includes(slug);
+        const url = slug === 'map-view' ? origin + '/guides/ui/map-view/' : base + slug + '/';
         await call('Page.navigate', { url: url + '#playground' });
         await wait("document.querySelector('.playground > button, .pg-stage canvas')", slug + ' controls', url);
         await evaluate("document.querySelector('.playground > button')?.click()");
         await wait(canvas, slug + ' generated editor');
-        const id = 'features/graphics/drawing2d/' + slug + '.md#' + slug;
+        const id = 'features/' + (slug === 'map-view' ? 'ui/' : 'graphics/drawing2d/') + slug + '.md#' + slug;
         assert.equal(await evaluate("document.querySelector('.drawing-story').dataset.drawingKey"), id, 'Preserve the runnable example ID');
         assert.equal(await evaluate("document.querySelectorAll('article .playground').length"), 1);
         assert.equal(await evaluate("document.querySelectorAll('article .example, .drawing-story > pre').length"), 0, 'No duplicate preview or static source');
@@ -98,10 +103,12 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
         assert.doesNotMatch(original, /__LUMYTE_|DrawingExample2D/);
         assert.match(original, /canvas\./);
         if (!codeOnly) {
-            await evaluate("document.querySelector('.pg-reset').click()");
+            // Start once: reset also queues a second render while the cold
+            // Wasm/GPU session is booting. Reset is exercised after editing below.
+            await evaluate("document.querySelector('.pg-start').click()");
             await wait(idle, slug + ' start');
         }
-        const before = codeOnly ? null : await screenshot();
+        const before = codeOnly && !vector ? null : await screenshot();
         await evaluate(`(() => {
             const field = document.getElementById('pg-${key}');
             const edit = value => {
@@ -121,7 +128,7 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
         assert.match(full, /return new DrawingExample2D/);
         assert.ok(full.includes(token + ';') && !full.includes('__LUMYTE_'), slug);
         await evaluate("document.querySelector('.pg-toolbar button').click()");
-        if (codeOnly) {
+        if (codeOnly && !vector) {
             await wait("document.querySelector('.pg-start').disabled", slug + ' code-only mode');
             assert.equal(await evaluate(canvas + '.hidden'), true);
             const overflow = await evaluate(`Array.from(document.querySelectorAll('.pg-stage, .pg-row, .pg-toolbar, .pg-bar'))
@@ -133,14 +140,36 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
         sources[slug] = { changed, full };
         await wait(idle, slug + ' edit');
         assert.equal(await evaluate(code), changed, slug + ' C# values should round-trip');
+        if (vector) {
+            assert.ok(await evaluate(`${canvas}.offsetWidth > 0 && ${canvas}.offsetWidth <= ${canvas}.parentElement.clientWidth`), slug + ' live canvas must fit');
+        }
         const after = await screenshot();
         const a = PNG.sync.read(before), b = PNG.sync.read(after);
         assert.ok(a.data.some((value, i) => Math.abs(value - b.data[i]) > 30), slug + ' pixels unchanged');
         await writeFile(join(output, 'drawing-' + slug + '.png'), after);
-        await evaluate(`(() => {
-            const node = ${canvas}, rect = node.getBoundingClientRect();
-            node.dispatchEvent(new MouseEvent('click', {detail:1, clientX:rect.left + rect.width/4, clientY:rect.top + rect.height/4}));
-        })()`);
+        if (slug === 'map-view') {
+            const point = await evaluate(`(() => {
+                const r = ${canvas}.getBoundingClientRect();
+                return {x:r.left + r.width / 2, y:r.top + r.height / 2};
+            })()`);
+            await call('Input.dispatchMouseEvent', {type:'mousePressed', ...point, button:'left', buttons:1, clickCount:1});
+            await call('Input.dispatchMouseEvent', {type:'mouseMoved', x:point.x + 30, y:point.y, button:'left', buttons:1});
+            await call('Input.dispatchMouseEvent', {type:'mouseReleased', x:point.x + 30, y:point.y, button:'left', buttons:0});
+            await wait("Number(document.querySelector('#pg-longitude').value) < 0", 'MapView drag');
+            await call('Input.dispatchMouseEvent', {type:'mouseWheel', ...point, deltaX:0, deltaY:-80});
+            await wait("Number(document.querySelector('#pg-mapZoom').value) > 0.5", 'MapView wheel');
+            await wait(idle, 'MapView after zoom');
+            const zoomed = PNG.sync.read(await screenshot());
+            assert.ok(!zoomed.data.equals(b.data), 'MapView zoom must change the image');
+            const colors = new Set();
+            for (let pixel = 0; pixel < zoomed.data.length; pixel += 4) colors.add(zoomed.data.readUInt32BE(pixel));
+            assert.ok(colors.size > 3, 'MapView must not go blank after zoom');
+        } else {
+            await evaluate(`(() => {
+                const node = ${canvas}, rect = node.getBoundingClientRect();
+                node.dispatchEvent(new MouseEvent('click', {detail:1, clientX:rect.left + rect.width/4, clientY:rect.top + rect.height/4}));
+            })()`);
+        }
         await wait(idle, slug + ' click');
         assert.notEqual(await evaluate(code), changed, slug + ' pointer input should update C#');
         if (slug === 'paint') {
@@ -152,7 +181,7 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
         assert.equal(await evaluate(code), original);
         assert.ok(PNG.sync.read(await screenshot()).data.equals(a.data), slug + ' reset must restore all pixels');
         console.log('Verified drawing: ' + slug);
-        assert.equal(await evaluate('globalThis.documentationDeviceCount'), 1, slug + ' must reuse the device');
+        assert.equal(await evaluate('globalThis.documentationDeviceCount || 0'), vector ? 0 : 1, slug + ' GPU device count');
         if (slug === 'strokes') {
             await call('Emulation.setDeviceMetricsOverride', {width:320,height:800,deviceScaleFactor:1,mobile:true});
             assert.ok(await evaluate(`${canvas}.offsetWidth > 0 && ${canvas}.offsetWidth <= ${canvas}.parentElement.clientWidth`), 'Live canvas must fit the phone viewport');
@@ -161,5 +190,5 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
     }
     if (codeOnly) await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
     else await writeFile(join(output, 'drawing-sources.json'), JSON.stringify(sources));
-    console.log('PASS: ' + cases.length + ' drawing playgrounds ' + (codeOnly ? 'without WebGPU' : 'with WebGPU, pointer input, code and reset'));
+    console.log('PASS: ' + playgrounds.length + ' drawing playgrounds ' + (codeOnly ? 'without WebGPU' : 'with WebGPU, pointer input, code and reset'));
 }

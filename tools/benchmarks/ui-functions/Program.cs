@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Lumyte.Signals;
 using Lumyte.UI;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.Tests.FunctionTestUi;
 
 foreach (int count in new[] { 100, 1000 })
@@ -11,8 +11,8 @@ foreach (int count in new[] { 100, 1000 })
     using var surface = new UiSurface(Panel()[sources.Select(source => Counter(source)).ToArray()]);
     surface.SetViewport(new(800, 600));
     surface.UpdateLayout();
-    Lumyte.UI.Compose.Definitions.Widget initial = surface.Root;
-    Lumyte.UI.Compose.Definitions.Widget sibling = ((Lumyte.UI.Compose.Definitions.Panel)initial).Children[0];
+    Lumyte.UI.Widget initial = surface.Root;
+    Lumyte.UI.Widget sibling = ((Lumyte.UI.CoreCompose.Definitions.Panel)initial).Children[0];
     int target = count / 2;
     int tick = 0;
     void Update()

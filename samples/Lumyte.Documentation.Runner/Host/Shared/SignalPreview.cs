@@ -8,6 +8,8 @@ public sealed class SignalPreview : IDisposable
     private readonly List<IDisposable> _resources = [];
     private Func<IReadOnlyList<string>>? _log;
     private bool _disposed;
+    private InputPad? _input;
+    private AudioPreview? _audio;
 
     /// <summary>Gets the current model values, never a browser-side reimplementation.</summary>
     public IReadOnlyDictionary<string, string> Values
@@ -31,6 +33,14 @@ public sealed class SignalPreview : IDisposable
             return _log?.Invoke().TakeLast(12).ToArray() ?? [];
         }
     }
+
+    internal AudioPreview? ActiveAudio => _audio;
+
+    internal AudioPreview Audio => _audio ??= new AudioPreview(this);
+
+    internal InputPad? ActiveInput => _input;
+
+    internal InputPad Input => _input ??= new InputPad(this);
 
     /// <summary>Connects a local value to the preview.</summary>
     /// <typeparam name="T">The displayed value type.</typeparam>

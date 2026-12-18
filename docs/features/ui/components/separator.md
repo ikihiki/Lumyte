@@ -11,13 +11,12 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: "設定", layoutProvider: font),
+        Text(value: "設定"),
         Separator(width: 240, color: new SRgba<float>(0.4f, 0.55f, 0.7f, 1)),
-        Text(value: "通知", layoutProvider: font)
+        Text(value: "通知")
     ]);
 ```
 
@@ -43,6 +42,18 @@ if (example.Record().Count == 0)
 
 縦に区切るときは `orientation` を Vertical にして高さを指定します。
 
+## テーマ・スタイルのリファレンス
+
+この部品自身に登録できる専用Styleプロパティはありません。
+
+| 項目 | 対応・適用先 |
+| --- | --- |
+| テーマ経由の設定 | 専用ThemeKeyなし。 |
+| 継承と適用範囲 | テーマの `Outline` は自動参照しません。 |
+| 個別指定・制限 | `color` と `thickness` を直接指定します。共通の枠色を使う場合は `theme.Colors.Outline` を明示的に渡します。 |
+
+[テーマとStyleの解決順序](../styling/theme.md) ／ [文字設定の詳細](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |
@@ -63,4 +74,4 @@ if (example.Record().Count == 0)
 
 [Stack](stack.md) ／ [Rectangle](rectangle.md) ／ [使い方を組み合わせる](../layout.md) ／ [部品一覧](../components.md)
 
-[APIリファレンス](../api.md) · [`Lumyte.UI` の Separator 定義](../../../../src/UI/Lumyte.UI/Compose.Separator.cs)
+[APIリファレンス](../api.md) · [`Lumyte.UI` の Separator 定義](../../../../src/UI/Lumyte.UI.Core/Compose.Separator.cs)

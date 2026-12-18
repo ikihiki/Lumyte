@@ -9,7 +9,7 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>A controlled multiline editor with optional wrapping.</summary>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class TextArea : TextBox
         {
             /// <summary>Gets or sets a value indicating whether lines wrap at the viewport width.</summary>
@@ -20,7 +20,7 @@ public static partial class Compose
             protected override UiElement CreateElement() => new TextAreaElement(this);
 
             [ComposeSlot]
-            private static void Background(TextArea target, Lumyte.UI.Compose.Definitions.Widget[] children) => target.BackgroundChildren.Initialize(children);
+            private static void Background(TextArea target, Lumyte.UI.Widget[] children) => target.BackgroundChildren.Initialize(children);
         }
     }
 }

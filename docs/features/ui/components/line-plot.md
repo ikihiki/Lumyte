@@ -47,6 +47,18 @@ if (example.Record().Count == 0)
 | `series` | 空 | 描画する系列 |
 | `strokeWidth` | 1 | 正の有限な線幅。論理単位 |
 
+## テーマ・スタイルのリファレンス
+
+この部品自身に登録できる専用Styleプロパティはありません。
+
+| 項目 | 対応・適用先 |
+| --- | --- |
+| テーマ経由の設定 | チャート専用のThemeKeyなし。 |
+| 継承と適用範囲 | 内部の軸・凡例・inspectionの文字は、明示されたラベルサービスを使用します。UIの `Typography.Body` や `Style.Text` で自動的に再設定されるText部品ではありません。 |
+| 個別指定・制限 | 系列の `ChartSeries.Color` と `strokeWidth`を直接指定します。共通配色は、系列作成時などにテーマの色値を明示的に渡します。 |
+
+[テーマとStyleの解決順序](../styling/theme.md) ／ [文字設定の詳細](../styling/typography.md)
+
 ## キーボードとアクセシビリティ
 
 Plot単独ではフォーカスや観測値のキー操作を提供しません。LineChartのInspectionを利用してください。

@@ -1,5 +1,6 @@
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 using ControlCompose = Lumyte.UI.Controls.Compose;
 
 namespace Lumyte.UI.Controls.Tests;
@@ -38,7 +39,7 @@ public sealed class FormFieldTests
         UiFormFieldState? before = surface.CaptureAutomationSnapshot().Nodes[0].FormField;
         Assert.Throws<InvalidOperationException>(() =>
         {
-            surface.Rebuild(ControlCompose.FormField(isInvalid: true)[ControlCompose.FormField.Label()[SizedBox()], ControlCompose.FormField.Editor()[Array.Empty<Lumyte.UI.Compose.Definitions.Widget>()]]);
+            surface.Rebuild(ControlCompose.FormField(isInvalid: true)[ControlCompose.FormField.Label()[SizedBox()], ControlCompose.FormField.Editor()[Array.Empty<Lumyte.UI.Widget>()]]);
             surface.UpdateLayout();
         });
         Assert.False(((ControlCompose.Definitions.FormField)surface.RootElement.Widget).IsInvalid);

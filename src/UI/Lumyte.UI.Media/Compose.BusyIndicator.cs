@@ -1,5 +1,4 @@
 using Lumyte.Composition;
-using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.UI.Media;
 
@@ -10,8 +9,8 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>Displays indeterminate progress driven only by the borrowed surface animation clock.</summary>
-        [Composable]
-        public partial class BusyIndicator : Lumyte.UI.Compose.Definitions.Widget
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
+        public partial class BusyIndicator : Lumyte.UI.Widget
         {
             /// <summary>Initializes a new instance of the <see cref="BusyIndicator"/> class.</summary>
             public BusyIndicator()
@@ -19,9 +18,9 @@ public static partial class Compose
                 Role = UiRole.BusyIndicator;
             }
 
-            /// <summary>Gets or sets the explicit indicator color.</summary>
+            /// <summary>Gets or sets optional theme-relative appearance overrides.</summary>
             [ComposeParameter]
-            public SRgba<float> Color { get; set => field = MediaGeometry.UnitColor(value, nameof(Color)); } = new(0.2f, 0.4f, 0.8f, 1);
+            public BusyIndicatorStyle? Style { get; set; }
 
             /// <inheritdoc/>
             protected override UiElement CreateElement() => new BusyIndicatorElement(this);

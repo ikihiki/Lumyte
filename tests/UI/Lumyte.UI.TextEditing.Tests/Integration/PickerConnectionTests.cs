@@ -39,7 +39,7 @@ public sealed partial class ConnectionTests
     private sealed class PickerPopupHost : ICollectionPopupHost
     {
         /// <inheritdoc/>
-        public IDisposable Open(UiElement anchor, Vector2 size, Func<Lumyte.UI.Compose.Definitions.Widget> createContent, Action closed)
+        public IDisposable Open(UiElement anchor, Vector2 size, Func<Lumyte.UI.Widget> createContent, Action closed)
         {
             _ = createContent();
             return new PopupRequest(closed);

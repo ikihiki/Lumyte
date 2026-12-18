@@ -1,5 +1,3 @@
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
-
 namespace Lumyte.UI.Collections;
 
 internal delegate UiInputResult ItemNavigation(CollectionItemElement item, in UiInputContext context);
@@ -12,6 +10,8 @@ internal sealed class CollectionItem : Widget
         Focusable = true;
         Content = CreateChildren(1);
     }
+
+    internal CollectionItemStyle? Style { get; init; }
 
     internal WidgetChildren Content { get; }
 

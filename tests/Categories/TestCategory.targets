@@ -56,11 +56,10 @@
     <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Direct3D12.Tests/Lumyte.Graphics.Direct3D12.Tests.Gpu.csproj"
                   Condition="'$(GpuBackend)' == 'Direct3D12'" />
     <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Drawing.Tests/Lumyte.Graphics.Drawing.Tests.Gpu.csproj" Condition="'$(GpuBackend)' == 'Vulkan' Or '$(GpuBackend)' == 'Linux'" />
-    <_TestProject Include="$(TestsRoot)Maps/Lumyte.Maps.Session.Tests/Lumyte.Maps.Session.Tests.Gpu.csproj" Condition="'$(GpuBackend)' == 'Vulkan' Or '$(GpuBackend)' == 'Linux'" />
-    <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.Gpu.csproj" Condition="'$(GpuBackend)' == 'Wgpu' Or '$(GpuBackend)' == 'Linux'" />
+    <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Drawing.Conformance.Tests/Lumyte.Graphics.Drawing.Conformance.Tests.Gpu.csproj" Condition="'$(GpuBackend)' == 'Vulkan' Or '$(GpuBackend)' == 'Linux'" />
     <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Wgpu.Tests/Lumyte.Graphics.Wgpu.Tests.Gpu.csproj" Condition="'$(GpuBackend)' == 'Wgpu' Or '$(GpuBackend)' == 'Linux'" />
-    <_TestProject Include="$(TestsRoot)UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.Gpu.csproj" Condition="'$(GpuBackend)' == 'Wgpu' Or '$(GpuBackend)' == 'Linux'" />
     <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Hosting.Tests/Lumyte.Graphics.Hosting.Tests.Gpu.csproj" Condition="'$(GpuBackend)' == 'Linux' Or '$(GpuBackend)' == 'Vulkan' Or '$(GpuBackend)' == 'Wgpu' Or '$(GpuBackend)' == 'Linux'" />
+    <_TestProject Include="$(TestsRoot)Graphics/Lumyte.Graphics.Virtualization.Tests/Lumyte.Graphics.Virtualization.Tests.Gpu.csproj" Condition="'$(GpuBackend)' == 'Wgpu' Or '$(GpuBackend)' == 'Linux'" />
     <_SupportProject Remove="@(_SupportProject)" Condition="'$(GpuBackend)' != 'Vulkan' And '$(GpuBackend)' != 'Linux'" />
   </ItemGroup>
 

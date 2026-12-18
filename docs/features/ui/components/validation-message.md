@@ -4,21 +4,14 @@
 
 ## 明示したメッセージを表示する
 
-表示用レイアウトプロバイダーを呼び出し側から借用する。生成と解放は所有元の責務とし、Surfaceが内容を使う間は有効に保つ。
+表示用の文字サービスとテーマは標準ホストの継承環境から取得する。独自ホストでは `UiTextContext.Provide` を使って借用サービスを提供する。
 
 ```csharp
 using Lumyte.UI;
-using Lumyte.UI.Media;
-using Lumyte.UI.Controls;
-using Controls = Lumyte.UI.Controls.Compose;
-using Media = Lumyte.UI.Media.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Compose;
 
-static Widget CreateError(ITextLayoutProvider textLayout, bool invalid)
-{
-    return Controls.ValidationMessage(isVisible: invalid)[
-        Media.Text(value: "名前を入力してください", layoutProvider: UiArgument<ITextLayoutProvider?>.Constant(textLayout))];
-}
+static Widget CreateError(bool invalid) =>
+    ValidationMessage(isVisible: invalid)[Text(value: "名前を入力してください")];
 ```
 
 既定の `Role` は `Group`。専用のメッセージ引数はなく、通常の子としてTextなどを渡す。`isVisible` は共通Widget引数で既定値は `true`、エラー状態による自動切替は行わない。色やアイコン、複数の説明も子で構成する。

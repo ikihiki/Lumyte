@@ -199,6 +199,7 @@ public static class SiteBuilder
         File.WriteAllText(Path.Combine(output, "examples.js"), Assets.Examples);
         File.WriteAllText(Path.Combine(output, "catalog.js"), Assets.Catalog);
         File.WriteAllText(Path.Combine(output, "playground.js"), Assets.Playground);
+        Assets.WritePlaygroundModules(output);
         File.WriteAllText(Path.Combine(output, "logo.svg"), Assets.Logo);
 
         // Keep the modern theme's search controls and pagination, replace its tokenizer and ranking.
@@ -303,7 +304,7 @@ public static class SiteBuilder
 
         // A drawing lesson compiles the very same fence for its Controls and its
         // standalone runner ID. Publish one editable story, not a second launch card.
-        bool drawingStory = source.StartsWith("docs/features/graphics/drawing2d/", StringComparison.Ordinal)
+        bool drawingStory = (source.StartsWith("docs/features/graphics/drawing2d/", StringComparison.Ordinal) || source == "docs/features/ui/map-view.md")
             && document.OfType<HeadingBlock>().Any(h => h.Level == 2
                 && h.Inline?.FirstChild is LiteralInline { NextSibling: null } title && title.Content.ToString() == "Playground");
         string? disclosure = null;

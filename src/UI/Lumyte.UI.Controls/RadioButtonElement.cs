@@ -1,5 +1,6 @@
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
+using Lumyte.UI.Styling;
 using RadioWidget = Lumyte.UI.Controls.Compose.Definitions.RadioButton;
 
 namespace Lumyte.UI.Controls;
@@ -7,6 +8,8 @@ namespace Lumyte.UI.Controls;
 /// <summary>Derives selection from the owning group without an independent bool.</summary>
 public class RadioButtonElement : SelectionControlElement<RadioWidget>
 {
+    private readonly UiComponentStyleState<RadioButtonStyle> _appearance = new();
+
     /// <summary>Initializes a new instance of the <see cref="RadioButtonElement"/> class.</summary>
     /// <param name="widget">The passive option declaration.</param>
     protected internal RadioButtonElement(RadioWidget widget)
@@ -24,16 +27,19 @@ public class RadioButtonElement : SelectionControlElement<RadioWidget>
     protected override WidgetChildren BackgroundSlot => Widget.BackgroundChildren;
 
     /// <inheritdoc/>
-    protected override float MarkSize => Widget.MarkSize;
+    protected override float MarkSize => LayoutAppearance.MarkSize!.Value;
 
     /// <inheritdoc/>
-    protected override float Gap => Widget.Gap;
+    protected override float Gap => LayoutAppearance.Gap!.Value;
 
     /// <inheritdoc/>
-    protected override SRgba<float> Foreground => Widget.Foreground;
+    protected override SRgba<float> Foreground => IsEffectivelyEnabled ? _appearance.Value.Foreground!.Value : _appearance.Value.DisabledForeground!.Value;
 
     /// <inheritdoc/>
-    protected override SRgba<float> Background => Widget.TrackColor;
+    protected override SRgba<float> Background => UiStyleValues.StateColor((CheckedValue == true ? _appearance.Value.SelectedTrackColor : _appearance.Value.TrackColor)!.Value, _appearance.Value.DisabledTrackColor, _appearance.Value.PressedTrackColor, _appearance.Value.HoverTrackColor, IsEffectivelyEnabled, IsPressed, IsPointerOver);
+
+    /// <inheritdoc/>
+    protected override float CornerRadius => _appearance.Value.CornerRadius!.Value;
 
     /// <inheritdoc/>
     protected override bool? CheckedValue => IsSelected;
@@ -61,7 +67,16 @@ public class RadioButtonElement : SelectionControlElement<RadioWidget>
 
     private RadioGroupElement? Group => Parent as RadioGroupElement;
 
+    private RadioButtonStyle LayoutAppearance => UiComponentStyleState<RadioButtonStyle>.Resolve(
+        ReadContext(UiThemeContext.Theme, StandardThemes.Light),
+        ReadContext(UiStyleContext.Style, UiStyle.Empty, static (parent, local) => parent.Overlay(local)),
+        Widget.Style);
+
     internal void SelectionChanged() => InvalidateDrawing();
+
+    /// <inheritdoc/>
+    protected override Action? PrepareUpdate(RadioWidget next, UiElementUpdateContext context) =>
+        _appearance.Prepare(context, next.Style, InvalidateAppearance);
 
     /// <inheritdoc/>
     protected override UiInputResult OnInput(in UiInputContext context)
@@ -76,16 +91,16 @@ public class RadioButtonElement : SelectionControlElement<RadioWidget>
     /// <inheritdoc/>
     protected override void OnRecord(DrawingCanvas2D canvas)
     {
-        float size = Math.Min(Widget.MarkSize, Math.Min(ContentSize.X, ContentSize.Y));
+        float size = Math.Min(MarkSize, Math.Min(ContentSize.X, ContentSize.Y));
         if (size <= 0)
         {
             return;
         }
 
-        canvas.FillRect(new(size * 0.15f, size * 0.15f, size * 0.7f, size * 0.7f), Widget.TrackColor);
+        canvas.FillRoundedRect(new(size * 0.15f, size * 0.15f, size * 0.7f, size * 0.7f), CornerRadius, Background);
         if (IsSelected)
         {
-            canvas.FillRect(new(size * 0.35f, size * 0.35f, size * 0.3f, size * 0.3f), Widget.Foreground);
+            canvas.FillRoundedRect(new(size * 0.35f, size * 0.35f, size * 0.3f, size * 0.3f), CornerRadius, Foreground);
         }
     }
 
@@ -96,5 +111,11 @@ public class RadioButtonElement : SelectionControlElement<RadioWidget>
         {
             Activate();
         }
+    }
+
+    private void InvalidateAppearance()
+    {
+        InvalidateLayout();
+        InvalidateDrawing();
     }
 }

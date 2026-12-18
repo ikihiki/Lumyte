@@ -4,8 +4,7 @@ using Lumyte.Input.Abstractions;
 using Lumyte.Signals;
 using Xunit;
 using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Collections.Tests;
 
@@ -50,7 +49,7 @@ public sealed class TemplateSlotTests
     [Fact]
     public void FixedCompositionRespectsFreshDisjointOwnership()
     {
-        Lumyte.UI.Compose.Definitions.SizedBox root = SizedBox();
+        Lumyte.UI.CoreCompose.Definitions.SizedBox root = SizedBox();
         CompositionSlotAssignment<Compose.Definitions.ItemsRepeater<string>> assignment = ItemsRepeaterFactory<string>().Item()[root];
         Compose.Definitions.ItemsRepeater<string> declaration = ItemsRepeater<string>(items: new[] { "a" }, keySelector: value => value)[assignment];
         using (var surface = new UiSurface(declaration))
@@ -60,7 +59,7 @@ public sealed class TemplateSlotTests
         }
 
         Assert.Throws<InvalidOperationException>(() => new UiSurface(ItemsRepeater<string>(items: new[] { "a" }, keySelector: value => value)[assignment]));
-        Lumyte.UI.Compose.Definitions.SizedBox shared = SizedBox();
+        Lumyte.UI.CoreCompose.Definitions.SizedBox shared = SizedBox();
         Assert.Throws<InvalidOperationException>(() => new UiSurface(ItemsRepeater<string>(items: new[] { "a", "b" }, keySelector: value => value)[ItemsRepeaterFactory<string>().Item()[shared]]));
     }
 
@@ -211,7 +210,7 @@ public sealed class TemplateSlotTests
     public void FixedComboDisplayRejectsAlreadyMountedRoot()
     {
         using var popup = new PopupHost();
-        Lumyte.UI.Compose.Definitions.SizedBox root = SizedBox();
+        Lumyte.UI.CoreCompose.Definitions.SizedBox root = SizedBox();
         CompositionSlotAssignment<Compose.Definitions.ComboBox<string>> selected = ComboBoxFactory<string>().SelectedItem()[root];
         Compose.Definitions.ComboBox<string> first = ComboBox<string>(items: new[] { "a" }, keySelector: value => value, popupHost: popup, selectedKey: "a", itemTemplate: _ => SizedBox(), emptyTemplate: () => SizedBox())[selected];
         using var surface = new UiSurface(first);

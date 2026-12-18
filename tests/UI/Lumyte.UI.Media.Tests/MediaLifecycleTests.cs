@@ -4,7 +4,7 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using static Lumyte.UI.Media.Compose;
 
 namespace Lumyte.UI.Media.Tests;
@@ -19,9 +19,9 @@ public sealed class MediaLifecycleTests
     [InlineData(1.01f)]
     public void MediaRejectsOutOfUnitColors(float component)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => ProgressBar(foreground: new SRgba<float>(component, 0, 0, 1)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ProgressBar(background: new SRgba<float>(0, component, 0, 1)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => BusyIndicator(color: new SRgba<float>(0, 0, 0, component)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ProgressBar(style: new Lumyte.UI.Media.ProgressBarStyle { Foreground = new SRgba<float>(component, 0, 0, 1) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ProgressBar(style: new Lumyte.UI.Media.ProgressBarStyle { Background = new SRgba<float>(0, component, 0, 1) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => BusyIndicator(style: new Lumyte.UI.Media.BusyIndicatorStyle { Color = new SRgba<float>(0, 0, 0, component) }));
     }
 
     /// <summary>Checks normalized value range rejection before publication.</summary>

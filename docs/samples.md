@@ -8,7 +8,8 @@
 - **ゲーム（WebGPU）**：[コインランを遊ぶ](features/game/README.md) ／ [移動を調整する](features/game/movement.md)
 - **描画（WebGPU）**：[図形](features/graphics/drawing2d/shapes.md) ／ [色とサイズを比較](features/graphics/drawing2d/paint.md) ／ [動きを比較](features/animation/easing.md)
 - **計算だけで試す（WebGPU 不要）**：[当たり判定](features/game/collection.md) ／ [ポーズの仕組み](features/game/worlds.md) ／ [スコアと通知](features/signals/README.md) ／ [キー割り当て](features/input/README.md)
-- **音と地図**：[効果音のプレイヤー](features/audio/browser.md)は Web Audio、[パンとズーム](features/maps/browser.md)は WebGPU を使います。
+- **音と独立アプリ**：[コイン音](features/audio/lessons/first.md)は Web Audio、[別画面の地図アプリ](features/maps/browser.md)は WebGPU を使います。
+- **SVG・地図の Playground（WebGPU 不要）**：[SVG の倍率と回転](features/graphics/drawing2d/svg.md) ／ [道路の幅と配色](features/graphics/drawing2d/map.md) ／ [MapView の移動とズーム](features/ui/map-view.md)
 - **手元で試す**：[設定の永続化](features/resources/settings.md) ／ [東京駅周辺の地図](features/maps/openfreemap.md)
 
 [専用画面の一覧](#ブラウザーで直接開く) ／ [ローカルの実行 ID](#手元での実行と検証) ／ [値とボタンの例](#値の変化を試すwebgpu不要)
@@ -36,6 +37,25 @@
 - 時刻と値：[透明度](features/animation/README.md) ／ [チャンネル](features/animation/channels.md) ／ [一時停止と中断](features/animation/controls.md) ／ [ループ](features/animation/loop.md) ／ [終端の値](features/animation/fill.md)
 - ゲームと連携：[足音](features/animation/markers.md) ／ [待機へ戻る](features/animation/state-machine.md) ／ [同時入力](features/animation/transitions.md) ／ [着地の時刻](features/animation/state-events.md)
 
+## 入力 Playground（WebGPU 不要）
+
+[ジャンプのキー割り当てを変える](features/input/README.md)ところから始めます。キーボードがない場合も画面のキーや固定時間のボタンで試せます。
+
+- **最初の入力**：[入力モニター](features/input/monitor.md) ／ [入力記録と更新](features/input/records.md)
+- **デバイス別の操作**：[キーボード](features/input/keyboard.md) ／ [マウス](features/input/mouse.md) ／ [タッチ](features/input/touch.md) ／ [ペン](features/input/pen.md) ／ [ゲームパッド](features/input/gamepad.md)
+- **操作と場面**：[Action と Binding](features/input/actions.md) ／ [半押し](features/input/threshold.md) ／ [WASD で移動](features/input/movement.md) ／ [デバイス選択](features/input/devices.md) ／ [Context](features/input/contexts.md) ／ [ポーズ](features/input/menu.md)
+- **操作の認識**：[押下](features/input/press.md) ／ [長押し](features/input/hold.md) ／ [連続押し](features/input/multi-tap.md) ／ [同時押し](features/input/chord.md) ／ [順序入力](features/input/sequence.md) ／ [入力バッファ](features/input/buffer.md)
+- **入力の加工と仮想コントローラー**：[デッドゾーン](features/input/correction.md) ／ [平滑化](features/input/smoothing.md) ／ [仮想スティック](features/input/virtual-stick.md) ／ [ピンチと回転](features/input/gestures.md)
+- **キー設定と診断**：[キー変更](features/input/rebind.md) ／ [競合](features/input/conflicts.md) ／ [設定の保存](features/input/settings.md) ／ [記録と再生](features/input/replay.md) ／ [入力診断](features/input/diagnostics.md)
+
+## オーディオ Playground（Web Audio）
+
+「実行」で準備し、音量を下げてからパネル内のボタンで再生します。スライダーの設定は C# にも反映されます。WebGPU は不要です。
+
+- 音源：[コインの効果音](features/audio/lessons/first.md) ／ [Clip と Voice](features/audio/lessons/clips.md) ／ [PCM と時間](features/audio/lessons/pcm.md) ／ [左右の出力](features/audio/lessons/stereo.md) ／ [WAVE](features/audio/lessons/wave.md)
+- 再生：[一時停止と停止](features/audio/lessons/transport.md) ／ [シーク](features/audio/lessons/seek.md) ／ [繰り返し](features/audio/lessons/loop.md) ／ [終端](features/audio/lessons/endpoint.md) ／ [状態の観測](features/audio/lessons/snapshot.md)
+- ミックス：[音量](features/audio/lessons/gain.md) ／ [BGM と効果音](features/audio/lessons/mixer.md) ／ [重ね鳴らし](features/audio/lessons/overlap.md) ／ [ボイスプール](features/audio/lessons/pool.md) ／ [クロスフェード](features/audio/lessons/crossfade.md) ／ [ポーズ中の決定音](features/audio/lessons/game.md)
+
 ## UI：操作から表示まで
 
 [最初のボタン](features/ui/getting-started.md) → [設定画面の完成版](features/ui/tutorial.md) ／ [三つの完成例から選ぶ](features/ui/showcase.md)
@@ -46,12 +66,13 @@
 - 中級・[商品管理](features/ui/tutorial/products.md)：文具を絞り込み、並べ替えて詳細を開く。
 - 応用・[ゲームメニュー](features/ui/tutorial/game.md)：HUD とポーズ画面をつなぐ。
 - 構造：[子とスロット](features/ui/concepts/declarative.md) ／ [条件とリスト](features/ui/concepts/structure.md) ／ [関数](features/ui/functions.md)
+- 見た目：[テーマとStyleの継承](features/ui/styling.md) ／ [上書きの優先順位を比較](features/ui/styling/scopes.md) ／ [テーマを切り替える](features/ui/styling/switching.md) ／ [部品別リファレンス](features/ui/styling/reference.md)
 - 配置：[余白を変える](features/ui/layout.md) ／ [入力範囲](features/ui/concepts/layout.md)
 - 状態：[保存と二重送信の防止](features/ui/concepts/state.md) ／ [共有と導出](features/ui/concepts/sharing.md) ／ [保持とリセット](features/ui/concepts/lifecycle.md)
 
 ## UI 部品の外観と Playground
 
-[44 部品の一覧](features/ui/components.md)から、プロパティを変えて C# を確認できます。
+[49 部品の一覧](features/ui/components.md)から、プロパティを変えて C# を確認できます。
 
 - 基本と表示：[Button](features/ui/components/button.md) ／ [Text](features/ui/components/text.md) ／ [Image](features/ui/components/image.md) ／ [Icon](features/ui/components/icon.md) ／ [Rectangle](features/ui/components/rectangle.md) ／ [Separator](features/ui/components/separator.md) ／ [BusyIndicator](features/ui/components/busy-indicator.md) ／ [ProgressBar](features/ui/components/progress-bar.md) ／ [LineChart](features/ui/components/line-chart.md)
 - 入力と選択：[Switch](features/ui/components/switch.md) ／ [CheckBox](features/ui/components/check-box.md) ／ [RadioGroup](features/ui/components/radio-group.md) ／ [ToggleButton](features/ui/components/toggle-button.md) ／ [Slider](features/ui/components/slider.md) ／ [RangeSlider](features/ui/components/range-slider.md)
@@ -92,7 +113,7 @@ Wasmに対応したブラウザーを使います。WebGPUにはHTTPSまたはlo
 - [ページ移動を実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/navigation-browser/index.html)：ホームから詳細へ移動（[説明とコード](features/ui/navigation-browser.md)）
 - [ページとDIを実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/pages-browser/index.html)：共有する値と画面の寿命（[説明とコード](features/ui/pages-browser.md)）
 - [画面遷移を実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html)：[順次切り替え](../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html?sequential)・[共有要素の移動](../samples/Lumyte.Documentation.Runner/wwwroot/ui/transitions-browser/index.html?same-content)と0.5秒ずつ進めて比較（[説明とコード](features/ui/transitions-browser.md)）
-- [地図を実行](../samples/Lumyte.Documentation.Runner/wwwroot/maps/browser/index.html)：同梱データを表示（[説明とコード](features/maps/browser.md)）
+- [地図を実行](../samples/Lumyte.Documentation.Runner/wwwroot/maps/browser/index.html)：同梱データを表示（[2D 描画](features/graphics/drawing2d/map.md) ／ [UI と操作](features/ui/map-view.md) ／ [実行コード](features/maps/browser.md#実行コード)）
 - [GPUの機能を実行](../samples/Lumyte.Documentation.Runner/wwwroot/graphics/browser/index.html)：対応機能と制限値を確認（[説明とコード](features/graphics/browser.md)）
 - [文字の配置を実行](../samples/Lumyte.Documentation.Runner/wwwroot/graphics/text-browser/index.html)：付属フォントを使って描画（[説明とコード](features/graphics/text-browser.md)）
 - [音声を実行](../samples/Lumyte.Documentation.Runner/wwwroot/audio/browser/index.html)：再生・停止を試す（[説明とコード](features/audio/browser.md)）
@@ -228,3 +249,7 @@ dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/get
 - [LinePlot](features/ui/components/line-plot.md)：ChartScale内に、観測点を入力順に結ぶ線を描きます。
 - [ScatterPlot](features/ui/components/scatter-plot.md)：ChartScale内に、観測した位置の点マーカーを描きます。
 - [ChartLegend](features/ui/components/chart-legend.md)：系列の色・名前と、線や点の記号を表示します。
+
+- [チャートのzoom／pan入力再生](features/ui/charts/line-chart.md#example-viewport-navigation)：通常のwheel・drag入力と明示的な範囲復帰を4段階で試します。
+- [大量の折れ線データ](features/ui/charts/virtual-data.md#example-virtual-line)：10万点から可視範囲を抽出し、共通の仮想ページキャッシュと間引きを使って描画します。
+- [多数のチャートの仮想スクロール](features/ui/charts/virtual-data.md#example-virtual-chart-list)：1,000行の仮想ListBox内で、行とチャートデータの二段階の仮想化を組み合わせます。

@@ -9,7 +9,7 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>A nullable controlled TimeOnly editor. Up and Down select one minute.</summary>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class TimePicker : TextBox
         {
             /// <summary>Gets or sets the accepted value.</summary>

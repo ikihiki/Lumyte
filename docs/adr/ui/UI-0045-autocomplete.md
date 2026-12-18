@@ -20,21 +20,19 @@ TextBoxElement の入力経路を再利用した専用宣言と実行要素を�
 using System;
 using Lumyte.UI;
 using Lumyte.UI.Collections;
-using Lumyte.UI.Media;
-using Lumyte.UI.TextEditing;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
-using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Media.Compose;
+using static Lumyte.UI.Compose;
 
-public static class AutocompleteUsage
+public static class CityInput
 {
-    public static Widget Build(string query, ICollectionPopupHost host,
-        IUiTextLayoutProvider inputLayout, ITextLayoutProvider itemLayout,
-        Action<string> setQuery, Action<string> select)
-        => Autocomplete(text: query, candidates: new[] { "Tokyo", "Kyoto" },
-            layoutProvider: UiArgument<IUiTextLayoutProvider?>.Constant(inputLayout), popupHost: UiArgument<ICollectionPopupHost?>.Constant(host),
-            itemTemplate: item => Text(value: item, layoutProvider: UiArgument<ITextLayoutProvider?>.Constant(itemLayout)),
-            onTextChanged: change => setQuery(change.Text), onSelected: select);
+    public static Widget Build(string query, ICollectionPopupHost popupHost,
+        Action<string> setQuery, Action<string> selectCity)
+    {
+        return Autocomplete(width: 240, height: 32, text: query,
+            candidates: new[] { "Tokyo", "Kyoto", "Osaka" },
+            popupHost: UiArgument<ICollectionPopupHost?>.Constant(popupHost),
+            itemTemplate: name => Text(value: name), maxSuggestions: 10,
+            onTextChanged: change => setQuery(change.Text), onSelected: selectCity);
+    }
 }
 ```
 

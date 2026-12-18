@@ -2,7 +2,6 @@ using System.Numerics;
 using Lumyte.UI.TextEditing;
 using Lumyte.UI.Windowing;
 using Microsoft.Extensions.DependencyInjection;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Application;
 

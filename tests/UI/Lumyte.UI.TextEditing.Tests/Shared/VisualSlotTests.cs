@@ -29,7 +29,7 @@ public sealed partial class VisualSlotTests
         }
     }
 
-    private sealed class OrderedBackground : Lumyte.UI.Compose.Definitions.Panel
+    private sealed class OrderedBackground : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         public required List<string> Order { get; init; }
 
@@ -41,7 +41,7 @@ public sealed partial class VisualSlotTests
         protected override void OnRecord(DrawingCanvas2D canvas) => Widget.Order.Add("background");
     }
 
-    private sealed class InvalidPart : Lumyte.UI.Compose.Definitions.Panel
+    private sealed class InvalidPart : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         protected override void ValidateDeclaration(UiWidgetValidationContext context) => throw new ArgumentOutOfRangeException(nameof(context));
     }

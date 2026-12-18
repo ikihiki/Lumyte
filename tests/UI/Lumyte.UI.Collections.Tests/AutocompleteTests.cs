@@ -2,7 +2,7 @@ using System.Numerics;
 using Lumyte.Input.Abstractions;
 using Xunit;
 using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Collections.Tests;
 
@@ -142,8 +142,9 @@ public sealed class AutocompleteTests
         Focus(surface);
         Press(surface, Key.ArrowDown);
         AutocompleteElement editor = Assert.IsType<AutocompleteElement>(surface.RootElement);
-        System.Reflection.MethodInfo prepare = typeof(AutocompleteElement).GetMethod("PrepareUpdate", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new[] { typeof(Lumyte.UI.TextEditing.Compose.Definitions.TextBox), typeof(UiElementUpdateContext) }, null)!;
-        Assert.Null(prepare.Invoke(editor, new object?[] { editor.Widget, null }));
+        surface.Rebuild(editor.Widget);
+        surface.UpdateLayout();
+        Assert.Same(editor, surface.RootElement);
         Assert.True(editor.IsExpanded);
     }
 
@@ -271,7 +272,7 @@ public sealed class AutocompleteTests
         /// <summary>Gets all returned leases.</summary>
         public List<Request> Requests { get; } = [];
 
-        public IDisposable Open(UiElement anchor, Vector2 size, Func<Lumyte.UI.Compose.Definitions.Widget> createContent, Action closed)
+        public IDisposable Open(UiElement anchor, Vector2 size, Func<Lumyte.UI.Widget> createContent, Action closed)
         {
             var request = new Request(closed);
             Requests.Add(request);
@@ -305,7 +306,7 @@ public sealed class AutocompleteTests
         public UiSurface? Popup { get; private set; }
 
         /// <inheritdoc/>
-        public IDisposable Open(UiElement anchor, Vector2 size, Func<Lumyte.UI.Compose.Definitions.Widget> createContent, Action closed)
+        public IDisposable Open(UiElement anchor, Vector2 size, Func<Lumyte.UI.Widget> createContent, Action closed)
         {
             Popup = new UiSurface(createContent());
             return new Request(() =>
@@ -328,7 +329,7 @@ public sealed class AutocompleteTests
         public int Closed { get; private set; }
 
         /// <inheritdoc/>
-        public IDisposable Open(UiElement anchor, Vector2 size, Func<Lumyte.UI.Compose.Definitions.Widget> createContent, Action closed)
+        public IDisposable Open(UiElement anchor, Vector2 size, Func<Lumyte.UI.Widget> createContent, Action closed)
         {
             _ = createContent();
             return new Lease(() =>

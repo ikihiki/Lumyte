@@ -3,7 +3,7 @@ using Lumyte.UI.Collections;
 using Lumyte.UI.Controls.Windowing;
 using Xunit;
 using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Windowing.Tests;
 
@@ -18,7 +18,7 @@ public sealed class CollectionPopupTests
         int changes = 0;
         int templates = 0;
         var host = new CollectionPopupHost(fixture.Popups, fixture.Owner);
-        Lumyte.UI.Compose.Definitions.Widget Template(string item)
+        Lumyte.UI.Widget Template(string item)
         {
             templates++;
             return SizedBox(width: 80, height: 20);
@@ -113,7 +113,7 @@ public sealed class CollectionPopupTests
         bool fail = true;
         int changes = 0;
         var host = new CollectionPopupHost(fixture.Popups, fixture.Owner);
-        Lumyte.UI.Compose.Definitions.Widget Template(string item) => fail ? throw new InvalidOperationException("template") : SizedBox(height: 20);
+        Lumyte.UI.Widget Template(string item) => fail ? throw new InvalidOperationException("template") : SizedBox(height: 20);
         fixture.Surface.Rebuild(ComboBox<string>(items: new[] { "a" }, keySelector: item => item, itemTemplate: Template, selectedItemTemplate: _ => SizedBox(height: 20), emptyTemplate: () => SizedBox(height: 20), popupHost: host, selectedKey: "a", onSelectionChanged: _ => changes++));
         fixture.Surface.UpdateLayout();
         fixture.Surface.TryFocus(fixture.Surface.RootElement);

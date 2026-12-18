@@ -4,39 +4,25 @@
 
 ## Text と TextBox を組み合わせる
 
-以下は宣言を返す関数である。呼び出し側から表示用と編集用のレイアウトプロバイダーを借用する。プロバイダーの生成、入力ホストとUiSurfaceへの接続は省略する。呼び出し側は使用中のプロバイダーを保持し、Surfaceの使用終了後に所有元で解放する。
+以下は標準UIの宣言を返す関数である。アプリのホストがフォントと入力接続を提供し、部品は継承環境の文字サービスとテーマを利用する。
 
 ```csharp
 using System;
 using Lumyte.UI;
-using Lumyte.UI.Media;
-using Lumyte.UI.Controls;
 using Lumyte.UI.TextEditing;
-using Controls = Lumyte.UI.Controls.Compose;
-using Media = Lumyte.UI.Media.Compose;
-using Editing = Lumyte.UI.TextEditing.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Compose;
 
-static Widget CreateNameField(
-    ITextLayoutProvider labelLayout,
-    IUiTextLayoutProvider editorLayout,
-    string name,
-    bool invalid,
-    Action<UiTextChange> saveEdit)
+static Widget CreateNameField(string name, bool invalid, Action<UiTextChange> saveEdit)
 {
-    return Controls.FormField(isInvalid: invalid)[
-        Controls.FormField.Label()[
-            Media.Text(value: "名前", layoutProvider: UiArgument<ITextLayoutProvider?>.Constant(labelLayout))],
-        Controls.FormField.Editor()[
-            Editing.TextBox(text: name, layoutProvider: UiArgument<IUiTextLayoutProvider?>.Constant(editorLayout),
-                automationName: "名前", onTextChanged: saveEdit)],
-        Controls.FormField.Validation()[
-            Controls.ValidationMessage(isVisible: invalid)[
-                Media.Text(value: "名前を入力してください", layoutProvider: UiArgument<ITextLayoutProvider?>.Constant(labelLayout))]]];
+    return FormField(isInvalid: invalid)[
+        FormField.Label()[Text(value: "名前")],
+        FormField.Editor()[TextBox(text: name, automationName: "名前", onTextChanged: saveEdit)],
+        FormField.Validation()[ValidationMessage(isVisible: invalid)[
+            Text(value: "名前を入力してください")]]];
 }
 ```
 
-`saveEdit` はアプリケーションの値を更新し、更新した `name` と検証結果で宣言を再構築する。FormFieldは検証規則もTextBoxの編集セッションも所有しない。表示用の `ITextLayoutProvider` と編集用の `IUiTextLayoutProvider` は別の契約であり、代用できない。
+`saveEdit` はアプリケーションの値を更新し、更新した `name` と検証結果で宣言を再構築する。FormFieldは検証規則もTextBoxの編集セッションも所有しない。低レベルのホストでは表示用に `UiTextContext.Provide`、入力用に `UiEditorTextContext.Provide` で借用サービスを提供する。
 
 ## 引数とスロット
 

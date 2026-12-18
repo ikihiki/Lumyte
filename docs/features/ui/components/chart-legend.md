@@ -18,7 +18,7 @@ var values = new ChartSeries("samples", "Samples", new ChartPoint[] {
 }, new(0.15f, 0.45f, 0.85f, 1));
 
 return UiPreview.WithLabels((light, dark) =>
-    ChartLegend(series: new[] { values }, labels: dark,
+    ChartLegend(series: new[] { values }, labels: UiArgument<Lumyte.UI.Media.ITextLayoutProvider?>.Constant(dark),
         showLines: true, showMarkers: true, width: 280, height: 64,
         with: [Align.Center()]));
 ```
@@ -47,6 +47,18 @@ if (example.Record().Count == 0)
 | `labels` | null（使用時は必須） | 借用するITextLayoutProvider |
 | `showLines` | true | 線の記号 |
 | `showMarkers` | true | 点の記号 |
+
+## テーマ・スタイルのリファレンス
+
+この部品自身に登録できる専用Styleプロパティはありません。
+
+| 項目 | 対応・適用先 |
+| --- | --- |
+| テーマ経由の設定 | チャート専用のThemeKeyなし。 |
+| 継承と適用範囲 | 内部の軸・凡例・inspectionの文字は、明示されたラベルサービスを使用します。UIの `Typography.Body` や `Style.Text` で自動的に再設定されるText部品ではありません。 |
+| 個別指定・制限 | 系列の色・名前、`labels`、`showLines`・`showMarkers`を直接指定します。共通配色は、系列作成時などにテーマの色値を明示的に渡します。 |
+
+[テーマとStyleの解決順序](../styling/theme.md) ／ [文字設定の詳細](../styling/typography.md)
 
 ## キーボードとアクセシビリティ
 

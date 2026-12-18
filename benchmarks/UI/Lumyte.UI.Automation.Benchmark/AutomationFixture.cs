@@ -1,5 +1,6 @@
 using Lumyte.Input.Abstractions;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Automation.Benchmark;
 
@@ -19,7 +20,7 @@ public sealed class AutomationFixture : IUiAutomationHost, IDisposable
     /// <param name="elements">Number of independent ordinary buttons.</param>
     public AutomationFixture(int elements)
     {
-        Definitions.Stack root = Stack(testId: "controls");
+        Lumyte.UI.CoreCompose.Definitions.Stack root = Stack(testId: "controls");
         root.Children.Initialize(Enumerable.Range(0, elements).Select(index => Button(testId: $"control-{index}", automationName: index % 2 == 0 ? "Primary" : "Secondary", width: 40, height: 10, onClick: () => Clicks++)).ToArray());
         Surface = new(root);
         Surface.SetViewport(new(100, elements * 10));

@@ -490,7 +490,7 @@ public sealed class PrioritySplitViewTests
         Assert.Equal(new float[] { 240, 160 }, ((SplitViewElement)surface.RootElement).PaneSizes);
     }
 
-    private sealed class CountedPane : Definitions.Widget
+    private sealed class CountedPane : Widget
     {
         internal int Calls { get; private set; }
 
@@ -511,6 +511,6 @@ public sealed class PrioritySplitViewTests
 
     private sealed class FailingFunction : UiFunctionWidget
     {
-        protected override Definitions.Widget Build() => throw new ArithmeticException("Expected factory rejection.");
+        protected override Widget Build() => throw new ArithmeticException("Expected factory rejection.");
     }
 }

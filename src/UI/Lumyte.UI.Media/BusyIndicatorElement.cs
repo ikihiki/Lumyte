@@ -2,6 +2,7 @@ using System.Numerics;
 using Lumyte.Core.Time;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
+using Lumyte.UI.Styling;
 using BusyWidget = Lumyte.UI.Media.Compose.Definitions.BusyIndicator;
 
 namespace Lumyte.UI.Media;
@@ -9,6 +10,8 @@ namespace Lumyte.UI.Media;
 /// <summary>Owns per-mount busy phase without timers, threads or external subscriptions.</summary>
 public class BusyIndicatorElement : UiElement<BusyWidget>
 {
+    private readonly UiComponentStyleState<BusyIndicatorStyle> _appearance = new();
+
     private TimePoint? _lastTime;
     private long _activeTicks;
 
@@ -41,10 +44,14 @@ public class BusyIndicatorElement : UiElement<BusyWidget>
     protected override bool IsAutomationIndeterminate => true;
 
     /// <inheritdoc/>
-    protected override bool CanReuseTransitionCapture(Lumyte.UI.Compose.Definitions.Widget other) => false;
+    protected override Action? PrepareUpdate(BusyWidget next, UiElementUpdateContext context) =>
+        _appearance.Prepare(context, next.Style, InvalidateAppearance);
 
     /// <inheritdoc/>
-    protected override UiInvalidation CompareConfiguration(BusyWidget previous, BusyWidget next) => previous.Color == next.Color ? UiInvalidation.None : UiInvalidation.Visual;
+    protected override bool CanReuseTransitionCapture(Lumyte.UI.Widget other) => false;
+
+    /// <inheritdoc/>
+    protected override UiInvalidation CompareConfiguration(BusyWidget previous, BusyWidget next) => previous.Style == next.Style ? UiInvalidation.None : UiInvalidation.Visual;
 
     /// <inheritdoc/>
     protected override Vector2 LayoutOverride(UiBoxConstraints constraints) => constraints.Constrain(new(24));
@@ -85,8 +92,14 @@ public class BusyIndicatorElement : UiElement<BusyWidget>
         {
             double angle = (Phase * Math.Tau) + (index * Math.Tau / 8);
             Vector2 position = center + (new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle)) * (side / 3));
-            SRgba<float> color = Widget.Color;
+            SRgba<float> color = _appearance.Value.Color!.Value;
             canvas.FillRect(new(position.X - (dot / 2), position.Y - (dot / 2), dot, dot), new SRgba<float>(color.R, color.G, color.B, color.A * ((index + 1) / 8f)));
         }
+    }
+
+    private void InvalidateAppearance()
+    {
+        InvalidateLayout();
+        InvalidateDrawing();
     }
 }

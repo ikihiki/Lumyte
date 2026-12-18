@@ -11,7 +11,6 @@
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.Show(() =>
     Rectangle(width: 120, height: 10, fill: new SRgba<float>(0.1f, 0.8f, 0.66f, 1),
@@ -40,6 +39,18 @@ if (example.Record().Count == 0)
 
 `fill` に状態から選んだ色を渡します。色成分は0から1です。
 
+## テーマ・スタイルのリファレンス
+
+この部品自身に登録できる専用Styleプロパティはありません。
+
+| 項目 | 対応・適用先 |
+| --- | --- |
+| テーマ経由の設定 | 専用ThemeKeyなし。 |
+| 継承と適用範囲 | `Colors.Surface` などの値は、明示的に参照した場合だけ使います。 |
+| 個別指定・制限 | 塗りは `fill` の直接引数です。`Rectangle(fill: theme.Colors.Surface)` のように指定します。Themeスコープだけでは塗り色は変わりません。 |
+
+[テーマとStyleの解決順序](../styling/theme.md) ／ [文字設定の詳細](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |
@@ -60,4 +71,4 @@ if (example.Record().Count == 0)
 
 [Button](button.md) ／ [Panel](panel.md) ／ [使い方を組み合わせる](../getting-started.md) ／ [部品一覧](../components.md)
 
-[APIリファレンス](../api.md) · [`Lumyte.UI` の Rectangle 定義](../../../../src/UI/Lumyte.UI/Compose.Rectangle.cs)
+[APIリファレンス](../api.md) · [`Lumyte.UI` の Rectangle 定義](../../../../src/UI/Lumyte.UI.Core/Compose.Rectangle.cs)

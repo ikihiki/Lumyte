@@ -1,4 +1,6 @@
 using Lumyte.Mathematics.Colors;
+using Lumyte.UI.ControlPrimitives;
+using Lumyte.UI.Styling;
 using ControlWidget = Lumyte.UI.Controls.Compose.Definitions.RangeSlider;
 
 namespace Lumyte.UI.Controls;
@@ -7,6 +9,8 @@ namespace Lumyte.UI.Controls;
 /// <param name="widget">The passive configuration.</param>
 public sealed class RangeSliderElement(ControlWidget widget) : SliderElementBase<ControlWidget>(widget)
 {
+    private readonly UiComponentStyleState<RangeSliderStyle> _appearance = new();
+
     private bool _upper;
 
     /// <summary>Gets the accepted value.</summary>
@@ -43,10 +47,13 @@ public sealed class RangeSliderElement(ControlWidget widget) : SliderElementBase
     protected override bool Reversed => Widget.IsReversed;
 
     /// <inheritdoc/>
-    protected override SRgba<float> TrackColor => Widget.TrackColor;
+    protected override SRgba<float> TrackColor => UiStyleValues.StateColor(_appearance.Value.TrackColor!.Value, _appearance.Value.DisabledTrackColor, null, null, IsEffectivelyEnabled, HasAutomationActivePress, IsPointerOver);
 
     /// <inheritdoc/>
-    protected override SRgba<float> ThumbColor => Widget.ThumbColor;
+    protected override SRgba<float> ThumbColor => UiStyleValues.StateColor(_appearance.Value.ThumbColor!.Value, _appearance.Value.DisabledThumbColor, _appearance.Value.PressedThumbColor, _appearance.Value.HoverThumbColor, IsEffectivelyEnabled, HasAutomationActivePress, IsPointerOver);
+
+    /// <inheritdoc/>
+    protected override float CornerRadius => _appearance.Value.CornerRadius!.Value;
 
     /// <inheritdoc/>
     protected override double ActiveValue => _upper ? Value.Upper : Value.Lower;
@@ -58,7 +65,7 @@ public sealed class RangeSliderElement(ControlWidget widget) : SliderElementBase
     protected override bool HasThumbVisualAt(int index) => Widget.ThumbTemplate is not null || (index == 0 ? Widget.LowerThumbTemplate : Widget.UpperThumbTemplate) is not null;
 
     /// <inheritdoc/>
-    protected override UiElementContent? BuildContent(Lumyte.UI.Compose.Definitions.Widget next, UiElementBuildContext context)
+    protected override UiElementContent? BuildContent(Lumyte.UI.Widget next, UiElementBuildContext context)
     {
         var proposed = (ControlWidget)next;
         if (proposed.TrackTemplate is null && proposed.ThumbTemplate is null && proposed.LowerThumbTemplate is null && proposed.UpperThumbTemplate is null)
@@ -121,15 +128,17 @@ public sealed class RangeSliderElement(ControlWidget widget) : SliderElementBase
     /// <inheritdoc/>
     protected override Action? PrepareUpdate(ControlWidget next, UiElementUpdateContext context)
     {
-        if (ReferenceEquals(next, Widget))
+        Action? appearance = _appearance.Prepare(context, next.Style, InvalidateAppearance);
+        if (ReferenceEquals(next, Widget) || (appearance is not null && next.Value == Widget.Value && next.Min == Widget.Min && next.Max == Widget.Max && next.Step == Widget.Step && next.Orientation == Widget.Orientation && next.IsReversed == Widget.IsReversed))
         {
-            return null;
+            return appearance;
         }
 
         SliderRange value = Adopt(next);
         context.CancelInput();
         return () =>
         {
+            appearance?.Invoke();
             Value = value;
             InvalidateDrawing();
         };
@@ -178,5 +187,11 @@ public sealed class RangeSliderElement(ControlWidget widget) : SliderElementBase
             InvalidateContent();
             InvalidateLayout();
         }
+    }
+
+    private void InvalidateAppearance()
+    {
+        InvalidateLayout();
+        InvalidateDrawing();
     }
 }

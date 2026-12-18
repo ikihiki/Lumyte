@@ -3,8 +3,6 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.Windowing;
 using Xunit;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Application.Tests;
 
@@ -50,7 +48,7 @@ public sealed partial class RetainedValidationTests
         }
     }
 
-    private sealed class CustomPanel(Action record) : Definitions.Panel
+    private sealed class CustomPanel(Action record) : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         protected override UiElement CreateElement() => new CustomElement(this, record);
     }

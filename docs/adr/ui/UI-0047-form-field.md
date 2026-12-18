@@ -44,30 +44,16 @@ static Widget CreateNameField(ITextLayoutProvider labelLayout,
 ```csharp
 using System;
 using Lumyte.UI;
-using Lumyte.UI.Media;
-using Lumyte.UI.Controls;
 using Lumyte.UI.TextEditing;
-using Controls = Lumyte.UI.Controls.Compose;
-using Media = Lumyte.UI.Media.Compose;
-using Editing = Lumyte.UI.TextEditing.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.Compose;
 
-static Widget CreateNameField(
-    ITextLayoutProvider labelLayout,
-    IUiTextLayoutProvider editorLayout,
-    string name,
-    bool invalid,
-    Action<UiTextChange> saveEdit)
+static Widget CreateNameField(string name, bool invalid, Action<UiTextChange> saveEdit)
 {
-    return Controls.FormField(isInvalid: invalid)[
-        Controls.FormField.Label()[
-            Media.Text(value: "名前", layoutProvider: UiArgument<ITextLayoutProvider?>.Constant(labelLayout))],
-        Controls.FormField.Editor()[
-            Editing.TextBox(text: name, layoutProvider: UiArgument<IUiTextLayoutProvider?>.Constant(editorLayout),
-                automationName: "名前", onTextChanged: saveEdit)],
-        Controls.FormField.Validation()[
-            Controls.ValidationMessage(isVisible: invalid)[
-                Media.Text(value: "名前を入力してください", layoutProvider: UiArgument<ITextLayoutProvider?>.Constant(labelLayout))]]];
+    return FormField(isInvalid: invalid)[
+        FormField.Label()[Text(value: "名前")],
+        FormField.Editor()[TextBox(text: name, automationName: "名前", onTextChanged: saveEdit)],
+        FormField.Validation()[ValidationMessage(isVisible: invalid)[
+            Text(value: "名前を入力してください")]]];
 }
 ```
 
@@ -90,7 +76,7 @@ LabelとEditorは各一つを必須とし、Validationは最大一つとする�
 ```diff
  namespace Lumyte.UI.Controls.Compose.Definitions
  {
-+    public partial class FormField : Lumyte.UI.Compose.Definitions.Widget
++    public partial class FormField : Lumyte.UI.Widget
 +    {
 +        // 既定値false。検証処理は呼び出し側が担当する。
 +        public bool IsInvalid { get; set; }
@@ -101,7 +87,7 @@ LabelとEditorは各一つを必須とし、Validationは最大一つとする�
 +        public WidgetChildren ValidationChildren { get; }
 +    }
 +    // アプリケーション指定の検証表示。既定RoleはGroup。
-+    public partial class ValidationMessage : Lumyte.UI.Compose.Definitions.Panel;
++    public partial class ValidationMessage : Lumyte.UI.CoreCompose.Definitions.Panel;
  }
  namespace Lumyte.UI
  {

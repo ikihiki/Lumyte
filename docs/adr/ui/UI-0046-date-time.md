@@ -19,17 +19,13 @@ TextBoxElement の入力経路を再利用した専用宣言と実行要素を�
 ```csharp
 using System;
 using Lumyte.UI;
-using Lumyte.UI.TextEditing;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
-using static Lumyte.UI.TextEditing.Compose;
+using static Lumyte.UI.Compose;
 
-public static class DateUsage
+public static class DateInput
 {
-    public static Widget Build(DateOnly? date, IUiTextLayoutProvider layout,
-        Action<DateOnly?> setDate, Action<DateOnly?> save)
-        => DatePicker(value: date, layoutProvider: UiArgument<IUiTextLayoutProvider?>.Constant(layout),
-            min: new DateOnly(2020, 1, 1), max: new DateOnly(2030, 12, 31),
-            onChanged: setDate, onCommitted: save);
+    public static Widget Build(DateOnly? date, Action<DateOnly?> save)
+        => DatePicker(value: date, onChanged: save,
+            min: new DateOnly(2020, 1, 1), max: new DateOnly(2030, 12, 31));
 }
 ```
 

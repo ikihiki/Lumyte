@@ -1,5 +1,4 @@
 using Lumyte.Input.Abstractions;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Collections;
 
@@ -298,7 +297,7 @@ public class ListBoxElement<T> : ItemsRepeaterElement<T>, IUiItemViewport
     /// <inheritdoc/>
     protected override Widget WrapContent(Compose.Definitions.ItemsRepeater<T> declaration, Widget content)
     {
-        var scroll = new Lumyte.UI.Compose.Definitions.ScrollView { Orientation = declaration.Orientation, DeferredPosition = ((Compose.Definitions.ListBox<T>)declaration).Virtualization is not null || ((Compose.Definitions.ListBox<T>)declaration).DeferredHierarchy };
+        var scroll = new Lumyte.UI.CoreCompose.Definitions.ScrollView { Orientation = declaration.Orientation, DeferredPosition = ((Compose.Definitions.ListBox<T>)declaration).Virtualization is not null || ((Compose.Definitions.ListBox<T>)declaration).DeferredHierarchy };
         scroll.Children.Initialize(content);
         return scroll;
     }
@@ -309,6 +308,7 @@ public class ListBoxElement<T> : ItemsRepeaterElement<T>, IUiItemViewport
         var list = (Compose.Definitions.ListBox<T>)declaration;
         var option = new CollectionItem
         {
+            Style = list.ItemStyle,
             Key = key,
             Orientation = declaration.Orientation,
             IsEnabled = list.ItemEnabled?.Invoke(item) ?? true,

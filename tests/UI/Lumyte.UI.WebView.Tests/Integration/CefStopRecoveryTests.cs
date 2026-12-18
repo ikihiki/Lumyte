@@ -44,7 +44,7 @@ public sealed partial class CefStopRecoveryTests
         {
             participant = window.Services.GetRequiredService<CefWebViewParticipant>();
             browser = window.GetWebViewSession("browser", new("http://127.0.0.1/"));
-            return Lumyte.UI.Compose.Panel();
+            return Lumyte.UI.CoreCompose.Panel();
         });
         UiApplication app = builder.Build();
         Task running = app.RunAsync();
@@ -159,7 +159,7 @@ public sealed partial class CefStopRecoveryTests
         int attempts = 0;
         UiApplicationBuilder builder = UiApplication.CreateBuilder().Configure(new() { FrameInterval = TimeSpan.FromMilliseconds(1) }).UseHeadless();
         typeof(UiApplicationBuilder).GetProperty("IntegrationDriverKind", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(builder, "desktop");
-        builder.UseCefWebViews(new()).UseRoot(_ => Lumyte.UI.Compose.Panel());
+        builder.UseCefWebViews(new()).UseRoot(_ => Lumyte.UI.CoreCompose.Panel());
         builder.Services.Replace(ServiceDescriptor.Singleton(provider => new CefWebViewParticipant(new(), provider.GetRequiredService<IUiDispatcher>(), new(() => ++attempts == 1 ? ValueTask.FromException(original) : ValueTask.CompletedTask))));
         UiApplication app = builder.Build();
         Task running = app.RunAsync();

@@ -1,5 +1,3 @@
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
-
 namespace Lumyte.UI.WebView;
 
 /// <summary>Connects function components to an optional window-scoped browser integration.</summary>
@@ -19,7 +17,7 @@ public static class UiWebViewHooks
         IUiWebViewSessions sessions;
         try
         {
-            sessions = Lumyte.UI.Compose.UseContext(_sessions);
+            sessions = Lumyte.UI.CoreCompose.UseContext(_sessions);
         }
         catch (InvalidOperationException error) when (error.Message == "No value was provided for the requested UI context.")
         {
@@ -38,6 +36,6 @@ public static class UiWebViewHooks
     public static Widget ProvideWebViewSessions(IUiWebViewSessions sessions, Widget content)
     {
         ArgumentNullException.ThrowIfNull(sessions);
-        return Lumyte.UI.Compose.Provide(_sessions, sessions, content);
+        return Lumyte.UI.CoreCompose.Provide(_sessions, sessions, content);
     }
 }

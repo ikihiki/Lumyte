@@ -7,7 +7,7 @@ export function mount(root, host, parameters, loadRuntime) {
     const theme = parameters.get('theme');
     if (['light', 'dark'].includes(theme)) container.dataset.theme = theme;
     const status = root.querySelector('#status');
-    let session, stopped = false, queue = Promise.resolve();
+    let pad, audio, session, stopped = false, queue = Promise.resolve();
     function fail(error) {
         status.dataset.result = 'failed';
         status.textContent = String(error);
@@ -32,15 +32,36 @@ export function mount(root, host, parameters, loadRuntime) {
         const log = root.querySelector('#log'); log.replaceChildren();
         for (const line of state.Log) { const item = document.createElement('li'); item.textContent = line; log.append(item); }
         root.querySelector('#history').hidden = !state.Log.length;
+        pad?.update(state);
+        audio?.update(state.Audio);
         host.signalDocumentationState = state;
         status.dataset.result = 'ready'; status.textContent = 'C# · WebGPU不要';
     }
     const ready = (async () => {
         host.lumyteDocumentationKey = parameters.get('example');
-        session = (await loadRuntime()).signals(host.lumyteDocumentationKey);
-        render(session.snapshot());
+        session = await (await loadRuntime()).signals(host.lumyteDocumentationKey);
+        const initial = session.snapshot();
+        const state = JSON.parse(initial);
+        if (state.Audio) {
+            const { mountAudio } = await import('./audio.js');
+            audio = mountAudio(root, state.Audio, session, render, fail, signal);
+        }
+        if (state.Controls) {
+            const { mountInput } = await import('./input.js');
+            pad = mountInput(root, state, (...args) => {
+                queue = queue.then(() => {
+                    if (!stopped) render(session.input(...args));
+                }).catch(fail);
+                host.documentationPending = queue;
+            }, signal);
+        }
+        render(initial);
     })();
     function invoke(id) {
+        if (audio) {
+            host.documentationPending = audio.invoke(id);
+            return;
+        }
         queue = queue.then(async () => {
             await ready;
             if (!stopped) render(session.invoke(id));
@@ -51,7 +72,11 @@ export function mount(root, host, parameters, loadRuntime) {
     host.resetDocumentationExample = () => {
         queue = queue.then(async () => {
             await ready;
-            if (!stopped) render(session.reset());
+            if (!stopped) {
+                pad?.reset();
+                audio?.cancel();
+                render(await session.reset());
+            }
         }).catch(fail);
         return queue;
     };
@@ -74,5 +99,5 @@ export function mount(root, host, parameters, loadRuntime) {
     }, { signal });
     window.addEventListener('pagehide', event => { if (!event.persisted) stop().catch(() => {}); }, { signal });
     host.documentationReady = ready;
-    ready.catch(fail);
+    ready.catch(error => { session?.stop(); fail(error); });
 }

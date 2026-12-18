@@ -16,6 +16,20 @@ Web Audioで再生、一時停止、ループ、終了を確認します。
 
 音声の開始には利用者の操作が必要です。ブラウザーが再生を許可するまで自動では鳴らしません。
 
+## 音が出ないとき
+
+- 「実行」はプレイヤーを準備する操作です。音量を下げてから、プレイヤー内の再生ボタンを押します。WebGPU は不要です。
+- 出力が `Suspended` のときは、クリックから `ResumeOutputAsync` を開始します。音源のダウンロードなどを先に待つと、ユーザー操作として扱われないことがあります。モジュールの準備は先に済ませます。
+- 位置が進む場合は、タブのミュート、端末の出力先、[3 段階の音量](lessons/mixer.md) を確認します。`Unavailable` なら [出力を作り直します](recovery.md)。
+
+## ブラウザーに置くもの
+
+`WebAudioDevice.CreateAsync` には配信した [lumyte-audio.js](../../../src/Audio/Lumyte.Audio.Browser/wwwroot/lumyte-audio.js) の URL を渡します。相対指定はブラウザーで開いたページが基準です。別のパスにあるモジュールから呼ぶ場合は絶対 URL に変換して渡します。
+
+PCM は Clip 作成時に Web Audio の AudioBuffer へコピーされます。再開や [再生位置の変更](lessons/seek.md) ではブラウザー側の再生ノードが置き換わりますが、アプリが Voice を作り直す必要はありません。
+
+ページ内で試す：[最初のコイン音](lessons/first.md) ／ [繰り返し再生](lessons/loop.md) ／ [2 曲の切り替え](lessons/crossfade.md)
+
 ## 手元での実行と検証
 
 ## 実行環境と操作

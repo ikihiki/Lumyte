@@ -13,7 +13,8 @@
     <AdditionalFiles Include="../../docs/features/composition/README.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/diagnostics/README.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/execution/README.md" LumyteDocumentationPreviewsOnly="true" />
-    <AdditionalFiles Include="../../docs/features/input/README.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/input/*.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/audio/lessons/*.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/mathematics/README.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/pipelines/README.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/resources/README.md" LumyteDocumentationPreviewsOnly="true" />
@@ -90,6 +91,8 @@
     <ProjectReference Include="../../src/UI/Lumyte.UI/Lumyte.UI.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <ProjectReference Include="../../src/Input/Lumyte.Input/Lumyte.Input.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <ProjectReference Include="../../src/Input/Lumyte.Input.Actions/Lumyte.Input.Actions.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Input/Lumyte.Input.Settings/Lumyte.Input.Settings.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Input/Lumyte.Input.Processing/Lumyte.Input.Processing.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <ProjectReference Include="../../src/Platform/Lumyte.Windowing/Lumyte.Windowing.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <ProjectReference Include="../../src/UI/Lumyte.UI.Windowing.Automation/Lumyte.UI.Windowing.Automation.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <SlangShader Include="Assets/ui-contracts/Shaders/present-vertex.slang" ResourceName="Lumyte.UI.Sample.present-vertex" Stage="vertex" Targets="wgsl" />
@@ -113,6 +116,7 @@
     <SlangShader Include="Assets/graphics-contracts/Shaders/empty-compute.slang" ResourceName="Lumyte.Shaders.empty-compute" Stage="compute" />
     <SlangShader Include="Assets/graphics-contracts/Shaders/increment.slang" ResourceName="Lumyte.Shaders.increment" />
     <ProjectReference Include="../../src/Audio/Lumyte.Audio.Abstractions/Lumyte.Audio.Abstractions.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Audio/Lumyte.Resources.Audio/Lumyte.Resources.Audio.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <EmbeddedResource Include="Assets/graphics-contracts/Shaders/binding-layout.slang" LogicalName="Lumyte.Shaders.binding-layout.slang" />
     <EmbeddedResource Include="Assets/graphics-contracts/Shaders/binding-compute.slang" LogicalName="Lumyte.Shaders.binding-compute.slang" />
     <EmbeddedResource Include="Assets/graphics-contracts/Shaders/increment.slang" LogicalName="Lumyte.Shaders.increment.slang" />
@@ -122,6 +126,18 @@
   </ItemGroup>
   <Import Project="../../tools/shaders/Slang.targets" />
   <Import Project="../../build/Targets/ParleyBrowser.targets" />
+  <!-- The two archives share the pinned Rust toolchain, standard-library notices and Emscripten SDK. -->
+  <PropertyGroup>
+    <_DocumentationSvgOutput>$(_LumyteParleyRepositoryRoot)artifacts/svg-usvg/wasm</_DocumentationSvgOutput>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Svg/Lumyte.Graphics.Svg.csproj" AdditionalProperties="LumyteDocumentationSvgWasm=true;LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <NativeFileReference Include="$(_DocumentationSvgOutput)/lumyte_svg_usvg.a" />
+    <Content Include="../../native/lumyte_svg_usvg/THIRD-PARTY-NOTICES.md" Link="wwwroot/SVG-THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+  <Target Name="BuildDocumentationSvg" BeforeTargets="PrepareForBuild" DependsOnTargets="_SetupEmscripten;_PrepareLumyteBuildInvocation" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="$(_LumyteParleyBuildCommand) --target Native --native-backend usvg-wasm --root &quot;$(_LumyteParleyInvocationRoot).&quot; --repository-root &quot;$(_LumyteParleyRepositoryRoot).&quot; --output &quot;$(_DocumentationSvgOutput)&quot; --toolchain &quot;$(LumyteParleyWasmToolchain)&quot; --emsdk &quot;$([MSBuild]::EnsureTrailingSlash('$(EmscriptenSdkToolsPath)')).&quot; --cache &quot;$([MSBuild]::EnsureTrailingSlash('$(EmscriptenCacheSdkCacheDir)')).&quot; --node &quot;$(EmscriptenNodeToolsPath)bin/node$(_ExeExt)&quot; --python &quot;$(LumyteParleyPythonPath)&quot;" WorkingDirectory="$(_LumyteParleyRepositoryRoot)" />
+  </Target>
   <!-- Interop libraries resolve module URLs against the entry page. Every page
        shares the same Wasm runtime, but needs the current product JS beside it. -->
   <Target Name="StageDocumentedBrowserInterop" AfterTargets="Publish">

@@ -41,7 +41,7 @@ public sealed class PriorityEditorsTests
     public void PasswordDoesNotExposeTextToLayoutProvider()
     {
         var provider = new ProbeProvider();
-        using var surface = new UiSurface(new Compose.Definitions.PasswordBox { Text = "secret", LayoutProvider = provider });
+        using var surface = new UiSurface(UiEditorTextContext.Provide(provider, new Compose.Definitions.PasswordBox { Text = "secret" }));
         surface.SetViewport(new(100, 100));
         Assert.Throws<InvalidOperationException>(() => surface.UpdateLayout());
         Assert.Equal("●●●●●●", provider.Snapshot!.Text);
@@ -57,7 +57,7 @@ public sealed class PriorityEditorsTests
     public void TextAreaUsesConfiguredWrapping(bool wrap)
     {
         var provider = new ProbeProvider();
-        using var surface = new UiSurface(new Compose.Definitions.TextArea { Text = "one\ntwo", WrapText = wrap, LayoutProvider = provider });
+        using var surface = new UiSurface(UiEditorTextContext.Provide(provider, new Compose.Definitions.TextArea { Text = "one\ntwo", WrapText = wrap }));
         surface.SetViewport(new(100, 100));
         Assert.Throws<InvalidOperationException>(() => surface.UpdateLayout());
         Assert.Equal(wrap ? 100 : float.PositiveInfinity, provider.Width);
@@ -69,7 +69,7 @@ public sealed class PriorityEditorsTests
     public void LayoutFailurePreservesPreviousResult()
     {
         var provider = new RevisionProvider();
-        using var surface = new UiSurface(new Compose.Definitions.TextArea { LayoutProvider = provider });
+        using var surface = new UiSurface(UiEditorTextContext.Provide(provider, new Compose.Definitions.TextArea()));
         surface.SetViewport(new(100, 100));
         surface.UpdateLayout();
         TextAreaElement editor = Assert.IsType<TextAreaElement>(surface.RootElement);
@@ -82,12 +82,75 @@ public sealed class PriorityEditorsTests
         Assert.Same(original, editor.CurrentLayout);
     }
 
+    /// <summary>Derived editors adopt inherited typography even when the declaration is retained.</summary>
+    /// <param name="kind">Date, time or autocomplete.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void DerivedEditorsTrackInheritedFontAndStyle(int kind)
+    {
+        var first = new RevisionProvider();
+        var second = new RevisionProvider();
+        Widget declaration = kind switch
+        {
+            0 => Compose.DatePicker(value: new DateOnly(2026, 12, 18)),
+            1 => Compose.TimePicker(value: new TimeOnly(10, 30)),
+            _ => Lumyte.UI.Collections.Compose.Autocomplete(popupHost: new UnusedPopupHost(), itemTemplate: _ => CoreCompose.SizedBox()),
+        };
+        Widget Build(IUiTextLayoutProvider font, float size)
+        {
+            Widget content = Lumyte.UI.Styling.Compose.Style(new() { Text = new() { FontSize = size } })[
+                CoreCompose.Panel()[declaration]];
+            return UiEditorTextContext.Provide(font, content);
+        }
+
+        using var surface = new UiSurface(Build(first, 18));
+        surface.SetViewport(new(200, 100));
+        surface.UpdateLayout();
+        Assert.True(first.Calls > 0);
+        TextBoxElement editor = Assert.IsAssignableFrom<TextBoxElement>(surface.RootElement.Children[0]);
+        TextDocument document = editor.Document;
+        Assert.Same(first, editor.Font);
+        Assert.Equal(18, editor.TextStyle.FontSize);
+        surface.Rebuild(Build(second, 24));
+        surface.UpdateLayout();
+        Assert.Same(editor, surface.RootElement.Children[0]);
+        Assert.Same(document, editor.Document);
+        Assert.Same(second, editor.Font);
+        Assert.Equal(24, editor.TextStyle.FontSize);
+        Assert.True(second.Calls > 0);
+        Assert.Equal(24, second.LastStyle!.FontSize);
+        int calls = second.Calls;
+        surface.Rebuild(Build(second, 30));
+        surface.UpdateLayout();
+        Assert.True(second.Calls > calls);
+        Assert.Equal(30, second.LastStyle!.FontSize);
+    }
+
+    private sealed class UnusedPopupHost : Lumyte.UI.Collections.ICollectionPopupHost
+    {
+        public IDisposable Open(UiElement anchor, Vector2 size, Func<Widget> createContent, Action closed) =>
+            throw new NotSupportedException("This test observes context adoption without opening suggestions.");
+    }
+
     private sealed class RevisionProvider : IUiTextLayoutProvider
     {
         /// <summary>Gets or sets a value indicating whether to return a stale revision.</summary>
         public bool BadRevision { get; set; }
 
-        public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth) => new EmptyLayout(BadRevision ? document.Revision + 1 : document.Revision);
+        /// <summary>Gets the layout call count.</summary>
+        public int Calls { get; private set; }
+
+        /// <summary>Gets the last resolved typography.</summary>
+        public Lumyte.UI.Styling.TextStyle? LastStyle { get; private set; }
+
+        public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null)
+        {
+            Calls++;
+            LastStyle = style;
+            return new EmptyLayout(BadRevision ? document.Revision + 1 : document.Revision);
+        }
     }
 
     private sealed class EmptyLayout(ulong revision) : UiTextLayout
@@ -115,7 +178,7 @@ public sealed class PriorityEditorsTests
 
         public float Width { get; private set; }
 
-        public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth)
+        public UiTextLayout CreateLayout(TextDocumentSnapshot document, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null)
         {
             Snapshot = document;
             Width = maximumWidth;

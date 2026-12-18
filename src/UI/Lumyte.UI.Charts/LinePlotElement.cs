@@ -7,6 +7,7 @@ namespace Lumyte.UI.Charts;
 /// <summary>Owns clipped geometry and retained drawing for a mounted plot.</summary>
 public class LinePlotElement : UiElement<ChartWidget>
 {
+    private readonly ChartDataCache _data = new();
     private IReadOnlyList<ChartSegment>[] _geometry = [];
     private ChartViewport? _projection;
 
@@ -51,7 +52,7 @@ public class LinePlotElement : UiElement<ChartWidget>
     {
         // Build before publication of this layout; recording only reads immutable geometry.
         Vector2 size = constraints.Constrain(new(320, 160));
-        _geometry = Widget.Series.Select(series => LineChartGeometry.BuildForDrawing(series, Viewport, size, Widget.StrokeWidth)).ToArray();
+        _geometry = _data.Resolve(Widget.Series, Viewport, size.X, Widget.StrokeWidth / 2).Select(series => LineChartGeometry.BuildForDrawing(series, Viewport, size, Widget.StrokeWidth)).ToArray();
         return size;
     }
 
@@ -59,8 +60,11 @@ public class LinePlotElement : UiElement<ChartWidget>
     protected override Action<DrawingViewport2D>? CreateViewportContent()
     {
         var content = new LineChartSceneContent();
-        return viewport => content.Update(viewport, Widget.Series, Viewport, ContentSize, Widget.StrokeWidth);
+        return viewport => content.Update(viewport, _data.Resolve(Widget.Series, Viewport, ContentSize.X, Widget.StrokeWidth / 2), Viewport, ContentSize, Widget.StrokeWidth);
     }
+
+    /// <inheritdoc/>
+    protected override void OnUnmounted() => _data.Dispose();
 
     /// <inheritdoc/>
     protected override void OnRecord(DrawingCanvas2D canvas)

@@ -1,7 +1,6 @@
 using Lumyte.UI.Navigation;
 using Xunit;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Application.Navigation.Tests;
 

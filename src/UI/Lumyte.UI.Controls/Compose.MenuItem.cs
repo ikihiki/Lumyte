@@ -1,7 +1,5 @@
 using System.Numerics;
 using Lumyte.Composition;
-using Lumyte.Mathematics.Colors;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Controls;
 
@@ -12,7 +10,7 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>A keyed menu command, checkable command, or submenu anchor.</summary>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class MenuItem : Widget
         {
             /// <summary>Initializes a new instance of the <see cref="MenuItem"/> class.</summary>
@@ -26,6 +24,10 @@ public static partial class Compose
             /// <summary>Gets the optional visual label, not a nested button.</summary>
             [ComposeContent]
             public WidgetChildren Children { get; }
+
+            /// <summary>Gets or sets optional theme-relative appearance overrides.</summary>
+            [ComposeParameter]
+            public MenuItemStyle? Style { get; set; }
 
             /// <summary>Gets or sets the latest command callback.</summary>
             [ComposeParameter]
@@ -46,10 +48,6 @@ public static partial class Compose
             /// <summary>Gets or sets the latest accepted user-check callback.</summary>
             [ComposeParameter]
             public Action<bool>? OnChanged { get; set; }
-
-            /// <summary>Gets or sets the explicit check and submenu mark color.</summary>
-            [ComposeParameter]
-            public SRgba<float> Foreground { get; set => field = ControlStyle.Validate(value); } = new(1, 1, 1, 1);
 
             /// <summary>Gets or sets positive finite popup dimensions.</summary>
             [ComposeParameter]

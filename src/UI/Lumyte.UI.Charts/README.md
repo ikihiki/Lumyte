@@ -42,9 +42,9 @@ var point = new ChartPoint((timestamp - origin).TotalSeconds, 42);
 
 ## 現在の範囲
 
-これは折れ線の描画基盤であり、完成したダッシュボード製品ではない。任意の`ChartAxes`で1・2・5刻みの軸・目盛り・ラベルを表示できる。ラベル寸法から余白を確保し、密なラベルは間引く。`legend: new ChartLegendOptions(labelProvider)`で凡例を組み込める。zoom 操作、範囲選択、間引き、対数軸、読み上げ用の系列値、画像 export、ネットワーク取得は含まない。
+これは折れ線の描画基盤であり、完成したダッシュボード製品ではない。任意の`ChartAxes`で1・2・5刻みの軸・目盛り・ラベルを表示できる。ラベル寸法から余白を確保し、密なラベルは間引く。`legend: new ChartLegendOptions(labelProvider)`で凡例を組み込める。範囲選択、対数軸、読み上げ用の系列値、画像 export、ネットワーク取得は含まない。
 
-全観測を検査し、表示線分数に比例した記録を作る。retained scene 経路は Scene 所有 Viewport に接続し、256 線分単位の描画と stroke 込みの Bounds を登録する。同じ X/Y 倍率での pan はカメラだけを変更し、ノード・描画命令を再利用する。倍率・サイズ・系列・stroke の変更は全チャンクを再構築する。配置時の全点走査、末尾更新のみの差分化、間引きは最適化していない。通常 Record／opaque 経路は従来のクリッピングを使う。大規模・高頻度データの性能保証はなく、呼び出し側が保持量を制限する。GPU と各 platform の画素検証は CPU テストとは別に必要となる。
+全観測を検査し、表示線分数に比例した記録を作る。retained scene 経路は Scene 所有 Viewport に接続し、256 線分単位の描画と stroke 込みの Bounds を登録する。同じ X/Y 倍率での pan はカメラだけを変更し、ノード・描画命令を再利用する。倍率・サイズ・系列・stroke の変更は全チャンクを再構築する。通常系列の配置時の全点走査、末尾更新のみの差分化は最適化していない。昇順Xの索引化系列では、下記の仮想データページと間引きを明示的に有効にできる。通常 Record／opaque 経路は従来のクリッピングを使う。大規模・高頻度データの性能保証はなく、呼び出し側が保持量を制限する。GPU と各 platform の画素検証は CPU テストとは別に必要となる。
 
 [統一Runnerの実行入口](../../../samples/Lumyte.Documentation.Runner/README.md)も、利用ガイドのMarkdownから生成した同じ3つの検証シナリオを実行する。
 
@@ -78,4 +78,24 @@ Home／Endは先頭／末尾、Escapeは解除。欠測と範囲外の点は飛�
 対象は観測点そのものであり、線分の補間値ではない。探索距離は既定12論理単位。
 ポインターcaptureや通常Moveの消費を行わず、表示レイヤーだけを更新する。
 選択状態はChartのElementが持ち、`Selection`でデータ座標と入力点番号を取得できる。
-探索は全点走査。Scale単独の合成、空間インデックス、チャート間のカーソル同期は未対応。
+通常系列の探索は全点走査。索引化系列では可視範囲とhover付近のX範囲を検索する。Scale単独の合成、2D空間インデックス、チャート間のカーソル同期は未対応。
+
+## 任意の範囲操作
+
+`navigation: new ChartNavigation()` をLineChart／ScatterChartへ指定すると、マウスdragのpanと
+ポインター位置を基準にしたwheel zoomを有効にする。`panAxes`／`zoomAxes` はそれぞれNone・X・Y・Both。
+wheelのY差分が負ならzoom-in、正ならzoom-out。dragは4論理単位を越えてから範囲を変更する。
+具体的Chartが現在のViewportを保持し、異なる外部viewportはその範囲を上書きする。
+無関係な宣言更新では操作後の範囲を保持する。`onViewportChanged` を共通Signalへ書き戻すと
+controlledな表示とChart間の範囲同期を組み立てられる。
+
+Navigationの既定はnullで、未指定なら入力を取り込まない。wheelは軸や凡例を除くプロット内だけで扱う。
+Up・Cancel・フォーカス喪失でdragを終了する。Touchの1本指pan・2本指pinchにも同じ軸設定を使う。接点が増減した際は現在範囲から基準を取り直す。
+Cancel・フォーカス喪失では全接点を解除する。Navigation指定時は親ScrollViewのTouch gestureより優先する。
+Pen pan、キーによる範囲操作、
+Scale単体のNavigationは提供しない。retainedの線は同じ倍率のpan時に再利用し、zoomで倍率が変われば再構築する。
+
+## 索引付きデータページ
+
+昇順Xの不変 `ChartSeries` に `virtualize: true` を指定すると、極値を残す折れ線LODと共通仮想スクロールのページキャッシュを使う。
+予算・準備状態・元点番号・制限は[大量データのガイド](../../../docs/features/ui/charts/virtual-data.md)を参照する。

@@ -1,5 +1,4 @@
 using Lumyte.Composition;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Collections;
 
@@ -13,7 +12,7 @@ public static partial class Compose
         /// <typeparam name="T">The application item type.</typeparam>
         /// <remarks>The Item slot takes precedence over ItemTemplate and receives the item and this declaration during host preparation.
         /// Each realized tree must be fresh and disjoint; fixed slot content is not cloned.</remarks>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class ItemsRepeater<T> : Widget
             where T : notnull
         {

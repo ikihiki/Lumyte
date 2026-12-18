@@ -1,10 +1,8 @@
 using Lumyte.Input.Abstractions;
-using Lumyte.UI.Controls;
 using Lumyte.UI.Controls.Windowing;
 using Xunit;
-using static Lumyte.UI.Compose;
 using static Lumyte.UI.Controls.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Windowing.Tests;
 

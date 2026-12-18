@@ -163,8 +163,9 @@ public sealed class DateTimePickerTests
         Press(surface, Key.ArrowUp);
         TextBoxElement editor = Assert.IsAssignableFrom<TextBoxElement>(surface.RootElement);
         string accepted = editor.Document.CaptureSnapshot().CommittedText;
-        System.Reflection.MethodInfo prepare = editor.GetType().GetMethod("PrepareUpdate", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new[] { typeof(Compose.Definitions.TextBox), typeof(UiElementUpdateContext) }, null)!;
-        Assert.Null(prepare.Invoke(editor, new object?[] { editor.Widget, null }));
+        surface.Rebuild(editor.Widget);
+        surface.UpdateLayout();
+        Assert.Same(editor, surface.RootElement);
         Assert.Equal(accepted, editor.Document.CaptureSnapshot().CommittedText);
         Assert.NotEqual(string.Empty, accepted);
     }

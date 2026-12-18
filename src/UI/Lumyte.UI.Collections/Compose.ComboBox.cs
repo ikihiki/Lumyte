@@ -1,6 +1,5 @@
 using System.Numerics;
 using Lumyte.Composition;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Collections;
 
@@ -12,7 +11,7 @@ public static partial class Compose
     {
         /// <summary>A non-editable single-choice popup selector.</summary>
         /// <typeparam name="T">The application item type.</typeparam>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class ComboBox<T> : ListBox<T>
             where T : notnull
         {
@@ -23,6 +22,10 @@ public static partial class Compose
                 Focusable = true;
                 Height = 32;
             }
+
+            /// <summary>Gets or sets an optional standard appearance patch.</summary>
+            [ComposeParameter]
+            public ComboBoxStyle? Style { get; set; }
 
             /// <summary>Gets or sets the borrowed popup host.</summary>
             [ComposeParameter]

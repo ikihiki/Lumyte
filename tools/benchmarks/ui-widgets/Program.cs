@@ -2,8 +2,8 @@ using System.Diagnostics;
 using System.Text.Json;
 using Lumyte.Signals;
 using Lumyte.UI;
-using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using static Lumyte.UI.CoreCompose;
+using Widget = Lumyte.UI.Widget;
 
 foreach (int count in new[] { 100, 1000 })
 {

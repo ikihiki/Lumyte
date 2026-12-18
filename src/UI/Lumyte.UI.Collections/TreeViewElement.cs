@@ -1,5 +1,4 @@
 using System.Numerics;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Collections;
 
@@ -265,6 +264,7 @@ public class TreeViewElement<T> : UiElement<Compose.Definitions.TreeView<T>>, IU
 
             var list = new Compose.Definitions.ListBox<TreeModel<T>.Node>
             {
+                ItemStyle = declaration.ItemStyle,
                 Items = rows,
                 KeySelector = node => node.Key,
                 ItemTemplate = node => CreateRow(declaration, node),

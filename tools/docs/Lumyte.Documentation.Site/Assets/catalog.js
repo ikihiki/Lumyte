@@ -2,7 +2,7 @@
 // pages render the real C# examples. Without JS the ordinary Markdown list remains.
 const pictures = {
     button: ['solid', '保存'], text: ['label', '春の便り'], image: ['landscape', '☀'],
-    icon: ['label', '★'], rectangle: ['solid', ''], separator: ['rule', ''],
+    'map-view': ['map-view', ''], icon: ['label', '★'], rectangle: ['solid', ''], separator: ['rule', ''],
     'busy-indicator': ['label', '◌ 読み込み中'], 'progress-bar': ['meter', ''],
     'line-chart': ['label', '▁▃▂▆▄▇'], 'scatter-chart': ['label', '· •  · •'],
     'chart-scale': ['layers', 'X / Y'], 'line-plot': ['label', '╱╲╱'],
@@ -133,6 +133,29 @@ const motionPosters = new Set([
     'sequence', 'stagger', 'reverse', 'remap', 'blend',
 ]);
 
+function lessonCatalog() {
+    const audio = /^\/guides\/audio\/(?:index\.html)?$/.test(location.pathname);
+    if (!audio && !/^\/guides\/input\/(?:index\.html)?$/.test(location.pathname)) return;
+    const groups = [];
+    for (const list of document.querySelectorAll('article h2 + ul')) {
+        groups.push({list, heading:list.previousElementSibling});
+        list.classList.add('drawing-grid');
+        for (const item of list.children) {
+            const link = item.querySelector('a');
+            const route = link.pathname.replace(/^\/guides\//, '').replace(/\/(index\.html)?$/, '');
+            const terms = (audio ? audioTerms : inputTerms)[route] ?? [];
+            item.dataset.terms = terms.join(' ');
+            const caption = document.createElement('span');
+            caption.textContent = item.textContent.slice(link.textContent.length).replace(/^\s*—\s*/, '');
+            link.append(caption);
+            item.replaceChildren(link);
+        }
+    }
+    if (audio) installFilter(groups, 'オーディオの例', '重ね鳴らし、SetBusGain');
+    else installFilter(groups, '入力の例', '長押し、ActionSystem');
+}
+lessonCatalog();
+
 function drawingGallery() {
     const motion = /^\/guides\/animation\/(?:index\.html)?$/.test(location.pathname);
     if (!motion && !/^\/guides\/graphics\/(?:drawing2d\/shapes\/|text-browser\/)?(?:index\.html)?$/.test(location.pathname)) return;
@@ -156,10 +179,11 @@ function drawingGallery() {
             caption.textContent = item.textContent.slice(link.textContent.length).replace(/^\s*—\s*/, '');
             link.append(caption);
             item.replaceChildren(link);
-            if (motion && !motionPosters.has(slug)) {
+            const note = motion && !motionPosters.has(slug) && '数値で試す ・ WebGPU 不要';
+            if (note) {
                 const badge = document.createElement('span');
-                badge.textContent = '数値で試す ・ WebGPU 不要';
-                badge.className = 'motion-steps';
+                badge.className = 'drawing-note';
+                badge.textContent = note;
                 link.prepend(badge);
                 continue;
             }

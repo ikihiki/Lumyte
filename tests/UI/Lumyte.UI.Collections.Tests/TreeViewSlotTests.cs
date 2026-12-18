@@ -2,7 +2,7 @@ using Lumyte.Composition;
 using Lumyte.Signals;
 using Xunit;
 using static Lumyte.UI.Collections.Compose;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Collections.Tests;
 
@@ -16,7 +16,7 @@ public sealed class TreeViewSlotTests
         var height = Signal.Create<float?>(60);
         var owners = new List<Compose.Definitions.TreeView<string>>();
         int discoveries = 0;
-        Lumyte.UI.Compose.Definitions.Widget Render(string value, Compose.Definitions.TreeView<string> owner)
+        Lumyte.UI.Widget Render(string value, Compose.Definitions.TreeView<string> owner)
         {
             owners.Add(owner);
             return SizedBox(height: 20);
@@ -62,7 +62,7 @@ public sealed class TreeViewSlotTests
         var height = Signal.Create<float?>(20);
         int discoveries = 0;
         int templates = 0;
-        Lumyte.UI.Compose.Definitions.Widget Render(string value, Compose.Definitions.TreeView<string> owner)
+        Lumyte.UI.Widget Render(string value, Compose.Definitions.TreeView<string> owner)
         {
             templates++;
             return SizedBox(height: height);
@@ -130,7 +130,7 @@ public sealed class TreeViewSlotTests
         Assert.Throws<InvalidOperationException>(first.UpdateLayout);
         Assert.Same(old, first.RootElement.Children[0]);
         Assert.Equal("a", Assert.IsType<TreeViewElement<string>>(first.RootElement).SelectedKey);
-        Lumyte.UI.Compose.Definitions.SizedBox shared = SizedBox();
+        Lumyte.UI.CoreCompose.Definitions.SizedBox shared = SizedBox();
         Assert.Throws<InvalidOperationException>(() => new UiSurface(TreeView<string>(
             roots: new[] { "a", "b" },
             keySelector: value => value,

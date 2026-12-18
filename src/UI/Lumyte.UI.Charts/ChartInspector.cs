@@ -1,7 +1,6 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Input.Abstractions;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Charts;
 
@@ -13,6 +12,8 @@ internal sealed class ChartInspector
     private ChartViewport? _viewport;
     private ChartSeries[] _series = [];
     private Rect2D _plot;
+
+    internal Rect2D Plot => _plot;
 
     internal ChartSelection? Selection => _state.Selection;
 
@@ -62,7 +63,10 @@ internal sealed class ChartInspector
         _pointer = state.PointerId;
         Hit? closest = null;
         double distance = (double)_options.HitRadius * _options.HitRadius;
-        foreach (Hit hit in Hits())
+        double span = _viewport!.MaximumX - _viewport.MinimumX;
+        double left = _viewport.MinimumX + (((double)state.Position.X - _plot.X - _options.HitRadius) / _plot.Width * span);
+        double right = _viewport.MinimumX + (((double)state.Position.X - _plot.X + _options.HitRadius) / _plot.Width * span);
+        foreach (Hit hit in Hits(left, right))
         {
             double dx = hit.Position.X - state.Position.X, dy = hit.Position.Y - state.Position.Y;
             double squared = (dx * dx) + (dy * dy);
@@ -163,7 +167,7 @@ internal sealed class ChartInspector
     private bool Contains(Vector2 point) => _plot.Width > 0 && _plot.Height > 0
         && point.X >= _plot.X && point.X <= _plot.X + _plot.Width && point.Y >= _plot.Y && point.Y <= _plot.Y + _plot.Height;
 
-    private IEnumerable<Hit> Hits()
+    private IEnumerable<Hit> Hits(double? minimumX = null, double? maximumX = null)
     {
         if (_viewport is not { } bounds || _plot.Width <= 0 || _plot.Height <= 0)
         {
@@ -172,7 +176,9 @@ internal sealed class ChartInspector
 
         foreach (ChartSeries series in _series)
         {
-            for (int i = 0; i < series.Points.Count; i++)
+            int start = series.Index?.Bound(Math.Max(bounds.MinimumX, minimumX ?? bounds.MinimumX)) ?? 0;
+            int end = series.Index?.Bound(Math.Min(bounds.MaximumX, maximumX ?? bounds.MaximumX), upper: true) ?? series.Points.Count;
+            for (int i = start; i < end; i++)
             {
                 ChartPoint point = series.Points[i];
                 if (point.Y is not { } y || point.X < bounds.MinimumX || point.X > bounds.MaximumX || y < bounds.MinimumY || y > bounds.MaximumY)

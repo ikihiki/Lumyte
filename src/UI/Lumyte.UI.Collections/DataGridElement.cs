@@ -1,6 +1,5 @@
 using System.Numerics;
 using Lumyte.Input.Abstractions;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Collections;
 
@@ -295,11 +294,12 @@ public class DataGridElement<T> : UiElement<Compose.Definitions.DataGrid<T>>, IU
 
             string? selected = refresh || (_model is not null && declaredSelection == _declaredSelection) ? SelectedKey : declaredSelection;
             float width = (float)model.Widths.Sum(value => (double)value);
-            var header = new Lumyte.UI.Compose.Definitions.Stack { Orientation = UiOrientation.Horizontal, Width = width, Height = declaration.HeaderHeight };
+            var header = new Lumyte.UI.CoreCompose.Definitions.Stack { Orientation = UiOrientation.Horizontal, Width = width, Height = declaration.HeaderHeight };
             header.Children.Initialize(model.Columns.Select((column, index) =>
             {
                 var cell = new DataGridHeader
                 {
+                    Style = declaration.Style,
                     Key = column.Key,
                     AutomationName = column.Name,
                     Width = model.Widths[index],
@@ -346,7 +346,7 @@ public class DataGridElement<T> : UiElement<Compose.Definitions.DataGrid<T>>, IU
             };
             var stack = new DataGridPanel { Width = width, Height = declaration.Height, HeaderHeight = declaration.HeaderHeight };
             stack.Content.Initialize([header, list]);
-            var horizontal = new Lumyte.UI.Compose.Definitions.ScrollView { Orientation = UiOrientation.Horizontal, Height = declaration.Height, DeferredPosition = true };
+            var horizontal = new Lumyte.UI.CoreCompose.Definitions.ScrollView { Orientation = UiOrientation.Horizontal, Height = declaration.Height, DeferredPosition = true };
             horizontal.Children.Initialize([stack]);
             return new UiElementContent(horizontal, () =>
             {
@@ -390,7 +390,7 @@ public class DataGridElement<T> : UiElement<Compose.Definitions.DataGrid<T>>, IU
     {
         ArgumentNullException.ThrowIfNull(content);
         content.ValidateFreshItemRoot();
-        var box = new Lumyte.UI.Compose.Definitions.SizedBox { Width = width, Height = height, ClipToBounds = true };
+        var box = new Lumyte.UI.CoreCompose.Definitions.SizedBox { Width = width, Height = height, ClipToBounds = true };
         box.Children.Initialize([content]);
         return box;
     }
@@ -404,6 +404,7 @@ public class DataGridElement<T> : UiElement<Compose.Definitions.DataGrid<T>>, IU
             DataGridColumn<T> column = model.Columns[index];
             var cell = new DataGridCell
             {
+                Style = declaration.Style,
                 Key = column.Key,
                 AutomationName = column.Name,
                 Width = model.Widths[index],

@@ -13,7 +13,6 @@ using Lumyte.UI.Charts;
 using static Lumyte.UI.Charts.Compose;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var orders = new ChartSeries("orders", "注文数", new ChartPoint[] {
     new(1, 20), new(2, 8), new(3, 24)
@@ -53,8 +52,8 @@ var orders = new ChartSeries("orders", "注文数", new ChartPoint[] {
 return UiPreview.WithLabels((light, dark) =>
     LineChart(viewport: new ChartViewport(1, 3, 0, 30),
         series: new[] { orders }, width: 300, height: 164,
-        axes: new ChartAxes(light.ConstantValue!, formatY: value => $"{value:G3}件"),
-        legend: new ChartLegendOptions(light.ConstantValue!),
+        axes: new ChartAxes(light!, formatY: value => $"{value:G3}件"),
+        legend: new ChartLegendOptions(light!),
         with: [Align.Center()]));
 ```
 
@@ -85,7 +84,7 @@ var orders = new ChartSeries("orders", "注文数", new ChartPoint[] {
 return UiPreview.WithLabels((light, dark) =>
     LineChart(viewport: new ChartViewport(1, 3, 0, 30),
         series: new[] { orders }, width: 320, height: 180,
-        inspection: new ChartInspection(dark.ConstantValue!,
+        inspection: new ChartInspection(dark!,
             format: point => $"{point.SeriesName}: {point.Y:G3}件")));
 ```
 
@@ -100,6 +99,14 @@ if (example.Record().Count <= initial)
 }
 ```
 
+## 範囲の操作
+
+`navigation: new ChartNavigation()` でマウスドラッグのpanとホイールzoomを有効にします。
+`panAxes`／`zoomAxes`でX/Yを独立指定し、`onViewportChanged`で現在範囲を受け取れます。
+[Navigationの使い方と状態管理](../charts/navigation.md) ／ [引数の詳細](../charts/reference.md#chartnavigationと範囲変更)
+
+Touchでは1本指でpan、2本指でpinchできます。片方を離すと残った指でpanを続け、Cancelで全接点を解除します。
+
 ## 状態とイベント
 
 `viewport` はX/Yの表示範囲です。通常は `LineChart` が状態と内側のPlotを管理します。
@@ -109,8 +116,14 @@ if (example.Record().Count <= initial)
 
 ## Playground
 
-`strokeWidth` で線の太さ、`width`／`height` で表示寸法を変更できます。
-Controlsで変更した値は見本とC#コードへ反映されます。
+Controlsは部品の引数から自動生成されます。`navigation`を有効にすると、
+`navigation.panAxes`／`navigation.zoomAxes`で対象軸、`navigation.zoomSensitivity`でホイール感度を変更できます。
+変更した設定は見本とC#コードへ反映されます。初期状態はAPIと同じくNavigation無効です。
+
+プレビュー上でドラッグ・ホイール・1本指pan・2本指pinchを試せます。
+範囲変更後は`onViewportChanged`の通知をプレビューの下に表示します。
+「表示範囲を戻す」はControlsの設定を保ったまま初期範囲へ戻し、
+「リセット」は設定と表示を見本の初期状態へ戻します。Touch操作はTouch入力を送れる環境で利用してください。
 
 ## 主なプロパティ
 
@@ -119,12 +132,26 @@ Controlsで変更した値は見本とC#コードへ反映されます。
 - `strokeWidth`：既定は1。正の有限値で、論理単位の線幅です。
 - `axes`／`legend`：既定はnull。フォントのレイアウトproviderを渡して有効にします。
 - `inspection`：既定はnull。`ChartInspection`の選択距離は既定12論理単位です。
+- `navigation`：`ChartNavigation?`、既定null。pan・zoom・Touch pinchの軸を選びます。
+- `onViewportChanged`：`Action<ChartViewport>?`、既定null。操作後の範囲を通知します。
+
+## テーマ・スタイルのリファレンス
+
+この部品自身に登録できる専用Styleプロパティはありません。
+
+| 項目 | 対応・適用先 |
+| --- | --- |
+| テーマ経由の設定 | チャート専用のThemeKeyなし。 |
+| 継承と適用範囲 | 内部の軸・凡例・inspectionの文字は、明示されたラベルサービスを使用します。UIの `Typography.Body` や `Style.Text` で自動的に再設定されるText部品ではありません。 |
+| 個別指定・制限 | 系列の `ChartSeries.Color`、`strokeWidth`、`axes`・`legend`・`inspection` の各設定を直接指定します。共通配色は、系列作成時などにテーマの色値を明示的に渡します。 |
+
+[テーマとStyleの解決順序](../styling/theme.md) ／ [文字設定の詳細](../styling/typography.md)
 
 ## キーボードとアクセシビリティ
 
 `inspection`を指定したChartにはTabやクリックでフォーカスできます。
 右／下矢印で次の点、左／上矢印で前の点、Home／Endで先頭／末尾、Escapeで解除します。
-移動順は系列順・入力順で、欠測と範囲外を飛ばします。未指定ならフォーカスを受けません。
+移動順は系列順・入力順で、欠測と範囲外を飛ばします。InspectionもNavigationも未指定ならフォーカスを受けません。
 `automationName`には内容の要約を付けます。全観測値の読み上げ機能ではないため、
 正確な数値の比較が必要なら外側へTextやDataGridを併置してください。
 
@@ -134,7 +161,7 @@ Controlsで変更した値は見本とC#コードへ反映されます。
 - 点は入力順に結びます。Xでの自動ソートはしません。`Y = null`は線を途切れさせます。
 - Inspectionは線上の補間値ではなく、表示範囲内の観測点を選びます。同距離では後の系列・点を優先します。
 - 軸・凡例・描画領域外への移動、フォーカス喪失で選択を解除します。
-- `axes`は線形軸です。対数軸、組み込みのzoom／pan、範囲選択はありません。
+- `axes`は線形軸です。対数軸と範囲選択はありません。zoom／panは `navigation` を指定します。
 - 軸ラベルの寸法に応じて内側のプロットが小さくなります。十分な高さと幅を確保してください。
 
 ## 関連部品

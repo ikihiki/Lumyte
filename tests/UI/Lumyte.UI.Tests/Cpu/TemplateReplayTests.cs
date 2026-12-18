@@ -1,9 +1,8 @@
 using Lumyte.Composition;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 using Probe = Lumyte.UI.Tests.TemplateReplayKit.Definitions.Probe;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Tests;
 
@@ -38,7 +37,7 @@ public sealed partial class TemplateReplayTests
         }
 
         Probe final = Assert.IsType<Probe>(surface.Root);
-        Assert.Equal(23, Assert.IsType<Definitions.Rectangle>(final.Template!(final)).Width);
+        Assert.Equal(23, Assert.IsType<CoreCompose.Definitions.Rectangle>(final.Template!(final)).Width);
         Assert.Equal(1, evaluations);
         Assert.Equal(20, original.Width);
     }

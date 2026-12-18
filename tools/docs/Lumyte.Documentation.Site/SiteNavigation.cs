@@ -24,9 +24,7 @@ public static class SiteNavigation
         ("まず試す", [
             ("game/README", "コインを5枚集めるミニゲームを遊ぶ"),
             ("graphics/drawing2d/shapes", "ポインターとクリックで図形を動かす"),
-            ("audio/browser", "効果音を鳴らし、音量とループを変える"),
             ("maps/browser", "外部サービスに接続せずにパンとズームを試す"),
-            ("input/README", "ジャンプのキー割り当てを変える"),
             ("composition/README", "親のグリッドと子の配置を切り分ける"),
             ("mathematics/README", "8 ビットの色を描画用の値に直す"),
             ("signals/README", "値の変更から購読までを5つの例で試す"),
@@ -42,12 +40,85 @@ public static class SiteNavigation
             ("game/collection", "距離で当たりを判定し、得点を一度だけ増やす"),
             ("game/worlds", "ポーズ中は更新だけを止める"),
             ("execution/ownership", "非同期処理が読み終わるまでバッファを保持する"),
-            ("audio/openal", "デスクトップで再生する"),
             ("resources/images", "ファイルから描画までの手順を追う"),
             ("resources/settings", "音量を保存して次の起動で読み込む"),
             ("maps/README", "ローカルの地図を起動する"),
             ("maps/openfreemap", "通信と帰属の条件を確認して東京駅を表示する"),
             ("signals/async", "値を残したまま通知を止める"),
+        ]),
+        ("音を鳴らす", [
+            ("audio/lessons/first", "音を出すまでの 3 つの役割を知る"),
+            ("audio/lessons/clips", "同じ音で 2 つの再生位置を持つ"),
+            ("audio/lessons/pcm", "同じ値の列を異なる速さで読む"),
+            ("audio/lessons/stereo", "片側ずつ鳴らしてチャンネルの順番を調べる"),
+            ("audio/lessons/wave", "ヘッダーを読み、PCM と形式を一緒に渡す"),
+        ]),
+        ("再生と位置", [
+            ("audio/lessons/transport", "一時停止と停止でどこに戻るか比べる"),
+            ("audio/lessons/seek", "秒数を PCM フレームに換算して指定する"),
+            ("audio/lessons/loop", "先頭への折り返しを観察する"),
+            ("audio/lessons/endpoint", "同じ終端指定をループあり・なしで比較する"),
+            ("audio/lessons/snapshot", "Play 直後と Update 後の値を比較する"),
+        ]),
+        ("音量と同時再生", [
+            ("audio/lessons/gain", "音を消しても位置が進むことを確かめる"),
+            ("audio/lessons/mixer", "Master・Music・Effects を独立して調整する"),
+            ("audio/lessons/overlap", "再生中の Play と別 Voice を聴き比べる"),
+            ("audio/lessons/pool", "3 回目の入力でどの音を切るか決める"),
+            ("audio/lessons/crossfade", "1 本のつまみから 2 つの Gain を決める"),
+        ]),
+        ("ゲームとリソース", [
+            ("audio/lessons/game", "再開すべき音を記録して BGM だけを止める"),
+            ("audio/resources", "読み込んだ Clip を共有し、最後に返す"),
+            ("audio/recovery", "音声出力を失ったときに再構築する"),
+        ]),
+        ("実行環境と診断", [
+            ("audio/browser", "Web Audio の出力を開始し、無音の原因を調べる"),
+            ("audio/openal", "デスクトップに出力する"),
+            ("audio/execution", "音声操作を所有スレッドへ渡す"),
+            ("audio/execution-browser", "ホストの更新と非同期処理を組み合わせる"),
+            ("audio/contracts", "バックエンド共通の再生条件を検証する"),
+        ]),
+        ("最初の入力", [
+            ("input/README", "ジャンプのキーを変更して押し直す"),
+            ("input/monitor", "キーを押した順番と操作の状態を見る"),
+            ("input/records", "同じフレームで押して離した入力を拾う"),
+        ]),
+        ("デバイス別の操作", [
+            ("input/keyboard", "長く押してもジャンプが連発しないようにする"),
+            ("input/mouse", "クリックした位置と現在位置を分ける"),
+            ("input/touch", "複数の指を追い、途中で取り消す"),
+            ("input/pen", "筆圧の応答を変えて線幅を比べる"),
+            ("input/gamepad", "ボタン・スティック・トリガーの違いを試す"),
+        ]),
+        ("操作と場面", [
+            ("input/actions", "複数の入力を同じジャンプに割り当てる"),
+            ("input/threshold", "トリガーの押下と解放に別々のしきい値を設ける"),
+            ("input/movement", "キーボードと仮想キーでプレイヤーを動かす"),
+            ("input/devices", "入力元を一つに限定する"),
+            ("input/contexts", "メニュー操作をゲームより優先する"),
+            ("input/menu", "Escape と Start で画面を切り替える"),
+        ]),
+        ("操作の認識", [
+            ("input/press", "押した瞬間だけ反応する"),
+            ("input/hold", "チャージが成立する時間を変える"),
+            ("input/multi-tap", "ダブルタップの間隔を調整する"),
+            ("input/chord", "押したまま別のキーを重ねる"),
+            ("input/sequence", "コマンドの順序と制限時間を判定する"),
+            ("input/buffer", "着地直前の入力を一度だけ使う"),
+        ]),
+        ("入力の加工と仮想コントローラー", [
+            ("input/correction", "小さな揺れを除いた値と元の値を比べる"),
+            ("input/smoothing", "スティックの追従速度を調整する"),
+            ("input/virtual-stick", "指の移動を方向とスワイプに変換する"),
+            ("input/gestures", "2 点の距離と角度から操作を読み取る"),
+        ]),
+        ("キー設定と診断", [
+            ("input/rebind", "次に押したキーを候補にして確定する"),
+            ("input/conflicts", "拒否・共有・置き換えを適用前に比べる"),
+            ("input/settings", "キー設定を JSON に変換して復元する"),
+            ("input/replay", "入力の間隔を保って再現する"),
+            ("input/diagnostics", "機器・割り当て・認識のどこで止まったかを調べる"),
         ]),
         ("時刻と値", [
             ("animation/README", "時刻から透明度を求め、表示に反映する流れを知る"),
@@ -105,6 +176,10 @@ public static class SiteNavigation
             ("graphics/drawing2d/content", "一度記録した絵を並べる"),
             ("graphics/drawing2d/packets", "絵を登録し、準備の単位を決める"),
         ]),
+        ("SVG と地図", [
+            ("graphics/drawing2d/svg", "アイコンを一度読み、異なる倍率で並べる"),
+            ("graphics/drawing2d/map", "タイルの形とスタイルから道路や建物を描く"),
+        ]),
         ("文字システム", [
             ("graphics/text-browser", "フォントの登録から段落の配置、描画までを知る"),
             ("graphics/drawing2d/text-quality", "同じ文字の再利用と距離場の準備を選ぶ"),
@@ -126,7 +201,7 @@ public static class SiteNavigation
             ("graphics/drawing2d/text-color", "カラーグリフの色を変える"),
             ("graphics/drawing2d/text-selection", "キャレットと選択範囲を描く"),
         ]),
-        ("画像と SVG", [
+        ("重ねて描く", [
             ("graphics/rendering", "図形から画像・SVG・レイヤーへ進む"),
         ]),
         ("GPU プログラミング", [
@@ -138,14 +213,11 @@ public static class SiteNavigation
             ("graphics/browser", "WebGPU の制限値を調べる"),
             ("graphics/native", "Vulkan と wgpu を比べる"),
             ("graphics/direct3d12", "ハードウェアと WARP を切り替える"),
-            ("audio/execution-browser", "ブラウザーで処理の完了を確認する"),
-            ("audio/execution", "音声処理を所有スレッドへ渡す"),
             ("diagnostics/remote", "別プロセスのゲームと接続する"),
             ("diagnostics/ui-game", "ゲーム側で操作対象を公開する"),
             ("diagnostics/ui-operator", "操作側から対象を選んで入力を送る"),
         ]),
         ("実装と検証", [
-            ("audio/contracts", "バックエンド共通の再生条件を検証する"),
             ("graphics/contracts", "バッファやテクスチャの契約を検証する"),
             ("maps/fixture", "手作りのベクトルタイルを確認する"),
             ("development/cef-helper", "エンジンなしでプロセス間通信を検証する"),
@@ -193,7 +265,16 @@ public static class SiteNavigation
         ("レイアウトとスタイリング", [
             ("layout", "余白を取り、部品を並べる"),
             ("concepts/layout", "サイズとクリック範囲を揃える"),
-            ("styling", "文字・配色・枠・余白を調整する"),
+        ]),
+        ("テーマとスタイル", [
+            ("styling", "テーマとStyleを使い始める"),
+            ("styling/theme", "色と部品の既定値を定義する"),
+            ("styling/scopes", "継承と上書きを比べる"),
+            ("styling/typography", "文字の全設定とフォント供給を調べる"),
+            ("styling/button", "Buttonの状態別外観を指定する"),
+            ("styling/switching", "実行中にテーマを切り替える"),
+            ("styling/custom", "独自部品の設定を登録する"),
+            ("styling/reference", "部品ごとの対応範囲を調べる"),
         ]),
         ("レシピ集", [
             ("recipes", "複数の部品を組み合わせる"),
@@ -202,7 +283,10 @@ public static class SiteNavigation
             ("controls", "オンとオフを切り替える"),
             ("numeric", "数値の範囲と刻みを決める"),
             ("media", "画像や進捗を表示する"),
+            ("map-view", "地図を UI に置き、ドラッグとホイールで動かす"),
             ("charts/line-chart", "複数の値を折れ線で比較する"),
+            ("charts/navigation", "チャートのzoom・pan・Touch pinchを設定する"),
+            ("charts/virtual-data", "大量の折れ線データを仮想ページと間引きで表示する"),
             ("text-editing", "Windowsで文字を入力する"),
         ]),
         ("一覧と大量データ", [
@@ -340,21 +424,30 @@ public static class SiteNavigation
             string name = _categories.FirstOrDefault(c => c.Key == category.Key).Name ?? category.Key;
             string directory = Path.Combine(staging, "guides", category.Key);
             Directory.CreateDirectory(directory);
-            toc.Append("- name: ").AppendLine(JsonSerializer.Serialize(name));
-            toc.Append("  href: ").Append(category.Key).AppendLine("/");
-            index.Append("- [").Append(name).Append("](").Append(category.Key).AppendLine("/index.md)");
+
+            // Keep the shared map samples and their old index reachable, but enter via 2D or UI.
+            if (category.Key != "maps")
+            {
+                toc.Append("- name: ").AppendLine(JsonSerializer.Serialize(name));
+                toc.Append("  href: ").Append(category.Key).AppendLine("/");
+                index.Append("- [").Append(name).Append("](").Append(category.Key).AppendLine("/index.md)");
+            }
+
             bool ui = category.Key == "ui";
             var landing = new StringBuilder("# " + name + "\n\n");
             landing.AppendLine(category.Key switch
             {
                 "ui" => "初めての方はクイックスタートでボタンを押し、次に設定画面を作ってみましょう。各例は前のページのコードなしで試せます。",
+                "audio" => "端末の音量を下げて、[最初の効果音](lessons/first/index.md) → [再生と一時停止](lessons/transport/index.md) → [BGM と効果音](lessons/mixer/index.md) の順に試せます。WebGPU は不要です。「実行」で準備し、プレイヤーのボタンを押すまで音は鳴りません。",
+                "input" => "[キーを変えてジャンプ](overview/index.md) → [入力モニター](monitor/index.md) → [キャラクターを動かす](movement/index.md) の順に試せます。各例は WebGPU 不要です。機器がないときは画面のキーや固定操作を使ってください。",
                 "animation" => "[時刻と値の入門](overview/index.md)から始めるか、[プレイヤー](player/index.md)で動きを止めてみましょう。画像付きの例はタッチ端末や WebGPU が使えない環境でも SVG で再生できます。数値の例は 1 ステップずつ試せます。",
-                "graphics" => "[基本図形](drawing2d/shapes/index.md)から始めるか、[文字システム](text-browser/index.md)でフォントと行の配置を学びましょう。各 Playground では見本と C# が一緒に変わります。WebGPU が使えないときも初期画像とコードを確認できます。",
+                "graphics" => "[基本図形](drawing2d/shapes/index.md) ／ [SVG を描く](drawing2d/svg/index.md) ／ [地図を描く](drawing2d/map/index.md) ／ [文字システム](text-browser/index.md)\n\n各 Playground では見本と C# が一緒に変わります。SVG と地図は WebGPU がなくても操作できます。他の描画例は初期画像とコードを確認できます。",
+                "maps" => "[2D で地図を描く](../graphics/drawing2d/map/index.md) ／ [UI に地図を置く](../ui/map-view/index.md)\n\n配色と線幅は 2D、ドラッグとズームは UI の Playground で試せます。どちらも次の地図サンプルと同じ同梱データを使います。",
                 _ => "目的に合う項目を選んでください。各例は単独で読めます。",
             }).AppendLine();
             if (ui)
             {
-                landing.AppendLine("[クイックスタート](getting-started/index.md) ／ [仕組みを知る](overview/index.md) ／ [部品を探す](components/index.md) ／ [API](api/index.md) ／ [症状から調べる](troubleshooting/index.md)").AppendLine();
+                landing.AppendLine("[クイックスタート](getting-started/index.md) ／ [仕組みを知る](overview/index.md) ／ [部品を探す](components/index.md) ／ [地図を置く](map-view/index.md) ／ [API](api/index.md) ／ [症状から調べる](troubleshooting/index.md)").AppendLine();
                 landing.AppendLine("**作って学ぶ**　[設定画面](tutorial/index.md) → [商品管理アプリ](tutorial/products/index.md) → [ゲームメニュー](tutorial/game/index.md)").AppendLine();
             }
 

@@ -41,8 +41,8 @@ public sealed partial class ColorConsolidationTests
             values[component] = invalid;
             var bad = new SRgba<float>(values[0], values[1], values[2], values[3]);
             SRgba<float> valid = new(0.1f, 0.2f, 0.3f, 0.4f);
-            var rectangle = new Compose.Definitions.Rectangle { Fill = valid };
-            var separator = new Compose.Definitions.Separator { Color = valid };
+            var rectangle = new CoreCompose.Definitions.Rectangle { Fill = valid };
+            var separator = new CoreCompose.Definitions.Separator { Color = valid };
             Assert.Throws<ArgumentOutOfRangeException>(() => rectangle.Fill = bad);
             Assert.Throws<ArgumentOutOfRangeException>(() => separator.Color = bad);
             Assert.Equal(valid, rectangle.Fill);

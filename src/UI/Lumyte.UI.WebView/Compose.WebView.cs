@@ -10,7 +10,7 @@ public static partial class Compose
     {
         /// <summary>Places a borrowed window-owned browser session.</summary>
         [Composable]
-        public partial class WebView : Lumyte.UI.Compose.Definitions.Widget
+        public partial class WebView : Lumyte.UI.Widget
         {
             /// <summary>Initializes a new instance of the <see cref="WebView"/> class.</summary>
             public WebView()

@@ -3,7 +3,7 @@ using Lumyte.Diagnostics.UI.Automation.Client;
 using Lumyte.Diagnostics.UI.Automation.Contracts;
 using Lumyte.UI.Collections;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.Diagnostics.UI.Automation.Tests;
 
@@ -16,7 +16,7 @@ public sealed partial class DataGridWireTests
     public async Task LeasedCellRevealSelectionAndHeaderInputAsync()
     {
         int factories = 0;
-        Lumyte.UI.Compose.Definitions.Widget Cell(DataGridCellContext<int> cell, Lumyte.UI.Collections.Compose.Definitions.DataGrid<int> owner)
+        Lumyte.UI.Widget Cell(DataGridCellContext<int> cell, Lumyte.UI.Collections.Compose.Definitions.DataGrid<int> owner)
         {
             Interlocked.Increment(ref factories);
             return SizedBox();

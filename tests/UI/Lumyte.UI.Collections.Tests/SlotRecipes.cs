@@ -1,5 +1,4 @@
 using Lumyte.Composition;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Collections.Tests.SlotRecipes;
 
@@ -11,7 +10,7 @@ public static partial class Compose
     {
         /// <summary>Uses its generated factory only through the enclosing root recipe.</summary>
         [Composable]
-        public partial class RecipeTrigger : Lumyte.UI.Compose.Definitions.SizedBox
+        public partial class RecipeTrigger : Lumyte.UI.CoreCompose.Definitions.SizedBox
         {
             /// <inheritdoc/>
             protected override Widget? RebuildDeclaration(UiWidgetRebuildContext context) => null;

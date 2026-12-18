@@ -17,6 +17,7 @@
 `TransitionScene.cs`はBrowser sampleと共有します。重なった子を持つPanelのenter/exit、Hosted Popupのexit、ページ間の半透明な共有要素を定義します。`ManualClock`と長い準備期限はGPU検証で時間を固定するための設定です。通常アプリは既定clockと既定の期限を使えます。利用者がruntimeやframe更新を管理する必要はありません。
 
 ```csharp
+using Lumyte.UI;
 using static Lumyte.UI.Compose;
 
 var shown = Signal.Create(true);
@@ -97,6 +98,7 @@ async Task WaitAsync(Func<bool> condition)
 
 <!-- lumyte:declarations -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Animation;
 using Lumyte.Core.Time;
 using Lumyte.Mathematics.Colors;
@@ -156,7 +158,7 @@ internal sealed class TransitionScene
             return Stack()[
                 Rectangle(width: 80, height: 40, fill: PageColor),
                 Stack(orientation: UiOrientation.Horizontal, height: 40)[Rectangle(width: 100, height: 40, fill: new SRgba<float>(1, 1, 1, 1)), Rectangle(width: 80, height: 40, fill: sameContent ? new SRgba<float>(1, 0, 0, 0.5f) : new SRgba<float>(0, 0, 1, 0.5f), sharedElementKey: new UiSharedElementKey("photo"))],
-                Button(width: 160, height: 40, testId: "quit", onClick: () => Application!.RequestStop())];
+                Button(width: 160, height: 40, testId: "quit", onClick: () => Application!.RequestStop())[Button.Background()[Array.Empty<Widget>()]]];
         });
         UiPageKey<UiNoArgs> home = builder.MapPage<PageLifetime>("/", (context, lifetime) =>
         {
@@ -165,7 +167,7 @@ internal sealed class TransitionScene
             return Stack()[
                 Panel(width: 80, height: 40, testId: "fade", isPresent: ShowGroup, transitions: new UiElementTransitions { Enter = sameContent ? null : new(new() { Opacity = 0 }, new(), Duration.FromSeconds(1), easing: AnimationEasing.Linear), Exit = sameContent ? null : new(new(), new() { Opacity = 0 }, Duration.FromSeconds(1), easing: AnimationEasing.Linear) }, onEntered: () => Entered++, onExited: () => Exited++)[Rectangle(width: 80, height: 40, fill: new SRgba<float>(1, 0, 0, 1)), Rectangle(width: 80, height: 40, fill: GroupColor)],
                 Panel(width: 180, height: 40)[Rectangle(width: 40, height: 40, fill: new SRgba<float>(0, 1, 0, 1)), Rectangle(width: 40, height: 40, fill: new SRgba<float>(1, 0, 0, 0.5f), sharedElementKey: new UiSharedElementKey("photo"))],
-                Button(key: "anchor-next", width: 160, height: 40, testId: "next", onClick: () => LastRequest = context.Activation.Navigation.RequestNavigate(details, default)),
+                Button(key: "anchor-next", width: 160, height: 40, testId: "next", onClick: () => LastRequest = context.Activation.Navigation.RequestNavigate(details, default))[Button.Background()[Array.Empty<Widget>()]],
                 Lumyte.UI.Windowing.Compose.Popup(key: "menu", anchor: "anchor-next", isOpen: PopupOpen, presentation: PopupPresentation.Hosted, onDismiss: _ => PopupOpen.Value = false, onClosed: PopupDidClose)[Panel(width: 80, height: 40, transitions: new UiElementTransitions { Exit = new(new(), new() { Opacity = 0 }, Duration.FromSeconds(1), easing: AnimationEasing.Linear) })[Rectangle(width: 80, height: 40, fill: new SRgba<float>(0, 0, 1, 1))]]];
         });
         builder.UseWindows(_ => [Window("main", "Transitions", initialClientSize: new(240, 180), content: services => new Observed(Page(home, options: new() { Transitions = new() { Enter = sequential ? new(new() { Opacity = 0 }, new(), Duration.FromSeconds(1), easing: AnimationEasing.Linear) : null, Exit = sequential ? new(new(), new() { Opacity = 0 }, Duration.FromSeconds(1), easing: AnimationEasing.Linear) : null, Order = sequential ? UiPageTransitionOrder.ExitThenEnter : UiPageTransitionOrder.Together, ConnectSharedElements = true, ConnectedDuration = Duration.FromSeconds(1), ConnectedEasing = AnimationEasing.Linear } })(services), this))]);

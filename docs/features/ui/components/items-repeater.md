@@ -9,15 +9,13 @@
 <!-- lumyte:example id=try-items-repeater kind=drawing2d -->
 ```csharp
 using Lumyte.UI;
-using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         ItemsRepeater<string>(items: new[] { "朝食", "昼食", "夕食" },
             keySelector: item => item,
-            itemTemplate: item => Text(value: item, height: 36, layoutProvider: font))
+            itemTemplate: item => Text(value: item, height: 36))
     ]);
 ```
 
@@ -42,6 +40,18 @@ if (example.Record().Count == 0)
 ## 状態とイベント
 
 チェック状態などを持たせる場合は、各項目のキーに対応するモデルを渡します。
+
+## テーマ・スタイルのリファレンス
+
+この部品自身に登録できる専用Styleプロパティはありません。
+
+| 項目 | 対応・適用先 |
+| --- | --- |
+| テーマ経由の設定 | 一覧本体の専用ThemeKeyなし。 |
+| 継承と適用範囲 | 選択色・罫線・背景を一括指定するテーマ登録はありません。 |
+| 個別指定・制限 | `itemTemplate` で生成する各行にText・Button等を配置し、それぞれのテーマ対応を使います。仮想化の有無でテーマキーが増えることはありません。別Surfaceの候補表示はpopup host側のContext供給も確認してください。 |
+
+[テーマとStyleの解決順序](../styling/theme.md) ／ [文字設定の詳細](../styling/typography.md)
 
 ## 主なプロパティ
 

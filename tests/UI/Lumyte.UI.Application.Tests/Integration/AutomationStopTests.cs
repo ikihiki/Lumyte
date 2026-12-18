@@ -2,7 +2,7 @@ using Lumyte.UI.Application.Headless;
 using Lumyte.UI.Automation;
 using Xunit;
 using static Lumyte.UI.Application.Compose;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
 
 namespace Lumyte.UI.Application.Tests;
 

@@ -39,6 +39,20 @@ public sealed class ParleyTextTests
         Assert.True(canvas.End().Count > 0);
     }
 
+    /// <summary>Theme foreground is carried into actual shaped glyph paints.</summary>
+    [Fact]
+    public void ForegroundReachesNativeTextPaint()
+    {
+        using var engine = new ParleyTextEngine2D();
+        string family = RegisterFont(engine);
+        var provider = new ParleyTextLayoutProvider(engine, new() { FontFamily = family });
+        var color = new Lumyte.Mathematics.Colors.SRgba<float>(0.8f, 0.1f, 0.3f, 1);
+        TextLayout2D layout = provider.CreateLayout("Theme", 200, new() { Foreground = color });
+        TextGeometry2D[] glyphs = layout.Drawings.OfType<TextGeometry2D>().ToArray();
+        Assert.NotEmpty(glyphs);
+        Assert.All(glyphs, glyph => Assert.Equal(color, Assert.IsType<SolidPaintNode2D>(glyph.Paint.Root).Color));
+    }
+
     /// <summary>Checks invalid widths before native shaping.</summary>
     /// <param name="width">The invalid maximum width.</param>
     [Theory]
@@ -99,7 +113,7 @@ public sealed class ParleyTextTests
             RegisterFont(engine);
             TextLayout2D layout = provider.CreateLayout(Paragraph, 100);
             Assert.NotEmpty(layout.Geometry);
-            using (var surface = new UiSurface(new TextWidget { Value = Paragraph, LayoutProvider = provider }))
+            using (var surface = new UiSurface(Lumyte.UI.Media.UiTextContext.Provide(provider, new TextWidget { Value = Paragraph })))
             {
                 surface.SetViewport(new(120, 200));
                 surface.UpdateLayout();
@@ -127,8 +141,8 @@ public sealed class ParleyTextTests
         using var engine = new ParleyTextEngine2D();
         string family = RegisterFont(engine);
         var provider = new CountingProvider(new ParleyTextLayoutProvider(engine, new() { FontFamily = family, FontSize = 20 }));
-        TextWidget text = Lumyte.UI.Media.Compose.Text(value: Paragraph, layoutProvider: provider, width: 100);
-        using var surface = new UiSurface(Lumyte.UI.Compose.Stack()[text]);
+        TextWidget text = Lumyte.UI.Media.UiTextContext.Provide(provider, Lumyte.UI.Media.Compose.Text(value: Paragraph, width: 100));
+        using var surface = new UiSurface(Lumyte.UI.CoreCompose.Stack()[text]);
         surface.SetViewport(new(300, 500));
         surface.UpdateLayout();
         TextElement element = Assert.IsType<TextElement>(Assert.Single(surface.RootElement.Children));
@@ -158,7 +172,7 @@ public sealed class ParleyTextTests
         using var engine = new ParleyTextEngine2D();
         RegisterFont(engine);
         var provider = new CountingProvider(new ParleyTextLayoutProvider(engine));
-        using var surface = new UiSurface(Lumyte.UI.Compose.Stack()[Lumyte.UI.Media.Compose.Text(value: Paragraph, layoutProvider: provider)]);
+        using var surface = new UiSurface(Lumyte.UI.CoreCompose.Stack()[Lumyte.UI.Media.UiTextContext.Provide(provider, Lumyte.UI.Media.Compose.Text(value: Paragraph))]);
         surface.SetViewport(new(200, 500));
         surface.UpdateLayout();
         TextElement element = Assert.IsType<TextElement>(Assert.Single(surface.RootElement.Children));
@@ -180,7 +194,70 @@ public sealed class ParleyTextTests
     {
         Assert.Throws<InvalidOperationException>(() => new UiSurface(new TextWidget()));
         using var engine = new ParleyTextEngine2D();
-        Assert.Throws<ArgumentNullException>(() => new UiSurface(new TextWidget { Value = null!, LayoutProvider = new ParleyTextLayoutProvider(engine) }));
+        Assert.Throws<ArgumentNullException>(() => new UiSurface(Lumyte.UI.Media.UiTextContext.Provide(new ParleyTextLayoutProvider(engine), new TextWidget { Value = null! })));
+    }
+
+    /// <summary>Font scopes inherit, override locally and update retained text without a wrapper node.</summary>
+    [Fact]
+    public void ScopedFontsInheritOverrideAndReflowRetainedText()
+    {
+        using var engine = new ParleyTextEngine2D();
+        string family = RegisterFont(engine);
+        var small = new CountingProvider(new ParleyTextLayoutProvider(engine, new() { FontFamily = family, FontSize = 12 }));
+        var large = new CountingProvider(new ParleyTextLayoutProvider(engine, new() { FontFamily = family, FontSize = 30 }));
+        Widget Build(ITextLayoutProvider font) => UiTextContext.Provide(font, CoreCompose.Stack()[Compose.Text(value: "Inherited"), UiTextContext.Provide(small, Compose.Text(value: "Override"))]);
+        using var surface = new UiSurface(Build(large));
+        surface.SetViewport(new(300, 200));
+        surface.UpdateLayout();
+        UiElement root = surface.RootElement;
+        TextElement first = Assert.IsType<TextElement>(root.Children[0]);
+        TextElement second = Assert.IsType<TextElement>(root.Children[1]);
+        Assert.Equal(first.CurrentLayout!.AdvanceBounds.Height, second.CurrentLayout!.AdvanceBounds.Height);
+        Assert.Equal(1, large.Calls);
+        Assert.Equal(1, small.Calls);
+        surface.Rebuild(Build(small));
+        surface.UpdateLayout();
+        Assert.Same(root, surface.RootElement);
+        Assert.Same(first, root.Children[0]);
+        Assert.Same(second, root.Children[1]);
+        Assert.Equal(first.CurrentLayout!.AdvanceBounds.Height, second.CurrentLayout!.AdvanceBounds.Height);
+        Assert.Equal(2, root.Children.Count);
+    }
+
+    /// <summary>The public declaration no longer contains a per-node layout provider.</summary>
+    [Fact]
+    public void TextDeclarationHasNoLayoutProviderProperty() => Assert.Null(typeof(TextWidget).GetProperty("LayoutProvider"));
+
+    /// <summary>One host service shapes theme typography and nested resource-free overrides.</summary>
+    [Fact]
+    public void ThemeTypographyReflowsRetainedTextAndMergesLocalOverrides()
+    {
+        using var engine = new ParleyTextEngine2D();
+        string family = RegisterFont(engine);
+        var service = new ParleyTextLayoutProvider(engine);
+        Widget Build(float size)
+        {
+            Lumyte.UI.Styling.UiTheme theme = Lumyte.UI.Styling.StandardThemes.Light with
+            {
+                Typography = new() { Body = new() { FontFamily = family, FontSize = size } },
+            };
+            return UiTextContext.Provide(service, Lumyte.UI.Styling.Compose.Theme(theme)[CoreCompose.Stack()[Compose.Text(value: "Inherited"), Lumyte.UI.Styling.Compose.Style(new() { Text = new() { FontWeight = 600 } })[Lumyte.UI.Styling.Compose.Style(new() { Text = new() { FontSize = 12 } })[Compose.Text(value: "Local")]]]]);
+        }
+
+        using var surface = new UiSurface(Build(30));
+        surface.SetViewport(new(300, 200));
+        surface.UpdateLayout();
+        TextElement first = Assert.IsType<TextElement>(surface.RootElement.Children[0]);
+        TextElement second = Assert.IsType<TextElement>(surface.RootElement.Children[1]);
+        Assert.True(first.CurrentLayout!.AdvanceBounds.Height > second.CurrentLayout!.AdvanceBounds.Height);
+        Assert.Equal(600, second.TextStyle.FontWeight);
+        Assert.Equal(family, second.TextStyle.FontFamily);
+        Assert.Equal(12, second.TextStyle.FontSize);
+        surface.Rebuild(Build(12));
+        surface.UpdateLayout();
+        Assert.Same(first, surface.RootElement.Children[0]);
+        Assert.Equal(12, first.TextStyle.FontSize);
+        Assert.Equal(first.CurrentLayout!.AdvanceBounds.Height, second.CurrentLayout!.AdvanceBounds.Height);
     }
 
     private static string RegisterFont(ParleyTextEngine2D engine)
@@ -197,7 +274,7 @@ public sealed class ParleyTextTests
 
         public bool Fail { get; set; }
 
-        public TextLayout2D CreateLayout(string value, float maximumWidth)
+        public TextLayout2D CreateLayout(string value, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null)
         {
             Calls++;
             Width = maximumWidth;
@@ -206,7 +283,7 @@ public sealed class ParleyTextTests
                 throw new InvalidOperationException("Injected layout failure.");
             }
 
-            return inner.CreateLayout(value, maximumWidth);
+            return inner.CreateLayout(value, maximumWidth, style);
         }
     }
 }

@@ -12,12 +12,10 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using Lumyte.UI.Controls;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithLabels((light, dark) =>
     Toast(with: [Align.Center()])[
-        Toast.Content()[Text(value: "保存しました", layoutProvider: dark)]
+        Toast.Content()[Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "保存しました"))]
     ]);
 ```
 
@@ -32,6 +30,18 @@ if (example.Record().Count == 0)
 ## Playground
 
 `width` で通知の幅を変えます。
+
+## テーマ・スタイルのリファレンス
+
+この部品自身に登録できる専用Styleプロパティはありません。
+
+| 項目 | 対応・適用先 |
+| --- | --- |
+| テーマ経由の設定 | 枠組み本体の専用ThemeKeyなし。 |
+| 継承と適用範囲 | 同一Surface上の子が参照するTheme／Styleは継承されますが、本体の装飾を一括変更する登録はありません。 |
+| 個別指定・制限 | Header・Content・Actions・Dismissの宣言で外観を指定します。そこに配置した標準ButtonはButtonStyle、Textは文字設定をそれぞれ参照します。 |
+
+[テーマとStyleの解決順序](../styling/theme.md) ／ [文字設定の詳細](../styling/typography.md)
 
 ## 主なプロパティ
 
@@ -62,11 +72,11 @@ if (example.Record().Count == 0)
 
 <!-- lumyte:example id=try-toast kind=drawing2d -->
 ```csharp
+using Lumyte.UI;
 using Lumyte.Core.Time;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.Controls;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
 
 var notices = new ToastController(new ManualClock());
 ToastId id = default;

@@ -9,7 +9,7 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>A nullable controlled DateOnly editor. Up and Down select one day.</summary>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class DatePicker : TextBox
         {
             /// <summary>Gets or sets the accepted value.</summary>

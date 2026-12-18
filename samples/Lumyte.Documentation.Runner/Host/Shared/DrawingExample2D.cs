@@ -15,7 +15,8 @@ namespace Lumyte.Documentation.Examples;
 /// <param name="tap">Optional point-specific activation, distinct from a keyboard click.</param>
 /// <param name="timeline">Optional transport controls for animation lessons.</param>
 /// <param name="texture">Optional sampled image uploaded before recording and owned by this example.</param>
-public sealed class DrawingExample2D(
+/// <param name="prepare">Optional asynchronous preparation before the first recording.</param>
+public sealed partial class DrawingExample2D(
     Action<Canvas2D> record,
     Func<DrawingExampleState> snapshot,
     Action<Vector2>? pointerMove = null,
@@ -26,9 +27,11 @@ public sealed class DrawingExample2D(
     Func<string>? caption = null,
     Action<Vector2>? tap = null,
     DrawingTimeline? timeline = null,
-    PreviewTexture2D? texture = null) : IDisposable
+    PreviewTexture2D? texture = null,
+    Func<Task>? prepare = null) : IDisposable
 {
     private bool _disposed;
+    private Task? _ready;
 
     /// <summary>Gets the optional image used by this example.</summary>
     public PreviewTexture2D? Texture { get; } = texture;
@@ -108,6 +111,14 @@ public sealed class DrawingExample2D(
         canvas.Begin();
         record(canvas);
         return canvas.End();
+    }
+
+    /// <summary>Awaits one-time preparation without blocking the browser thread.</summary>
+    /// <returns>The shared preparation task.</returns>
+    public Task PrepareAsync()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _ready ??= prepare?.Invoke() ?? Task.CompletedTask;
     }
 
     /// <inheritdoc />

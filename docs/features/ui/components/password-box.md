@@ -14,14 +14,15 @@ static Compose.Definitions.PasswordBox CreateEditor(
     ParleyTextEngine2D engine, string value, Action<string> update)
 {
     var provider = new ParleyUiTextLayoutProvider(engine);
-    return new Compose.Definitions.PasswordBox
+    return UiEditorTextContext.Provide(provider, new Compose.Definitions.PasswordBox
     {
         Text = value,
-        LayoutProvider = provider,
         OnTextChanged = change => update(change.Text),
-    };
+    });
 }
 ```
+
+通常のアプリではホストがフォントを継承環境へ提供する。上の低レベル例は `UiEditorTextContext.Provide` で明示的に提供する。書体とサイズは継承した `TextStyle` を使う。
 
 ホストは既存の `UiTextInputConnection` を接続する。入力のたびに `OnTextChanged` が通知され、アプリは次の宣言へ値を戻す。キーを保った再構築では文書、選択、IME 組み立てを引き継ぐ。`IsReadOnly` は利用者による変更を禁止するが、アプリからの値更新は許可する。
 
@@ -36,7 +37,7 @@ static Compose.Definitions.PasswordBox CreateEditor(
 ## 主なプロパティと操作
 
 - `Text` は制御値、`OnTextChanged` は確定値の変更通知。`OnCompositionChanged` は IME の組み立て通知。
-- `LayoutProvider` は描画・ヒットテストを担う借用サービス。`IsReadOnly` の既定値は `false`。
+- `UiEditorTextContext.Font` は描画・ヒットテストを担う継承サービス。`IsReadOnly` の既定値は `false`。
 - 左右矢印、Home/End、Shift による選択、Backspace/Delete、Ctrl+A、貼り付けは既存の入力接続を利用する。
 - 文書の既定上限は UTF-16 の 32768 コード単位。単独サロゲートは拒否する。公開プロパティに最大長変更機能はない。
 - Enter による改行挿入とコピー・切り取りは無効。改行を含む値は単一行へ正規化する。表示切り替え（reveal）機能は提供しない。

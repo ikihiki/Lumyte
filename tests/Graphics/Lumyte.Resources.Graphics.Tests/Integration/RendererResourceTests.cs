@@ -8,7 +8,7 @@ using Lumyte.UI;
 using Lumyte.UI.SampleSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.Resources.Graphics.Tests;
 

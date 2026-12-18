@@ -10,13 +10,11 @@
 ```csharp
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 return UiPreview.WithLabels((light, dark) =>
     Menu(with: [Align.Center()])[
-        MenuItem(key: "save")[Text(value: "保存", height: 32, layoutProvider: dark)],
-        MenuItem(key: "print")[Text(value: "印刷", height: 32, layoutProvider: dark)]
+        MenuItem(key: "save")[Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "保存", height: 32))],
+        MenuItem(key: "print")[Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "印刷", height: 32))]
     ]);
 ```
 
@@ -31,6 +29,18 @@ if (example.Record().Count == 0)
 ## Playground
 
 `width` でメニューの幅を変えられます。
+
+## テーマ・スタイルのリファレンス
+
+この部品自身に登録できる専用Styleプロパティはありません。
+
+| 項目 | 対応・適用先 |
+| --- | --- |
+| テーマ経由の設定 | 枠組み本体の専用ThemeKeyなし。 |
+| 継承と適用範囲 | 同一Surface上の子が参照するTheme／Styleは継承されますが、本体の装飾を一括変更する登録はありません。 |
+| 個別指定・制限 | 各MenuItemの宣言で外観を指定します。そこに配置した標準ButtonはButtonStyle、Textは文字設定をそれぞれ参照します。 |
+
+[テーマとStyleの解決順序](../styling/theme.md) ／ [文字設定の詳細](../styling/typography.md)
 
 ## 主なプロパティ
 
@@ -64,8 +74,6 @@ if (example.Record().Count == 0)
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var result = Signal.Create("操作を選択");
 
@@ -73,10 +81,10 @@ return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         Menu()[
             MenuItem(key: "save", onInvoke: () => result.Value = "保存しました")[
-                Text(value: "保存", height: 32, layoutProvider: font)],
+                Text(value: "保存", height: 32)],
             MenuItem(key: "print", onInvoke: () => result.Value = "印刷の準備")[
-                Text(value: "印刷", height: 32, layoutProvider: font)]],
-        Text(value: result.Value, layoutProvider: font)
+                Text(value: "印刷", height: 32)]],
+        Text(value: result.Value)
     ]);
 ```
 

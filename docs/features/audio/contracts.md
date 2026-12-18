@@ -4,6 +4,12 @@
 
 使い方から読む場合：[効果音を鳴らす](browser.md) ／ [OpenAL を試す](openal.md)
 
+## バックエンドを変えても同じこと
+
+[再生モード](lessons/transport.md)、[位置の単位](lessons/seek.md)、[音量の掛け算](lessons/mixer.md)、[Voice から先に解放する順序](lessons/clips.md) は共通です。Device の生成、再生許可、利用できるドライバーは異なります。
+
+`AudioExercise.Run` には異なる 2 台の Device を渡します。これはステレオの左右ではなく、別の Device の Clip を誤って借用できないことを確かめるためです。
+
 ## 手元での実行と検証
 
 ## AudioExercise

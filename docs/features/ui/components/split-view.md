@@ -12,7 +12,7 @@ using System.Collections.Generic;
 using Lumyte.UI;
 using Lumyte.Mathematics.Colors;
 using static Lumyte.UI.Compose;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 
 static Widget CreatePanes(Action<IReadOnlyList<float>> saveSizes)
 {

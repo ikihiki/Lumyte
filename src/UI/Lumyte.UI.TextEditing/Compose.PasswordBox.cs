@@ -9,14 +9,14 @@ public static partial class Compose
     public static partial class Definitions
     {
         /// <summary>A controlled editor whose drawing and inspection conceal text.</summary>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class PasswordBox : TextBox
         {
             /// <inheritdoc/>
             protected override UiElement CreateElement() => new PasswordBoxElement(this);
 
             [ComposeSlot]
-            private static void Background(PasswordBox target, Lumyte.UI.Compose.Definitions.Widget[] children) => target.BackgroundChildren.Initialize(children);
+            private static void Background(PasswordBox target, Lumyte.UI.Widget[] children) => target.BackgroundChildren.Initialize(children);
         }
     }
 }

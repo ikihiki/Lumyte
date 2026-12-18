@@ -46,7 +46,7 @@ internal sealed class CefWebViewParticipant(CefWebViewOptions options, IUiDispat
         return new(_execution.StartAsync());
     }
 
-    public Lumyte.UI.Compose.Definitions.Widget ProvideRootContext(UiApplicationWindowContext context, Lumyte.UI.Compose.Definitions.Widget root)
+    public Lumyte.UI.Widget ProvideRootContext(UiApplicationWindowContext context, Lumyte.UI.Widget root)
     {
         context.CheckOwner();
         if (!_windows.TryGetValue(context.Id, out WindowSessions? window))

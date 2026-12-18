@@ -42,15 +42,17 @@ public sealed class AutocompleteElement(Compose.Definitions.Autocomplete widget)
     /// <inheritdoc/>
     protected override Action? PrepareUpdate(Lumyte.UI.TextEditing.Compose.Definitions.TextBox next, UiElementUpdateContext context)
     {
+        Action? textUpdate = base.PrepareUpdate(next, context);
         if (ReferenceEquals(next, Widget))
         {
-            return null;
+            return textUpdate;
         }
 
         string[] candidates = ((Compose.Definitions.Autocomplete)next).Candidates.ToArray();
         context.CancelInput();
         return () =>
         {
+            textUpdate?.Invoke();
             Close();
             _candidates = candidates;
         };

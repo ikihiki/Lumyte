@@ -6,7 +6,6 @@ using Lumyte.TextEditing;
 using Lumyte.UI.Automation;
 using Lumyte.UI.TextEditing;
 using Lumyte.UI.Windowing;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Application;
 
@@ -226,7 +225,7 @@ public sealed class UiApplicationWindowChrome
         _context.Windows.SetKeyboardTarget(target);
     }
 
-    private sealed class HeaderRoot : Lumyte.UI.Compose.Definitions.Panel
+    private sealed class HeaderRoot : Lumyte.UI.CoreCompose.Definitions.Panel
     {
         internal HeaderRoot(UiApplicationWindowChrome chrome, string title, IUiTextLayoutProvider? provider)
         {
@@ -256,7 +255,7 @@ public sealed class UiApplicationWindowChrome
         }
     }
 
-    private sealed class CloseButton : Lumyte.UI.Compose.Definitions.Button
+    private sealed class CloseButton : Lumyte.UI.Controls.Compose.Definitions.Button
     {
         internal CloseButton(UiApplicationWindowChrome chrome)
         {
@@ -336,7 +335,7 @@ public sealed class UiApplicationWindowChrome
         {
             if (_caption is null && Widget.Provider is not null && Widget.Title is not null)
             {
-                _caption = Widget.Provider.CreateLayout(new TextDocument(Widget.Title).CaptureSnapshot(), float.PositiveInfinity);
+                _caption = Widget.Provider.CreateLayout(new TextDocument(Widget.Title).CaptureSnapshot(), float.PositiveInfinity, Lumyte.UI.Styling.TextStyle.Resolve(Widget.Chrome._application.Options.Theme, new Lumyte.UI.Styling.UiStyle { Text = Widget.Chrome._application.Options.Theme.Typography.Label }));
             }
 
             return constraints.Constrain(new(constraints.MaxWidth, constraints.MaxHeight));

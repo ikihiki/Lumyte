@@ -14,16 +14,15 @@ using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 
 var wide = Signal.Create(false);
 return UiPreview.WithText(font =>
     Stack(spacing: 10, with: [Padding.All(16)])[
-        Text(value: wide.Value ? "ボタン幅 240" : "ボタン幅 120", layoutProvider: font),
+        Text(value: wide.Value ? "ボタン幅 240" : "ボタン幅 120"),
         Button(width: wide.Value ? 240 : 120, height: 44,
             onClick: () => wide.Value = !wide.Value)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.04f, 0.42f, 0.44f, 1))],
-            Text(value: "幅を変える", layoutProvider: font, with: [Align.Center()])]
+            Text(value: "幅を変える", with: [Align.Center()])]
     ]);
 ```
 

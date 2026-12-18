@@ -1,5 +1,4 @@
 using Lumyte.Composition;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Collections;
 
@@ -11,7 +10,7 @@ public static partial class Compose
     {
         /// <summary>A read-only keyed table with typed header and cell content.</summary>
         /// <typeparam name="T">The row type.</typeparam>
-        [Composable]
+        [Composable(ExtensionsNamespace = "Lumyte.UI")]
         public partial class DataGrid<T> : Widget
             where T : notnull
         {
@@ -22,6 +21,10 @@ public static partial class Compose
                 Height = 240;
                 ClipToBounds = true;
             }
+
+            /// <summary>Gets or sets an optional standard appearance patch.</summary>
+            [ComposeParameter]
+            public DataGridStyle? Style { get; set; }
 
             /// <summary>Gets or sets source rows, copied before callbacks.</summary>
             [ComposeParameter]

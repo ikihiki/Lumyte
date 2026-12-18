@@ -1,6 +1,5 @@
 using Lumyte.UI.Navigation;
 using Microsoft.Extensions.DependencyInjection;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.UI.Application.Navigation;
 

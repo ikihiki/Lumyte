@@ -2,7 +2,7 @@ using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Wgpu;
 using Lumyte.UI.Application.Desktop.Benchmark.HostCompletedFrame;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Application.Desktop.Benchmark.BackendCpu;
 
@@ -22,11 +22,11 @@ public sealed class NativeUiRecordingFixture : IDisposable
     /// <summary>Initializes a new instance of the <see cref="NativeUiRecordingFixture"/> class with exactly 100 rectangles, without GPU initialization.</summary>
     public NativeUiRecordingFixture()
     {
-        Definitions.Stack root = Stack();
-        var rows = new List<Definitions.Widget>();
+        Lumyte.UI.CoreCompose.Definitions.Stack root = Stack();
+        var rows = new List<Lumyte.UI.Widget>();
         for (int rowIndex = 0; rowIndex < 10; rowIndex++)
         {
-            Definitions.Stack row = Stack(orientation: UiOrientation.Horizontal, height: 8);
+            Lumyte.UI.CoreCompose.Definitions.Stack row = Stack(orientation: UiOrientation.Horizontal, height: 8);
             row.Children.Initialize(Enumerable.Range(rowIndex * 10, 10).Select(index => Rectangle(width: 8, height: 8, fill: index % 2 == 0 ? new Lumyte.Mathematics.Colors.SRgba<float>(1, 0, 0, 1) : new(0, 1, 0, 1))).ToArray());
             rows.Add(row);
         }

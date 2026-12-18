@@ -33,7 +33,6 @@ Chromiumを用意し、`node tools/docs/browser-tests/cases/ui-navigation.mjs ar
 using Lumyte.Graphics.Text.Parley;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
-using static Lumyte.UI.Media.Compose;
 using Lumyte.UI.Application;
 using Lumyte.UI.Application.Browser;
 using Lumyte.UI.Application.Navigation;
@@ -45,8 +44,8 @@ using Lumyte.UI.Navigation.SampleSupport;
 UiApplication? application = null;
 using var labels = new ParleyTextEngine2D();
 var font = UiPreview.CreateLabelFont(labels);
-Lumyte.UI.Compose.Definitions.Widget Caption(string label) =>
-    Text(value: label, layoutProvider: font, with: [Align.Center()]);
+Lumyte.UI.Widget Caption(string label) =>
+    Lumyte.UI.Media.UiTextContext.Provide(font, Text(value: label, with: [Align.Center()]));
 var pages = new ExamplePages(() => application!.RequestStop(), Caption);
 UiNavigationApplicationContent? content = null;
 content = new(pages, navigation => navigation.RequestNavigate(ExamplePages.Home, default), onCompleted: result =>

@@ -116,6 +116,7 @@ public sealed partial class Direct3D12Device : IGraphicDevice, IDisposable
         MaxUniformBuffersPerStage = 1,
         MaxStorageBuffersPerStage = 64,
         MaxComputeInvocationsPerWorkgroup = 1024,
+        MaxComputeSharedMemoryBytes = 32 * 1024,
         MaxComputeWorkgroupsPerDimension = 65535,
         MaxComputeWorkgroupSizeX = 1024,
         MaxComputeWorkgroupSizeY = 1024,

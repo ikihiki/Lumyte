@@ -1,10 +1,10 @@
 name: Documentation site
 on:
   pull_request:
-    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_workflow.py']
+    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'Directory.Packages.props', 'native/**', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_workflow.py', 'tools/ci/documentation_cache.py', '.github/workflows/documentation-checks.yml', 'tools/graphics/browser-gpu.mjs', 'tools/ci/container/chrome.json']
   push:
     branches: [main]
-    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_workflow.py']
+    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'Directory.Packages.props', 'native/**', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_workflow.py', 'tools/ci/documentation_cache.py', '.github/workflows/documentation-checks.yml', 'tools/graphics/browser-gpu.mjs', 'tools/ci/container/chrome.json']
 permissions:
   contents: read
 concurrency:
@@ -53,8 +53,32 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Pull the immutable existing build environment
+      - name: Fingerprint the toolchain, engine and runnable examples
+        id: runtime
         if: needs.images.outputs.available == 'true'
+        run: python3 tools/ci/documentation_cache.py key >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809
+        id: cache
+        if: github.event_name == 'pull_request' && steps.runtime.outputs.key != ''
+        with:
+          path: |
+            artifacts/documentation-browser/wwwroot
+            artifacts/documentation-posters
+          key: ${{ steps.runtime.outputs.key }}
+      - name: Check the complete cached host and posters before reusing either
+        id: cached
+        if: steps.cache.outputs.cache-hit == 'true'
+        run: python3 tools/ci/documentation_cache.py check >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        if: steps.cached.outputs.reuse == 'true'
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Use the same pinned Chrome and SwiftShader without the build image
+        if: steps.cached.outputs.reuse == 'true' || needs.images.outputs.available != 'true'
+        run: bash tools/docs/browser-tests/setup-chrome.sh
+      - name: Pull the immutable existing build environment
+        if: needs.images.outputs.available == 'true' && steps.cached.outputs.reuse != 'true'
         shell: bash
         env:
           GHCR_USER: ${{ github.actor }}
@@ -66,7 +90,7 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
           docker pull "$LUMYTE_CI_IMAGE"
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
-        if: needs.images.outputs.available != 'true'
+        if: needs.images.outputs.available != 'true' || steps.cached.outputs.reuse == 'true'
         with:
           global-json-file: global.json
       - uses: ./.github/actions/cache-dependencies
@@ -79,21 +103,56 @@ jobs:
         if: needs.images.outputs.available != 'true'
         run: bash tools/setup/install-ci-runtime.sh native
       - name: Prepare the repository's verified Wasm workload
+        if: steps.cached.outputs.reuse != 'true'
         run: |
           mkdir -p artifacts/nuget
           bash tools/ci/container/exec-build.sh dotnet run --project build -c Release -- --target Setup --setup-tool wasm
-      - name: Generate the site using dotnet only
+      - name: Compile Wasm and generate the site
+        if: steps.cached.outputs.reuse != 'true'
         run: bash tools/ci/container/exec-build.sh dotnet run --project tools/docs/Lumyte.Documentation.Site -c Release -- --publish-browser --commit "$SOURCE_SHA"
-      - name: Test the publication contract and validate static assets
+      - name: Regenerate all pages for the new SHA with the verified Browser host
+        if: steps.cached.outputs.reuse == 'true'
         run: |
-          bash tools/ci/container/exec-build.sh node --test tools/docs/deploy/deploy.test.mjs tools/docs/browser-tests/popup-owner.test.mjs tools/docs/browser-tests/copy-source.test.mjs tools/docs/browser-tests/exports.test.mjs tools/docs/browser-tests/host-routing.test.mjs
-          bash tools/ci/container/exec-build.sh node tools/docs/deploy/validate.mjs artifacts/documentation-site
-      - name: Install browser-verification dependencies, not a site generator
-        run: bash tools/ci/container/exec-build.sh npm ci --ignore-scripts --prefix tools/docs/browser-tests
-      - name: Capture initial previews and verify WebGPU pixels, input and independent lifetimes
-        run: bash tools/ci/container/exec-build.sh xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site --capture-previews
+          dotnet run --project tools/docs/Lumyte.Documentation.Site -c Release -- --browser-root artifacts/documentation-browser/wwwroot --commit "$SOURCE_SHA"
+          python3 tools/ci/documentation_cache.py apply
+      - name: Test the publication contract and validate static assets
+        shell: bash
+        env:
+          REUSE: ${{ steps.cached.outputs.reuse }}
+        run: |
+          run=()
+          if [[ "$REUSE" != true ]]; then run=(bash tools/ci/container/exec-build.sh); fi
+          "${run[@]}" node --test tools/docs/deploy/*.test.mjs tools/docs/browser-tests/*.test.mjs
+          "${run[@]}" node tools/docs/deploy/validate.mjs artifacts/documentation-site
+          "${run[@]}" npm ci --ignore-scripts --prefix tools/docs/browser-tests
+      - name: Verify posters and run PR smoke checks or the full main suite
+        shell: bash
+        env:
+          REUSE: ${{ steps.cached.outputs.reuse }}
+        run: |
+          run=()
+          flags=(--capture-previews)
+          if [[ "$REUSE" == true ]]; then
+            flags+=(--reuse-previews)
+          else
+            run=(bash tools/ci/container/exec-build.sh)
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            flags+=(--preview-only)
+          fi
+          "${run[@]}" xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site "${flags[@]}"
+      - name: Stage only the generated posters alongside the Wasm host
+        if: steps.runtime.outputs.key != '' && steps.cached.outputs.reuse != 'true'
+        run: python3 tools/ci/documentation_cache.py stage
+      - uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809
+        if: steps.runtime.outputs.key != '' && steps.cached.outputs.reuse != 'true'
+        with:
+          path: |
+            artifacts/documentation-browser/wwwroot
+            artifacts/documentation-posters
+          key: ${{ steps.runtime.outputs.key }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
+        if: failure()
         with:
           name: documentation-browser-proof
           path: artifacts/documentation-browser-tests/
@@ -107,52 +166,10 @@ jobs:
           path: artifacts/documentation-site/
           if-no-files-found: error
           retention-days: 7
-  documentation-tests:
-    needs: images
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+  release-tests:
+    if: github.event_name == 'push'
     permissions:
+      actions: read
       contents: read
       packages: read
-    env:
-      LUMYTE_CI_APT: '1'
-      CARGO_HOME: ${{ github.workspace }}/artifacts/build/tools/cargo
-      RUSTUP_HOME: ${{ github.workspace }}/artifacts/build/tools/rustup
-      LUMYTE_CI_IMAGE: ${{ needs.images.outputs.browser }}
-      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.images.outputs.available != 'true' }}
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - name: Pull the immutable existing build environment
-        if: needs.images.outputs.available == 'true'
-        shell: bash
-        env:
-          GHCR_USER: ${{ github.actor }}
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          auth=$(mktemp -d "$RUNNER_TEMP/documentation-image-auth-XXXXXX")
-          trap 'rm -rf -- "$auth"' EXIT
-          export DOCKER_CONFIG="$auth"
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-          docker pull "$LUMYTE_CI_IMAGE"
-      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
-        if: needs.images.outputs.available != 'true'
-        with:
-          global-json-file: global.json
-      - uses: ./.github/actions/cache-dependencies
-        if: needs.images.outputs.available != 'true'
-        with:
-          profile: browser
-      - uses: ./.github/actions/setup-linux
-        if: needs.images.outputs.available != 'true'
-      - name: Provision virtual-display runtime for Canvas presentation on host fallback
-        if: needs.images.outputs.available != 'true'
-        run: bash tools/setup/install-ci-runtime.sh native
-      - name: Build both Native documentation test projects in one graph
-        run: bash tools/ci/container/exec-build.sh dotnet build tools/docs/Documentation.Tests.slnx -c Release
-      - name: Run documentation CPU tests without rebuilding
-        run: bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj -c Release --no-build --no-restore
-      - name: Run documentation integration tests without rebuilding
-        run: bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj -c Release --no-build --no-restore
+    uses: ./.github/workflows/documentation-checks.yml

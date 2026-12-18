@@ -10,7 +10,7 @@ nullable な `DateOnly` を `yyyy-MM-dd` の固定書式で直接編集する Te
 using System;
 using Lumyte.UI;
 using Lumyte.UI.TextEditing;
-using Widget = Lumyte.UI.Compose.Definitions.Widget;
+using Widget = Lumyte.UI.Widget;
 using static Lumyte.UI.TextEditing.Compose;
 
 public static class DatePickerExample
@@ -21,25 +21,24 @@ public static class DatePickerExample
         Action<DateOnly?> setValue,
         Action<DateOnly?> commitValue)
     {
-        return DatePicker(
+        return UiEditorTextContext.Provide(layoutProvider, DatePicker(
             width: 200, height: 32,
             value: value,
             min: new DateOnly(2020, 1, 1),
             max: new DateOnly(2030, 12, 31),
-            layoutProvider: UiArgument<IUiTextLayoutProvider?>.Constant(layoutProvider),
             onChanged: setValue,
-            onCommitted: commitValue);
+            onCommitted: commitValue));
     }
 }
 ```
 
-例えば初期値を `new DateOnly(2026, 12, 18)` とし、`setValue` の値を保存して次の宣言の `value` に戻す。`commitValue` は Enter 時の保存処理などに使う。描画とポインターによる文字位置指定には LayoutProvider が必要である。
+例えば初期値を `new DateOnly(2026, 12, 18)` とし、`setValue` の値を保存して次の宣言の `value` に戻す。`commitValue` は Enter 時の保存処理などに使う。描画と文字位置指定には継承環境の `UiEditorTextContext.Font` が必要である。通常はホストが提供し、この低レベル例では `UiEditorTextContext.Provide` で明示する。書体とサイズは継承した `TextStyle` を使う。
 
 ## プロパティ
 
 - `Value` は最後の有効値。null は空欄を表す。
 - `Min` と `Max` は包含境界で、既定は `DateOnly.MinValue` と `DateOnly.MaxValue`。逆転した境界と範囲外の非null宣言値は例外になる。
-- `IsReadOnly` と `LayoutProvider`、サイズは TextBox から継承する。継承した `Text` ではなく `Value` で宣言する。
+- `IsReadOnly` とサイズは TextBox から継承する。継承した `Text` ではなく `Value` で宣言する。
 - 実行要素 `DatePickerElement` の `Value` と `IsValid` で、最後の有効値と現在の編集バッファの妥当性を読める。
 
 ## イベント
@@ -54,7 +53,7 @@ public static class DatePickerExample
 
 不正書式、存在しない値、範囲外の入力は `IsValid == false` となり、最後の有効値を保持する。空文字列は有効な null である。宣言更新では編集中の状態を取り消し、宣言値へ戻すため、不正なバッファを維持したい間は無関係な再宣言に注意する。
 
-読み取り専用と IME 変換中は型付きキー操作をしない。ロケール書式、タイムゾーン変換、日付時刻の結合、自動テーマは提供しない。
+読み取り専用と IME 変換中は型付きキー操作をしない。ロケール書式、タイムゾーン変換、日付時刻の結合は提供しない。
 
 ## 関連
 

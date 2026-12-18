@@ -5,7 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Lumyte.Maps/Lumyte.Maps.csproj" />
-    <ProjectReference Include="../../Graphics/Lumyte.Graphics.Drawing2D.RenderGraph/Lumyte.Graphics.Drawing2D.RenderGraph.csproj" />
-    <ProjectReference Include="../../UI/Lumyte.UI/Lumyte.UI.csproj" />
+    <ProjectReference Include="../../Graphics/Lumyte.Graphics.Drawing2D/Lumyte.Graphics.Drawing2D.csproj" />
+    <ProjectReference Include="../../UI/Lumyte.UI.Core/Lumyte.UI.Core.csproj" />
   </ItemGroup>
 </Project>

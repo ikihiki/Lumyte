@@ -1,3 +1,6 @@
+import { snippet, parts, keys, readOnly } from './playground-values.js';
+import { bindPreviewInput } from './playground-input.js';
+
 // Loaded only on component and drawing pages with a Playground heading.
 // All labels are text, and the only inputs to .NET are data and pointer positions.
 const palette = [
@@ -41,6 +44,8 @@ function showSnippet(code, source) {
 // The generator supplies field names, types, actual constructor defaults, example values,
 // enum members and the source template. These labels and limits are presentation hints only.
 const hints = {
+    iconScale:'アイコンの倍率', roadWidth:'道路の幅', outline:'道路の縁', water:'水域', building:'建物',
+    longitude:'経度', latitude:'緯度', mapZoom:'ズーム',
     cornerRadius:'角の半径', endX:'終点 X', endY:'終点 Y', union:'和集合',
     spriteSize:'表示サイズ', secondFrame:'右の絵', maskLevel:'中央の濃度', fieldSize:'拡大後の幅',
     tipX:'頂点 X', tipCoverage:'頂点の被覆率', fadeLeft:'左を薄く', iconGap:'中心の間隔', stagger:'上下にずらす',
@@ -58,47 +63,12 @@ const hints = {
     isOpen:'開閉', title:'タイトル', isModal:'モーダル', text:'文字', isReadOnly:'読み取り専用', placement:'位置',
     strokeWidth:'線の太さ', popupSize:'ポップアップの大きさ', initialClientSize:'初期サイズ', anchor:'起点',
     width:'幅', height:'高さ', markSize:'大きさ', gap:'間隔', trackColor:'トラック', foreground:'前景色', background:'背景色',
-    thumbColor:'つまみ', fill:'塗り', isOn:'オン', isChecked:'選択状態', threeState:'3状態', isExpanded:'展開',
+    accentColor:'アクセント色', thumbColor:'つまみ', fill:'塗り', isOn:'オン', isChecked:'選択状態', threeState:'3状態', isExpanded:'展開',
     orientation:'方向', spacing:'間隔', min:'最小値', max:'最大値', step:'刻み幅', value:'値', isReversed:'反転',
     label:'文字', hasIcon:'アイコン', padding:'内側の余白', isEnabled:'有効', isVisible:'表示', focusable:'フォーカス',
     automationName:'読み上げ名', clipToBounds:'切り抜き', hitTestVisible:'入力判定', isPresent:'配置', color:'色',
 };
-const readOnly = f => f.Kind === 'event' || f.Kind === 'readonly';
-const parts = text => text.split(',').map(Number);
 const hex = text => '#' + parts(text).slice(0, 3).map(n => Math.round(n * 255).toString(16).padStart(2, '0')).join('');
-
-const quote = value => JSON.stringify(value).replace(/[\u0085\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
-const keys = value => [...new Set(value.split(',').map(s => s.trim()).filter(Boolean))];
-
-function literal(field, value) {
-    if (value == null) return `(${field.Type})null`;
-    if (field.Kind === 'color') return `new SRgba<float>(${parts(value).map(c => `${c}f`).join(', ')})`;
-    if (field.Kind === 'enum') return field.Type.replace('?', '') + '.' + value;
-    if (field.Kind === 'text' || field.Kind === 'choice') return quote(value);
-    if (field.Kind === 'range') return `new SliderRange(${parts(value).join(', ')})`;
-    if (field.Kind === 'size') return `new Vector2(${parts(value).map(v => v + 'f').join(', ')})`;
-    if (field.Kind === 'strings') return `new string[] { ${keys(value).map(quote).join(', ')} }`;
-    return value + (field.Type.startsWith('float') && /[.eE]/.test(value) ? 'f' : '');
-}
-
-function snippet(story, values, full) {
-    const args = [], extras = new Map();
-    for (const field of story.Fields) {
-        if (readOnly(field)) continue;
-        const value = values[field.Name];
-        const formatted = literal(field, value);
-        if (field.Owner === 'Story' || field.Owner === 'Drawing') extras.set(field.Name, formatted);
-        else if (field.Explicit || value !== field.Default) args.push(`${field.Name}: ${formatted}`);
-    }
-    args.push(...story.Fixed);
-    // Substitute once; label text can itself contain tokens, quotes or HTML.
-    const source = full ? story.Source : story.Component;
-    return source.replace(/__LUMYTE_(\w+?)__/g, (token, name, index) => {
-        if (name !== 'ARGS') return extras.get(name);
-        const indent = source.slice(source.lastIndexOf('\n', index) + 1, index).match(/^ */)[0] + '    ';
-        return args.length ? '\n' + indent + args.join(',\n' + indent) : '';
-    });
-}
 
 function limits(field, values) {
     const bounds = {
@@ -108,14 +78,15 @@ function limits(field, values) {
         lineHeight:[0.8,2.2,0.05], spaces:[0,6], accentSize:[18,54], haloWidth:[0,12,0.5], caretIndex:[0,7],
         magnify:[0.5,2.5,0.1],
         lineWidth:[2,36], radius:[8,52], holeSize:[6,48], controlX:[24,296], controlY:[8,172],
+        iconScale:[0.5,3.5,0.1], roadWidth:[1,32], longitude:[-180,180,0.01], latitude:[-85.06,85.06,0.01], mapZoom:[0,2,0.05],
         midpoint:[0.05,0.95,0.05], opacity:[0,1,0.05], degrees:[-180,180], zoom:[0.5,1.5,0.05],
         clipWidth:[12,248], offsetX:[-100,100],
         width:[1,320], height:[1,180], size:[1,144], markSize:[1,96], thickness:[1,64],
         padding:[0,16], min:[-100,100], max:[-100,100], step:[0.01,10,0.01],
-        strokeWidth:[0.5,16,0.5], lineStep:[1,144], headerWidth:[0,280], headerHeight:[1,90],
+        zoomSensitivity:[0.0001,0.01,0.0001], strokeWidth:[0.5,16,0.5], lineStep:[1,144], headerWidth:[0,280], headerHeight:[1,90],
         value:[Number(values.min ?? 0),Number(values.max ?? 1),Number(values.step ?? 0.01)],
     };
-    const [min, max, step = 1] = bounds[field.Name] ?? [0, 96, field.Type === 'int' ? 1 : 0.5];
+    const [min, max, step = 1] = bounds[field.Name.split('.').at(-1)] ?? [0, 96, field.Type === 'int' ? 1 : 0.5];
     return {min, max, step};
 }
 
@@ -158,12 +129,12 @@ function editor(field, cell, values, change) {
         for (const choice of choices) input.add(new Option(choice, choice));
         if (nullable) input.add(new Option('null', 'null'));
         input.onchange = () => set(input.value === 'null' ? null : input.value);
-    } else if (kind === 'boolean') {
+    } else if (kind === 'boolean' || kind === 'object') {
         input.type = 'checkbox';
-        input.onchange = () => set(String(input.checked));
+        input.onchange = () => set(kind === 'object' ? (input.checked ? 'true' : null) : String(input.checked));
         const value = element('span', 'pg-bool');
         cell.append(value);
-        refresh = v => { input.checked = v === 'true'; value.textContent = v; };
+        refresh = v => { input.checked = v === 'true'; input.disabled = kind === 'object' && !nullable; value.textContent = kind === 'object' ? (v == null ? '無効' : '有効') : v; };
     } else if (kind === 'range' || kind === 'size') {
         const range = kind === 'range';
         const labels = range ? ['下限', '上限'] : ['幅', '高さ'];
@@ -338,6 +309,12 @@ function createControls(panel, bar, story, values, update) {
             row.classList.toggle('pg-edited',edited);
             undo.disabled = !edited;
             refresh();
+            if (field.Name.includes('.')) {
+                const disabled = values[field.Name.split('.')[0]] == null;
+                row.querySelector('.pg-editor').inert = disabled;
+                row.setAttribute('aria-disabled', String(disabled));
+                undo.disabled ||= disabled;
+            }
             if (!row.hidden) shown++;
         }
         for (const section of groups.values()) {
@@ -399,7 +376,12 @@ export async function mount(heading) {
     canvas.setAttribute('aria-label', drawing ? '編集した描画のプレビュー' : '編集した部品のプレビュー');
     const start = element('button', 'pg-start', 'プレビューを開始');
     start.type = 'button';
-    start.setAttribute('aria-label', 'WebGPU プレビューを開始');
+    start.setAttribute('aria-label', story.Vector ? 'プレビューを開始' : 'WebGPU プレビューを開始');
+    const events = element('output', 'pg-events');
+    events.setAttribute('aria-live', 'polite');
+    const instructions = element('p', 'pg-instructions');
+    const resetView = button('表示範囲を戻す', 'arrow-counterclockwise');
+    resetView.hidden = !story.Fields.some(f => f.Name === 'onViewportChanged');
     const status = element('output', 'pg-status');
     status.setAttribute('aria-live', 'polite');
     stage.classList.toggle('pg-dark', !story.Light);
@@ -411,7 +393,8 @@ export async function mount(heading) {
     seeCode.setAttribute('aria-expanded','false');
     seeCode.setAttribute('aria-controls','pg-code');
     bar.append(seeCode, reset);
-    area.append(stage);
+    area.append(stage, instructions, events);
+    bar.append(resetView);
     const source = element('div', 'pg-source');
     const toolbar = element('div', 'pg-toolbar');
     const short = button(drawing ? '描画のみ' : '部品のみ');
@@ -440,6 +423,10 @@ export async function mount(heading) {
         if (story.Source.includes('new ParleyTextEngine2D(')) {
             const families = story.Source.includes('var japanese =') ? 'family と japanese' : 'family';
             context = '記録中の canvas、文字エンジン engine、登録済みのフォント名 ' + families + ' を使います。';
+        } else if (kind === 'drawing2d/map-view') {
+            context = '記録中の canvas、MapSession map、MapView を置いた UiSurface surface を使います。';
+        } else if (kind === 'drawing2d/map') {
+            context = '記録中の canvas と、タイルを読み込んだ MapSession map を使います。';
         } else if (story.Source.includes('new PreviewTexture2D(')) {
             context = '記録中の canvas と転送済みの texture を使います。';
         } else if (story.Source.includes('new DrawingPacketStore2D(')) {
@@ -490,21 +477,34 @@ export async function mount(heading) {
         if (!start.querySelector('img')) start.textContent = '';
         status.textContent = unsupported;
     }
-    if (!navigator.gpu) useCodeOnly();
+    if (!story.Vector && !navigator.gpu) useCodeOnly();
     sync();
     showCode();
     reset.classList.add('pg-reset');
-    reset.onclick = () => { Object.assign(values, initial); update(); };
+    reset.onclick = () => { Object.assign(values, initial); update(); gestures.push({kind:'reset'}); draw(); };
+    resetView.onclick = () => { input.cancel(); gestures.push({kind:'reset'}); draw(); };
 
     // Keep one session alive while editing. Coalesce changes during startup or
     // GPU work, but never apply a click to a configuration that hasn't rendered.
     let session, busy = false, dirty = true, disposed = false;
     const gestures = [];
+    const input = bindPreviewInput(canvas, values, queue, activate);
+    function queue(gesture) {
+        const previous = gestures.at(-1);
+        if (gesture.kind === 'pointer' && gesture.phase === 'Move'
+            && previous?.kind === 'pointer' && previous.phase === 'Move' && previous.id === gesture.id) {
+            gestures[gestures.length - 1] = gesture;
+        } else {
+            gestures.push(gesture);
+        }
+        draw();
+    }
     function update() {
         sync();
         showCode();
         dirty = true;
         gestures.length = 0;
+        input.cancel();
         draw();
     }
     async function draw() {
@@ -516,22 +516,28 @@ export async function mount(heading) {
                 status.textContent = 'プレビューを準備しています…';
                 // Some browsers expose navigator.gpu without a usable adapter.
                 // Probe on first interaction, before downloading the Wasm runtime.
-                if (!await navigator.gpu.requestAdapter()) return useCodeOnly();
+                if (!story.Vector && !await navigator.gpu.requestAdapter()) return useCodeOnly();
                 if (disposed) return;
-                const context = canvas.getContext('webgpu');
+                const context = canvas.getContext(story.Vector ? '2d' : 'webgpu');
                 if (!context) return useCodeOnly();
                 const runtime = await globalThis.lumytePreviewRuntime();
                 session = await runtime.drawing('playground:' + kind, context);
             }
             while (!disposed && (dirty || gestures.length)) {
                 const json = dirty ? JSON.stringify(values) : '';
-                const [x, y] = dirty ? [-1, -1] : gestures.shift();
+                const gesture = dirty ? null : gestures.shift();
                 dirty = false;
-                const state = JSON.parse(await session.play(json, x, y, canvas.width, canvas.height));
+                const state = JSON.parse(gesture && !Array.isArray(gesture)
+                    ? await session.interact(JSON.stringify(gesture), canvas.width, canvas.height)
+                    : await session.play(json, ...(gesture ?? [-1, -1]), canvas.width, canvas.height));
                 if (dirty || disposed) continue;
                 for (const key of Object.keys(initial)) values[key] = state[key];
                 // Use the same tick rounding after pointer input as in the numeric editor.
                 if (!json && values.step != null && values.value != null) normalize(values, 'value', values.value);
+                const navigation = input.update(state);
+                instructions.textContent = values.mapZoom != null ? 'ドラッグで移動・ホイールまたはズーム欄で拡縮。' : navigation ? 'ドラッグで移動・ホイールで拡縮・1本指で移動・2本指でpinch。軸設定に従って操作します。' : '';
+                events.textContent = story.Fields.filter(f => f.Kind === 'event' && state[f.Name] != null)
+                    .map(f => f.Name + ': ' + state[f.Name]).join(' / ');
                 sync();
                 showCode();
                 const firstFrame = canvas.hidden;
@@ -577,19 +583,10 @@ export async function mount(heading) {
         if (start.querySelector('img')) activate(event);
         else draw();
     };
-    canvas.onclick = activate;
-    if ('step' in values && 'value' in values) {
-        canvas.style.touchAction = 'none';
-        canvas.onpointerdown = event => {
-            if (event.button !== 0) return;
-            canvas.setPointerCapture(event.pointerId);
-            activate(event);
-        };
-        canvas.onpointermove = event => { if (canvas.hasPointerCapture(event.pointerId)) activate(event); };
-    }
     window.addEventListener('pagehide', event => {
         if (event.persisted) return;
         disposed = true;
+        input.dispose();
         if (!busy) close();
     });
 }

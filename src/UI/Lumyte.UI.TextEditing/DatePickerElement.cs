@@ -22,14 +22,16 @@ public sealed class DatePickerElement(Compose.Definitions.DatePicker widget) : T
     /// <inheritdoc/>
     protected override Action? PrepareUpdate(Compose.Definitions.TextBox next, UiElementUpdateContext context)
     {
+        Action? textUpdate = base.PrepareUpdate(next, context);
         if (ReferenceEquals(next, Widget))
         {
-            return null;
+            return textUpdate;
         }
 
         context.CancelInput();
         return () =>
         {
+            textUpdate?.Invoke();
             Value = ((Compose.Definitions.DatePicker)next).Value;
             IsValid = true;
         };

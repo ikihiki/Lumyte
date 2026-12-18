@@ -3,8 +3,8 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Input.Abstractions;
 using Lumyte.Signals;
 using Xunit;
-using static Lumyte.UI.Compose;
 using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Controls.Tests;
 
@@ -290,15 +290,15 @@ public sealed class SelectionTests
     [Fact]
     public void NamedBackgroundAndExplicitStyleKeepOneOwnershipTree()
     {
-        Compose.Definitions.CheckBox declaration = CheckBox(markSize: 12, gap: 4)[
+        Compose.Definitions.CheckBox declaration = CheckBox(style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 12, Gap = 4 })[
             Rectangle(width: 20, height: 12),
             CheckBox.Background()[Rectangle(fill: new Lumyte.Mathematics.Colors.SRgba<float>(0, 0, 1, 1))]];
         using UiSurface surface = Surface(declaration);
         Assert.Equal(2, surface.RootElement.Children.Count);
         Assert.All(surface.RootElement.Children, child => Assert.Same(surface.RootElement, child.Parent));
         Assert.Equal(2, surface.CaptureAutomationSnapshot().Nodes.Count);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new UiSurface(CheckBox(markSize: -1)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Switch(trackColor: new Lumyte.Mathematics.Colors.SRgba<float>(2, 0, 0, 1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new UiSurface(CheckBox(style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = -1 })));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Switch(style: new Lumyte.UI.Controls.SwitchStyle { TrackColor = new Lumyte.Mathematics.Colors.SRgba<float>(2, 0, 0, 1) }));
     }
 
     /// <summary>Aspect-dependent mark capture never treats a differently sized destination as reusable.</summary>
@@ -335,7 +335,7 @@ public sealed class SelectionTests
         Assert.DoesNotContain(surface.CaptureAutomationSnapshot().Nodes, node => node.OptionKey == "decoration");
     }
 
-    private static UiSurface Surface(Lumyte.UI.Compose.Definitions.Widget widget)
+    private static UiSurface Surface(Lumyte.UI.Widget widget)
     {
         var surface = new UiSurface(widget);
         surface.SetViewport(new(200, 160));
@@ -353,6 +353,6 @@ public sealed class SelectionTests
     {
         internal bool SupportsCapture => SupportsTransitionCapture;
 
-        internal bool Reuses(Lumyte.UI.Compose.Definitions.Widget other) => CanReuseTransitionCapture(other);
+        internal bool Reuses(Lumyte.UI.Widget other) => CanReuseTransitionCapture(other);
     }
 }

@@ -11,7 +11,8 @@ using Lumyte.UI.TextEditing.Tests;
 using Lumyte.UI.Windowing;
 using Lumyte.UI.Windowing.Tests;
 using Lumyte.UI.Windowing.TextInput;
-using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+using static Lumyte.UI.CoreCompose;
 
 foreach (int length in args.Contains("--signal-only") ? Array.Empty<int>() : new[] { 100, 1000, 5000, 10000 })
 {
@@ -107,13 +108,13 @@ foreach (int count in args.Contains("--signal-only") ? Array.Empty<int>() : new[
     Pump();
 }
 
-Definitions.Panel staticRoot = Panel()[Enumerable.Range(0, 10000).Select(_ => Rectangle(width: 1, height: 1)).ToArray()];
+Lumyte.UI.CoreCompose.Definitions.Panel staticRoot = Panel()[Enumerable.Range(0, 10000).Select(_ => Rectangle(width: 1, height: 1)).ToArray()];
 await using UiApplication app = UiApplication.CreateBuilder().UseHeadless().UseRoot(_ => staticRoot).Build();
-Action<Definitions.Widget> validate = typeof(UiApplication).GetMethod("ValidateEditors", BindingFlags.Instance | BindingFlags.NonPublic)!.CreateDelegate<Action<Definitions.Widget>>(app);
+Action<Lumyte.UI.Widget> validate = typeof(UiApplication).GetMethod("ValidateEditors", BindingFlags.Instance | BindingFlags.NonPublic)!.CreateDelegate<Action<Lumyte.UI.Widget>>(app);
 Measure("validate-editors-10000", () => validate(staticRoot), 100);
 
 var width = Signal.Create<float?>(10);
-Definitions.Panel animatedRoot = Panel()[Enumerable.Range(0, 1000).Select(_ => Rectangle(width: width, height: 1)).ToArray()];
+Lumyte.UI.CoreCompose.Definitions.Panel animatedRoot = Panel()[Enumerable.Range(0, 1000).Select(_ => Rectangle(width: width, height: 1)).ToArray()];
 using var animated = new UiSurface(animatedRoot);
 animated.SetViewport(new(1920, 1080));
 animated.UpdateLayout();
