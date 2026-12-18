@@ -15,6 +15,9 @@ runs:
         case "$LUMYTE_CONTAINER_MODE" in build|test) ;; *) echo 'Expected build or test mode.' >&2; exit 2 ;; esac
         if [[ -n "${LUMYTE_CI_IMAGE:-}" ]]; then
           [[ "$LUMYTE_CI_IMAGE" =~ @sha256:[a-f0-9]{64}$ ]] || { echo 'An immutable image digest is required.' >&2; exit 2; }
+          export CARGO_HOME=/opt/lumyte/cargo
+          export RUSTUP_HOME=/opt/lumyte/rustup
+          printf 'CARGO_HOME=%s\nRUSTUP_HOME=%s\n' "$CARGO_HOME" "$RUSTUP_HOME" >> "$GITHUB_ENV"
           source tools/setup/environment.sh
           /opt/lumyte/dev-env/mise-bin/mise trust "$GITHUB_WORKSPACE/mise.toml"
           source tools/setup/activate.sh
@@ -65,8 +68,12 @@ runs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
         fi
         environment="$RUNNER_TEMP/lumyte-job-env.sh"
-        printf 'source "%s/tools/setup/activate.sh"\n' "$GITHUB_WORKSPACE" > "$environment"
-        cat >> "$environment" <<'ENV'
+        cat > "$environment" <<'ENV'
+        if [[ -n "${LUMYTE_CI_IMAGE:-}" ]]; then
+            export CARGO_HOME=/opt/lumyte/cargo
+            export RUSTUP_HOME=/opt/lumyte/rustup
+        fi
+        source "$GITHUB_WORKSPACE/tools/setup/activate.sh"
         export NUGET_PACKAGES="$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
         export MESA_SHADER_CACHE_DIR="$GITHUB_WORKSPACE/artifacts/dev-env/mesa-cache"
         if [[ -s /opt/lumyte/python-path ]]; then
