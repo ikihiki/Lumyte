@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Numerics;
 using Lumyte.Graphics.Text.Parley;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
@@ -12,7 +11,7 @@ using static Lumyte.UI.Media.Compose;
 namespace Lumyte.Documentation.Examples.Observatory;
 
 /// <summary>An offline monitoring sample built with real charts and a virtualized event list.</summary>
-public sealed class ObservatoryDashboard : IDisposable
+public sealed partial class ObservatoryDashboard : IDisposable
 {
     private static readonly SRgba<float> _cyan = new(0.1f, 0.85f, 0.95f, 1);
     private static readonly SRgba<float> _amber = new(1, 0.7f, 0.2f, 1);
@@ -21,6 +20,14 @@ public sealed class ObservatoryDashboard : IDisposable
     private readonly ShopScenario _source = new();
     private readonly ITextLayoutProvider _font;
     private readonly UiSurface _surface;
+    private readonly ReplayClock _clock = new();
+    private readonly ChartSeries[] _series;
+    private double _minimum;
+    private double _maximum = ShopScenario.Duration;
+    private double _cursor = 480;
+    private int _revision;
+    private int _lastSecond = 480;
+    private bool _dirty;
     private bool _disposed;
 
     /// <summary>Initializes a new instance of the <see cref="ObservatoryDashboard"/> class.</summary>
@@ -29,6 +36,10 @@ public sealed class ObservatoryDashboard : IDisposable
         try
         {
             _font = UiPreview.CreateLabelFont(_engine);
+            ShopSample[] points = Enumerable.Range(0, ShopScenario.Duration + 1).Select(_source.Sample).ToArray();
+            ChartSeries Series(string key, Func<ShopSample, double> value, SRgba<float> color) =>
+                new(key, key, points.Select(point => new ChartPoint(point.Second, value(point))), color, virtualize: true);
+            _series = [Series("req/s", point => point.Requests, _cyan), Series("p50", point => point.P50, _cyan), Series("p95", point => point.P95, _amber), Series("p99", point => point.P99, _coral)];
             _surface = new UiSurface(Build());
             _surface.SetViewport(new(640, 360));
             _surface.UpdateLayout();
@@ -46,16 +57,19 @@ public sealed class ObservatoryDashboard : IDisposable
     {
         var dashboard = new ObservatoryDashboard();
         return new DrawingExample2D(
-            record: canvas =>
+            record: dashboard.Record,
+            snapshot: () => new(new((float)dashboard._clock.Position, (float)(dashboard._maximum - dashboard._minimum)), _cyan, dashboard._revision),
+            pointerMove: point => dashboard.MoveCursor(point * 2),
+            click: dashboard._clock.Toggle,
+            dispose: dashboard.Dispose,
+            advance: (_, seconds) => dashboard.Advance(seconds),
+            playing: () => dashboard._clock.Playing,
+            caption: dashboard.Describe,
+            timeline: new DrawingTimeline(ShopScenario.Duration, () => dashboard._clock.Position, dashboard.Seek, dashboard._clock.SetSpeed)
             {
-                canvas.Save();
-                canvas.Scale(new Vector2(0.5f));
-                dashboard._surface.Record(canvas);
-                canvas.Restore();
-            },
-            snapshot: () => new(new(480, 900), _cyan, 0),
-            caption: () => "DEMO DATA | DB latency at 08:00 / 15:00 | req/s and ms",
-            dispose: dashboard.Dispose);
+                OptionLabel = "Focus 3 min / full range",
+                SetOption = focus => dashboard.SetRange(focus ? Math.Max(0, dashboard._clock.Position - 90) : 0, focus ? Math.Min(900, dashboard._clock.Position + 90) : 900),
+            }).WithInput(dashboard.Input);
     }
 
     /// <inheritdoc/>
@@ -79,19 +93,14 @@ public sealed class ObservatoryDashboard : IDisposable
 
     private Widget Build()
     {
-        ShopSample current = _source.Sample(480);
-        ShopSample[] points = Enumerable.Range(0, 901).Select(_source.Sample).ToArray();
-        ChartSeries Series(string key, string title, Func<ShopSample, double> value, SRgba<float> color) =>
-            new(key, title, points.Select(point => new ChartPoint(point.Second, value(point))), color, virtualize: true);
-        ChartSeries traffic = Series("traffic", "req/s", point => point.Requests, _cyan);
-        ChartSeries p50 = Series("p50", "p50", point => point.P50, _cyan);
-        ChartSeries p95 = Series("p95", "p95", point => point.P95, _amber);
-        ChartSeries p99 = Series("p99", "p99", point => point.P99, _coral);
+        ShopSample current = _source.Sample((int)_clock.Position);
         Widget Chart(string title, double maximum, ChartSeries[] series)
         {
             Widget plot = Lumyte.UI.Charts.Compose.LineChart(
-                viewport: new ChartViewport(0, 900, 0, maximum),
+                viewport: new ChartViewport(_minimum, _maximum, 0, maximum),
                 series: series,
+                navigation: new ChartNavigation(panAxes: ChartNavigationAxes.X, zoomAxes: ChartNavigationAxes.X),
+                onViewportChanged: range => SetRange(range.MinimumX, range.MaximumX),
                 axes: new ChartAxes(_font, intervals: 3, formatX: value => Time(value)),
                 legend: new ChartLegendOptions(_font),
                 width: 296,
@@ -106,12 +115,15 @@ public sealed class ObservatoryDashboard : IDisposable
             Stat("Latency p95", current.P95.ToString("F0", CultureInfo.InvariantCulture) + " ms"),
             Stat("Instances", current.Instances.ToString(CultureInfo.InvariantCulture))];
         Widget charts = Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
-            Chart("Request traffic", 1600, [traffic]),
-            Chart("Response latency (ms)", 1600, [p50, p95, p99])];
-        ShopEvent[] events = _source.Events.Where(item => item.Second <= current.Second).ToArray();
+            Chart("Request traffic", 1600, [_series[0]]),
+            Chart("Response latency (ms)", 1600, [_series[1], _series[2], _series[3]])];
+        ShopEvent[] events = _source.Events.Concat(Enumerable.Range(0, (current.Second / 10) + 1)
+            .Select(index => new ShopEvent(index * 10, "INFO", "metrics", "Synthetic health sample")))
+            .Where(item => item.Second >= _minimum && item.Second <= Math.Min(current.Second, _maximum))
+            .OrderByDescending(item => item.Second).ThenBy(item => item.Service, StringComparer.Ordinal).ToArray();
         Widget list = Lumyte.UI.Collections.Compose.ListBox<ShopEvent>(
             items: events,
-            keySelector: item => item.Second.ToString(CultureInfo.InvariantCulture),
+            keySelector: item => item.Second.ToString(CultureInfo.InvariantCulture) + item.Service,
             itemTemplate: item => Text(value: $"{Time(item.Second)}  {item.Severity}  {item.Service}  {item.Message}"),
             virtualization: new UiItemVirtualization(20, 1),
             width: 612,

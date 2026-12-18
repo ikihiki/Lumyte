@@ -1,0 +1,132 @@
+using System.Globalization;
+using System.Numerics;
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.UI;
+using Lumyte.UI.Charts;
+
+namespace Lumyte.Documentation.Examples.Observatory;
+
+/// <summary>Owns common replay, range and original-observation cursor state.</summary>
+public sealed partial class ObservatoryDashboard
+{
+    private static IEnumerable<Rect2D> Plots(UiElement element, Vector2 parent)
+    {
+        Vector2 body = parent + new Vector2(element.Bounds.X + element.ContentBounds.X, element.Bounds.Y + element.ContentBounds.Y);
+        if (element is LinePlotElement)
+        {
+            yield return new(body.X, body.Y, element.ContentSize.X, element.ContentSize.Y);
+        }
+
+        foreach (UiElement child in element.Children)
+        {
+            foreach (Rect2D rect in Plots(child, body))
+            {
+                yield return rect;
+            }
+        }
+    }
+
+    private void Refresh()
+    {
+        if (_dirty)
+        {
+            _surface.Rebuild(Build());
+            _dirty = false;
+        }
+
+        _surface.UpdateLayout();
+    }
+
+    private void Record(Canvas2D canvas)
+    {
+        Refresh();
+        canvas.Save();
+        canvas.Scale(new Vector2(0.5f));
+        _surface.Record(canvas);
+        foreach (Rect2D plot in Plots(_surface.RootElement, Vector2.Zero))
+        {
+            foreach (ShopEvent marker in _source.Events)
+            {
+                if (marker.Second >= _minimum && marker.Second <= _maximum)
+                {
+                    float markerX = plot.X + ((float)((marker.Second - _minimum) / (_maximum - _minimum)) * plot.Width);
+                    canvas.DrawLine(new(markerX, plot.Y), new(markerX, plot.Y + plot.Height), _coral, new StrokeStyle2D { Width = 0.5f });
+                }
+            }
+
+            if (_cursor >= _minimum && _cursor <= _maximum)
+            {
+                float x = plot.X + ((float)((_cursor - _minimum) / (_maximum - _minimum)) * plot.Width);
+                canvas.DrawLine(new(x, plot.Y), new(x, plot.Y + plot.Height), _amber, new StrokeStyle2D { Width = 1 });
+            }
+        }
+
+        canvas.Restore();
+    }
+
+    private void Seek(double seconds)
+    {
+        _clock.Seek(seconds);
+        _cursor = _clock.Position;
+        _lastSecond = (int)_clock.Position;
+        _dirty = true;
+        _revision++;
+    }
+
+    private void Advance(float seconds)
+    {
+        _clock.Advance(seconds);
+        if ((int)_clock.Position != _lastSecond)
+        {
+            _lastSecond = (int)_clock.Position;
+            _dirty = true;
+            _revision++;
+        }
+    }
+
+    private void SetRange(double minimum, double maximum)
+    {
+        double width = Math.Clamp(maximum - minimum, 5, ShopScenario.Duration);
+        _minimum = Math.Clamp(minimum, 0, ShopScenario.Duration - width);
+        _maximum = _minimum + width;
+        _dirty = true;
+        _revision++;
+    }
+
+    private void MoveCursor(Vector2 point)
+    {
+        Refresh();
+        foreach (Rect2D plot in Plots(_surface.RootElement, Vector2.Zero))
+        {
+            if (point.X >= plot.X && point.X <= plot.X + plot.Width && point.Y >= plot.Y && point.Y <= plot.Y + plot.Height && plot.Width > 0)
+            {
+                _cursor = Math.Round(_minimum + (((point.X - plot.X) / plot.Width) * (_maximum - _minimum)));
+                _revision++;
+                return;
+            }
+        }
+    }
+
+    private void Input(UiInput value)
+    {
+        Refresh();
+        UiInput scaled = value switch
+        {
+            UiPointerInput pointer => pointer with { Position = pointer.Position * 2 },
+            UiWheelInput wheel => wheel with { Position = wheel.Position * 2, Delta = wheel.Delta * 2 },
+            _ => value,
+        };
+        if (scaled is UiPointerInput moved)
+        {
+            MoveCursor(moved.Position);
+        }
+
+        _surface.Dispatch(scaled);
+    }
+
+    private string Describe()
+    {
+        ShopSample selected = _source.Sample((int)Math.Clamp(_cursor, 0, ShopScenario.Duration));
+        return string.Create(CultureInfo.InvariantCulture, $"DEMO DATA | Replay={_clock.Position:F2}s | Range={_minimum:F0}..{_maximum:F0}s | Cursor={selected.Second}s | req/s={selected.Requests:F0} | p95={selected.P95:F0}ms");
+    }
+}
