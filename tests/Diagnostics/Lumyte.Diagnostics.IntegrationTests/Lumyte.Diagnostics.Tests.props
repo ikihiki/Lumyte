@@ -18,7 +18,7 @@
   </ItemGroup>
   <!-- The test host embeds the server, so publish its SDK-owned web assets
        beside the test DLL without rebuilding any product dependency. -->
-  <Target Condition="'$(LumyteTestCategory)' == 'Integration'" Name="PublishDiagnosticServerAssets" AfterTargets="Publish">
+  <Target Name="PublishDiagnosticServerAssets" AfterTargets="Publish">
     <PropertyGroup>
       <_DiagnosticTestPublishDir>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::GetFullPath('$(PublishDir)', '$(MSBuildProjectDirectory)'))))</_DiagnosticTestPublishDir>
     </PropertyGroup>

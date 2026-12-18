@@ -45,6 +45,13 @@ class AbstractionTestBoundaryTests(unittest.TestCase):
         self.assertNotIn('new SocketsHttpHandler', handler)
         self.assertTrue((folder / 'Cpu/Abstraction/ClientTests.cs').exists())
 
+    def test_diagnostics_web_assets_are_published_for_cpu_and_integration(self):
+        path = ROOT / 'tests/Diagnostics/Lumyte.Diagnostics.IntegrationTests/Lumyte.Diagnostics.Tests.props'
+        target = next(item for item in ET.parse(path).iter('Target')
+                      if item.attrib.get('Name') == 'PublishDiagnosticServerAssets')
+        self.assertNotIn('Condition', target.attrib)
+        self.assertEqual('Publish', target.attrib['AfterTargets'])
+
     def test_fake_d3d12_cpu_is_not_filtered_out_of_linux_build(self):
         source = (ROOT / 'build/Build.Ci.cs').read_text()
         host_filter = source.split('private static bool IsHostProject(string path)', 1)[1]
