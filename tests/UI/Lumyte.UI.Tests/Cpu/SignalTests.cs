@@ -11,6 +11,44 @@ namespace Lumyte.UI.Tests;
 /// <summary>Exercises static argument sources and declaration reconciliation at real surface boundaries.</summary>
 public sealed partial class SignalTests
 {
+    /// <summary>A parent argument update preserves a child's independently replaced declaration type.</summary>
+    /// <param name="nested">Whether the reactive parent is below a stable root.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ParentReconstructionUsesCurrentChildDeclarations(bool nested)
+    {
+        var parentWidth = Signal.Create<float?>(40);
+        var showButton = Signal.Create(false);
+        int clicks = 0;
+        Widget child = Compute<Widget>(() => showButton.Value
+            ? Button(key: "child", width: 20, height: 20, onClick: () => clicks++)
+            : Rectangle(key: "child", width: 20, height: 20));
+        Widget parent = Panel(width: parentWidth)[child];
+        using var surface = new UiSurface(nested ? Panel()[parent] : parent);
+        surface.SetViewport(new(100));
+        surface.UpdateLayout();
+        UiElement CurrentParent() => nested ? surface.RootElement.Children[0] : surface.RootElement;
+        showButton.Value = true;
+        surface.UpdateLayout();
+        UiElement button = Assert.IsType<ButtonElement>(CurrentParent().Children[0]);
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, new(2)));
+        parentWidth.Value = 60;
+        surface.UpdateLayout();
+        Assert.Same(button, CurrentParent().Children[0]);
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Up, new(2)));
+        Assert.Equal(1, clicks);
+        showButton.Value = false;
+        surface.UpdateLayout();
+        parentWidth.Value = 80;
+        surface.UpdateLayout();
+        Assert.IsType<RectangleElement>(CurrentParent().Children[0]);
+        showButton.Value = true;
+        parentWidth.Value = 90;
+        surface.UpdateLayout();
+        Assert.IsType<ButtonElement>(CurrentParent().Children[0]);
+    }
+
     /// <summary>Checks constructing a nested surface does not subscribe the outer builder to its dependencies.</summary>
     [Fact]
     public void NestedSurfaceConstructionKeepsDependenciesIndependent()

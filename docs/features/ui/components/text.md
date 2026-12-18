@@ -13,8 +13,8 @@ using static Lumyte.UI.Compose;
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: "設定を保存しました", layoutProvider: font, width: 220),
-        Text(value: "設定を保存しました", layoutProvider: font, width: 100)
+        Text(value: "設定を保存しました", width: 220),
+        Text(value: "設定を保存しました", width: 100)
     ]);
 ```
 
@@ -40,12 +40,17 @@ if (example.Record().Count == 0)
 
 `value` に状態から作った文字列を渡します。`UiPreview.WithText` は同梱フォントを開き、プレビューの終了まで保持します。[アプリ側の準備](../styling.md)も参照してください。
 
+## テーマ・スタイルのリファレンス
+
+Typography.BodyとUiStyle.Textを継承します。Foregroundの未指定時はColors.OnSurfaceです。標準ParleyアダプターはForegroundを文字描画へ渡します。独自ITextLayoutProviderも渡されたTextStyleを反映する必要があります。
+
+[文字設定の全項目](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |
 | --- | --- | --- |
 | `value` | 空文字 | 本文 |
-| `layoutProvider` | null | 接続時に必須の文字配置サービス |
 
 ## キーボードとアクセシビリティ
 

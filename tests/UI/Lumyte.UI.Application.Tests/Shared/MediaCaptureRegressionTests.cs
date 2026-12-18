@@ -16,7 +16,14 @@ public sealed partial class MediaCaptureRegressionTests
     {
         var driver = new BufferDriver();
         UiApplicationWindowContext? context = null;
-        await using UiApplication app = UiApplication.CreateBuilder().UseDriver(() => driver).UseRoot(value =>
+
+        // This fixture checks amount-zero drawing, not preparation latency. Keep host
+        // time and its timers paused; the real cancellation token still bounds hangs.
+        await using UiApplication app = UiApplication.CreateBuilder().Configure(new()
+        {
+            TimeProvider = new CaptureClock(),
+            AnimationClock = new ManualClock(),
+        }).UseDriver(() => driver).UseRoot(value =>
         {
             context = value;
             return Panel();
@@ -56,6 +63,7 @@ public sealed partial class MediaCaptureRegressionTests
             await app.Dispatcher.InvokeAsync(
                 () =>
                 {
+                    Assert.False(flight!.IsFinal, "Media capture must prepare successfully before verifying its drawing.");
                     Assert.Equal(2, driver.Captures.Count);
                     Texture old = driver.Captures[0];
                     Assert.Equal(100u, old.Width);
@@ -120,6 +128,26 @@ public sealed partial class MediaCaptureRegressionTests
             FillPathCommand2D recorded = Assert.IsType<FillPathCommand2D>(actual);
             Assert.Same(path.Path, recorded.Path);
             Assert.Same(path.Paint, recorded.Paint);
+        }
+    }
+
+    private sealed class CaptureClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch;
+
+        public override long GetTimestamp() => 0;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) => new PausedTimer();
+
+        private sealed class PausedTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose()
+            {
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
     }
 

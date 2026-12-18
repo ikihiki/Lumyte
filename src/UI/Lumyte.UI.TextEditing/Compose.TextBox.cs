@@ -29,10 +29,6 @@ public static partial class Compose
             [ComposeParameter]
             public string Text { get; set; } = string.Empty;
 
-            /// <summary>Gets or sets the borrowed layout provider.</summary>
-            [ComposeParameter]
-            public IUiTextLayoutProvider? LayoutProvider { get; set; }
-
             /// <summary>Gets or sets a value indicating whether editing is disabled.</summary>
             [ComposeParameter]
             public bool IsReadOnly { get; set; }
@@ -44,6 +40,10 @@ public static partial class Compose
             /// <summary>Gets or sets the preedit update callback.</summary>
             [ComposeParameter]
             public Action<TextCompositionSnapshot?>? OnCompositionChanged { get; set; }
+
+            /// <summary>Gets or sets an optional theme appearance patch.</summary>
+            [ComposeParameter]
+            public TextBoxStyle? Style { get; set; }
 
             /// <inheritdoc/>
             protected override UiElement CreateElement() => new TextBoxElement(this);

@@ -1,5 +1,4 @@
 using Lumyte.Composition;
-using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.UI.Controls;
 
@@ -29,21 +28,9 @@ public static partial class Compose
             /// <summary>Gets the optional background slot.</summary>
             public WidgetChildren BackgroundChildren { get; }
 
-            /// <summary>Gets or sets the finite nonnegative mark size.</summary>
+            /// <summary>Gets or sets optional theme-relative appearance overrides.</summary>
             [ComposeParameter]
-            public float MarkSize { get; set; } = 18;
-
-            /// <summary>Gets or sets the finite nonnegative content gap.</summary>
-            [ComposeParameter]
-            public float Gap { get; set; } = 6;
-
-            /// <summary>Gets or sets the explicit mark foreground.</summary>
-            [ComposeParameter]
-            public SRgba<float> Foreground { get; set => field = ControlStyle.Validate(value); } = new(1, 1, 1, 1);
-
-            /// <summary>Gets or sets the explicit mark track.</summary>
-            [ComposeParameter]
-            public SRgba<float> TrackColor { get; set => field = ControlStyle.Validate(value); } = new(0.2f, 0.3f, 0.5f, 1);
+            public RadioButtonStyle? Style { get; set; }
 
             /// <inheritdoc/>
             protected override UiElement CreateElement() => new RadioButtonElement(this);
@@ -51,11 +38,6 @@ public static partial class Compose
             /// <inheritdoc/>
             protected override void ValidateDeclaration(UiWidgetValidationContext context)
             {
-                if (!float.IsFinite(MarkSize) || MarkSize < 0 || !float.IsFinite(Gap) || Gap < 0)
-                {
-                    throw new ArgumentOutOfRangeException(nameof(MarkSize));
-                }
-
                 if (string.IsNullOrEmpty(Key) || context.GetParent(this) is not RadioGroup)
                 {
                     throw new InvalidOperationException("RadioButton requires a nonempty inherited Key and direct RadioGroup parent.");

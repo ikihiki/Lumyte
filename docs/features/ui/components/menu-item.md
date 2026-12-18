@@ -20,6 +20,21 @@
 
 一度だけ動作する場合は `onInvoke`、状態を切り替える場合は `isCheckable` と `onChanged` を使います。
 
+## テーマ・スタイルのリファレンス
+
+`MenuItemStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `Foreground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` |
+| `DisabledForeground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` |
+
+チェック・サブメニュー記号に適用します。ラベルのTextはTypographyとUiStyle.Textを継承します。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

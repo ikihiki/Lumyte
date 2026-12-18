@@ -19,8 +19,8 @@ return UiPreview.WithText(font =>
     Stack(spacing: 16, with: [Padding.All(16)])[
         Switch(isOn: enabled, onChanged: value => enabled.Value = value,
             width: 200, height: 36, automationName: "省電力")[
-            Text(value: "省電力", layoutProvider: font)],
-        Text(value: enabled.Value ? "明るさ 50%" : "明るさ 100%", layoutProvider: font)
+            Text(value: "省電力")],
+        Text(value: enabled.Value ? "明るさ 50%" : "明るさ 100%")
     ]);
 ```
 
@@ -68,7 +68,7 @@ Official gates are `Test --suite ui --feature controls` (after compiling the sol
 
 ```csharp
 Slider.Thumb()[
-    state => Text(value: state.Value >= 50 ? "◆" : "●", layoutProvider: provider)
+    state => Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: state.Value >= 50 ? "◆" : "●"))
 ]
 ```
 
@@ -122,17 +122,17 @@ builder.UseWindows(_ => [Window(
         {
             changes++;
             sound.Value = enabled;
-        })[Text(value: "Sound", layoutProvider: provider)];
+        })[Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: "Sound"))];
     Lumyte.UI.Controls.Compose.Definitions.RadioGroup qualityControl = RadioGroup(testId: "quality", automationName: "Quality", selectedKey: quality, onChanged: key => quality.Value = key)[
-        RadioButton(key: "balanced", automationName: "Balanced")[Text(value: "Balanced", layoutProvider: provider)],
-        RadioButton(key: "high", automationName: "High")[Text(value: "High", layoutProvider: provider)]];
+        RadioButton(key: "balanced", automationName: "Balanced")[Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: "Balanced"))],
+        RadioButton(key: "high", automationName: "High")[Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: "High"))]];
     CompositionSlotAssignment<Lumyte.UI.Controls.Compose.Definitions.Slider> thumb = Slider.Thumb()[
-        state => Text(value: state.Value >= 50 ? "◆" : "●", layoutProvider: provider, testId: "thumb-visual")];
+        state => Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: state.Value >= 50 ? "◆" : "●", testId: "thumb-visual"))];
     Lumyte.UI.Controls.Compose.Definitions.Slider volume = Slider(min: 0, max: 100, step: 1, value: 25, testId: "volume", width: 160, height: 24)[thumb];
     return Stack(spacing: 6, with: [Padding.All(8)])[
-        Text(value: "Settings", layoutProvider: provider),
-        ToggleButton(testId: "toggle", automationName: "Preview")[Text(value: "Preview", layoutProvider: provider)],
-        CheckBox(testId: "check", automationName: "Notifications", threeState: true)[Text(value: "Notifications", layoutProvider: provider)],
+        Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: "Settings")),
+        ToggleButton(testId: "toggle", automationName: "Preview")[Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: "Preview"))],
+        CheckBox(testId: "check", automationName: "Notifications", threeState: true)[Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: "Notifications"))],
         soundControl,
         qualityControl,
         volume];

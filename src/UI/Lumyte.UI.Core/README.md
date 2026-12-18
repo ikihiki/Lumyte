@@ -226,3 +226,16 @@ ScrollViewは0〜1個の内容を有限viewportへ配置する。両軸の有限
 UiWheelInputのdeltaは論理pixelで正方向が内容末尾。入れ子は軸別残余を祖先へ渡す。
 UiPointerInput.DeviceがTouchの場合だけslop後にpanし、通常mouseとTextBoxの選択は維持する。
 UiSurface.BringIntoViewは対象ローカル矩形を祖先viewportまで移動する。慣性・仮想化は含まない。
+
+## 非キャプチャのポインター在席通知
+
+独自Elementは`ObservePointerPresence`をtrueにして、
+`OnPointerPresenceChanged(UiPointerPresenceState)`でmouseの在席・退出を観測できる。
+`Position`はElementのbody-local座標。通常の`OnInput`とは別の通知で、
+入力を消費せず、pointer captureやfocusを取得しない。観測を宣言しないtreeは
+追加の在席用hit-testを行わない。
+
+レイアウト変更時も最後のmouse位置を再評価し、取り外し・無効化・focus喪失で退出する。
+ホストが対象Surface外への移動を検出した場合は、そのSurfaceへ
+`UiPointerPresenceLostInput(pointerId)`を配送する。この入力は在席だけを解除し、
+押下系列・capture・keyboard focusは変更しない。

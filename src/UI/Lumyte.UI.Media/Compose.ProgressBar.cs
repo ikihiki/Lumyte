@@ -1,5 +1,4 @@
 using Lumyte.Composition;
-using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.UI.Media;
 
@@ -27,17 +26,13 @@ public static partial class Compose
             /// <summary>Gets the optional fill replacement; an explicitly empty slot hides the default fill.</summary>
             public WidgetChildren FillChildren { get; }
 
+            /// <summary>Gets or sets optional theme-relative appearance overrides.</summary>
+            [ComposeParameter]
+            public ProgressBarStyle? Style { get; set; }
+
             /// <summary>Gets or sets a finite value in the closed interval [0,1].</summary>
             [ComposeParameter]
             public double Value { get; set; }
-
-            /// <summary>Gets or sets the explicit foreground color.</summary>
-            [ComposeParameter]
-            public SRgba<float> Foreground { get; set => field = MediaGeometry.UnitColor(value, nameof(Foreground)); } = new(0.2f, 0.4f, 0.8f, 1);
-
-            /// <summary>Gets or sets the explicit track color.</summary>
-            [ComposeParameter]
-            public SRgba<float> Background { get; set => field = MediaGeometry.UnitColor(value, nameof(Background)); } = new(0.2f, 0.2f, 0.2f, 1);
 
             internal bool HasTrack { get => field || TrackChildren.IsInitialized; private set; }
 

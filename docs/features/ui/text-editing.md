@@ -106,11 +106,11 @@ internal static class TextInputHost
         var layout = new ParleyUiTextLayoutProvider(engine, new() { FontFamily = family, FontSize = 24, });
         string textValue = string.Empty;
         UiSurface? surface = null;
-        Lumyte.UI.TextEditing.Compose.Definitions.TextBox BuildEditor() => TextBox(text: textValue, layoutProvider: layout, onTextChanged: change =>
+        Lumyte.UI.TextEditing.Compose.Definitions.TextBox BuildEditor() => Lumyte.UI.TextEditing.UiEditorTextContext.Provide(layout, TextBox(text: textValue, onTextChanged: change =>
         {
             textValue = change.Text;
             surface!.Rebuild(BuildEditor());
-        });
+        }));
         Lumyte.UI.TextEditing.Compose.Definitions.TextBox editor = BuildEditor();
         using var ownedSurface = new UiSurface(editor);
         surface = ownedSurface;

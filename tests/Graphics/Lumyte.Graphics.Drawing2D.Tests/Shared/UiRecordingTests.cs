@@ -2,7 +2,6 @@ using System.Numerics;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using Xunit;
-using static Lumyte.UI.CoreCompose;
 using Widget = Lumyte.UI.Widget;
 
 namespace Lumyte.Graphics.Drawing2D.Tests;

@@ -139,6 +139,25 @@ public sealed class StandardLibraryTests
         Assert.Equal(4, commands[1].Radius);
     }
 
+    /// <summary>General Style merges theme, parent, child and explicit button values without nodes.</summary>
+    [Fact]
+    public void GeneralStyleScopesRespectComponentPrecedence()
+    {
+        var green = new Lumyte.Mathematics.Colors.SRgba<float>(0, 1, 0, 1);
+        UiTheme theme = StandardThemes.Light.With(ButtonStyle.ThemeKey, new ButtonStyle { CornerRadius = 9 });
+        UiStyle parent = UiStyle.Empty.With(ButtonStyle.ThemeKey, new ButtonStyle { Background = green });
+        UiStyle child = UiStyle.Empty.With(ButtonStyle.ThemeKey, new ButtonStyle { CornerRadius = 5 });
+        using var surface = new UiSurface(Standard.Theme(theme)[Standard.Style(parent)[Standard.Style(child)[Standard.Button(width: 40, height: 20, style: new ButtonStyle { CornerRadius = 2 })]]]);
+        surface.SetViewport(new(40, 20));
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        surface.Record(canvas);
+        FillRoundedRectCommand2D command = Assert.Single(canvas.End().GetCommands<FillRoundedRectCommand2D>(0, 1).ToArray());
+        Assert.Equal(green, Assert.IsType<SolidPaintNode2D>(command.Paint.Root).Color);
+        Assert.Equal(2, command.Radius);
+        Assert.Empty(surface.RootElement.Children);
+    }
+
     /// <summary>Invalid semantic colors are rejected before a theme can be adopted.</summary>
     [Fact]
     public void InvalidThemeColorIsRejected()
@@ -267,6 +286,143 @@ public sealed class StandardLibraryTests
         Assert.Equal(0, drawing.LastRecordingCount);
     }
 
+    /// <summary>Reactive argument reconstruction retains explicit empty backgrounds and live children.</summary>
+    [Fact]
+    public void ReactiveButtonRetainsItsExplicitBackground()
+    {
+        var width = Lumyte.Signals.Signal.Create<float?>(40);
+        var fill = Lumyte.Signals.Signal.Create(new Lumyte.Mathematics.Colors.SRgba<float>(1, 0, 0, 1));
+        using var surface = new UiSurface(Standard.Button(width: width)[
+            Standard.Button.Background()[Array.Empty<Widget>()],
+            Standard.Rectangle(width: 10, height: 10, fill: fill)]);
+        surface.SetViewport(new(100, 40));
+        surface.UpdateLayout();
+        UiElement child = Assert.Single(surface.RootElement.Children);
+        fill.Value = new(0, 1, 0, 1);
+        surface.UpdateLayout();
+        width.Value = 60;
+        surface.UpdateLayout();
+        Assert.Same(child, Assert.Single(surface.RootElement.Children));
+        Assert.True(Assert.IsType<Lumyte.UI.Controls.Compose.Definitions.Button>(surface.Root).BackgroundChildren.IsInitialized);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        surface.Record(canvas);
+        FillRectCommand2D rectangle = Assert.Single(canvas.End().GetCommands<FillRectCommand2D>(0, 1).ToArray());
+        Assert.Equal(new Lumyte.Mathematics.Colors.SRgba<float>(0, 1, 0, 1), Assert.IsType<SolidPaintNode2D>(rectangle.Paint.Root).Color);
+    }
+
+    /// <summary>Hover callback failure still refreshes an active capture after geometry changes.</summary>
+    [Fact]
+    public void HoverFailureStillRefreshesCapture()
+    {
+        var button = new CustomButton(static () => { }) { ThrowOnHoverLoss = true };
+        using var surface = new UiSurface(button);
+        surface.SetViewport(new(100));
+        surface.UpdateLayout();
+        CustomButtonElement element = Assert.IsType<CustomButtonElement>(surface.RootElement);
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, new(2)));
+        Assert.True(element.IsPressed);
+        surface.SetViewport(Vector2.Zero);
+        Assert.Throws<InvalidOperationException>(surface.UpdateLayout);
+        Assert.False(element.IsPressed);
+        button.ThrowOnHoverLoss = false;
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Up, new(2)));
+        Assert.False(element.IsPressed);
+    }
+
+    /// <summary>Both hover-loss and unmount errors survive while cleanup runs exactly once.</summary>
+    [Fact]
+    public void HoverFailureStillRunsUnmountCleanup()
+    {
+        var button = new CustomButton(static () => { })
+        {
+            ThrowOnHoverLoss = true,
+            Unmount = static () => throw new ArithmeticException("unmount fixture"),
+        };
+        var surface = new UiSurface(button);
+        surface.SetViewport(new(100));
+        surface.UpdateLayout();
+        CustomButtonElement element = Assert.IsType<CustomButtonElement>(surface.RootElement);
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Move, new(2)));
+        Exception failure = Assert.ThrowsAny<Exception>(surface.Dispose);
+        System.Collections.ObjectModel.ReadOnlyCollection<Exception> errors = Assert.IsType<AggregateException>(failure).Flatten().InnerExceptions;
+        Assert.Contains(errors, error => error is InvalidOperationException);
+        Assert.Contains(errors, error => error is ArithmeticException);
+        Assert.Equal(1, element.Unmounts);
+        surface.Dispose();
+        Assert.Equal(1, element.Unmounts);
+    }
+
+    /// <summary>A hover callback cannot deliver the triggering input to its unmounted old target.</summary>
+    [Fact]
+    public void HoverRebuildRejectsTheUnmountedHit()
+    {
+        var button = new CustomButton(static () => { });
+        using var surface = new UiSurface(button);
+        surface.SetViewport(new(100));
+        surface.UpdateLayout();
+        CustomButtonElement element = Assert.IsType<CustomButtonElement>(surface.RootElement);
+        button.Hover = isOver =>
+        {
+            if (isOver)
+            {
+                surface.Rebuild(Standard.Rectangle(width: 20, height: 20));
+                surface.UpdateTree();
+            }
+        };
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Move, new(2)));
+        Assert.False(element.IsMounted);
+        Assert.Equal(0, element.Inputs);
+    }
+
+    /// <summary>Host hover loss clears cached position without cancelling focus or capture.</summary>
+    [Fact]
+    public void PresenceLossClearsHoverWithoutCancellingInput()
+    {
+        int clicks = 0;
+        using var surface = new UiSurface(Standard.Button(onClick: () => clicks++, width: 40, height: 20));
+        surface.SetViewport(new(100));
+        surface.UpdateLayout();
+        ButtonElement element = Assert.IsType<ButtonElement>(surface.RootElement);
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, new(2)));
+        Assert.True(element.IsPointerOver);
+        Assert.Same(element, surface.FocusedElement);
+        surface.Dispatch(new UiPointerPresenceLostInput(1));
+        Assert.False(element.IsPointerOver);
+        Assert.True(element.IsPressed);
+        Assert.Same(element, surface.FocusedElement);
+        surface.SetViewport(new(90));
+        surface.UpdateLayout();
+        Assert.False(element.IsPointerOver);
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Up, new(2)));
+        Assert.Equal(1, clicks);
+    }
+
+    /// <summary>A throwing keyboard activation still invalidates the released visual state.</summary>
+    /// <param name="key">The activation key.</param>
+    [Theory]
+    [InlineData(Key.Space)]
+    [InlineData(Key.Enter)]
+    public void ActivationFailureInvalidatesTheReleasedAppearance(Key key)
+    {
+        using var surface = new UiSurface(Standard.Button(onClick: static () => throw new ArithmeticException("click fixture")));
+        surface.SetViewport(new(100));
+        surface.UpdateLayout();
+        ButtonElement element = Assert.IsType<ButtonElement>(surface.RootElement);
+        Assert.True(surface.TryFocus(element));
+        surface.Dispatch(new UiKeyInput(key, true));
+        Assert.True(element.IsPressed);
+        using UiDrawingScene2D drawing = surface.CreateDrawingScene();
+        drawing.Update();
+        drawing.Update();
+        Assert.Equal(0, drawing.LastRecordingCount);
+        Assert.Throws<ArithmeticException>(() => surface.Dispatch(new UiKeyInput(key, false)));
+        Assert.False(element.IsPressed);
+        drawing.Update();
+        Assert.True(drawing.LastRecordingCount > 0);
+        Assert.False(surface.CaptureAutomationSnapshot().Nodes[0].HasActivePress);
+    }
+
     private sealed class CustomButton : Widget
     {
         internal CustomButton(Action click)
@@ -281,6 +437,10 @@ public sealed class StandardLibraryTests
 
         internal bool ThrowOnHoverLoss { get; set; }
 
+        internal Action<bool>? Hover { get; set; }
+
+        internal Action? Unmount { get; set; }
+
         internal WidgetChildren Content { get; }
 
         protected override UiElement CreateElement() => new CustomButtonElement(this);
@@ -288,6 +448,10 @@ public sealed class StandardLibraryTests
 
     private sealed class CustomButtonElement(CustomButton widget) : ButtonElementBase<CustomButton>(widget)
     {
+        internal int Inputs { get; private set; }
+
+        internal int Unmounts { get; private set; }
+
         protected override Action? Click => Widget.Click;
 
         protected override WidgetChildren ContentSlot => Widget.Content;
@@ -297,10 +461,23 @@ public sealed class StandardLibraryTests
         protected override void OnPointerOverChanged(bool isOver)
         {
             base.OnPointerOverChanged(isOver);
+            Widget.Hover?.Invoke(isOver);
             if (!isOver && Widget.ThrowOnHoverLoss)
             {
                 throw new InvalidOperationException("hover loss fixture");
             }
+        }
+
+        protected override UiInputResult OnInput(in UiInputContext context)
+        {
+            Inputs++;
+            return base.OnInput(in context);
+        }
+
+        protected override void OnUnmounted()
+        {
+            Unmounts++;
+            Widget.Unmount?.Invoke();
         }
 
         protected override void OnRecord(DrawingCanvas2D canvas) => canvas.FillRect(new(0, 0, ContentSize.X, ContentSize.Y), new Lumyte.Mathematics.Colors.SRgba<float>(1, 0, 0, 1));

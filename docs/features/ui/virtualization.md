@@ -22,8 +22,8 @@ return UiPreview.WithText(font =>
         ListBox<string>(items: rows, keySelector: key => key, height: 144,
             virtualization: new UiItemVirtualization(24, 2),
             onSelectionChanged: key => selected.Value = key,
-            itemTemplate: key => Text(value: key, height: 24, layoutProvider: font)),
-        Text(value: selected.Value ?? "注文を選んでください", height: 28, layoutProvider: font)
+            itemTemplate: key => Text(value: key, height: 24)),
+        Text(value: selected.Value ?? "注文を選んでください", height: 28)
     ]);
 ```
 
@@ -138,7 +138,7 @@ Lumyte.UI.Collections.Compose.Definitions.ListBox<string> CreateList(string[] mo
     itemTemplate: item =>
     {
         templates++;
-        return Text(value: item, layoutProvider: provider, height: 24);
+        return Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: item, height: 24));
     },
     selectedKey: selected,
     onSelectionChanged: key => selected = key,

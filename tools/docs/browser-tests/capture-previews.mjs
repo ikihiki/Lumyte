@@ -48,6 +48,20 @@ export async function capturePreviews({ root, call, evaluate }) {
     }
     assert.ok(controls > 0, 'No component pages found');
     console.log('Captured ' + controls + ' playgrounds');
+    let drawings = 0;
+    for await (const file of glob('guides/graphics/drawing2d/*/controls.json', { cwd: root })) {
+        const slug = 'drawing2d/' + dirname(file).split(/[\\/]/).pop();
+        const story = await evaluate(`window.posterRuntime.controls(${JSON.stringify(slug)})`);
+        assert.ok(story.Fields.length && story.Fields.every(field => field.Owner === 'Drawing'), file);
+        for (const field of story.Fields) {
+            assert.ok(story.Component.includes('__LUMYTE_' + field.Name + '__'), field.Name);
+            if (field.Kind === 'enum') assert.ok(field.Choices.includes(field.Initial), field.Name);
+        }
+        story.Poster = await capture('playground:' + slug);
+        await writeFile(join(root, file), JSON.stringify(story));
+        drawings++;
+    }
+    console.log('Captured ' + drawings + ' drawing playgrounds');
     let count = 0;
     for await (const file of glob('guides/**/previews.json', { cwd: root })) {
         const html = await readFile(join(root, dirname(file), 'index.html'), 'utf8');

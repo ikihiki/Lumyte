@@ -40,6 +40,17 @@ public sealed partial class UiSurface
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(input);
+        if (input is UiPointerPresenceLostInput presenceLost)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(presenceLost.PointerId);
+            CancelWithHoverCleanup(() =>
+            {
+                ClearPointerPresence(presenceLost.PointerId);
+                return false;
+            });
+            return false;
+        }
+
         if (input is UiCheckInput check)
         {
             if (!float.IsFinite(check.Position.X) || !float.IsFinite(check.Position.Y))
@@ -286,6 +297,7 @@ public sealed partial class UiSurface
 
         try
         {
+            UpdatePointerPresence(pointer);
             if (RoutePan(pointer, out bool panConsumed))
             {
                 return panConsumed;
@@ -376,7 +388,8 @@ public sealed partial class UiSurface
         UiElement? hit = hasHoverHit ? pointerHit : _rootElement.FindInputHit(pointer.Position, _inputVersion);
         long focusChange = _focusChange;
         long focusRequest = _focusRequest;
-        bool handled = hit is not null && RouteInput(hit, pointer);
+        bool handled = hit is not null && ReferenceEquals(hit.Surface, this)
+            && ReferenceEquals(hit.InputVersion, _inputVersion) && AcceptsCurrentInput(hit) && RouteInput(hit, pointer);
         handled |= pointer.Phase == UiPointerPhase.Down && _panCandidates.ContainsKey(pointer.PointerId);
         if (!_isDisposed && pointer.Phase == UiPointerPhase.Down && _focusChange == focusChange && _focusRequest == focusRequest
             && (!handled || _pointerCaptures.ContainsKey(pointer.PointerId)))

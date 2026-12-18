@@ -22,8 +22,7 @@ return UiPreview.WithText(font =>
         Button.Background()[Rectangle(fill: done.Value
             ? new SRgba<float>(0.05f, 0.45f, 0.38f, 1)
             : new SRgba<float>(0.12f, 0.32f, 0.64f, 1))],
-        Text(value: done.Value ? "完了" : "未完了", layoutProvider: font,
-            with: [Align.Center()])
+        Text(value: done.Value ? "完了" : "未完了",             with: [Align.Center()])
     ]);
 ```
 
@@ -40,7 +39,7 @@ if (example.Record().Count == 0 || example.Snapshot.Revision != 2) throw new Inv
 
 ## 括弧の読み方
 
-`Button(onClick: Save)[Text(value: "保存", layoutProvider: font)]` を外側から読みます。
+`Style(new UiStyle { Text = new() { FontSize = 16 } })[Button(onClick: Save)[Text(value: "保存")]]` を外側から読みます。
 
 - `Button(...)` は部品の宣言です。丸括弧で寸法やイベントを指定します。
 - `[...]` は子です。Button の通常の子は一つなので、横に二つ置くなら [Stack](../components/stack.md) でまとめます。

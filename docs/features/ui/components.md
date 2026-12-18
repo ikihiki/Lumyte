@@ -3,8 +3,10 @@
 形と用途から部品を探せます。一覧は模式図です。
 
 部品ページの見本を押すと、WebGPU 対応ブラウザーで C# が動きます。見出し右のコードアイコンでソースを開けます。
-全 44 部品のページで右上の Playground を開き、Controls からプロパティを変更して、見た目と C# コードを確認できます。
+全 49 部品のページで右上の Playground を開き、Controls からプロパティを変更して、見た目と C# コードを確認できます。
 操作に応じて画面を変える方法は[状態とイベント](concepts/state.md)で扱います。親部品や専用ホストが必要な場合は、各ページのリンク先で試せます。キー操作は[入力対応ホスト](browser.md)で確認してください。
+
+各ページの「テーマ・スタイルのリファレンス」で、テーマ経由の設定、文字の継承、直接引数だけの範囲を確認できます。[部品別の対応一覧](styling/reference.md)と[テーマの詳しい使い方](styling.md)も参照してください。
 
 [設定画面を作る](tutorial.md) ／ [使い分けのレシピ](recipes.md) ／ [API名で引く](api.md)
 
@@ -18,7 +20,15 @@
 - [区切り線（Separator）](components/separator.md) — 異なるグループを一本の線で分けます。
 - [処理中インジケーター（BusyIndicator）](components/busy-indicator.md) — 残り時間や総数がまだ分からないことを示します。
 - [進捗バー（ProgressBar）](components/progress-bar.md) — 完了量が分かる処理の進み具合を示します。
+
+## チャート
+
 - [折れ線チャート（LineChart）](components/line-chart.md) — 数値の組を線で結び、推移を比較します。
+- [散布図（ScatterChart）](components/scatter-chart.md) — 観測したX/Yの組を独立した点として表示します。
+- [チャート座標系（ChartScale）](components/chart-scale.md) — 複数のPlotへ共通のX/Y座標と描画領域を渡します。
+- [折れ線プロット（LinePlot）](components/line-plot.md) — ChartScale内に、観測点を入力順に結ぶ線を描きます。
+- [散布図プロット（ScatterPlot）](components/scatter-plot.md) — ChartScale内に、観測した位置の点マーカーを描きます。
+- [チャート凡例（ChartLegend）](components/chart-legend.md) — 系列の色・名前と、線や点の記号を表示します。
 
 ## 入力と選択
 

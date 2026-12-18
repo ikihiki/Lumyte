@@ -27,13 +27,9 @@ public static partial class Compose
             [ComposeParameter]
             public ImeCandidateSnapshot? Candidates { get => _candidates; set => _candidates = value is null ? null : ImeCandidateValidation.Copy(value); }
 
-            /// <summary>Gets or sets the layout provider.</summary>
-            [ComposeParameter]
-            public IUiTextLayoutProvider? LayoutProvider { get; set; }
-
             /// <summary>Gets or sets the style.</summary>
             [ComposeParameter]
-            public ImeCandidateStyle Style { get; set; } = ImeCandidateStyle.Default;
+            public ImeCandidateStyle? Style { get; set; }
 
             /// <summary>Gets or sets the on action.</summary>
             [ComposeParameter]

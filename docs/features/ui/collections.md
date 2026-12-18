@@ -21,8 +21,8 @@ return UiPreview.WithText(font =>
         ListBox<string>(items: new[] { "東京", "大阪" },
             keySelector: city => city, selectedKey: selected.Value,
             onSelectionChanged: city => selected.Value = city, height: 88,
-            itemTemplate: city => Text(value: city, height: 38, layoutProvider: font)),
-        Text(value: $"配送先：{selected.Value}", layoutProvider: font)
+            itemTemplate: city => Text(value: city, height: 38)),
+        Text(value: $"配送先：{selected.Value}")
     ]);
 ```
 
@@ -91,17 +91,17 @@ builder.UseWindows(_ => [Window(
     var popupHost = new CollectionPopupHost(value.Popups, () => value.PopupOwner);
     Lumyte.UI.Collections.Compose.Definitions.ItemsRepeater<string> header = ItemsRepeater<string>(items: new[] { "header" }, keySelector: item => item)[
         ItemsRepeaterFactory<string>().Item()[
-            (item, owner) => Text(value: item, layoutProvider: provider, height: 24)]];
+            (item, owner) => Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: item, height: 24))]];
     Lumyte.UI.Collections.Compose.Definitions.ListBox<string> list = ListBox<string>(items: items, keySelector: item => item, selectedKey: "alpha", testId: "list", height: 96)[
         ListBoxFactory<string>().Item()[
-            (item, owner) => Text(value: item, layoutProvider: provider, height: 24)]];
+            (item, owner) => Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: item, height: 24))]];
     CompositionSlotAssignment<Lumyte.UI.Collections.Compose.Definitions.ComboBox<string>> selectedItem = ComboBoxFactory<string>().SelectedItem()[
-        (item, owner) => Text(value: item, layoutProvider: provider, height: 24)];
+        (item, owner) => Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: item, height: 24))];
     Lumyte.UI.Collections.Compose.Definitions.ComboBox<string> combo = ComboBox<string>(items: items, keySelector: item => item, popupHost: popupHost, popupSize: new System.Numerics.Vector2(180, 120), selectedKey: "alpha", onSelectionChanged: _ => changes++, testId: "combo")[
         ComboBoxFactory<string>().Item()[
-            (item, owner) => Text(value: item, layoutProvider: provider, height: 24)],
+            (item, owner) => Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: item, height: 24))],
         selectedItem,
-        ComboBoxFactory<string>().Empty()[owner => Text(value: "Choose", layoutProvider: provider, height: 24)]];
+        ComboBoxFactory<string>().Empty()[owner => Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: "Choose", height: 24))]];
     return Stack()[header, list, combo];
 },
     initialClientSize: new(400, 400),
@@ -201,7 +201,7 @@ for (int frame = 0; frame < 15; frame++)
 await app.Dispatcher.InvokeAsync(() =>
 {
     UiSurface surface = context.View.CurrentSurface!;
-    surface.Rebuild(ListBox<string>(items: new[] { "gamma", "beta", "delta" }, keySelector: item => item, itemTemplate: item => Text(value: item, layoutProvider: provider, height: 24), selectedKey: "beta", testId: "reset-list"));
+    surface.Rebuild(ListBox<string>(items: new[] { "gamma", "beta", "delta" }, keySelector: item => item, itemTemplate: item => Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: item, height: 24)), selectedKey: "beta", testId: "reset-list"));
     surface.UpdateLayout();
     if (((ListBoxElement<string>)surface.RootElement).SelectedKey != "beta")
     {

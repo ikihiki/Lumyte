@@ -1,6 +1,5 @@
 using Lumyte.Input.Abstractions;
 using Xunit;
-using static Lumyte.UI.CoreCompose;
 
 namespace Lumyte.UI.Tests;
 

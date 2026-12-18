@@ -13,10 +13,10 @@ using static Lumyte.UI.Compose;
 
 return UiPreview.WithText(font =>
     Wrap(spacing: 12, runSpacing: 16, with: [Padding.All(16)])[
-        Text(value: "アカウント", layoutProvider: font),
-        Text(value: "通知", layoutProvider: font),
-        Text(value: "プライバシー", layoutProvider: font),
-        Text(value: "セキュリティ", layoutProvider: font)
+        Text(value: "アカウント"),
+        Text(value: "通知"),
+        Text(value: "プライバシー"),
+        Text(value: "セキュリティ")
     ]);
 ```
 
@@ -41,6 +41,14 @@ if (example.Record().Count == 0)
 ## 状態とイベント
 
 要素数だけでなく、文字幅や外側の余白によっても折り返し位置が変わります。
+
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：本体専用のThemeKeyなし。
+- **継承と適用範囲**：配置部品自体にテーマによる背景描画はありません。同一Surface上の子Text・Button等は、親からのTheme／Styleを各自の規則で参照します。
+- **個別指定・制限**：余白・枠・配置は `with` とレイアウト引数、背景は子Rectangle等で明示します。Themeスコープを置いてもレイアウト値は自動変更されません。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
 
 ## 主なプロパティ
 

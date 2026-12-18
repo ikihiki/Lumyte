@@ -15,11 +15,11 @@ using static Lumyte.UI.Compose;
 
 return UiPreview.WithText(font =>
     Stack(spacing: 6, with: [Padding.All(10)])[
-        Text(value: "設定", height: 22, layoutProvider: font),
-        Text(value: "通知：オフ", height: 26, layoutProvider: font),
+        Text(value: "設定", height: 22),
+        Text(value: "通知：オフ", height: 26),
         Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
-            Text(value: "通知音", width: 124, layoutProvider: font),
-            Text(value: "65%", layoutProvider: font)]
+            Text(value: "通知音", width: 124),
+            Text(value: "65%")]
     ]);
 ```
 

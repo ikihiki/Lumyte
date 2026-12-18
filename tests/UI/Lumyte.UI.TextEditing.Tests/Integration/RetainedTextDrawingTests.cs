@@ -16,8 +16,8 @@ public sealed partial class RetainedTextDrawingTests
         using Stream font = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fonts/DejaVuSans.ttf"));
         string family = engine.AddFont(font);
         var provider = new ParleyUiTextLayoutProvider(engine, new() { FontFamily = family, FontSize = 20 });
-        var first = new Compose.Definitions.TextBox { Text = "first", LayoutProvider = provider, Width = 100, Height = 30 };
-        var second = new Compose.Definitions.TextBox { Text = "second", LayoutProvider = provider, Width = 100, Height = 30 };
+        Compose.Definitions.TextBox first = Lumyte.UI.TextEditing.UiEditorTextContext.Provide(provider, new Compose.Definitions.TextBox { Text = "first", Width = 100, Height = 30 });
+        Compose.Definitions.TextBox second = Lumyte.UI.TextEditing.UiEditorTextContext.Provide(provider, new Compose.Definitions.TextBox { Text = "second", Width = 100, Height = 30 });
         using var surface = new UiSurface(Lumyte.UI.CoreCompose.Panel()[first, second]);
         surface.SetViewport(new(200, 60));
         using UiDrawingScene2D drawing = surface.CreateDrawingScene();

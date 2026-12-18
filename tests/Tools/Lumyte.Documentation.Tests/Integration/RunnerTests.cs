@@ -16,7 +16,51 @@ public sealed partial class RunnerTests
         Assert.Empty(error);
         string[] ids = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(SampleProgramCatalog.Keys, ids);
-        Assert.Equal(191, ids.Length);
+        Assert.Contains("features/ui/styling.md#theme-and-style", ids);
+        Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/styling.md#theme-and-style"));
+        Assert.Equal(258, ids.Length);
+        Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/styling/scopes.md#precedence"));
+        Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/ui/styling/switching.md#switch-theme"));
+        Assert.Equal("signals", SampleProgramCatalog.PreviewKind("features/execution/README.md#buffer-return"));
+        Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/animation/player.md#player"));
+        foreach (string lesson in new[]
+        {
+            "keyframes", "hold", "timing", "path", "hermite", "rotation",
+            "remap", "blend", "sequence", "stagger", "reverse",
+        })
+        {
+            Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind($"features/animation/{lesson}.md#{lesson}"));
+        }
+
+        foreach (string lesson in new[]
+        {
+            "channels", "fill", "markers", "controls", "loop", "transitions",
+            "state-events",
+        })
+        {
+            Assert.Equal("signals", SampleProgramCatalog.PreviewKind($"features/animation/{lesson}.md#{lesson}"));
+        }
+
+        foreach (string drawing in new[]
+        {
+            "rect", "rounded-rect", "paint", "line", "strokes", "curves", "paths", "mesh",
+            "transform", "clip", "clip-path", "gradients", "layers",
+            "image", "mask", "distance-field", "content", "packets",
+            "text", "text-fonts", "text-wrap", "text-align", "text-spacing", "text-bounds",
+            "text-style", "text-run", "text-glyphs", "text-bidi", "text-features", "text-color", "text-selection",
+        })
+        {
+            Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind($"features/graphics/drawing2d/{drawing}.md#{drawing}"));
+        }
+
+        Assert.Contains("features/resources/settings.md#save", ids);
+        foreach (string id in new[] { "game/README.md#coin-run", "game/movement.md#move", "animation/easing.md#race" })
+        {
+            Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind("features/" + id));
+        }
+
+        Assert.Equal("signals", SampleProgramCatalog.PreviewKind("features/game/collection.md#hit"));
+        Assert.Equal("signals", SampleProgramCatalog.PreviewKind("features/game/worlds.md#pause"));
         foreach (string lesson in new[]
         {
             "tutorial.md#settings-tour", "tutorial/draft.md#settings-start", "tutorial/draft.md#settings-draft",
@@ -48,6 +92,20 @@ public sealed partial class RunnerTests
         foreach (string chart in new[] { "first-line", "gaps-and-order", "shared-dashboard" })
         {
             Assert.Contains("features/ui/charts/line-chart.md#" + chart, ids);
+        }
+
+        foreach (string chart in new[] { "try-line-chart", "axes-and-legend", "inspect-point" })
+        {
+            string id = "features/ui/components/line-chart.md#" + chart;
+            Assert.Contains(id, ids);
+            Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind(id));
+        }
+
+        foreach (string component in new[] { "scatter-chart", "chart-scale", "line-plot", "scatter-plot", "chart-legend" })
+        {
+            string id = $"features/ui/components/{component}.md#look-{component}";
+            Assert.Contains(id, ids);
+            Assert.Equal("drawing2d", SampleProgramCatalog.PreviewKind(id));
         }
 
         Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());

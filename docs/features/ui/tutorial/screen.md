@@ -15,9 +15,9 @@ using static Lumyte.UI.Compose;
 
 return UiPreview.WithText(font =>
     Stack(spacing: 6, with: [Padding.All(10)])[
-        Text(value: "設定", layoutProvider: font),
-        Text(value: "通知：オフ", layoutProvider: font),
-        Text(value: "通知音 65%", layoutProvider: font)
+        Text(value: "設定"),
+        Text(value: "通知：オフ"),
+        Text(value: "通知音 65%")
     ]);
 ```
 
@@ -39,7 +39,7 @@ if (example.Record().Count == 0) throw new InvalidOperationException("Missing in
 
 <!-- docs:answer -->
 
-通知音の `Text` の後に `Text(value: "音楽 30%", layoutProvider: font)` を追加します。親は一つのままです。
+通知音の `Text` の後に `Text(value: "音楽 30%")` を追加します。親は一つのままです。
 
 <!-- docs:end -->
 

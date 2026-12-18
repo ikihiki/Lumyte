@@ -1,28 +1,69 @@
 using Lumyte.Mathematics.Colors;
+using Lumyte.UI.Styling;
 
 namespace Lumyte.UI.TextEditing;
 
-/// <summary>Defines ime candidate style.</summary>
-/// <param name = "Background">The background.</param>
-/// <param name = "Foreground">The foreground.</param>
-/// <param name = "SelectedBackground">The selected background.</param>
-/// <param name = "SelectedForeground">The selected foreground.</param>
-/// <param name = "Padding">The padding.</param>
-/// <param name = "RowSpacing">The row spacing.</param>
-public sealed record ImeCandidateStyle(SRgba<float> Background, SRgba<float> Foreground, SRgba<float> SelectedBackground, SRgba<float> SelectedForeground, float Padding = 6, float RowSpacing = 2)
+/// <summary>Immutable theme-aware ImeCandidate appearance; null properties inherit.</summary>
+public sealed record ImeCandidateStyle : IUiComponentStyle<ImeCandidateStyle>
 {
-    /// <summary>Gets the unit straight sRGB Background color.</summary>
-    public SRgba<float> Background { get; init => field = UiColorPolicy.Unit(value, nameof(Background)); } = UiColorPolicy.Unit(Background, nameof(Background));
+    /// <summary>Gets the shared appearance identity.</summary>
+    public static ThemeKey<ImeCandidateStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local));
 
-    /// <summary>Gets the unit straight sRGB Foreground color.</summary>
-    public SRgba<float> Foreground { get; init => field = UiColorPolicy.Unit(value, nameof(Foreground)); } = UiColorPolicy.Unit(Foreground, nameof(Foreground));
+    /// <summary>Gets the optional Background override.</summary>
+    public SRgba<float>? Background { get; init => field = UiStyleValues.Color(value, nameof(Background)); }
 
-    /// <summary>Gets the unit straight sRGB SelectedBackground color.</summary>
-    public SRgba<float> SelectedBackground { get; init => field = UiColorPolicy.Unit(value, nameof(SelectedBackground)); } = UiColorPolicy.Unit(SelectedBackground, nameof(SelectedBackground));
+    /// <summary>Gets the optional Foreground override.</summary>
+    public SRgba<float>? Foreground { get; init => field = UiStyleValues.Color(value, nameof(Foreground)); }
 
-    /// <summary>Gets the unit straight sRGB SelectedForeground color.</summary>
-    public SRgba<float> SelectedForeground { get; init => field = UiColorPolicy.Unit(value, nameof(SelectedForeground)); } = UiColorPolicy.Unit(SelectedForeground, nameof(SelectedForeground));
+    /// <summary>Gets the optional SelectedBackground override.</summary>
+    public SRgba<float>? SelectedBackground { get; init => field = UiStyleValues.Color(value, nameof(SelectedBackground)); }
 
-    /// <summary>Gets the default.</summary>
-    public static ImeCandidateStyle Default { get; } = new(new(1, 1, 1, 1), new(0, 0, 0, 1), new(0.2f, 0.4f, 0.8f, 1), new(1, 1, 1, 1));
+    /// <summary>Gets the optional SelectedForeground override.</summary>
+    public SRgba<float>? SelectedForeground { get; init => field = UiStyleValues.Color(value, nameof(SelectedForeground)); }
+
+    /// <summary>Gets the optional Padding in logical units.</summary>
+    public float? Padding { get; init => field = UiStyleValues.Dimension(value, nameof(Padding)); }
+
+    /// <summary>Gets the optional RowSpacing in logical units.</summary>
+    public float? RowSpacing { get; init => field = UiStyleValues.Dimension(value, nameof(RowSpacing)); }
+
+    /// <summary>Gets the standard light appearance.</summary>
+    public static ImeCandidateStyle Default { get; } = CreateDefault(StandardThemes.Light);
+
+    /// <inheritdoc/>
+    public static ImeCandidateStyle CreateDefault(UiTheme theme)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        return new()
+        {
+            Background = theme.Colors.Surface,
+            Foreground = theme.Colors.OnSurface,
+            SelectedBackground = theme.Colors.Primary,
+            SelectedForeground = theme.Colors.OnPrimary,
+            Padding = 6,
+            RowSpacing = 2,
+        };
+    }
+
+    /// <inheritdoc/>
+    public ImeCandidateStyle Overlay(ImeCandidateStyle? local) => local is null ? this : this with
+    {
+        Background = local.Background ?? Background,
+        Foreground = local.Foreground ?? Foreground,
+        SelectedBackground = local.SelectedBackground ?? SelectedBackground,
+        SelectedForeground = local.SelectedForeground ?? SelectedForeground,
+        Padding = local.Padding ?? Padding,
+        RowSpacing = local.RowSpacing ?? RowSpacing,
+    };
+
+    /// <inheritdoc/>
+    public void Validate()
+    {
+        _ = UiStyleValues.Color(Background, nameof(Background));
+        _ = UiStyleValues.Color(Foreground, nameof(Foreground));
+        _ = UiStyleValues.Color(SelectedBackground, nameof(SelectedBackground));
+        _ = UiStyleValues.Color(SelectedForeground, nameof(SelectedForeground));
+        _ = UiStyleValues.Dimension(Padding, nameof(Padding));
+        _ = UiStyleValues.Dimension(RowSpacing, nameof(RowSpacing));
+    }
 }

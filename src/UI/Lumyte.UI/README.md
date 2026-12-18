@@ -12,7 +12,7 @@ using var surface = new UiSurface(Theme(StandardThemes.Dark)[
 ]);
 ```
 
-`Save` の実装はアプリが所有する。文字は明示的な `ITextLayoutProvider` を借用し、テーマはフォントや GPU 資源を所有しない。
+`Save` の実装はアプリが所有する。文字サービスはUIホストのDIから供給し、UI定義には渡さない。フォント設定は `UiTheme.Typography` に含め、局所変更は `Style(new UiStyle { Text = new() { FontSize = 18 } })[...]` で値だけを指定する。テーマはフォントや GPU 資源を所有しない。
 
 集約 factory は各モジュールの factory へ委譲し、同じ具体的な宣言型を返す。ラッパー Widget や別の入力対象は追加しない。型を直接参照する場合は所有モジュールの `Compose.Definitions` を使う。
 

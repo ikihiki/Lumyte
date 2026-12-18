@@ -20,6 +20,10 @@ public static partial class Compose
                 ClipToBounds = true;
             }
 
+            /// <summary>Gets or sets optional hover and keyboard point inspection.</summary>
+            [ComposeParameter]
+            public ChartInspection? Inspection { get; set; }
+
             /// <summary>Gets or sets optional wrapped series legend settings.</summary>
             [ComposeParameter]
             public ChartLegendOptions? Legend { get; set; }

@@ -1,5 +1,6 @@
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
+using Lumyte.UI.Styling;
 using ControlWidget = Lumyte.UI.Controls.Compose.Definitions.Switch;
 
 namespace Lumyte.UI.Controls;
@@ -7,6 +8,8 @@ namespace Lumyte.UI.Controls;
 /// <summary>Owns an independent accepted Switch value.</summary>
 public class SwitchElement : SelectionControlElement<ControlWidget>
 {
+    private readonly UiComponentStyleState<SwitchStyle> _appearance = new();
+
     /// <summary>Initializes a new instance of the <see cref="SwitchElement"/> class.</summary>
     /// <param name="widget">The initial passive declaration.</param>
     protected internal SwitchElement(ControlWidget widget)
@@ -25,30 +28,40 @@ public class SwitchElement : SelectionControlElement<ControlWidget>
     protected override WidgetChildren BackgroundSlot => Widget.BackgroundChildren;
 
     /// <inheritdoc/>
-    protected override float MarkSize => Widget.MarkSize;
+    protected override float MarkSize => LayoutAppearance.MarkSize!.Value;
 
     /// <inheritdoc/>
-    protected override float Gap => Widget.Gap;
+    protected override float Gap => LayoutAppearance.Gap!.Value;
 
     /// <inheritdoc/>
-    protected override SRgba<float> Foreground => Widget.Foreground;
+    protected override SRgba<float> Foreground => IsEffectivelyEnabled ? _appearance.Value.Foreground!.Value : _appearance.Value.DisabledForeground!.Value;
 
     /// <inheritdoc/>
-    protected override SRgba<float> Background => Widget.TrackColor;
+    protected override SRgba<float> Background => UiStyleValues.StateColor((CheckedValue == true ? _appearance.Value.SelectedTrackColor : _appearance.Value.TrackColor)!.Value, _appearance.Value.DisabledTrackColor, _appearance.Value.PressedTrackColor, _appearance.Value.HoverTrackColor, IsEffectivelyEnabled, IsPressed, IsPointerOver);
+
+    /// <inheritdoc/>
+    protected override float CornerRadius => _appearance.Value.CornerRadius!.Value;
 
     /// <inheritdoc/>
     protected override bool? CheckedValue => IsOn;
 
+    private SwitchStyle LayoutAppearance => UiComponentStyleState<SwitchStyle>.Resolve(
+        ReadContext(UiThemeContext.Theme, StandardThemes.Light),
+        ReadContext(UiStyleContext.Style, UiStyle.Empty, static (parent, local) => parent.Overlay(local)),
+        Widget.Style);
+
     /// <inheritdoc/>
     protected override Action? PrepareUpdate(ControlWidget next, UiElementUpdateContext context)
     {
-        if (ReferenceEquals(next, Widget))
+        Action? appearance = _appearance.Prepare(context, next.Style, InvalidateAppearance);
+        if (ReferenceEquals(next, Widget) || (appearance is not null && next.IsOn == Widget.IsOn))
         {
-            return null;
+            return appearance;
         }
 
         return () =>
         {
+            appearance?.Invoke();
             IsOn = next.IsOn;
             InvalidateDrawing();
         };
@@ -63,14 +76,14 @@ public class SwitchElement : SelectionControlElement<ControlWidget>
     /// <inheritdoc/>
     protected override void OnRecord(DrawingCanvas2D canvas)
     {
-        float size = Math.Min(Widget.MarkSize, Math.Min(ContentSize.X, ContentSize.Y));
+        float size = Math.Min(MarkSize, Math.Min(ContentSize.X, ContentSize.Y));
         if (size <= 0)
         {
             return;
         }
 
-        canvas.FillRect(new(0, size * 0.25f, size, size * 0.5f), Widget.TrackColor);
-        canvas.FillRect(new(IsOn ? size * 0.5f : 0, size * 0.15f, size * 0.5f, size * 0.7f), Widget.Foreground);
+        canvas.FillRoundedRect(new(0, size * 0.25f, size, size * 0.5f), CornerRadius, Background);
+        canvas.FillRoundedRect(new(IsOn ? size * 0.5f : 0, size * 0.15f, size * 0.5f, size * 0.7f), CornerRadius, Foreground);
     }
 
     private void Commit(bool value)
@@ -84,5 +97,11 @@ public class SwitchElement : SelectionControlElement<ControlWidget>
         InvalidateDrawing();
         Action<bool>? callback = Widget.OnChanged;
         callback?.Invoke(value);
+    }
+
+    private void InvalidateAppearance()
+    {
+        InvalidateLayout();
+        InvalidateDrawing();
     }
 }

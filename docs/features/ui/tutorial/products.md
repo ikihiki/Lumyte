@@ -31,9 +31,9 @@ return UiPreview.WithText(font =>
 {
     Widget Row(string name, string price, string stock) =>
         Stack(orientation: UiOrientation.Horizontal, height: 28)[
-            Text(value: name, width: 128, layoutProvider: font),
-            Text(value: price, width: 88, layoutProvider: font),
-            Text(value: stock, width: 72, layoutProvider: font)];
+            Text(value: name, width: 128),
+            Text(value: price, width: 88),
+            Text(value: stock, width: 72)];
 
     return Stack(spacing: 6, with: [Padding.All(16)])[
         Row("商品名", "価格", "在庫"),
@@ -87,7 +87,7 @@ return UiPreview.WithText(font =>
             Button.Background()[Rectangle(fill: enabled.Value
                 ? new SRgba<float>(0.03f, 0.45f, 0.40f, 1)
                 : new SRgba<float>(0.14f, 0.23f, 0.32f, 1))],
-            Text(value: label, layoutProvider: font, with: [Align.Center()])];
+            Text(value: label, with: [Align.Center()])];
 
     var matches = products
         .Where(p => !inStock.Value || p.Stock > 0)
@@ -97,10 +97,10 @@ return UiPreview.WithText(font =>
     return Stack(spacing: 12, with: [Padding.All(8)])[
         Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
             Filter("在庫のみ", inStock), Filter("「ペン」", pensOnly),
-            Text(value: $"{rows.Length} 件", layoutProvider: font)],
+            Text(value: $"{rows.Length} 件")],
         Stack(spacing: 4)[rows.Select(p =>
             Text(value: $"{p.Name}　{p.Price} 円　在庫 {p.Stock} 点",
-                height: 28, layoutProvider: font)).ToArray()]
+                height: 28)).ToArray()]
     ];
 });
 ```
@@ -160,7 +160,7 @@ return UiPreview.WithText(font =>
             Button.Background()[Rectangle(fill: active
                 ? new SRgba<float>(0.03f, 0.45f, 0.40f, 1)
                 : new SRgba<float>(0.14f, 0.23f, 0.32f, 1))],
-            Text(value: label, layoutProvider: font, with: [Align.Center()])];
+            Text(value: label, with: [Align.Center()])];
 
     var rows = cheapestFirst.Value ? products.OrderBy(p => p.Price).ToArray() : products;
     var selected = rows.FirstOrDefault(p => p.Id == selectedId.Value);
@@ -168,7 +168,7 @@ return UiPreview.WithText(font =>
     return Stack(spacing: 4, with: [Padding.All(8)])[
         Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
             Text(value: selected.Id is null ? "商品を選んでください" : $"選択：{selected.Name}",
-                width: 200, layoutProvider: font),
+                width: 200),
             Choice("sort", "安い順", cheapestFirst.Value,
                 () => cheapestFirst.Value = !cheapestFirst.Value)],
         Stack(height: 92, spacing: 4)[rows.Select(p =>
@@ -246,7 +246,7 @@ return UiPreview.WithText(font =>
             Button.Background()[Rectangle(fill: active
                 ? new SRgba<float>(0.03f, 0.45f, 0.40f, 1)
                 : new SRgba<float>(0.14f, 0.23f, 0.32f, 1))],
-            Text(value: label, layoutProvider: font, with: [Align.Center()])];
+            Text(value: label, with: [Align.Center()])];
 
     var matches = products
         .Where(p => !inStock.Value || p.Stock > 0)
@@ -257,17 +257,17 @@ return UiPreview.WithText(font =>
     if (showDetail.Value && selected.Id is not null)
     {
         return Stack(spacing: 8, with: [Padding.All(12)])[
-            Text(value: $"{selected.Name}（{selected.Id}）", height: 24, layoutProvider: font),
-            Text(value: $"価格：{selected.Price} 円", height: 24, layoutProvider: font),
-            Text(value: $"在庫：{selected.Stock} 点", height: 24, layoutProvider: font),
+            Text(value: $"{selected.Name}（{selected.Id}）", height: 24),
+            Text(value: $"価格：{selected.Price} 円", height: 24),
+            Text(value: $"在庫：{selected.Stock} 点", height: 24),
             Choice("back", "一覧に戻る", false, () => showDetail.Value = false, 128)
         ];
     }
 
     Widget footer = selected.Id is null
-        ? Text(value: $"{rows.Length} 件　商品を選んでください", layoutProvider: font)
+        ? Text(value: $"{rows.Length} 件　商品を選んでください")
         : Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
-            Text(value: $"{rows.Length} 件　{selected.Name}", width: 200, layoutProvider: font),
+            Text(value: $"{rows.Length} 件　{selected.Name}", width: 200),
             Choice("detail", "詳細へ", false, () => showDetail.Value = true)];
 
     return Stack(spacing: 4, with: [Padding.All(8)])[

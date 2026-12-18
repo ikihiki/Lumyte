@@ -32,6 +32,22 @@ if (example.Record().Count == 0)
 
 `value` で上のバーの長さを変えます。
 
+## テーマ・スタイルのリファレンス
+
+`ProgressBarStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `Foreground` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `Background` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `CornerRadius` | `float?`、有限・0以上 | `0` |
+
+Track／Fillスロットを明示した部分は標準描画を置き換えます。Valueはテーマでは変更しません。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |
@@ -70,12 +86,12 @@ var count = Signal.Create(1);
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: $"完了 {count.Value} / 4", layoutProvider: font),
+        Text(value: $"完了 {count.Value} / 4"),
         ProgressBar(value: count.Value / 4d, width: 240, height: 12),
         Button(width: 128, height: 40, automationName: "次の項目",
             onClick: () => count.Value = (count.Value + 1) % 5)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.10f, 0.36f, 0.65f, 1))],
-            Text(value: "次の項目", layoutProvider: font, with: [Align.Center()])
+            Text(value: "次の項目", with: [Align.Center()])
         ]
     ]);
 ```

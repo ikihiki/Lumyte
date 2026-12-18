@@ -22,7 +22,7 @@ public sealed partial class AutoPaletteAdmissionTests
         Assert.Equal(cornflower, binding.ClearColor);
         var options = new UiApplicationOptions { Background = SRgba<float>.White };
         Assert.Equal(new SRgba<float>(1, 1, 1, 1), options.Background);
-        var style = new ImeCandidateStyle(SRgba<float>.White, SRgba<float>.Black, SRgba<float>.Blue, SRgba<float>.White);
+        var style = new ImeCandidateStyle { Background = SRgba<float>.White, Foreground = SRgba<float>.Black, SelectedBackground = SRgba<float>.Blue, SelectedForeground = SRgba<float>.White };
         Assert.Equal(SRgba<float>.Blue, style.SelectedBackground);
         Assert.Equal(SRgba<float>.Black, style.Foreground);
         var raw = new SRgba<float>(2, 0, 0, 1);

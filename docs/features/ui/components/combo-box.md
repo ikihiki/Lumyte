@@ -20,6 +20,23 @@
 
 `onSelectionChanged` をモデルに戻し、`selectedKey` に同じキーを渡します。
 
+## テーマ・スタイルのリファレンス
+
+`ComboBoxStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `Background` | `SRgba<float>?`、各成分0〜1 | `Colors.Surface` |
+| `HoverBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `DisabledBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `CornerRadius` | `float?`、有限・0以上 | `4` |
+
+閉じた選択表示の背景に適用します。候補項目の局所設定は `itemStyle: CollectionItemStyle` です。selectedItemTemplate／emptyTemplateはその上に描画されます。候補の別Surfaceへはpopup hostがTheme／Styleを供給する必要があります。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

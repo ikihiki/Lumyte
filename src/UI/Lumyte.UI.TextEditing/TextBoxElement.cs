@@ -1,20 +1,24 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
-using Lumyte.Mathematics.Colors;
 using Lumyte.TextEditing;
+using Lumyte.UI.Styling;
 
 namespace Lumyte.UI.TextEditing;
 
 /// <summary>Owns editing, selection, composition, layout and scrolling across declaration rebuilds.</summary>
 public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocumentNavigator
 {
+    private readonly UiComponentStyleState<TextBoxStyle> _appearance = new();
+    private Lumyte.UI.Styling.TextStyle? _textStyle;
+    private IUiTextLayoutProvider? _font;
     private TextDocument? _document;
     private string? _lastDeclaredText;
     private bool _textPending = true;
     private ulong _sourceRevision;
     private TextDocument? _layoutDocument;
     private IUiTextLayoutProvider? _layoutProvider;
+    private Lumyte.UI.Styling.TextStyle? _layoutStyle;
     private UiTextLayout? _layout;
     private ulong _layoutRevision = ulong.MaxValue;
     private float _layoutWidth = float.NaN;
@@ -27,6 +31,19 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
         : base(widget)
     {
     }
+
+    /// <summary>Gets the effective theme typography and inherited local overrides.</summary>
+    public Lumyte.UI.Styling.TextStyle TextStyle
+    {
+        get
+        {
+            Lumyte.UI.Styling.UiTheme theme = ReadContext(Lumyte.UI.Styling.UiThemeContext.Theme, Lumyte.UI.Styling.StandardThemes.Light);
+            return (Lumyte.UI.Styling.ThemeTypography.Default.Body with { Foreground = theme.Colors.OnSurface }).Overlay(theme.Typography.Body).Overlay(ReadContext(Lumyte.UI.Styling.UiStyleContext.Style, Lumyte.UI.Styling.UiStyle.Empty, static (parent, local) => parent.Overlay(local)).Text);
+        }
+    }
+
+    /// <summary>Gets the inherited borrowed text service adopted by this element.</summary>
+    public IUiTextLayoutProvider? Font => ReadContext(UiEditorTextContext.Font, null);
 
     /// <summary>Gets the implementation-owned editing document for low-level text integration.</summary>
     public TextDocument Document
@@ -86,12 +103,12 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     /// <returns>The operation result.</returns>
     public TextSelection Navigate(TextDocumentSnapshot document, TextNavigation direction, bool extend)
     {
-        if (Widget.LayoutProvider is null)
+        if (Font is null)
         {
             return document.Selection;
         }
 
-        UiTextLayout layout = Widget.LayoutProvider.CreateLayout(document, float.PositiveInfinity);
+        UiTextLayout layout = Font.CreateLayout(document, float.PositiveInfinity, TextStyle);
         var current = new UiTextCaret(document.Selection.Active, document.Selection.ActiveAffinity);
         UiTextCaret next = direction switch
         {
@@ -190,17 +207,44 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     }
 
     /// <inheritdoc/>
+    protected override Action? PrepareUpdate(Compose.Definitions.TextBox next, UiElementUpdateContext context)
+    {
+        Action? appearance = _appearance.Prepare(context, next.Style, InvalidateAppearance);
+        IUiTextLayoutProvider? font = context.ReadContext(UiEditorTextContext.Font, null);
+        Lumyte.UI.Styling.UiTheme theme = context.ReadContext(Lumyte.UI.Styling.UiThemeContext.Theme, Lumyte.UI.Styling.StandardThemes.Light);
+        Lumyte.UI.Styling.TextStyle style = (Lumyte.UI.Styling.ThemeTypography.Default.Body with { Foreground = theme.Colors.OnSurface }).Overlay(theme.Typography.Body).Overlay(context.ReadContext(Lumyte.UI.Styling.UiStyleContext.Style, Lumyte.UI.Styling.UiStyle.Empty, static (parent, local) => parent.Overlay(local)).Text);
+        if (ReferenceEquals(_font, font) && _textStyle == style)
+        {
+            return appearance;
+        }
+
+        if (!ReferenceEquals(_font, font))
+        {
+            context.CancelInput();
+        }
+
+        return () =>
+        {
+            appearance?.Invoke();
+            _font = font;
+            _textStyle = style;
+            InvalidateLayout();
+            InvalidateDrawing();
+        };
+    }
+
+    /// <inheritdoc/>
     protected override bool HostServicesChanged(Lumyte.UI.Widget previous, Lumyte.UI.Widget next)
     {
         var before = (Compose.Definitions.TextBox)previous;
         var after = (Compose.Definitions.TextBox)next;
-        return before.IsReadOnly != after.IsReadOnly || !ReferenceEquals(before.LayoutProvider, after.LayoutProvider);
+        return before.IsReadOnly != after.IsReadOnly;
     }
 
     /// <inheritdoc/>
     protected override void ValidateRetainedDrawing()
     {
-        if (_layoutRevision != Document.CaptureSnapshot().Revision || !ReferenceEquals(Widget.LayoutProvider, _layoutProvider)
+        if (_layoutRevision != Document.CaptureSnapshot().Revision || (!ReferenceEquals(Font, _layoutProvider) || _layoutStyle != TextStyle)
             || _textPending || _lastDeclaredText != DeclaredText)
         {
             InvalidateLayout();
@@ -311,7 +355,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
         int length = Math.Abs(snapshot.Selection.Active - snapshot.Selection.Anchor);
         foreach (Rect2D rect in _layout.GetRangeBounds(new(start, length)))
         {
-            canvas.FillRect(rect, new SRgba<float>(0.65f, 0.8f, 1, 1));
+            canvas.FillRect(rect, _appearance.Value.SelectionBackground!.Value);
         }
 
         if (snapshot.Composition is { } preedit)
@@ -320,7 +364,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             {
                 foreach (Rect2D rect in _layout.GetRangeBounds(selected.Range))
                 {
-                    canvas.FillRect(rect, new SRgba<float>(0.65f, 0.8f, 1, 1));
+                    canvas.FillRect(rect, _appearance.Value.SelectionBackground!.Value);
                 }
             }
         }
@@ -344,12 +388,12 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
                         float right = MathF.Min(rect.X + rect.Width, _offset + ContentSize.X);
                         for (float x = MathF.Max(rect.X, _offset); x < right; x += 4)
                         {
-                            canvas.FillRect(new(x, y, MathF.Min(2, right - x), height), new SRgba<float>(0, 0, 0, 1));
+                            canvas.FillRect(new(x, y, MathF.Min(2, right - x), height), _appearance.Value.CompositionUnderlineColor!.Value);
                         }
                     }
                     else
                     {
-                        canvas.FillRect(new(rect.X, y, rect.Width, height), new SRgba<float>(0, 0, 0, 1));
+                        canvas.FillRect(new(rect.X, y, rect.Width, height), _appearance.Value.CompositionUnderlineColor!.Value);
                     }
                 }
             }
@@ -357,14 +401,14 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
 
         if (_focused)
         {
-            canvas.FillRect(_layout.GetCaretBounds(new(snapshot.Selection.Active, snapshot.Selection.ActiveAffinity)), new SRgba<float>(0, 0, 0, 1));
+            canvas.FillRect(_layout.GetCaretBounds(new(snapshot.Selection.Active, snapshot.Selection.ActiveAffinity)), _appearance.Value.CaretColor!.Value);
         }
     }
 
     private Vector2 LayoutEditor(UiBoxConstraints constraints)
     {
         SynchronizeText();
-        if (Document is null || Widget.LayoutProvider is null)
+        if (Document is null || Font is null)
         {
             if (_layout is not null)
             {
@@ -372,24 +416,26 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
                 InvalidateDrawing();
             }
 
-            _layoutProvider = Widget.LayoutProvider;
+            _layoutProvider = Font;
+            _layoutStyle = TextStyle;
             _layoutRevision = Document?.CaptureSnapshot().Revision ?? 0;
             return constraints.Constrain(Vector2.Zero);
         }
 
         TextDocumentSnapshot snapshot = Document.CaptureSnapshot();
         float width = constraints.MaxWidth;
-        if (_layout is null || _layoutRevision != snapshot.Revision || _layoutWidth != width || !ReferenceEquals(Document, _layoutDocument) || !ReferenceEquals(Widget.LayoutProvider, _layoutProvider))
+        if (_layout is null || _layoutRevision != snapshot.Revision || _layoutWidth != width || !ReferenceEquals(Document, _layoutDocument) || (!ReferenceEquals(Font, _layoutProvider) || _layoutStyle != TextStyle))
         {
             // A single-line editor shapes without wrapping; its viewport clips the overflow.
-            _layout = Widget.LayoutProvider.CreateLayout(snapshot, float.PositiveInfinity);
+            _layout = Font.CreateLayout(snapshot, float.PositiveInfinity, TextStyle);
             if (_layout.DocumentRevision != snapshot.Revision)
             {
                 throw new InvalidOperationException("The text layout does not match the document revision.");
             }
 
             _layoutDocument = Document;
-            _layoutProvider = Widget.LayoutProvider;
+            _layoutProvider = Font;
+            _layoutStyle = TextStyle;
             _layoutRevision = snapshot.Revision;
             _layoutWidth = width;
             InvalidateDrawing();
@@ -415,5 +461,11 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
         }
 
         return size;
+    }
+
+    private void InvalidateAppearance()
+    {
+        InvalidateLayout();
+        InvalidateDrawing();
     }
 }

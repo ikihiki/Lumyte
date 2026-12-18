@@ -10,7 +10,7 @@
 
 ## 基本の使い方
 
-`TextBox(text: initial, layoutProvider: editor, onTextChanged: SaveEdit)` に編集用レイアウトと入力セッションを用意します。Windows の IME を使う例はローカル実行です。
+`TextBox(text: initial, onTextChanged: SaveEdit)` の文字サービスと入力セッションはホストが供給します。Windows の IME を使う例はローカル実行です。
 
 [実装と検証手順](../text-editing.md)。
 
@@ -22,13 +22,28 @@
 
 確定したテキストと `onCompositionChanged` による変換中の表示を分けて管理します。
 
+## テーマ・スタイルのリファレンス
+
+`TextBoxStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `SelectionBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.35` |
+| `CaretColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` |
+| `CompositionUnderlineColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` |
+
+NumericBoxも同じTextBoxStyle.ThemeKeyとstyle引数を使います。文字色・フォントはTypographyとUiStyle.Text、背景の構造はBackgroundスロットで指定します。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |
 | --- | --- | --- |
 | `text` | 空文字 | 初期文字列 |
 | `isReadOnly` | false | 読み取り専用 |
-| `layoutProvider` | null | 編集用の文字配置サービス |
 
 ## キーボードとアクセシビリティ
 

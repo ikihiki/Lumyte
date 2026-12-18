@@ -14,9 +14,9 @@ using static Lumyte.UI.Compose;
 
 return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: "設定", layoutProvider: font),
+        Text(value: "設定"),
         Separator(width: 240, color: new SRgba<float>(0.4f, 0.55f, 0.7f, 1)),
-        Text(value: "通知", layoutProvider: font)
+        Text(value: "通知")
     ]);
 ```
 
@@ -41,6 +41,14 @@ if (example.Record().Count == 0)
 ## 状態とイベント
 
 縦に区切るときは `orientation` を Vertical にして高さを指定します。
+
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：専用ThemeKeyなし。
+- **継承と適用範囲**：テーマの `Outline` は自動参照しません。
+- **個別指定・制限**：`color` と `thickness` を直接指定します。共通の枠色を使う場合は `theme.Colors.Outline` を明示的に渡します。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
 
 ## 主なプロパティ
 

@@ -27,10 +27,10 @@ return UiPreview.WithLabels((light, dark) =>
     DataGrid<string>(items: new[] { "ノート", "鉛筆" }, keySelector: item => item,
         columns: columns, selectedKey: "ノート", width: 272, height: 120, with: [Align.Center()])[
         DataGridFactory<string>().Header()[
-            (column, _) => Text(value: column.Name, layoutProvider: dark)],
+            (column, _) => Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: column.Name))],
         DataGridFactory<string>().Cell()[
-            (cell, table) => Text(value: (cell.ColumnIndex == 0 && cell.RowKey == table.SelectedKey ? "> " : "")
-                + Cell(cell.Row, cell.Column.Key), layoutProvider: dark)]
+            (cell, table) => Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: (cell.ColumnIndex == 0 && cell.RowKey == table.SelectedKey ? "> " : "")
+                + Cell(cell.Row, cell.Column.Key)))]
     ]);
 ```
 
@@ -45,6 +45,23 @@ if (example.Record().Count == 0)
 ## Playground
 
 `headerHeight` で見出し行の高さを変えられます。
+
+## テーマ・スタイルのリファレンス
+
+`DataGridStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `HeaderBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `CellBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.Surface` |
+| `SelectedBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.2` |
+| `DisabledBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+
+ヘッダーとセルの標準背景へ適用します。利用者テンプレートはその上に描画され、独自の不透明背景があれば標準背景を覆います。列幅・行高・ソートはテーマとは独立です。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
 
 ## 主なプロパティ
 
@@ -98,9 +115,9 @@ return UiPreview.WithText(font =>
         columns: columns, height: 144, selectedKey: selected.Value,
         onSelectionChanged: key => selected.Value = key)[
         DataGridFactory<string>().Header()[
-            (column, _) => Text(value: column.Name, layoutProvider: font)],
+            (column, _) => Text(value: column.Name)],
         DataGridFactory<string>().Cell()[
-            (cell, _) => Text(value: Cell(cell.Row, cell.Column.Key), layoutProvider: font)]
+            (cell, _) => Text(value: Cell(cell.Row, cell.Column.Key))]
     ]);
 ```
 

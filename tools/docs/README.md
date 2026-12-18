@@ -17,13 +17,15 @@ Nativeのテスト後にWasmを再生成する場合も、依存プロジェク�
 
 ## 対話実行
 
-`kind=drawing2d`（WebGPU）と `kind=signals`（テキストと操作ボタン）の明示ブロックに実行ボタンを追加する。
+`kind=drawing2d`（通常はWebGPU）と `kind=signals`（テキストと操作ボタン）の明示ブロックに実行ボタンを追加する。
 ページ内のプレビューは1つの.NET Wasmランタイムを共有する。別画面と専用アプリはそれぞれ単独で起動する。
-例ごとにiframeとC#の状態を分離する。描画例はGPUデバイスとRenderer2Dを共有するが、canvas、描画先、入力は共有しない。
-描画操作はページ単位で順番に実行し、最後の描画例の停止時にデバイスも解放する。
+各例に独立した C# の状態を持たせる。タッチ対応ブラウザーでは Playground と同じページ内で起動し、Shadow DOM で見本の HTML とスタイルを分離する。タッチ非対応ブラウザーでは従来の iframe を使う。WebGPUの描画例はGPUデバイスとRenderer2Dを共有するが、canvas、描画先、入力は共有しない。
+描画操作はページ単位で順番に実行し、最後のWebGPUの描画例の停止時にデバイスも解放する。
 Browser hostはSource Generatorが生成したfactoryを直接呼び、反射で探索しない。
 
-描画プレビューの入力と状態はC#で処理し、Lumyte Renderer2D／WebGPUでsRGBターゲットへ描画する。
+モバイルブラウザーでのメモリ確保を抑えるため、ドキュメントの Browser ビルドでは Wasm の線形メモリ上限を既定で 256 MiB とする。
+
+描画プレビューの入力と状態はC#で処理し、通常はLumyte Renderer2D／WebGPUでsRGBターゲットへ描画する。
 Browser hostはGPUCanvasContextからsurface／swapchainを作り、取得したCanvas textureへGPU描画パスで提示する。
 Renderer2DのsRGBターゲットはGPU上で保持し、表示パスで一度だけsRGBへencodeする。
 CPU readback・GetPixels・ImageData・Canvas2Dへの転送は行わない。
@@ -43,6 +45,12 @@ npm ci --ignore-scripts --prefix tools/docs/browser-tests
 node tools/docs/deploy/validate.mjs artifacts/documentation-site
 xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site --capture-previews
 ```
+
+CIでは、Native の CPU・統合テストをサイト生成・Browser 検証と別ジョブで並列実行する。
+共有する依存プロジェクトの出力を Native／Browser が上書きしないよう、別ワークスペースを使う。
+Native テストは `dotnet build tools/docs/Documentation.Tests.slnx -c Release` で両方を一括ビルドし、
+各プロジェクトを `dotnet test -c Release --no-build --no-restore` で実行する。
+テストを省略する設定ではなく、公開は両ジョブの成功後だけ行う。新しいコミットが来た場合は古い CI をキャンセルする。
 
 Nodeはここではブラウザー検証とCloudflare配信のために使い、サイトを生成しない。
 Browser検証はChromeと既存のsoftware WebGPU設定を使い、CSPを有効にした状態で、
@@ -78,11 +86,20 @@ Browser検証ではSignalsと2Dの各C#ブロックのDOM textContentを正本�
 これはブラウザー内C#エディターではなく、Markdownを正本とする既存のコンパイル済み実行例を表示するUI。
 JavaScript無効時は、通常のコードブロックと説明をそのまま読める。
 プレビューが表示領域の200px以内に入ると、空き時間にランタイムだけを先読みする。
-通信節約モード、低速回線、非表示タブ、WebGPU非対応で描画例しかないページでは先読みしない。
-例の作成とGPUの初期化は「実行」まで行わない。コードの開閉でもiframeや実行中の状態を作り直さない。
+タッチ端末、通信節約モード、低速回線、非表示タブ、WebGPU非対応で描画例しかないページでは先読みしない。
+例の作成とGPUの初期化は「実行」まで行わない。コードの開閉でも見本や実行中の状態を作り直さない。
 
-カードの「リセット」はiframeを残したままその例だけ作り直す。
-「停止」は子から終了応答を受けてからiframeを取り除く。ページ離脱時も解放する（戻る・進むキャッシュへの退避を除く）。
+カードの「リセット」は表示領域を残したままその例だけ作り直す。
+「停止」は見本の終了処理を待ってから表示領域を取り除く。ページ離脱時も解放する（戻る・進むキャッシュへの退避を除く）。
+
+### 2D 描画の Playground
+
+[線の太さ・線端・接合](../../docs/features/graphics/drawing2d/strokes.md)を最小の雛形にする。UI の属性を参照する部品見本とは異なり、描画は最初の `kind=drawing2d` の C# に書いた変数から編集欄を作る。任意の C# をブラウザーでコンパイルしない。
+
+1. `docs/features/graphics/drawing2d/<slug>.md` に `## Playground` と操作説明を 1 段落、その下に独立した実行例と `lumyte:verify` を書く。このディレクトリは共有 props から登録される。`shapes.md` は独立した入力の教材として別に登録し、実行例のない `text-quality.md` は除外する。Playground から実行例までに別の見出しを挟まない。掲載した C# は JavaScript が利用できない場合にも読めるように残し、初期化に成功した場合は同じ位置に編集欄と同期するコードだけを表示する。
+2. using の後は編集する初期値を 1 変数ずつ型付きで宣言する。対応するのは `int`、`float`、`bool`、`string`、`SRgba<float>` と `Lumyte.Graphics.Drawing2D` / `Lumyte.Graphics.Text.Parley` の列挙型。初期値は単独で評価できるリテラル、列挙値、色の生成式を使う。日本語名と数値の範囲は `Assets/playground.js` の `hints` と `limits` に足す。
+3. 初期化が必要な場合、最後の編集用変数の後に `var` で始まる準備処理を置く。フォントを用意して `dispose:`、または画像を用意して `texture:` を渡した見本では、この部分は「プレビュー全体」にのみ入る。画像を使う例の CPU 検証は `example.Texture.Pixels` と入力状態、GPU 上の描画結果は Chrome 検証で確認する。次に `void Draw(Canvas2D canvas)` の本体を書き、操作回数など描画に不要な変数は関数の後に宣言する。最後は `return new DrawingExample2D(record: Draw, ...)` で終える。`ControlsGenerator.Drawing.cs` が編集値と C# の変数を接続し、「描画のみ」には宣言と関数の中身、「プレビュー全体」には実行例全体を出力する。入力で値を変える場合も同じ変数を使う。
+4. `SiteNavigation` の該当グループ、基本図形か文字システムの目次、サンプル一覧から案内する。`Assets/drawing-terms.js` に命令名と利用目的の両方を入れ、目次の絞り込みと検索で共用する。`drawing-guides.mjs` に変更する変数と期待する C# リテラルを追加する。`--capture-previews` で得た `controls.json` の最初の画像を一覧・編集欄で共有する。画面の操作、コードの更新、リセット前後の一致と WebGPU なしでの編集を検査する。変更後のコピー用コードは `artifacts/documentation-browser-tests/drawing-sources.json` で確認できる。
 
 ### 部品の Playground
 
@@ -155,6 +172,7 @@ dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.In
 dotnet publish samples/Lumyte.Documentation.Runner -c Release -m:1 -p:LumyteSamplePlatform=Browser
 ```
 
+`browser-tests/touch-previews.mjs` ではタッチ入力を送り、実行ボタン・部品の見本・Playground の画像・数値編集から、ページの再読み込みや iframe の追加なしで起動できることを確認する。
 Browser検証はnavigator.gpuを利用できないiframeで5つのSignalシナリオを実行し、本文コードの原文一致も検査する。
 型・メンバーの詳細はsrc/Core/Lumyte.SignalsのXMLコメントとREADMEに残し、利用者向けの文章を生成器の説明で埋めない。
 
@@ -162,7 +180,7 @@ Browser検証はnavigator.gpuを利用できないiframeで5つのSignalシナ�
 
 Documentationの.NETテストはtests/Tools/Lumyte.Documentation.TestsのCPUと統合の2プロジェクトで実行する。
 サンプル用csprojはLumyte.Documentation.Runnerだけにする。Native／Browser／Aot／検証用Helper・Probeを構成プロパティで選び、入力文書と生成catalogを共有する。
-Wasmも単一publishで作り、各ページが同じ_frameworkを使う。プレビューはiframeで状態を分離する。
+Wasmも単一publishで作り、各ページが同じ_frameworkを使う。各プレビューの処理は `drawing2d/preview.js` または `signals/preview.js` にまとめ、別画面・iframe・ページ内で共用する。
 
 ## 利用者向けページの書き方
 
@@ -200,9 +218,11 @@ CPUの検証は `dotnet run --project samples/Lumyte.Documentation.Runner -- --i
 - `/development/`と`/design/`：開発手順と設計記録への入口。詳細文書はコミット固定のGitHubへ案内する。
 
 分類名・順序・各ページの区分は`SiteNavigation`で定義する。
-UIの目次は `SiteNavigation._uiSections` にページ、目的、読む順を記載し、未分類のページも末尾に表示する。ほかの機能では「概要・基本」「機能・使い方」「実行環境・連携」を分ける。
+UI は `SiteNavigation._uiSections`、それ以外の機能は `_guideSections` にページ、目的、読む順を記載する。未分類のページも各目次の末尾に表示する。
+機能名以外の言葉でも探せるよう、`Assets/search-worker.js` の `guideTerms` に利用目的を追加する。該当する検索語で最初のリンクが正しいページを指すことを `browser-tests/verify.mjs` で確認する。
 未知の機能フォルダーも末尾に自動掲載し、文書追加だけで目次から漏れないようにする。
-Signalsへ統合済みの旧入門ページは目次に重複掲載しないが、既存リンクからは引き続き読める。
+Signalsへ統合済みの旧入門ページは目次や検索結果に重複掲載しないが、既存リンクからは引き続き読める。
+公開前のブラウザーテストは `browser-tests/guide-links.mjs` で生成済みの本文リンク・見出し、GitHub を指す相対リンクのリポジトリ内のパス、実行例のあるページとサンプル一覧の対応を検査する。リポジトリのルートから実行する。
 
 旧`/features/`のURLは、サイト生成後に静的な移転案内を作る。
 同一originの外部スクリプトで新URLへ移動し、クエリーとアンカーを引き継ぐ。
@@ -222,6 +242,19 @@ URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作
 4. 追加したMarkdownをRunnerのNative.targets、Browser.targets、テストの共通propsに登録する。ローカル専用の宣言や通常の実行例が同居する場合、Browser.targetsでは `LumyteDocumentationPreviewsOnly="true"` にしてカードだけをコンパイルする。Aot／Probe／Helperにはカードを含めない。
 5. 専用画面が必要な例はRunnerの `wwwroot/<分野>/<例>/index.html` へMarkdownの相対リンクを張る。サイトでは `/interactive/` 配下に解決する。音声開始のように利用者の操作が必要なら明記する。
 6. [サンプル一覧](../../docs/samples.md)から案内し、Runnerの `--list` と `--verify`、生成サイトの操作結果を確認する。実行IDはソースのパスとマーカーの組で、プレビューの種類は生成カタログで決まる。既存のSignals・2D・チャートの単独URLは `kind` がなくても開ける。
+
+### 時間で動く 2D の例
+
+[コインラン](../../docs/features/game/README.md)のように、`DrawingExample2D` の `advance` に方向と経過秒数を受け取る更新処理を渡し、`playing` で次のフレームが必要かを返す。停止中は描画を続けず、ポインターやキーの入力で再開する。描画処理 `record` 自体では時間を進めない。
+操作の結果は `caption` で表示し、`lumyte:verify` では経過秒数を明示して再現する。キーボード操作、実際の画素、再生後の状態は `browser-tests/engine-guides.mjs` でも確かめる。
+
+[アニメーションプレイヤー](../../docs/features/animation/player.md)のように、有限の再生時間を持つ例だけ `timeline: new DrawingTimeline(...)` を指定する。現在位置は C# のサンプル時刻を秒で返し、シークでは停止と値の再評価を一緒に行う。再生速度は C# 側で 1 回だけ適用する。描画面のクリックと操作欄の再生ボタンは同じ `click` を呼ぶ。ゲームはタイムラインを指定せず、矢印キーを移動に使えるようにする。
+
+同じ時刻で 2 通りの動きを比べるには [キーフレームの例](../../docs/features/animation/keyframes.md) を参照。`MotionPreview.Create` へ長さ・初期時刻（0 秒）・切り替え名と、値を求める `Sample`、描画の `Draw`、表示用の説明を渡す。0 秒で停止した状態から始め、違いの見える時刻は本文で指定する。検証でもその時刻にシークしてから切り替え、現在位置が変わらないことを確かめる。`lumyte:verify` では切り替え前後・再生・終端の結果を確認する。イベントや状態遷移はシークではなく、`kind=signals` のボタンで `ManualClock` を進める。
+
+`features/animation/` のタイムライン付き描画例では、タッチ端末は最初から、ほかの端末は WebGPU を初期化できない場合に SVG を使う。同じ C# の `Record()` から単色の `FillCircle`、`FillRect`、`FillRoundedRect` を記録順に表示し、補間や時間の計算を JS に複製しない。これ以外の命令、変換やクリップを加える場合は `MotionShape` と `drawing2d/motion.js` も拡張し、両方の表示で再生・シーク・リセットを確認する。
+
+アニメーションの追加時は `SiteNavigation.cs` と `Assets/animation-terms.js` に用途と API 名を登録する。描画例は `Assets/catalog.js` の `motionPosters` にも追加し、初期画像と実行 ID の対応を `browser-tests/animation-guides.mjs` で確認する。
 
 ### UI の学習ページと演習
 

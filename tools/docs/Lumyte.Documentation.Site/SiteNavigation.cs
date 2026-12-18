@@ -9,13 +9,148 @@ public static class SiteNavigation
 {
     private static readonly (string Key, string Name)[] _categories =
     [
-        ("signals", "状態とリアクティブ処理"), ("composition", "宣言的な構成"),
-        ("ui", "UI・アプリケーション"), ("graphics", "グラフィックス・描画"),
-        ("maps", "地図"), ("animation", "アニメーション"), ("audio", "オーディオ"),
-        ("input", "入力"), ("platform", "ウィンドウ・プラットフォーム"),
-        ("resources", "リソース"), ("execution", "実行基盤"),
-        ("pipelines", "パイプライン"), ("state-machines", "状態機械"),
-        ("mathematics", "数学"), ("diagnostics", "診断"), ("development", "開発用ツール"),
+        ("game", "はじめてのゲーム制作"), ("graphics", "2D 描画とグラフィックス"),
+        ("input", "入力"), ("animation", "アニメーション"), ("audio", "オーディオ"),
+        ("resources", "画像・音声と設定の保存"), ("maps", "地図"), ("ui", "UI・アプリケーション"),
+        ("signals", "状態とリアクティブ処理"), ("state-machines", "状態機械"),
+        ("composition", "宣言的な構成"), ("mathematics", "数学"),
+        ("platform", "ウィンドウ・プラットフォーム"), ("execution", "実行基盤"),
+        ("pipelines", "パイプライン"), ("diagnostics", "診断"), ("development", "開発用ツール"),
+    ];
+
+    // Order by what the reader can try, not by file name or backend.
+    private static readonly (string Name, (string Page, string Task)[] Topics)[] _guideSections =
+    [
+        ("まず試す", [
+            ("game/README", "コインを5枚集めるミニゲームを遊ぶ"),
+            ("graphics/drawing2d/shapes", "ポインターとクリックで図形を動かす"),
+            ("audio/browser", "効果音を鳴らし、音量とループを変える"),
+            ("maps/browser", "外部サービスに接続せずにパンとズームを試す"),
+            ("input/README", "ジャンプのキー割り当てを変える"),
+            ("composition/README", "親のグリッドと子の配置を切り分ける"),
+            ("mathematics/README", "8 ビットの色を描画用の値に直す"),
+            ("signals/README", "値の変更から購読までを5つの例で試す"),
+            ("state-machines/README", "許可した操作だけを受け付ける"),
+            ("resources/README", "同じファイルを別用途に使い分ける"),
+            ("pipelines/README", "処理の順序と依存関係を組み立てる"),
+            ("execution/README", "仕事を進めるスレッドと完了時点を調べる"),
+            ("platform/windows", "Windows で単一ウィンドウを開く"),
+            ("diagnostics/README", "サーバーなしで診断コマンドを読む"),
+        ]),
+        ("作って学ぶ", [
+            ("game/movement", "入力を移動量に変え、画面の中に収める"),
+            ("game/collection", "距離で当たりを判定し、得点を一度だけ増やす"),
+            ("game/worlds", "ポーズ中は更新だけを止める"),
+            ("execution/ownership", "非同期処理が読み終わるまでバッファを保持する"),
+            ("audio/openal", "デスクトップで再生する"),
+            ("resources/images", "ファイルから描画までの手順を追う"),
+            ("resources/settings", "音量を保存して次の起動で読み込む"),
+            ("maps/README", "ローカルの地図を起動する"),
+            ("maps/openfreemap", "通信と帰属の条件を確認して東京駅を表示する"),
+            ("signals/async", "値を残したまま通知を止める"),
+        ]),
+        ("時刻と値", [
+            ("animation/README", "時刻から透明度を求め、表示に反映する流れを知る"),
+            ("animation/player", "再生・一時停止・シークと速度変更を試す"),
+            ("animation/channels", "型付きの出力から位置と表示名を受け取る"),
+        ]),
+        ("補間と軌道", [
+            ("animation/easing", "同じ時間で異なる動きを比べる"),
+            ("animation/keyframes", "時刻ごとに高さを指定し、頂点を変える"),
+            ("animation/hold", "連続した値と段階的な値を見比べる"),
+            ("animation/timing", "時間に対する進みとオーバーシュートを読む"),
+            ("animation/path", "制御点で移動経路の曲がり方を変える"),
+            ("animation/hermite", "秒あたりの接線で動きのつながりを調整する"),
+            ("animation/rotation", "角度の境目をまたいで短い側へ回す"),
+        ]),
+        ("動きの組み合わせ", [
+            ("animation/sequence", "横移動と上昇の開始時刻を組み替える"),
+            ("animation/stagger", "別々の開始位置に同じ伸縮アニメーションを配置する"),
+            ("animation/reverse", "先頭に戻して繰り返す動きと、戻りも再生する動きを比べる"),
+            ("animation/remap", "再生時刻から元のアニメーションのどこを読むかを決める"),
+            ("animation/blend", "同じ時刻の 2 つの位置と重みから結果を作る"),
+        ]),
+        ("再生とイベント", [
+            ("animation/controls", "一時停止・中断・再開で位置と出力がどう変わるか調べる"),
+            ("animation/loop", "再生位置・完了フラグ・状態を周期の境界で読む"),
+            ("animation/fill", "トラックの終了直後と次の更新で、値の有無を比較する"),
+            ("animation/markers", "歩行の左右の足音を、時刻を飛び越えても順番に受け取る"),
+        ]),
+        ("状態遷移", [
+            ("animation/state-machine", "再生の終了を次の状態への合図にする"),
+            ("animation/transitions", "移動中にジャンプを優先し、地上に戻ったら再判定する"),
+            ("animation/state-events", "着地の発生時刻、待機を観測した時刻、遷移後の値を見分ける"),
+        ]),
+        ("基本図形とパス", [
+            ("graphics/drawing2d/rect", "矩形を塗る"),
+            ("graphics/drawing2d/rounded-rect", "角を丸める"),
+            ("graphics/drawing2d/paint", "円の半径と色を変える"),
+            ("graphics/drawing2d/line", "始点と終点を決めて線を引く"),
+            ("graphics/drawing2d/strokes", "線の幅・端・接合を比べる"),
+            ("graphics/drawing2d/curves", "制御点で曲がり方を変える"),
+            ("graphics/drawing2d/paths", "塗り規則で穴を開ける"),
+            ("graphics/drawing2d/mesh", "三角形の頂点と濃さを変える"),
+        ]),
+        ("変換と塗り", [
+            ("graphics/drawing2d/transform", "原点を移して回転・拡大する"),
+            ("graphics/drawing2d/clip", "矩形の窓から風景をのぞく"),
+            ("graphics/drawing2d/clip-path", "複数の窓を一つの範囲にする"),
+            ("graphics/drawing2d/gradients", "色の位置と繰り返しを変える"),
+            ("graphics/drawing2d/layers", "重なりの色と不透明度を比べる"),
+        ]),
+        ("画像と描画の再利用", [
+            ("graphics/drawing2d/image", "画像の一部を切り出して配置する"),
+            ("graphics/drawing2d/mask", "濃淡を使って塗りを見せる"),
+            ("graphics/drawing2d/distance-field", "輪郭までの距離から描く"),
+            ("graphics/drawing2d/content", "一度記録した絵を並べる"),
+            ("graphics/drawing2d/packets", "絵を登録し、準備の単位を決める"),
+        ]),
+        ("文字システム", [
+            ("graphics/text-browser", "フォントの登録から段落の配置、描画までを知る"),
+            ("graphics/drawing2d/text-quality", "同じ文字の再利用と距離場の準備を選ぶ"),
+        ]),
+        ("文字を配置する", [
+            ("graphics/drawing2d/text", "文字を指定位置に置く"),
+            ("graphics/drawing2d/text-fonts", "日本語と英数字で書体を使い分ける"),
+            ("graphics/drawing2d/text-wrap", "行の幅を決めて自動改行する"),
+            ("graphics/drawing2d/text-align", "見出しや数値を左右・中央に揃える"),
+            ("graphics/drawing2d/text-spacing", "文字と行の間隔を調整する"),
+            ("graphics/drawing2d/text-bounds", "輪郭と空白を含む範囲を測る"),
+        ]),
+        ("文字を装飾・解析する", [
+            ("graphics/drawing2d/text-style", "一部だけ色やサイズを変える"),
+            ("graphics/drawing2d/text-run", "背景から浮き上がる縁を付ける"),
+            ("graphics/drawing2d/text-glyphs", "同じ字形の列を別の倍率で使う"),
+            ("graphics/drawing2d/text-bidi", "右から左へ読む文章を並べる"),
+            ("graphics/drawing2d/text-features", "合字と字詰めを切り替える"),
+            ("graphics/drawing2d/text-color", "カラーグリフの色を変える"),
+            ("graphics/drawing2d/text-selection", "キャレットと選択範囲を描く"),
+        ]),
+        ("画像と SVG", [
+            ("graphics/rendering", "図形から画像・SVG・レイヤーへ進む"),
+        ]),
+        ("GPU プログラミング", [
+            ("graphics/gpu", "1 フレームの記録・送信・完了を追う"),
+            ("graphics/shaders", "ブレンドとマスクで結果を変える"),
+            ("graphics/render-graph", "不要なパスの除去と画像の読み戻しを追う"),
+        ]),
+        ("実行環境・連携", [
+            ("graphics/browser", "WebGPU の制限値を調べる"),
+            ("graphics/native", "Vulkan と wgpu を比べる"),
+            ("graphics/direct3d12", "ハードウェアと WARP を切り替える"),
+            ("audio/execution-browser", "ブラウザーで処理の完了を確認する"),
+            ("audio/execution", "音声処理を所有スレッドへ渡す"),
+            ("diagnostics/remote", "別プロセスのゲームと接続する"),
+            ("diagnostics/ui-game", "ゲーム側で操作対象を公開する"),
+            ("diagnostics/ui-operator", "操作側から対象を選んで入力を送る"),
+        ]),
+        ("実装と検証", [
+            ("audio/contracts", "バックエンド共通の再生条件を検証する"),
+            ("graphics/contracts", "バッファやテクスチャの契約を検証する"),
+            ("maps/fixture", "手作りのベクトルタイルを確認する"),
+            ("development/cef-helper", "エンジンなしでプロセス間通信を検証する"),
+            ("development/cef-probe", "CEF のネイティブ依存を確認する"),
+        ]),
     ];
 
     // Keep the learning order, labels and task descriptions identical in the index and sidebar.
@@ -58,7 +193,16 @@ public static class SiteNavigation
         ("レイアウトとスタイリング", [
             ("layout", "余白を取り、部品を並べる"),
             ("concepts/layout", "サイズとクリック範囲を揃える"),
-            ("styling", "文字・配色・枠・余白を調整する"),
+        ]),
+        ("テーマとスタイル", [
+            ("styling", "テーマとStyleを使い始める"),
+            ("styling/theme", "色と部品の既定値を定義する"),
+            ("styling/scopes", "継承と上書きを比べる"),
+            ("styling/typography", "文字の全設定とフォント供給を調べる"),
+            ("styling/button", "Buttonの状態別外観を指定する"),
+            ("styling/switching", "実行中にテーマを切り替える"),
+            ("styling/custom", "独自部品の設定を登録する"),
+            ("styling/reference", "部品ごとの対応範囲を調べる"),
         ]),
         ("レシピ集", [
             ("recipes", "複数の部品を組み合わせる"),
@@ -111,6 +255,7 @@ public static class SiteNavigation
         ("リファレンス", [
             ("components", "見た目と名前で選ぶ"),
             ("api", "引数と宣言を名前から引く"),
+            ("charts/reference", "チャートの引数・座標・選択状態を調べる"),
         ]),
         ("部品：基本と表示", [
             ("components/button", "保存や送信などの操作を実行します"),
@@ -121,7 +266,14 @@ public static class SiteNavigation
             ("components/separator", "異なるグループを一本の線で分けます"),
             ("components/busy-indicator", "残り時間や総数がまだ分からないことを示します"),
             ("components/progress-bar", "完了量が分かる処理の進み具合を示します"),
+        ]),
+        ("部品：チャート", [
             ("components/line-chart", "数値の組を線で結び、推移を比較します"),
+            ("components/scatter-chart", "観測したX/Yの組を独立した点として表示します"),
+            ("components/chart-scale", "複数のPlotへ共通のX/Y座標と描画領域を渡します"),
+            ("components/line-plot", "ChartScale内に、観測点を入力順に結ぶ線を描きます"),
+            ("components/scatter-plot", "ChartScale内に、観測した位置の点マーカーを描きます"),
+            ("components/chart-legend", "系列の色・名前と、線や点の記号を表示します"),
         ]),
         ("部品：入力と選択", [
             ("components/switch", "通知など、切り替えると即座に反映される二択です"),
@@ -202,9 +354,13 @@ public static class SiteNavigation
             index.Append("- [").Append(name).Append("](").Append(category.Key).AppendLine("/index.md)");
             bool ui = category.Key == "ui";
             var landing = new StringBuilder("# " + name + "\n\n");
-            landing.AppendLine(ui
-                ? "初めての方はクイックスタートでボタンを押し、次に設定画面を作ってみましょう。各例は前のページのコードなしで試せます。"
-                : "各ページの説明・C#の利用例・固有の注意点を確認できます。実行ボタンがある例はブラウザー内でも試せます。").AppendLine();
+            landing.AppendLine(category.Key switch
+            {
+                "ui" => "初めての方はクイックスタートでボタンを押し、次に設定画面を作ってみましょう。各例は前のページのコードなしで試せます。",
+                "animation" => "[時刻と値の入門](overview/index.md)から始めるか、[プレイヤー](player/index.md)で動きを止めてみましょう。画像付きの例はタッチ端末や WebGPU が使えない環境でも SVG で再生できます。数値の例は 1 ステップずつ試せます。",
+                "graphics" => "[基本図形](drawing2d/shapes/index.md)から始めるか、[文字システム](text-browser/index.md)でフォントと行の配置を学びましょう。各 Playground では見本と C# が一緒に変わります。WebGPU が使えないときも初期画像とコードを確認できます。",
+                _ => "目的に合う項目を選んでください。各例は単独で読めます。",
+            }).AppendLine();
             if (ui)
             {
                 landing.AppendLine("[クイックスタート](getting-started/index.md) ／ [仕組みを知る](overview/index.md) ／ [部品を探す](components/index.md) ／ [API](api/index.md) ／ [症状から調べる](troubleshooting/index.md)").AppendLine();
@@ -216,8 +372,8 @@ public static class SiteNavigation
                 .Select(p => new TopicLink(p.Value, titles[p.Key], Describe(p.Key, ui)));
             foreach (IGrouping<int, TopicLink> section in topics.GroupBy(p => p.Topic.Section).OrderBy(g => g.Key))
             {
-                string sectionName = ui ? (section.Key < _uiSections.Length ? _uiSections[section.Key].Name : "その他のUI")
-                    : section.Key switch { 0 => "概要・基本", 1 => "機能・使い方", _ => "実行環境・連携" };
+                (string Name, (string Page, string Task)[] Topics)[] sections = ui ? _uiSections : _guideSections;
+                string sectionName = section.Key < sections.Length ? sections[section.Key].Name : "その他";
                 landing.Append("## ").AppendLine(sectionName).AppendLine();
                 localToc.Append("- name: ").AppendLine(sectionName).AppendLine("  items:");
                 foreach (TopicLink page in section.OrderBy(p => p.Topic.Order).ThenBy(p => p.Title, StringComparer.Ordinal).ThenBy(p => p.Value, StringComparer.Ordinal))
@@ -286,15 +442,12 @@ public static class SiteNavigation
 
     private static (int Section, int Order, string? Task) Describe(string source, bool ui)
     {
-        if (!ui)
+        (string Name, (string Page, string Task)[] Topics)[] sections = ui ? _uiSections : _guideSections;
+        string prefix = ui ? "docs/features/ui/" : "docs/features/";
+        string page = source[prefix.Length..^3];
+        for (int section = 0; section < sections.Length; section++)
         {
-            return (Section(source), source.EndsWith("/README.md", StringComparison.Ordinal) ? 0 : 1, null);
-        }
-
-        string page = source["docs/features/ui/".Length..^3];
-        for (int section = 0; section < _uiSections.Length; section++)
-        {
-            (string Page, string Task)[] topics = _uiSections[section].Topics;
+            (string Page, string Task)[] topics = sections[section].Topics;
             int index = Array.FindIndex(topics, t => t.Page == page);
             if (index >= 0)
             {
@@ -302,16 +455,8 @@ public static class SiteNavigation
             }
         }
 
-        return (_uiSections.Length, 0, null);
+        return (sections.Length, 0, null);
     }
-
-    private static int Section(string source) => Path.GetFileNameWithoutExtension(source) switch
-    {
-        "README" or "contracts" or "layout" or "functions" or "rendering" => 0,
-        "browser" or "desktop" or "headless" or "native" or "direct3d12" or "openal" or "windows" or "fixture" or "remote" => 2,
-        var name when name.EndsWith("-browser", StringComparison.Ordinal) || name.Contains("host", StringComparison.Ordinal) => 2,
-        _ => 1,
-    };
 
     private readonly record struct TopicLink(string Value, string Title, (int Section, int Order, string? Task) Topic);
 }

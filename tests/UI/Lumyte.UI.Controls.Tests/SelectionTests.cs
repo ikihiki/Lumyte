@@ -290,15 +290,15 @@ public sealed class SelectionTests
     [Fact]
     public void NamedBackgroundAndExplicitStyleKeepOneOwnershipTree()
     {
-        Compose.Definitions.CheckBox declaration = CheckBox(markSize: 12, gap: 4)[
+        Compose.Definitions.CheckBox declaration = CheckBox(style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 12, Gap = 4 })[
             Rectangle(width: 20, height: 12),
             CheckBox.Background()[Rectangle(fill: new Lumyte.Mathematics.Colors.SRgba<float>(0, 0, 1, 1))]];
         using UiSurface surface = Surface(declaration);
         Assert.Equal(2, surface.RootElement.Children.Count);
         Assert.All(surface.RootElement.Children, child => Assert.Same(surface.RootElement, child.Parent));
         Assert.Equal(2, surface.CaptureAutomationSnapshot().Nodes.Count);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new UiSurface(CheckBox(markSize: -1)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Switch(trackColor: new Lumyte.Mathematics.Colors.SRgba<float>(2, 0, 0, 1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new UiSurface(CheckBox(style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = -1 })));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Switch(style: new Lumyte.UI.Controls.SwitchStyle { TrackColor = new Lumyte.Mathematics.Colors.SRgba<float>(2, 0, 0, 1) }));
     }
 
     /// <summary>Aspect-dependent mark capture never treats a differently sized destination as reusable.</summary>

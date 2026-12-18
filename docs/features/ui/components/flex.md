@@ -13,8 +13,8 @@ using static Lumyte.UI.Compose;
 
 return UiPreview.WithText(font =>
     Flex(orientation: UiOrientation.Horizontal, spacing: 12, with: [Padding.All(16)])[
-        Text(value: "アカウント", layoutProvider: font, with: [Flex.Expanded()]),
-        Text(value: "青木", layoutProvider: font)
+        Text(value: "アカウント", with: [Flex.Expanded()]),
+        Text(value: "青木")
     ]);
 ```
 
@@ -39,6 +39,14 @@ if (example.Record().Count == 0)
 ## 状態とイベント
 
 余白は固定部分を引いた後に分配されます。`Flex.Expanded()` は残りを埋め、`Flex.Flexible()` は子の希望サイズも反映します。
+
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：本体専用のThemeKeyなし。
+- **継承と適用範囲**：配置部品自体にテーマによる背景描画はありません。同一Surface上の子Text・Button等は、親からのTheme／Styleを各自の規則で参照します。
+- **個別指定・制限**：余白・枠・配置は `with` とレイアウト引数、背景は子Rectangle等で明示します。Themeスコープを置いてもレイアウト値は自動変更されません。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
 
 ## 主なプロパティ
 

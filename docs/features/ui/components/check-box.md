@@ -9,10 +9,7 @@ using Lumyte.UI;
 using static Lumyte.UI.Compose;
 
 return UiPreview.Show(() =>
-    CheckBox(isChecked: true, markSize: 22, gap: 0,
-        trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-        foreground: new SRgba<float>(0.89f, 0.96f, 0.94f, 1),
-        automationName: "確認", with: [Align.Center()]));
+    CheckBox(isChecked: true,        automationName: "確認",with: [Align.Center()],style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 22, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.89f, 0.96f, 0.94f, 1) }));
 ```
 
 <!-- lumyte:verify -->
@@ -36,18 +33,9 @@ using static Lumyte.UI.Compose;
 return UiPreview.Show(() =>
     Stack(width: 114, height: 22, orientation: UiOrientation.Horizontal, spacing: 24,
         with: [Align.Center()])[
-        CheckBox(isChecked: false, markSize: 22, gap: 0,
-            trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-            foreground: new SRgba<float>(0.89f, 0.96f, 0.94f, 1),
-            automationName: "確認", with: [Align.Center()]),
-        CheckBox(isChecked: true, markSize: 22, gap: 0,
-            trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-            foreground: new SRgba<float>(0.89f, 0.96f, 0.94f, 1),
-            automationName: "確認", with: [Align.Center()]),
-        CheckBox(threeState: true, isChecked: (bool?)null, markSize: 22, gap: 0,
-            trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-            foreground: new SRgba<float>(0.89f, 0.96f, 0.94f, 1),
-            automationName: "確認", with: [Align.Center()])
+        CheckBox(isChecked: false,            automationName: "確認",with: [Align.Center()],style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 22, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.89f, 0.96f, 0.94f, 1) }),
+        CheckBox(isChecked: true,            automationName: "確認",with: [Align.Center()],style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 22, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.89f, 0.96f, 0.94f, 1) }),
+        CheckBox(threeState: true,isChecked: (bool?)null,            automationName: "確認",with: [Align.Center()],style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 22, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.89f, 0.96f, 0.94f, 1) })
     ]);
 ```
 
@@ -72,22 +60,10 @@ using static Lumyte.UI.Compose;
 return UiPreview.Show(() =>
     Stack(width: 160, height: 28, orientation: UiOrientation.Horizontal, spacing: 24,
         with: [Align.Center()])[
-        CheckBox(isChecked: true, markSize: 16, gap: 0,
-            trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-            foreground: new SRgba<float>(0.89f, 0.96f, 0.94f, 1),
-            automationName: "確認", with: [Align.Center()]),
-        CheckBox(isChecked: true, markSize: 20, gap: 0,
-            trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-            foreground: new SRgba<float>(0.89f, 0.96f, 0.94f, 1),
-            automationName: "確認", with: [Align.Center()]),
-        CheckBox(isChecked: true, markSize: 24, gap: 0,
-            trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-            foreground: new SRgba<float>(0.89f, 0.96f, 0.94f, 1),
-            automationName: "確認", with: [Align.Center()]),
-        CheckBox(isChecked: true, markSize: 28, gap: 0,
-            trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-            foreground: new SRgba<float>(0.89f, 0.96f, 0.94f, 1),
-            automationName: "確認", with: [Align.Center()])
+        CheckBox(isChecked: true,            automationName: "確認",with: [Align.Center()],style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 16, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.89f, 0.96f, 0.94f, 1) }),
+        CheckBox(isChecked: true,            automationName: "確認",with: [Align.Center()],style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 20, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.89f, 0.96f, 0.94f, 1) }),
+        CheckBox(isChecked: true,            automationName: "確認",with: [Align.Center()],style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 24, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.89f, 0.96f, 0.94f, 1) }),
+        CheckBox(isChecked: true,            automationName: "確認",with: [Align.Center()],style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 28, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.89f, 0.96f, 0.94f, 1) })
     ]);
 ```
 
@@ -112,22 +88,10 @@ using static Lumyte.UI.Compose;
 return UiPreview.Show(() =>
     Stack(width: 160, height: 22, orientation: UiOrientation.Horizontal, spacing: 24,
         with: [Align.Center()])[
-        CheckBox(isChecked: true, markSize: 22, gap: 0,
-            trackColor: new SRgba<float>(0.03f, 0.49f, 0.45f, 1),
-            foreground: new SRgba<float>(0.89f, 0.96f, 0.94f, 1),
-            automationName: "確認", with: [Align.Center()]),
-        CheckBox(isChecked: true, markSize: 22, gap: 0,
-            trackColor: new SRgba<float>(0.17f, 0.39f, 0.79f, 1),
-            foreground: new SRgba<float>(0.89f, 0.96f, 0.94f, 1),
-            automationName: "確認", with: [Align.Center()]),
-        CheckBox(isChecked: true, markSize: 22, gap: 0,
-            trackColor: new SRgba<float>(0.45f, 0.31f, 0.75f, 1),
-            foreground: new SRgba<float>(0.89f, 0.96f, 0.94f, 1),
-            automationName: "確認", with: [Align.Center()]),
-        CheckBox(isChecked: true, markSize: 22, gap: 0,
-            trackColor: new SRgba<float>(0.74f, 0.23f, 0.33f, 1),
-            foreground: new SRgba<float>(0.89f, 0.96f, 0.94f, 1),
-            automationName: "確認", with: [Align.Center()])
+        CheckBox(isChecked: true,            automationName: "確認",with: [Align.Center()],style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 22, Gap = 0, TrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), SelectedTrackColor = new SRgba<float>(0.03f, 0.49f, 0.45f, 1), Foreground = new SRgba<float>(0.89f, 0.96f, 0.94f, 1) }),
+        CheckBox(isChecked: true,            automationName: "確認",with: [Align.Center()],style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 22, Gap = 0, TrackColor = new SRgba<float>(0.17f, 0.39f, 0.79f, 1), SelectedTrackColor = new SRgba<float>(0.17f, 0.39f, 0.79f, 1), Foreground = new SRgba<float>(0.89f, 0.96f, 0.94f, 1) }),
+        CheckBox(isChecked: true,            automationName: "確認",with: [Align.Center()],style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 22, Gap = 0, TrackColor = new SRgba<float>(0.45f, 0.31f, 0.75f, 1), SelectedTrackColor = new SRgba<float>(0.45f, 0.31f, 0.75f, 1), Foreground = new SRgba<float>(0.89f, 0.96f, 0.94f, 1) }),
+        CheckBox(isChecked: true,            automationName: "確認",with: [Align.Center()],style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 22, Gap = 0, TrackColor = new SRgba<float>(0.74f, 0.23f, 0.33f, 1), SelectedTrackColor = new SRgba<float>(0.74f, 0.23f, 0.33f, 1), Foreground = new SRgba<float>(0.89f, 0.96f, 0.94f, 1) })
     ]);
 ```
 
@@ -152,14 +116,8 @@ using static Lumyte.UI.Compose;
 return UiPreview.Show(() =>
     Stack(width: 68, height: 22, orientation: UiOrientation.Horizontal, spacing: 24,
         with: [Align.Center()])[
-        CheckBox(isEnabled: false, isChecked: false, markSize: 22, gap: 0,
-            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-            foreground: new SRgba<float>(0.89f, 0.96f, 0.94f, 1),
-            automationName: "確認", with: [Align.Center()]),
-        CheckBox(isEnabled: false, isChecked: true, markSize: 22, gap: 0,
-            trackColor: new SRgba<float>(0.64f, 0.70f, 0.73f, 1),
-            foreground: new SRgba<float>(0.89f, 0.96f, 0.94f, 1),
-            automationName: "確認", with: [Align.Center()])
+        CheckBox(isEnabled: false,isChecked: false,            automationName: "確認",with: [Align.Center()],style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 22, Gap = 0, TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), SelectedTrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), Foreground = new SRgba<float>(0.89f, 0.96f, 0.94f, 1) }),
+        CheckBox(isEnabled: false,isChecked: true,            automationName: "確認",with: [Align.Center()],style: new Lumyte.UI.Controls.CheckBoxStyle { MarkSize = 22, Gap = 0, TrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), SelectedTrackColor = new SRgba<float>(0.64f, 0.70f, 0.73f, 1), Foreground = new SRgba<float>(0.89f, 0.96f, 0.94f, 1) })
     ]);
 ```
 
@@ -174,6 +132,29 @@ if (example.Record().Count == 0)
 ## Playground
 
 `isChecked` で選択状態を試せます。
+
+## テーマ・スタイルのリファレンス
+
+`CheckBoxStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `Foreground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnPrimary` |
+| `TrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `SelectedTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `HoverTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Outline` |
+| `PressedTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `DisabledTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `DisabledForeground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` |
+| `MarkSize` | `float?`、有限・0以上 | `18` |
+| `Gap` | `float?`、有限・0以上 | `6` |
+| `CornerRadius` | `float?`、有限・0以上 | `4` |
+
+Backgroundスロットは背面に描画します。マークの標準描画は残り、子Textの文字色とは別設定です。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
 
 ## 主なプロパティ
 
@@ -219,8 +200,8 @@ return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         CheckBox(isChecked: agreed.Value, onChanged: v => agreed.Value = v,
             height: 36, automationName: "手順を確認しました")[
-            Text(value: "手順を確認しました", layoutProvider: font)],
-        Text(value: agreed.Value == true ? "次へ進めます" : "確認待ち", layoutProvider: font)
+            Text(value: "手順を確認しました")],
+        Text(value: agreed.Value == true ? "次へ進めます" : "確認待ち")
     ]);
 ```
 
@@ -254,9 +235,8 @@ return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         CheckBox(threeState: true, isChecked: all.Value, height: 36,
             onChanged: v => all.Value = v, automationName: "全選択")[
-            Text(value: "全選択", layoutProvider: font)],
-        Text(value: all.Value switch { true => "選択", false => "未選択", null => "一部のみ" },
-            layoutProvider: font)
+            Text(value: "全選択")],
+        Text(value: all.Value switch { true => "選択", false => "未選択", null => "一部のみ" })
     ]);
 ```
 

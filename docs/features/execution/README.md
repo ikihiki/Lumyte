@@ -1,5 +1,7 @@
 # Execution
 
+「音声を作ったスレッドで再生したい」なら、**どこで動かすか**を Execution に登録します。「二つの処理が終わったら次に進みたい」なら、**何を待つか**を[パイプライン](../pipelines/README.md)で表します。両方を組み合わせることもできます。
+
 ## 実行の準備を確認する
 
 「準備する」を押すと、状態が `Unprepared` から `Created` に変わります。
@@ -27,16 +29,97 @@ if (runtime.Status != ExecutionStatus.Created)
 }
 ```
 
-ここではホスト自身が処理を進める協調実行を選びます。準備だけでは仕事は実行されません。
-実際に開始・停止まで行う例は[ブラウザーの音声処理](../audio/execution-browser.md)で試せます。
+この例ではモジュールを登録せず、準備だけを行います。`Created` はまだ実行開始前です。実際の音声の開始・停止は[ブラウザーの音声処理](../audio/execution-browser.md)で試せます。
+
+## ホストで何を進めるか
+
+ホストは `PrepareOnCurrentHost` を呼んだスレッドです。準備は一度だけ行います。次の二つは別の設定です。
+
+- **所有スレッドの配置**（`OwnerPlacement`）：例えば音声デバイスを初期化したスレッドで操作するために、ホスト（`Host`）か専用スレッド（`Dedicated`）に仕事を割り当てます。
+- **CPU ジョブの実行方法**（`CpuExecutionMode`）：ホストが少しずつ進める `Cooperative` か、同時実行数を指定する `ThreadPool` を選びます。ブラウザーでは `Host` と `Cooperative`、同時実行数 1 を使います。
+
+手元の例の `Pump()` はホストのループを 1 回分進めます。通常の起動から停止までは次の流れです。
+
+```text
+PrepareOnCurrentHost → Created
+StartAsync           → Starting  → Running
+StopAsync            → Quiescing → Stopping → Stopped
+```
+
+1. `PumpHostLifecycle` でホスト上の初期化や終了処理を進めます。
+2. `PumpJobs` で協調実行の CPU ジョブを進めます。非同期処理が待ちから戻った後の続きも対象です。
+3. ホストに配置した例では `Running`・`Quiescing` 中に `RunHostPhase` も呼びます。通常のコマンドと、ホストに割り当てた更新を進めるためです。
+
+**起動や停止が終わらないとき**は、ホスト自身が未完了の処理を `.Wait()` や `.Result` で待っていないか確認します。例の `Wait` はホストで `Pump()` を繰り返し、完了してから結果を取り出します。ブラウザーではイベントループに制御を返します。
+
+## 受け付けた時点と終わった時点を分ける
+
+手元の例では `DemoVoice` が実体への参照を持ち、`PlayAsync()` を呼ぶと所有スレッドに仕事を送ります。同じスレッドから送ってもキューを経由します。
+
+```text
+PlayAsync() → キューに入る → 所有側で PlayCore() が戻る → await が完了
+```
+
+- `CommandPort.Enqueue` の `Accepted` は受付成功です。生成された送信メソッドなら、操作の成功を `await voice.PlayAsync()` で確認します。例では `Playing` が真になったという意味で、最後まで再生したという意味ではありません。
+- 送信が返す `ValueTask` は一度だけ待ちます。`AsTask()` に変換した場合は、その `Task` を待ちます。完了済みでも結果を取り出すまでは受付枠を使うので、`QueueFull` が続くときは結果の取り忘れを調べます。
+- 短い同期処理にはコマンドを使います。I/O や別のコマンドを待つなら CPU のワークフローで `await` します。通常の同期ハンドラーから別の仕事は投入できません。
+
+## 二つのバッファを一つずつ返す
+
+`ExecutionOptions.MaxPayloadBytes` はコマンドが参照する配列の中身まで数えません。ここでは別に `Lumyte.Memory` を使い、16 バイトずつ借りた CPU バッファを一つずつ返します。実機の GPU や音声デバイスは使いません。
+
+「次の記録」で、開始時に記録した三つの時点を比べます。最初の返却で計上額がいくら減るか、予想してみてください。
+
+<!-- lumyte:example id=buffer-return kind=signals -->
+```csharp
+using Lumyte.Memory;
+
+static async Task<ulong[]> MeasureAsync()
+{
+    var pool = new MemoryPoolId("cpu");
+    await using var manager = new MemoryManager();
+    await using var scope = manager.CreateScope("preview");
+    ulong Used() => manager.GetSnapshot(pool).CommittedBytes;
+
+    var first = await scope.RentAsync<byte>(pool, 16, MemoryPurpose.Build);
+    var second = await scope.RentAsync<byte>(pool, 16, MemoryPurpose.Build);
+    ulong both = Used();
+    first.Dispose();
+    ulong one = Used();
+    second.Dispose();
+    return [both, one, Used()];
+}
+
+var records = MeasureAsync();
+int step = 0;
+preview.Text("返却済み", () => $"{step} / 2");
+preview.Text("計上額（バイト）", () =>
+    records.IsCompleted ? records.GetAwaiter().GetResult()[step].ToString() : "記録中");
+preview.Button("次の記録", () => step = Math.Min(step + 1, 2));
+```
+
+<!-- lumyte:verify -->
+```csharp
+ulong[] bytes = await records;
+if (step != 0 || bytes[step] != 65536)
+    throw new InvalidOperationException("Both buffers should share one default CPU chunk.");
+preview.Invoke("次の記録");
+if (step != 1 || bytes[step] != 65536)
+    throw new InvalidOperationException("The second buffer still holds the chunk.");
+preview.Invoke("次の記録");
+if (step != 2 || bytes[step] != 0)
+    throw new InvalidOperationException("The last return should release the chunk.");
+```
+
+この例では二つが同じ 64 KiB の領域（チャンク）を共有します。一つ目を返しても 65,536 バイトのまま、最後に返すと 0 です。計上額が変わらなくても、返した方の領域は使えません。
+
+次へ：[バッファの所有と返却](ownership.md) ／ [依存関係と完了通知](../pipelines/README.md) ／ [診断](../diagnostics/README.md)
 
 ## 手元での実行と検証
 
-所有スレッド上にbackendを作成し、生成されたコマンドを配送します。GPUやAudioデバイスは使用しません。
+`DemoModule` を登録し、音声を模したオブジェクトを生成して、再生・停止・破棄の順に操作します。実際の音声デバイスは不要です。
 
 ## 実行環境と操作
-
-引数なしのDemoModuleを登録し、所有スレッド上で初期化・voice生成・Play／Stop／Destroy・周期更新・解放を行うサンプル。DemoVoiceは元のDemoVoiceDataへの参照一本を持つreadonly structで、実際のOpenALを使わず、作成threadと寿命の制約を検証する。
 
 ```sh
 dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/execution/README.md#workflow
@@ -45,16 +128,18 @@ dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id feat
 dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/execution/README.md#workflow --host --di
 ```
 
-既定では専用threadを使い、`--host` は同じ役割をHostへ統合してCooperativeで動かす。これはBrowserのmanaged実行方式を通常の.NET上で確認する経路であり、WasmやWebAudioを起動するサンプルではない。
+**チャレンジ：** 既定の実行と `--host` の出力で `Host` と `Owner` を比べます。既定では専用スレッドなので異なる番号、`--host` では同じ番号になります。`--di` を付けてもこの関係は変わりません。どの構成でも `DestroyAsync` の完了後に実体の `Destroyed` を確認します。
 
-DIの登録は次の2行。Runtimeはmodule一覧を受け取り、定義を収集する。
+`DemoModule.Declare` は同じ所有者の操作を同じグループに登録し、受付順に処理します。`Configure` は専用スレッドでは 10 ms 周期、ホストではフェーズに合わせて更新するように設定します。`Updates` は実行中の更新回数で、固定値ではありません。
+
+DI を使う場合の登録は次の 2 行です。終了時は `StopAsync` が成功してからプロバイダーを破棄します。
 
 ```csharp
 services.AddSingleton<IExecutionModule, DemoModule>();
 services.AddSingleton<ExecutionRuntime>();
 ```
 
-[Program.cs](README.md)は固定HostでPrepareし、Pumpを回しながらStartとStopを観測する。生成・制御は外側のasync workflowから送り、実体の生成完了を待つ。providerの破棄はStop成功後に行う。[DemoModule.cs](README.md)は物理配置と10msの制御更新周期を宣言し、[DemoState.cs](README.md)と[DemoVoice.cs](README.md)のCoreメソッドからラッパー自身の送信APIが生成される。
+詳しくは[実行基盤の API](../../../src/Core/Lumyte.Execution/README.md)と[コマンドの生成](../../../src/Core/Lumyte.Execution.Generators/README.md)を参照してください。
 
 ### ベンチマーク
 
@@ -62,13 +147,14 @@ services.AddSingleton<ExecutionRuntime>();
 dotnet run --project build -c Release -- --target Benchmark --benchmark-area core --benchmark-project Lumyte.Execution --benchmark-mode screen
 ```
 
-Linux x64のNative AOTでも、DI有無とHost／専用threadの4構成を起動から終了まで確認した。
+Linux x64 の Native AOT で試す場合も、公開したランチャーに同じ ID とオプションを渡します。
 
 ```sh
-dotnet publish samples/Lumyte.Documentation.Runner -c Release -r linux-x64 -p:PublishAot=true
+dotnet publish samples/Lumyte.Documentation.Runner -c Release -r linux-x64 -p:LumyteSamplePlatform=Aot -p:PublishAot=true -o artifacts/documentation-aot
+artifacts/documentation-aot/Lumyte.Documentation.Runner --id features/execution/README.md#workflow --host
 ```
 
-専用threadのwake遅延・p99、実Audio deviceの性能、全threadの割当、Native AOT／Wasmの性能はこの計測の対象外。繰り返し測定の生データと環境を保存し、最適化の判断には別環境の結果も使う。
+専用スレッドの起床遅延・p99、実際の音声デバイスの性能、全スレッドの割り当て、Native AOT／Wasm の性能はこのベンチマークの対象外です。
 
 ## 実行コード
 

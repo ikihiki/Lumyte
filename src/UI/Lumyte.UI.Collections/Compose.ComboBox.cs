@@ -23,6 +23,10 @@ public static partial class Compose
                 Height = 32;
             }
 
+            /// <summary>Gets or sets an optional standard appearance patch.</summary>
+            [ComposeParameter]
+            public ComboBoxStyle? Style { get; set; }
+
             /// <summary>Gets or sets the borrowed popup host.</summary>
             [ComposeParameter]
             public ICollectionPopupHost? PopupHost { get; set; }

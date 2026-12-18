@@ -100,7 +100,12 @@ public sealed partial class UiApplication
 
     private async Task StartAsync()
     {
-        await Driver.InitializeAsync(this, _services, _textFactory is not null, _startupCancellation.Token);
+        _textServicesScope = _services.CreateAsyncScope();
+        IServiceProvider textServices = _textServicesScope.Value.ServiceProvider;
+        DisplayTextLayoutProvider = textServices.GetService<Lumyte.UI.Media.ITextLayoutProvider>();
+        TextLayoutProvider = _textFactory?.Invoke(textServices)
+            ?? (_textFactory is not null ? throw new UiApplicationException("invalid-editor") : textServices.GetService<Lumyte.UI.TextEditing.IUiTextLayoutProvider>());
+        await Driver.InitializeAsync(this, _services, TextLayoutProvider is not null, _startupCancellation.Token);
         await PrepareExecutionAsync();
         _startupCancellation.Token.ThrowIfCancellationRequested();
         UiWindowDeclaration[] declarations = BuildDeclarations();
@@ -116,10 +121,13 @@ public sealed partial class UiApplication
 
         _popups = new(_windows, _options.TimeProvider);
         _popups.VisualLifetime = surface => AttachVisuals(surface, () => _popups?.FindWindow(surface));
-        TextLayoutProvider = _textFactory?.Invoke(_services) ?? (_textFactory is not null ? throw new UiApplicationException("invalid-editor") : null);
         if (Driver.InputSource is { } source)
         {
-            _router = new(source, source, (origin, device, input) => !HasInputLease && Popups.Dispatch(new(origin, input, device)));
+            _router = new(
+                source,
+                source,
+                (surface, origin, device, input) => !HasInputLease
+                    && (input is UiPointerPresenceLostInput ? surface.Dispatch(input) : Popups.Dispatch(new(origin, input, device))));
             Driver.DispatchInput = DispatchPhysicalInput;
         }
 

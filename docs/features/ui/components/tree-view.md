@@ -17,7 +17,7 @@ return UiPreview.WithText(font =>
         hasChildren: item => item == "資料",
         childrenSelector: _ => new[] { "見積書.pdf", "請求書.pdf" }, height: 144)[
         TreeViewFactory<string>().Item()[
-            (item, _) => Text(value: item, height: 36, layoutProvider: font)]
+            (item, _) => Text(value: item, height: 36)]
     ]);
 ```
 
@@ -44,6 +44,25 @@ if (example.Record().Count == 0)
 ## 状態とイベント
 
 `hasChildren` で展開できる行を示し、展開時に `childrenSelector` で中身を渡します。
+
+## テーマ・スタイルのリファレンス
+
+`CollectionItemStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `itemStyle:` が最後に重なります。
+
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `GlyphColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` |
+| `DisabledGlyphColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` |
+| `Background` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0（透明）` |
+| `SelectedBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.2` |
+| `HoverBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.1` |
+| `DisabledBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0（透明）` |
+
+ListBoxとTreeViewの標準項目背景・TreeViewの展開記号に適用します。DataGridの内部行はこの背景を描かずDataGridStyleを使います。利用者のitemTemplate自体は変更しません。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義](../styling/theme.md)
 
 ## 主なプロパティ
 

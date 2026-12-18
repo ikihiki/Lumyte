@@ -72,7 +72,7 @@ public sealed partial class MapVisualTests
         return pixels;
     }
 
-    private sealed class OverflowWidget : Compose.Definitions.Widget
+    private sealed class OverflowWidget : Widget
     {
         protected override UiElement CreateElement() => new OverflowElement(this);
     }

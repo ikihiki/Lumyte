@@ -308,6 +308,7 @@ public class ListBoxElement<T> : ItemsRepeaterElement<T>, IUiItemViewport
         var list = (Compose.Definitions.ListBox<T>)declaration;
         var option = new CollectionItem
         {
+            Style = list.ItemStyle,
             Key = key,
             Orientation = declaration.Orientation,
             IsEnabled = list.ItemEnabled?.Invoke(item) ?? true,

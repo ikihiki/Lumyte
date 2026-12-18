@@ -15,14 +15,14 @@ using static Lumyte.UI.Compose;
 
 return UiPreview.WithLabels((light, dark) =>
     DialogContent(width: 230, height: 84, with: [Align.Center()])[
-        DialogContent.Header()[Text(value: "下書きを削除しますか？", layoutProvider: dark)],
-        DialogContent.Content()[Text(value: "この操作は元に戻せません。", layoutProvider: dark)],
+        DialogContent.Header()[Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "下書きを削除しますか？"))],
+        DialogContent.Content()[Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "この操作は元に戻せません。"))],
         DialogContent.Actions()[Stack(orientation: UiOrientation.Horizontal, spacing: 12)[
             Button(width: 92, height: 36)[
                 Button.Background()[Rectangle(fill: new SRgba<float>(0.65f, 0.14f, 0.22f, 1))],
-                Text(value: "削除", layoutProvider: light, with: [Align.Center()])],
+                Text(value: "削除", with: [Align.Center()])],
             Button(width: 110, height: 36)[
-                Text(value: "キャンセル", layoutProvider: dark, with: [Align.Center()])]]]
+                Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "キャンセル", with: [Align.Center()]))]]]
     ]);
 ```
 
@@ -39,6 +39,14 @@ if (example.Record().Count == 0)
 `isOpen` で確認画面を開閉できます。
 
 見本では内容を同じキャンバス内に配置します。ネイティブウィンドウやモーダル入力は扱いません。
+
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：ホスト環境と内容のTheme／Styleを継承。
+- **継承と適用範囲**：独立した内容Surfaceの内部ルートへ、所有元のホスト文字サービス・テーマ・外側Styleを引き継いで作成します。
+- **個別指定・制限**：本体専用の背景色・角丸ThemeKeyはありません。内容側のText・Buttonが設定を参照し、子の局所Styleを重ねられます。`presentation` やモーダル等の挙動はテーマとは独立です。開いている内容の動的更新は、通常の宣言更新経路で行います。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
 
 ## 主なプロパティ
 
@@ -80,16 +88,16 @@ using static Lumyte.UI.Compose;
 var answer = Signal.Create("");
 
 return UiPreview.WithText(font => answer.Value != ""
-    ? Text(value: answer.Value, layoutProvider: font)
+    ? Text(value: answer.Value)
     : DialogContent()[
-        DialogContent.Header()[Text(value: "下書きを削除しますか？", layoutProvider: font)],
-        DialogContent.Content()[Text(value: "この操作は元に戻せません。", layoutProvider: font)],
+        DialogContent.Header()[Text(value: "下書きを削除しますか？")],
+        DialogContent.Content()[Text(value: "この操作は元に戻せません。")],
         DialogContent.Actions()[Stack(orientation: UiOrientation.Horizontal, spacing: 12)[
             Button(width: 96, height: 40, onClick: () => answer.Value = "削除しました")[
                 Button.Background()[Rectangle(fill: new SRgba<float>(0.65f, 0.14f, 0.22f, 1))],
-                Text(value: "削除", layoutProvider: font, with: [Align.Center()])],
+                Text(value: "削除", with: [Align.Center()])],
             Button(width: 120, height: 40, onClick: () => answer.Value = "下書きを残しました")[
-                Text(value: "キャンセル", layoutProvider: font, with: [Align.Center()])]]]
+                Text(value: "キャンセル", with: [Align.Center()])]]]
     ]);
 ```
 

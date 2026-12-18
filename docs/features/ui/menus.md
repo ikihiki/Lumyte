@@ -18,10 +18,10 @@ var zoom = Signal.Create(100);
 return UiPreview.WithText(font => Stack(spacing: 8)[
     Menu()[
         MenuItem(key: "in", onInvoke: () => zoom.Value = Math.Min(200, zoom.Value + 10))[
-            Text(value: "拡大", width: 128, height: 32, layoutProvider: font)],
+            Text(value: "拡大", width: 128, height: 32)],
         MenuItem(key: "out", onInvoke: () => zoom.Value = Math.Max(50, zoom.Value - 10))[
-            Text(value: "縮小", width: 128, height: 32, layoutProvider: font)]],
-    Text(value: $"表示倍率：{zoom.Value}%", layoutProvider: font)
+            Text(value: "縮小", width: 128, height: 32)]],
+    Text(value: $"表示倍率：{zoom.Value}%")
 ]);
 ```
 
@@ -126,7 +126,7 @@ builder.UseWindows(_ => [Window(
 {
     context = value;
     var host = new MenuPopupHost(value.Popups, () => value.PopupOwner);
-    Widget Label(string label) => Text(value: label, layoutProvider: text, width: 160, height: 28);
+    Widget Label(string label) => Lumyte.UI.Media.UiTextContext.Provide(text, Text(value: label, width: 160, height: 28));
     Widget Submenu()
     {
         submenus++;
@@ -136,7 +136,7 @@ builder.UseWindows(_ => [Window(
     Widget CreateHelp()
     {
         tooltips++;
-        return Text(value: "Passive help; clicks pass through", layoutProvider: text, width: 200, height: 80);
+        return Lumyte.UI.Media.UiTextContext.Provide(text, Text(value: "Passive help; clicks pass through", width: 200, height: 80));
     }
 
     void ChangeChecked(bool nextChecked)
@@ -154,7 +154,7 @@ builder.UseWindows(_ => [Window(
     Widget tooltip = Tooltip(testId: "tip-anchor", popupHost: host, isOpen: tipOpen, popupSize: new Vector2(200, 80), createPopup: CreateHelp)[Button(testId: "behind", onClick: () => anchorClicks++)[Label("Ordinary anchor")]];
     return Stack()[
         Button(key: "open", testId: "open", onClick: () => menuOpen.Value = true)[Label("Open menu")],
-        TextBox(text: "retained editor", layoutProvider: editing, testId: "editor", width: 180, height: 40),
+        Lumyte.UI.TextEditing.UiEditorTextContext.Provide(editing, TextBox(text: "retained editor", testId: "editor", width: 180, height: 40)),
         tooltip,
         portal];
 },

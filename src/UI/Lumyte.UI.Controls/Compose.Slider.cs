@@ -1,5 +1,4 @@
 using Lumyte.Composition;
-using Lumyte.Mathematics.Colors;
 using Lumyte.UI.ControlPrimitives;
 
 namespace Lumyte.UI.Controls;
@@ -21,6 +20,10 @@ public static partial class Compose
                 Role = UiRole.Slider;
             }
 
+            /// <summary>Gets or sets optional theme-relative appearance overrides.</summary>
+            [ComposeParameter]
+            public SliderStyle? Style { get; set; }
+
             /// <summary>Gets or sets the finite lower bound.</summary>
             [ComposeParameter]
             public double Min { get; set; }
@@ -40,14 +43,6 @@ public static partial class Compose
             /// <summary>Gets or sets a value indicating whether the direction is reversed.</summary>
             [ComposeParameter]
             public bool IsReversed { get; set; }
-
-            /// <summary>Gets or sets the explicit track color.</summary>
-            [ComposeParameter]
-            public SRgba<float> TrackColor { get; set => field = ControlStyle.Validate(value); } = new(0.2f, 0.3f, 0.5f, 1);
-
-            /// <summary>Gets or sets the explicit thumb color.</summary>
-            [ComposeParameter]
-            public SRgba<float> ThumbColor { get; set => field = ControlStyle.Validate(value); } = new(1, 1, 1, 1);
 
             /// <summary>Gets or sets the declared finite value, silently clamped on adoption.</summary>
             [ComposeParameter]

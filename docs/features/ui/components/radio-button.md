@@ -20,6 +20,29 @@
 
 選択状態を別々に持たせず、グループの `selectedKey` と `onChanged` で管理します。
 
+## テーマ・スタイルのリファレンス
+
+`RadioButtonStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `Foreground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnPrimary` |
+| `TrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `SelectedTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `HoverTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Outline` |
+| `PressedTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `DisabledTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `DisabledForeground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` |
+| `MarkSize` | `float?`、有限・0以上 | `18` |
+| `Gap` | `float?`、有限・0以上 | `6` |
+| `CornerRadius` | `float?`、有限・0以上 | `9` |
+
+RadioGroupの選択状態でSelectedTrackColorを選びます。子Textの文字設定とは独立です。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

@@ -2,6 +2,10 @@
 
 このコードはIDを指定して実行します。必要なOS・native library・接続先がなければ失敗し、別の実装へ切り替えません。
 
+## ウィンドウを開いた後は
+
+[入力を操作名に割り当てる](../input/README.md) ／ [デスクトップアプリを組み立てる](../ui/desktop.md) ／ [診断で状態を確認する](../diagnostics/README.md)
+
 ## 実行環境と操作
 
 Windowing 管理実装と Input 本体を参照しない、単一 Native Window のサンプルです。Windows 10 version 1809 以降で実行します。

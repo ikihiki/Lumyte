@@ -36,10 +36,10 @@ return UiPreview.WithText(font =>
         columns: columns, height: 144, selectedKey: selected.Value,
         onSelectionChanged: key => selected.Value = key)[
         DataGridFactory<string>().Header()[
-            (column, _) => Text(value: column.Name, layoutProvider: font)],
+            (column, _) => Text(value: column.Name)],
         DataGridFactory<string>().Cell()[
             (cell, _) => Text(value: (selected.Value == cell.Row ? "* " : "") +
-                Stock(cell.Row, cell.Column.Key), layoutProvider: font)]
+                Stock(cell.Row, cell.Column.Key))]
     ]);
 ```
 
@@ -130,11 +130,11 @@ builder.UseWindows(_ => [Window(
 
         return Lumyte.UI.Compose.Panel()[
             Lumyte.UI.Compose.Rectangle(fill: new SRgba<float>(0.08f, 0.12f, 0.18f, 1)),
-            Text(value: (cell.Column.Key == "id" ? cell.Row.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) : cell.Row.Name) + " " + suffix.Value, layoutProvider: provider)];
+            Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: (cell.Column.Key == "id" ? cell.Row.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) : cell.Row.Name) + " " + suffix.Value))];
     }
 
     CompositionSlotAssignment<Lumyte.UI.Collections.Compose.Definitions.DataGrid<Person>> headerSlot = DataGridFactory<Person>().Header()[
-        (column, owner) => Text(value: column.Name, layoutProvider: provider)];
+        (column, owner) => Lumyte.UI.Media.UiTextContext.Provide(provider, Text(value: column.Name))];
     CompositionSlotAssignment<Lumyte.UI.Collections.Compose.Definitions.DataGrid<Person>> cellSlot = DataGridFactory<Person>().Cell()[
         (cell, owner) => Cell(cell, owner)];
     return DataGrid<Person>(items: people, keySelector: person => person.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), columns: columns, testId: "grid", height: 240, virtualization: new UiItemVirtualization(24, 2))[

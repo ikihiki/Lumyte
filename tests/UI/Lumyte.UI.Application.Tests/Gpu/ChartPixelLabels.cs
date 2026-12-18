@@ -9,7 +9,7 @@ public sealed partial class HostedRetainedPixelTests
 {
     private sealed class ChartPixelLabels : ITextLayoutProvider
     {
-        public TextLayout2D CreateLayout(string value, float maximumWidth)
+        public TextLayout2D CreateLayout(string value, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null)
         {
             var bounds = new Rect2D(0, 0, Math.Min(value.Length * 2, maximumWidth), 4);
             return TextLayout2D.FromDrawings(value, bounds, bounds, 1, new TextDrawing2D[]

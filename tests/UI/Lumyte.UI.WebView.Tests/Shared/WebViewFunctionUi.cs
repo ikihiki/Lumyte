@@ -21,7 +21,7 @@ public static partial class WebViewFunctionUi
         [Composable(Factory = "WebViewFunctionUi")]
         public static Widget Root(Probe probe) => Panel(width: 220, height: 170, clipToBounds: true)[
             Stack(spacing: 7)[
-                Lumyte.UI.Media.Compose.Text(value: "Native help", layoutProvider: Use(() => new LayoutProvider())),
+                Lumyte.UI.Media.UiTextContext.Provide(Use(() => new LayoutProvider()), Lumyte.UI.Media.Compose.Text(value: "Native help")),
                 Button(width: 90, height: 24, automationName: "native-before", onClick: () => probe.Clicks++),
                 WebViewFunctionUi.HelpPane(probe),
                 Button(width: 90, height: 24, automationName: "native-after", onClick: () => probe.Clicks++)]];
@@ -96,7 +96,7 @@ public static partial class WebViewFunctionUi
 
     private sealed class LayoutProvider : ITextLayoutProvider
     {
-        public TextLayout2D CreateLayout(string value, float maximumWidth) =>
+        public TextLayout2D CreateLayout(string value, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null) =>
             TextLayout2D.FromDrawings(value, default, new(0, 0, Math.Min(90, maximumWidth), 12), 1, []);
     }
 }

@@ -125,7 +125,7 @@ internal sealed class UiDeclarationRecipe(Func<object> factory, UiDeclarationRec
                 else
                 {
                     slots[index] = element.Slots[index].Select(child => recipes[child]).ToArray();
-                    initialized[index] = true;
+                    initialized[index] = declaration.IsInitialized;
                 }
             }
 

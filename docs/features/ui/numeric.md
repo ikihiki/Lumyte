@@ -20,7 +20,7 @@ return UiPreview.WithText(font =>
     Stack(spacing: 16, with: [Padding.All(16)])[
         Slider(min: 1, max: 4, step: 1, value: (double)level.Value,
             width: 200, height: 36, onChanged: value => level.Value = (int)value),
-        Text(value: $"文字サイズ：{sizes[level.Value - 1]}", layoutProvider: font)
+        Text(value: $"文字サイズ：{sizes[level.Value - 1]}")
     ]);
 ```
 
@@ -109,7 +109,7 @@ builder.UseWindows(_ => [Window(
     return Grid(rows: new UiGridTrack[] { new(40), new(40), new(40) })[
         Slider(min: -10, max: 10, step: 1, testId: "scalar", with: [Grid.Cell(), Padding.All(4)], onChanged: _ => changed++, onCommitted: _ => committed++),
         RangeSlider(min: 0, max: 100, step: 5, value: new Lumyte.UI.Controls.SliderRange(20, 80), testId: "range", with: [Grid.Cell(row: 1), Padding.All(4)]),
-        NumericBox(value: 12.5, min: -100, max: 100, culture: CultureInfo.GetCultureInfo("fr-FR"), layoutProvider: provider, testId: "editor", onCommitted: _ => numericCommits++, with: [Grid.Cell(row: 2), Padding.All(4)])];
+        Lumyte.UI.TextEditing.UiEditorTextContext.Provide(provider, NumericBox(value: 12.5, min: -100, max: 100, culture: CultureInfo.GetCultureInfo("fr-FR"), testId: "editor", onCommitted: _ => numericCommits++, with: [Grid.Cell(row: 2), Padding.All(4)]))];
 },
     onOpened: _ => opened.TrySetResult())]);
 await using UiApplication app = builder.Build();

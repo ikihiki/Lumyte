@@ -44,6 +44,27 @@ if (example.Record().Count == 0)
 
 表示枠とバーに同一の `controller` を渡すと、片方からの移動がもう一方にも反映されます。
 
+## テーマ・スタイルのリファレンス
+
+`ScrollBarStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `TrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `ThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `HoverThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Outline` |
+| `PressedThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `DisabledTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `DisabledThumbColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` |
+| `CornerRadius` | `float?`、有限・0以上 | `0` |
+| `MinimumThumbSize` | `float?`、有限・0以上 | `12` |
+
+MinimumThumbSizeはつまみの最小長です。スクロール範囲や現在位置はControllerが所有します。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

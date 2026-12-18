@@ -15,11 +15,11 @@ using static Lumyte.UI.Compose;
 return UiPreview.WithText(font =>
     TabView(selectedKey: "account", headerWidth: 112, headerHeight: 40)[
         TabItem(key: "account")[
-            TabItem.Header()[Text(value: "アカウント", layoutProvider: font)],
-            TabItem.Content()[Text(value: "名前：青木", layoutProvider: font)]],
+            TabItem.Header()[Text(value: "アカウント")],
+            TabItem.Content()[Text(value: "名前：青木")]],
         TabItem(key: "plan")[
-            TabItem.Header()[Text(value: "プラン", layoutProvider: font)],
-            TabItem.Content()[Text(value: "無料プラン", layoutProvider: font)]]
+            TabItem.Header()[Text(value: "プラン")],
+            TabItem.Content()[Text(value: "無料プラン")]]
     ]);
 ```
 
@@ -44,6 +44,14 @@ if (example.Record().Count == 0)
 ## 状態とイベント
 
 選択先をアプリ側で記録するには `onSelectionChanged` を受け取り、`selectedKey` に渡します。
+
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：枠組み本体の専用ThemeKeyなし。
+- **継承と適用範囲**：同一Surface上の子が参照するTheme／Styleは継承されますが、本体の装飾を一括変更する登録はありません。
+- **個別指定・制限**：各TabItemのHeader・Contentの宣言で外観を指定します。そこに配置した標準ButtonはButtonStyle、Textは文字設定をそれぞれ参照します。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
 
 ## 主なプロパティ
 

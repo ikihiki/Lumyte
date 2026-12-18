@@ -14,10 +14,10 @@ using static Lumyte.UI.Compose;
 return UiPreview.WithText(font =>
     Grid(columns: new UiGridTrack[] { new(120), new(1, true) },
         rows: new UiGridTrack[] { new(40), new(40) }, with: [Padding.All(16)])[
-        Text(value: "アカウント", layoutProvider: font, with: [Grid.Cell()]),
-        Text(value: "青木", layoutProvider: font, with: [Grid.Cell(column: 1)]),
-        Text(value: "通知", layoutProvider: font, with: [Grid.Cell(row: 1)]),
-        Text(value: "オン", layoutProvider: font, with: [Grid.Cell(row: 1, column: 1)])
+        Text(value: "アカウント", with: [Grid.Cell()]),
+        Text(value: "青木", with: [Grid.Cell(column: 1)]),
+        Text(value: "通知", with: [Grid.Cell(row: 1)]),
+        Text(value: "オン", with: [Grid.Cell(row: 1, column: 1)])
     ]);
 ```
 
@@ -42,6 +42,14 @@ if (example.Record().Count == 0)
 ## 状態とイベント
 
 親が各トラックのサイズを決め、子の `Grid.Cell` が配置先を指定します。
+
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：本体専用のThemeKeyなし。
+- **継承と適用範囲**：配置部品自体にテーマによる背景描画はありません。同一Surface上の子Text・Button等は、親からのTheme／Styleを各自の規則で参照します。
+- **個別指定・制限**：余白・枠・配置は `with` とレイアウト引数、背景は子Rectangle等で明示します。Themeスコープを置いてもレイアウト値は自動変更されません。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
 
 ## 主なプロパティ
 

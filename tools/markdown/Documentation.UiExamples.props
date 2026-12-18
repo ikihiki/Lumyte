@@ -1,6 +1,12 @@
 <Project>
   <!-- Shared by the native and browser runners and the generated documentation tests. -->
   <ItemGroup>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/game/*.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/graphics/drawing2d/*.md" Exclude="$(MSBuildThisFileDirectory)../../docs/features/graphics/drawing2d/shapes.md;$(MSBuildThisFileDirectory)../../docs/features/graphics/drawing2d/text-quality.md" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../../src/Core/Lumyte.Worlds/Lumyte.Worlds.csproj" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/styling.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/styling/scopes.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/styling/switching.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/busy-indicator.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/button.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/check-box.md" />
@@ -13,6 +19,11 @@
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/image.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/items-repeater.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/line-chart.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/scatter-chart.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/chart-scale.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/line-plot.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/scatter-plot.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/chart-legend.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/list-box.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/menu.md" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../docs/features/ui/components/panel.md" />

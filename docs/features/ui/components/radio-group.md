@@ -14,9 +14,9 @@ using static Lumyte.UI.Compose;
 return UiPreview.WithLabels((light, dark) =>
     RadioGroup(selectedKey: "standard", with: [Align.Center()])[
         RadioButton(key: "standard", height: 36, automationName: "標準")[
-            Text(value: "標準", layoutProvider: dark)],
+            Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "標準"))],
         RadioButton(key: "high", height: 36, automationName: "高画質")[
-            Text(value: "高画質", layoutProvider: dark)]
+            Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "高画質"))]
     ]);
 ```
 
@@ -31,6 +31,14 @@ if (example.Record().Count == 0)
 ## Playground
 
 `selectedKey` で選ぶ画質を切り替えられます。
+
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：枠組み本体の専用ThemeKeyなし。
+- **継承と適用範囲**：同一Surface上の子が参照するTheme／Styleは継承されますが、本体の装飾を一括変更する登録はありません。
+- **個別指定・制限**：各RadioButtonとBackgroundの宣言で外観を指定します。そこに配置した標準ButtonはButtonStyle、Textは文字設定をそれぞれ参照します。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
 
 ## 主なプロパティ
 
@@ -71,10 +79,10 @@ return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         RadioGroup(selectedKey: quality.Value, onChanged: key => quality.Value = key)[
             RadioButton(key: "standard", height: 36, automationName: "標準")[
-                Text(value: "標準", layoutProvider: font)],
+                Text(value: "標準")],
             RadioButton(key: "high", height: 36, automationName: "高画質")[
-                Text(value: "高画質", layoutProvider: font)]],
-        Text(value: quality.Value == "high" ? "通信量：多め" : "通信量：通常", layoutProvider: font)
+                Text(value: "高画質")]],
+        Text(value: quality.Value == "high" ? "通信量：多め" : "通信量：通常")
     ]);
 ```
 

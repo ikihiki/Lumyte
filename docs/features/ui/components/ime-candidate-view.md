@@ -10,7 +10,7 @@
 
 ## 基本の使い方
 
-`ImeCandidateView(candidates: snapshot, layoutProvider: editor)` に入力セッションから届いた情報を渡します。
+`ImeCandidateView(candidates: snapshot)` に入力セッションから届いた情報を渡します。
 
 [実装と検証手順](../text-editing.md)。
 
@@ -22,12 +22,30 @@
 
 次の候補スナップショットが届いたら置き換え、変換終了後は表示を外します。
 
+## テーマ・スタイルのリファレンス
+
+`ImeCandidateStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `Background` | `SRgba<float>?`、各成分0〜1 | `Colors.Surface` |
+| `Foreground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` |
+| `SelectedBackground` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `SelectedForeground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnPrimary` |
+| `Padding` | `float?`、有限・0以上 | `6` |
+| `RowSpacing` | `float?`、有限・0以上 | `2` |
+
+候補と選択候補の描画色・行の余白に適用します。文字の形・大きさはTypographyとUiStyle.Textを継承します。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |
 | --- | --- | --- |
 | `candidates` | null | 候補のスナップショット |
-| `layoutProvider` | null | 文字配置サービス |
 
 ## キーボードとアクセシビリティ
 

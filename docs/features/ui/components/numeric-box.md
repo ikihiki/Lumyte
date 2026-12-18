@@ -10,7 +10,7 @@
 
 ## 基本の使い方
 
-`NumericBox(value: 12.5, min: 0, max: 100, layoutProvider: editor)` のように編集用のプロバイダーを渡します。小数点や符号の入力は[入力ホスト付きの例](../numeric.md)で検証します。
+`NumericBox(value: 12.5, min: 0, max: 100)` のように宣言し、文字サービスはホストから受け取ります。小数点や符号の入力は[入力ホスト付きの例](../numeric.md)で検証します。
 
 [実装と検証手順](../numeric.md)。
 
@@ -21,6 +21,12 @@
 ## 状態とイベント
 
 入力中は `onChanged`、確定時は `onCommitted` を使い分けます。
+
+## テーマ・スタイルのリファレンス
+
+NumericBoxはTextBoxStyle.ThemeKeyとstyle引数を共有します。SelectionBackground・CaretColor・CompositionUnderlineColorを設定できます。
+
+[TextBoxの全プロパティ](text-box.md#テーマスタイルのリファレンス) ／ [文字設定](../styling/typography.md)
 
 ## 主なプロパティ
 

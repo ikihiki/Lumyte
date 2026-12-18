@@ -24,6 +24,8 @@ if (new SRgba8(255, green, 0).ToNormalized<double>().G != 128d / 255)
 
 正規化は数の範囲を変える操作で、ガンマ変換ではありません。元の符号値を保ちたい場合は `ToCodes()` を使います。
 
+[描画 Playground](../graphics/drawing2d/paint.md)で色と半径を比べます。距離の 2 乗を使って[コインとの当たり判定](../game/collection.md)も試せます。
+
 ## 手元での実行と検証
 
 公開APIによる色変換・2D／3D幾何・数値型ごとの演算を確認します。整数・decimal・BigIntegerなどの境界条件も実行例内で検証します。

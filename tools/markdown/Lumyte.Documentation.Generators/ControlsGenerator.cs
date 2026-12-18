@@ -11,21 +11,22 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Lumyte.Documentation.Generators;
 
-/// <summary>Specializes the first documented UI example using the public Composition contract.</summary>
+/// <summary>Generates playgrounds from the first documented UI or drawing example.</summary>
 [Generator]
-public sealed class ControlsGenerator : IIncrementalGenerator
+public sealed partial class ControlsGenerator : IIncrementalGenerator
 {
     private const string Host = "Lumyte.Documentation.Drawing2D.Browser";
     private const string Attribute = "Lumyte.Composition.ComposeParameterAttribute";
     private static readonly DiagnosticDescriptor _invalid = new(
-        "LMDOC003", "Invalid component playground", "{0}", "Lumyte.Documentation", DiagnosticSeverity.Error, true);
+        "LMDOC003", "Invalid playground", "{0}", "Lumyte.Documentation", DiagnosticSeverity.Error, true);
 
     /// <inheritdoc/>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         IncrementalValueProvider<ImmutableArray<(string Path, string Text)>> stories = context.AdditionalTextsProvider.Where(file =>
             file.Path.EndsWith(".story", StringComparison.Ordinal)
-            || (file.Path.EndsWith(".md", StringComparison.Ordinal) && file.Path.Replace('\\', '/').Contains("/features/ui/components/")))
+            || (file.Path.EndsWith(".md", StringComparison.Ordinal) && (file.Path.Replace('\\', '/').Contains("/features/ui/components/")
+                || file.Path.Replace('\\', '/').Contains("/features/graphics/drawing2d/"))))
             .Select((file, token) => (Path: file.Path, Text: file.GetText(token)?.ToString() ?? string.Empty))
             .Where(file => file.Path.EndsWith(".story", StringComparison.Ordinal) || Regex.IsMatch(file.Text, @"(?m)^## Playground\r?$"))
             .Collect();
@@ -39,7 +40,7 @@ public sealed class ControlsGenerator : IIncrementalGenerator
             var storiesBySlug = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
             // A host-backed story can stand alone on a page without a drawing example.
-            foreach (IGrouping<string, (string Path, string Text)> group in input.Left.GroupBy(f => System.IO.Path.GetFileNameWithoutExtension(f.Path), StringComparer.Ordinal))
+            foreach (IGrouping<string, (string Path, string Text)> group in input.Left.GroupBy(f => StoryKey(f.Path), StringComparer.Ordinal))
             {
                 string slug = group.Key;
                 (string Path, string Text) file = group.SingleOrDefault(f => f.Path.EndsWith(".md", StringComparison.Ordinal));
@@ -48,8 +49,17 @@ public sealed class ControlsGenerator : IIncrementalGenerator
                     ?? Regex.Match(file.Text, @"(?m)^<!-- lumyte:example [^\r\n]*kind=drawing2d -->\s*\x60{3}csharp\s*([\s\S]*?)^\x60{3}").Groups[1].Value;
                 try
                 {
-                    string name = string.Concat(slug.Split('-').Select(s => char.ToUpperInvariant(s[0]) + s.Substring(1)));
-                    Generate(output, input.Right, name, file.Text is null || Regex.IsMatch(file.Text, @"<!-- lumyte:example id=look-"), source.Replace("\r\n", "\n").Trim());
+                    string name = string.Concat(slug.Split('-', '/').Select(s => char.ToUpperInvariant(s[0]) + s.Substring(1)));
+                    source = source.Replace("\r\n", "\n").Trim();
+                    if (slug.StartsWith("drawing2d/", StringComparison.Ordinal))
+                    {
+                        GenerateDrawing(output, input.Right, name, source);
+                    }
+                    else
+                    {
+                        Generate(output, input.Right, name, file.Text is null || Regex.IsMatch(file.Text, @"<!-- lumyte:example id=look-"), source);
+                    }
+
                     storiesBySlug.Add(slug, name + "Story");
                 }
                 catch (InvalidOperationException error)
@@ -77,6 +87,10 @@ public sealed class ControlsGenerator : IIncrementalGenerator
         });
     }
 
+    private static string StoryKey(string path) =>
+        (path.Replace('\\', '/').Contains("/features/graphics/drawing2d/") ? "drawing2d/" : string.Empty)
+        + System.IO.Path.GetFileNameWithoutExtension(path);
+
     private static void Generate(SourceProductionContext output, Compilation compilation, string name, bool light, string source)
     {
         SyntaxTree tree = CSharpSyntaxTree.ParseText(source, (CSharpParseOptions)compilation.SyntaxTrees.First().Options);
@@ -86,13 +100,24 @@ public sealed class ControlsGenerator : IIncrementalGenerator
             ?? throw new InvalidOperationException($"No {name}(...) in the first drawing example.");
         var factory = (SimpleNameSyntax)call.Expression;
         string metadata = name + (factory.Arity == 0 ? string.Empty : "`" + factory.Arity);
-        INamedTypeSymbol type = root.Usings.Select(u => compilation.GetTypeByMetadataName(u.Name + "+Definitions+" + metadata))
+        INamedTypeSymbol type = root.Usings.Where(u => u.StaticKeyword.IsKind(SyntaxKind.StaticKeyword))
+            .SelectMany(u =>
+            {
+                INamedTypeSymbol? owner = compilation.GetTypeByMetadataName(u.Name!.ToString());
+                IEnumerable<INamedTypeSymbol?> results = owner?.GetMembers(name).Select(member => member switch
+                {
+                    IMethodSymbol method when method.Arity == factory.Arity => method.ReturnType as INamedTypeSymbol,
+                    IPropertySymbol property when factory.Arity == 0 => (property.Type as INamedTypeSymbol)?.DelegateInvokeMethod?.ReturnType as INamedTypeSymbol,
+                    _ => null,
+                }) ?? Enumerable.Empty<INamedTypeSymbol?>();
+                return results.Prepend(compilation.GetTypeByMetadataName(u.Name + "+Definitions+" + metadata));
+            })
             .FirstOrDefault(t => t is not null && Has(t, "Lumyte.Composition.ComposableAttribute"))
             ?? throw new InvalidOperationException($"No [Composable] declaration for {name} in the static imports.");
         if (factory is GenericNameSyntax generic)
         {
             SemanticModel model = compilation.AddSyntaxTrees(tree).GetSemanticModel(tree);
-            type = type.Construct(generic.TypeArgumentList.Arguments.Select(argument =>
+            type = type.OriginalDefinition.Construct(generic.TypeArgumentList.Arguments.Select(argument =>
                 model.GetTypeInfo(argument).Type is { TypeKind: not TypeKind.Error } resolved
                     ? resolved : throw new InvalidOperationException($"Cannot resolve type argument {argument}.")).ToArray());
         }

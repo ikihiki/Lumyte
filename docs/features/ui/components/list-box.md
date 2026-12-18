@@ -16,8 +16,8 @@ return UiPreview.WithLabels((light, dark) =>
     ListBox<string>(items: new[] { "東京", "大阪", "福岡" }, height: 96, width: 120,
         keySelector: city => city, selectedKey: "東京", with: [Align.Center()])[
         ListBoxFactory<string>().Item()[
-            (city, list) => Text(value: (city == list.SelectedKey ? "> " : "  ") + city,
-                layoutProvider: dark, height: 30)]
+            (city, list) => Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: (city == list.SelectedKey ? "> " : "  ") + city,
+height: 30))]
     ]);
 ```
 
@@ -32,6 +32,25 @@ if (example.Record().Count == 0)
 ## Playground
 
 `selectedKey` で選択する都市を切り替えられます。
+
+## テーマ・スタイルのリファレンス
+
+`CollectionItemStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `itemStyle:` が最後に重なります。
+
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `GlyphColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` |
+| `DisabledGlyphColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` |
+| `Background` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0（透明）` |
+| `SelectedBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.2` |
+| `HoverBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0.1` |
+| `DisabledBackground` | `SRgba<float>?`、各成分0〜1 | `PrimaryのRGB・α0（透明）` |
+
+ListBoxとTreeViewの標準項目背景・TreeViewの展開記号に適用します。DataGridの内部行はこの背景を描かずDataGridStyleを使います。利用者のitemTemplate自体は変更しません。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義](../styling/theme.md)
 
 ## 主なプロパティ
 
@@ -74,8 +93,8 @@ return UiPreview.WithText(font =>
         ListBox<string>(items: new[] { "東京", "大阪", "福岡" }, height: 96,
             keySelector: city => city, selectedKey: city.Value,
             onSelectionChanged: key => city.Value = key,
-            itemTemplate: name => Text(value: name, layoutProvider: font, height: 30)),
-        Text(value: $"配送先：{city.Value}", layoutProvider: font)
+            itemTemplate: name => Text(value: name, height: 30)),
+        Text(value: $"配送先：{city.Value}")
     ]);
 ```
 

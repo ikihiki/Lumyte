@@ -21,11 +21,11 @@ return UiPreview.WithLabels((font, _) =>
         Button(width: 160, height: 40,
             onClick: () => scroll.ScrollTo(scroll.Offset == 0 ? 80 : 0))[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.43f, 0.4f, 1))],
-            Text(value: "ページを送る", layoutProvider: font, with: [Align.Center()])],
+            Text(value: "ページを送る", with: [Align.Center()])],
         ScrollView(controller: scroll, width: 248, height: 80)[
             Stack()[
-                Text(value: "1 / 2　配送先：東京", height: 80, layoutProvider: font),
-                Text(value: "2 / 2　注文：ノート 3 点", height: 80, layoutProvider: font)]]
+                Text(value: "1 / 2　配送先：東京", height: 80),
+                Text(value: "2 / 2　注文：ノート 3 点", height: 80)]]
     ], resource: scroll);
 ```
 
@@ -102,7 +102,7 @@ builder.UseWindows(_ => [Window(
         ScrollView(controller: outer, with: [Grid.Cell()])[Stack()[
             ScrollView(controller: inner, height: 80)[SizedBox(height: 100)],
             SizedBox(height: 300),
-            new Lumyte.UI.TextEditing.Compose.Definitions.TextBox { Text = "IME", IsReadOnly = true, LayoutProvider = provider, Width = 100, Height = 30, TestId = "editor" },
+            Lumyte.UI.TextEditing.UiEditorTextContext.Provide(provider, new Lumyte.UI.TextEditing.Compose.Definitions.TextBox { Text = "IME", IsReadOnly = true, Width = 100, Height = 30, TestId = "editor" }),
             Button(width: 100, height: 30, testId: "last")]],
         ScrollBar(controller: outer, testId: "scrollbar", with: [Grid.Cell(column: 1)])];
 },

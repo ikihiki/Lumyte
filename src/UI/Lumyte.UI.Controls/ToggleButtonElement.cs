@@ -1,4 +1,5 @@
 using Lumyte.Mathematics.Colors;
+using Lumyte.UI.Styling;
 using ControlWidget = Lumyte.UI.Controls.Compose.Definitions.ToggleButton;
 
 namespace Lumyte.UI.Controls;
@@ -6,6 +7,8 @@ namespace Lumyte.UI.Controls;
 /// <summary>Owns an independent accepted ToggleButton value.</summary>
 public class ToggleButtonElement : SelectionControlElement<ControlWidget>
 {
+    private readonly UiComponentStyleState<ToggleButtonStyle> _appearance = new();
+
     /// <summary>Initializes a new instance of the <see cref="ToggleButtonElement"/> class.</summary>
     /// <param name="widget">The initial passive declaration.</param>
     protected internal ToggleButtonElement(ControlWidget widget)
@@ -24,30 +27,40 @@ public class ToggleButtonElement : SelectionControlElement<ControlWidget>
     protected override WidgetChildren BackgroundSlot => Widget.BackgroundChildren;
 
     /// <inheritdoc/>
-    protected override float MarkSize => Widget.MarkSize;
+    protected override float MarkSize => LayoutAppearance.MarkSize!.Value;
 
     /// <inheritdoc/>
-    protected override float Gap => Widget.Gap;
+    protected override float Gap => LayoutAppearance.Gap!.Value;
 
     /// <inheritdoc/>
-    protected override SRgba<float> Foreground => Widget.Foreground;
+    protected override SRgba<float> Foreground => IsEffectivelyEnabled ? _appearance.Value.Foreground!.Value : _appearance.Value.DisabledForeground!.Value;
 
     /// <inheritdoc/>
-    protected override SRgba<float> Background => Widget.TrackColor;
+    protected override SRgba<float> Background => UiStyleValues.StateColor((CheckedValue == true ? _appearance.Value.SelectedTrackColor : _appearance.Value.TrackColor)!.Value, _appearance.Value.DisabledTrackColor, _appearance.Value.PressedTrackColor, _appearance.Value.HoverTrackColor, IsEffectivelyEnabled, IsPressed, IsPointerOver);
+
+    /// <inheritdoc/>
+    protected override float CornerRadius => _appearance.Value.CornerRadius!.Value;
 
     /// <inheritdoc/>
     protected override bool? CheckedValue => IsChecked;
 
+    private ToggleButtonStyle LayoutAppearance => UiComponentStyleState<ToggleButtonStyle>.Resolve(
+        ReadContext(UiThemeContext.Theme, StandardThemes.Light),
+        ReadContext(UiStyleContext.Style, UiStyle.Empty, static (parent, local) => parent.Overlay(local)),
+        Widget.Style);
+
     /// <inheritdoc/>
     protected override Action? PrepareUpdate(ControlWidget next, UiElementUpdateContext context)
     {
-        if (ReferenceEquals(next, Widget))
+        Action? appearance = _appearance.Prepare(context, next.Style, InvalidateAppearance);
+        if (ReferenceEquals(next, Widget) || (appearance is not null && next.IsChecked == Widget.IsChecked))
         {
-            return null;
+            return appearance;
         }
 
         return () =>
         {
+            appearance?.Invoke();
             IsChecked = next.IsChecked;
             InvalidateDrawing();
         };
@@ -70,5 +83,11 @@ public class ToggleButtonElement : SelectionControlElement<ControlWidget>
         InvalidateDrawing();
         Action<bool>? callback = Widget.OnChanged;
         callback?.Invoke(value);
+    }
+
+    private void InvalidateAppearance()
+    {
+        InvalidateLayout();
+        InvalidateDrawing();
     }
 }

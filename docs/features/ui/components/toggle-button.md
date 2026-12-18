@@ -15,9 +15,9 @@ return UiPreview.WithLabels((light, dark) =>
     Stack(width: 240, height: 36, orientation: UiOrientation.Horizontal, spacing: 16,
         with: [Align.Center()])[
         ToggleButton(isChecked: false, width: 112, height: 36, automationName: "お気に入り")[
-            Text(value: "お気に入り", layoutProvider: dark)],
+            Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "お気に入り"))],
         ToggleButton(isChecked: true, width: 112, height: 36, automationName: "お気に入り")[
-            Text(value: "お気に入り", layoutProvider: dark)]
+            Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "お気に入り"))]
     ]);
 ```
 
@@ -32,6 +32,29 @@ if (example.Record().Count == 0)
 ## Playground
 
 `isChecked` で左のボタンの状態を変えます。
+
+## テーマ・スタイルのリファレンス
+
+`ToggleButtonStyle.ThemeKey` をThemeまたはUiStyleへ登録できます。nullのプロパティは継承し、部品の `style:` が最後に重なります。
+
+| プロパティ | 型・制約 | 既定値 |
+| --- | --- | --- |
+| `Foreground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnPrimary` |
+| `TrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `SelectedTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `HoverTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Outline` |
+| `PressedTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.Primary` |
+| `DisabledTrackColor` | `SRgba<float>?`、各成分0〜1 | `Colors.DisabledSurface` |
+| `DisabledForeground` | `SRgba<float>?`、各成分0〜1 | `Colors.OnDisabledSurface` |
+| `MarkSize` | `float?`、有限・0以上 | `18` |
+| `Gap` | `float?`、有限・0以上 | `6` |
+| `CornerRadius` | `float?`、有限・0以上 | `4` |
+
+IsCheckedでSelectedTrackColorを選びます。子Textの文字設定とは独立です。
+
+状態色は無効→pressed→hover→通常の順で選びます。該当する状態プロパティのない部品には、その状態色はありません。
+
+[テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
 
 ## 主なプロパティ
 
@@ -73,7 +96,7 @@ return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         ToggleButton(isChecked: pinned.Value, automationName: "お気に入り",
             height: 40, onChanged: v => pinned.Value = v)[
-            Text(value: pinned.Value ? "お気に入り済み" : "お気に入り", layoutProvider: font)]
+            Text(value: pinned.Value ? "お気に入り済み" : "お気に入り")]
     ]);
 ```
 

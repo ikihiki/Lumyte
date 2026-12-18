@@ -8,12 +8,18 @@ import { extname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { verifySourceCopy } from './copy-source.mjs';
+import { verifyGuideLinks } from './guide-links.mjs';
+import { verifyDrawingGuides } from './drawing-guides.mjs';
+import { verifyTouchPreviews } from './touch-previews.mjs';
+import { verifyAnimationGuides } from './animation-guides.mjs';
+import { verifyEngineGuides } from './engine-guides.mjs';
 import { capturePreviews } from './capture-previews.mjs';
 import { browserGpuArguments, installBrowserGpuAudit, verifySoftwareWebGpu } from '../../graphics/browser-gpu.mjs';
 
 if (process.platform === 'linux' && !process.env.DISPLAY) throw new Error('Canvas presentation screenshots require DISPLAY: run xvfb-run -a node tools/docs/browser-tests/verify.mjs <site>.');
 
 const root = resolve(process.argv[2] || 'artifacts/documentation-site');
+await verifyGuideLinks(root);
 const output = resolve('artifacts/documentation-browser-tests');
 if (root === output || root.startsWith(output + sep)) throw new Error('Evidence output must not contain the site root.');
 await rm(output, { recursive: true, force: true });
@@ -296,7 +302,7 @@ try {
     await call('Page.navigate', {url:origin+'/guides/ui/components/'});
     await wait(`document.querySelector('.component-count') && !document.querySelector('#search-query').disabled`, 'UI catalog and search');
     const entries = await evaluate(`[...document.querySelectorAll('.component-grid a')].map(a => a.pathname)`);
-    assert.equal(entries.length, 44, 'All UI components are listed');
+    assert.equal(entries.length, 49, 'All UI components are listed');
     assert.ok(entries.includes('/guides/ui/components/button/'));
     assert.equal(new Set(entries).size, entries.length, 'Each component appears once');
     await evaluate(`(() => {
@@ -310,8 +316,26 @@ try {
         ['すいっち','switch'], ['ｽﾗｲﾀﾞｰ','slider'], ['音量 確定','slider'], ['トースト','toast'],
     ];
     for (const [term, route] of [
-        ...componentQueries.map(([term, slug]) => [term, 'components/' + slug]),
-        ['状態を残す','concepts/lifecycle'], ['状態の共有','concepts/sharing'], ['商品検索','tutorial/products'],
+        ...componentQueries.map(([term, slug]) => [term, 'ui/components/' + slug]),
+        ['状態を残す','ui/concepts/lifecycle'], ['状態の共有','ui/concepts/sharing'], ['商品検索','ui/tutorial/products'],
+        ['音を鳴らす','audio/browser'], ['効果音','audio/browser'], ['Web Audio','audio/browser'],
+        ['キー割り当て','input/overview'], ['画像を読み込む','resources/images'], ['設定を保存','resources/settings'],
+        ['Signals','signals/overview'], ['コインラン','game/overview'], ['当たり判定','game/collection'],
+        ['ゲームメニュー','ui/tutorial/game'], ['ポーズの仕組み','game/worlds'], ['更新を止める','game/worlds'],
+        ['アニメーション','animation'], ['アニメーション 繰り返し','animation/reverse'], ['アニメーション 一時停止','animation/controls'],
+        ['キーフレーム','animation/keyframes'], ['逆再生','animation/reverse'], ['ブレンド','animation/blend'],
+        ['Hermite','animation/hermite'], ['足音','animation/markers'], ['優先順位','animation/transitions'],
+        ['シーク','animation/player'], ['線の太さ','graphics/drawing2d/strokes'], ['塗り規則','graphics/drawing2d/paths'],
+        ['クリッピング','graphics/drawing2d/clip'], ['グラデーション','graphics/drawing2d/gradients'],
+        ['FillRoundedRect','graphics/drawing2d/rounded-rect'], ['DrawLine','graphics/drawing2d/line'],
+        ['DrawImage','graphics/drawing2d/image'], ['DrawPacket','graphics/drawing2d/packets'],
+        ['文字システム','graphics/text-browser'], ['DrawText','graphics/drawing2d/text'],
+        ['フォールバック','graphics/drawing2d/text-fonts'], ['折り返し','graphics/drawing2d/text-wrap'],
+        ['字間','graphics/drawing2d/text-spacing'], ['縁取り','graphics/drawing2d/text-run'],
+        ['キャレット','graphics/drawing2d/text-selection'], ['MTSDF','graphics/drawing2d/text-quality'],
+        ['RenderGraph','graphics/render-graph'], ['シェーダー','graphics/shaders'],
+        ['メモリ管理','execution/ownership'], ['完了通知','pipelines/overview'], ['バッファの返却','execution/overview'],
+        ['イージング','animation/easing'], ['東京駅','maps/openfreemap'], ['スプライト','graphics/rendering'],
     ]) {
         await evaluate(`(() => {
             const input = document.querySelector('#search-query');
@@ -319,7 +343,19 @@ try {
             input.dispatchEvent(new Event('input'));
         })()`);
         await wait(`document.querySelector('.search-list')?.textContent.includes(${JSON.stringify(term)})`, 'search for ' + term);
-        assert.equal(await evaluate(`document.querySelector('.sr-item a')?.pathname`), '/guides/ui/' + route + '/index.html', term);
+        assert.equal(await evaluate(`document.querySelector('.sr-item a')?.pathname`), '/guides/' + route + '/index.html', term);
+    }
+    for (const [category, first] of [['graphics', 'drawing2d/shapes'], ['animation', 'overview'], ['audio', 'browser'], ['maps', 'browser'], ['game', 'overview']]) {
+        await call('Page.navigate', {url:origin+'/guides/'+category+'/'});
+        await wait(`location.pathname==='/guides/${category}/' && document.readyState==='complete' && document.querySelector('article li a')`, category+' guide order');
+        assert.equal(await evaluate("document.querySelector('article li a').pathname"), '/guides/'+category+'/'+first+'/index.html');
+    }
+    await call('Page.navigate', {url:origin+'/guides/maps/overview/'});
+    await wait(`location.pathname==='/guides/maps/overview/' && document.querySelector('#local-example')`, 'map appendix');
+    assert.equal(await evaluate("document.querySelector('#local-example').open"), false);
+    assert.ok(!await evaluate("document.querySelector('article').textContent.includes('samples/Lumyte.Samples')"));
+    for (const url of await evaluate("[...document.querySelectorAll('article a')].map(a=>a.href)")) {
+        assert.doesNotMatch(url, /\/docs\/(docs|src|tests)\//, 'Map references must resolve from the Markdown source');
     }
     const tutorial = origin + '/guides/ui/tutorial/';
     await call('Page.navigate', {url:tutorial});
@@ -377,6 +413,10 @@ try {
         await wait("location.pathname==='/' && typeof window.lumytePreviewRuntime==='function'", 'preview host');
         await capturePreviews({ root, call, evaluate });
     }
+    await verifyDrawingGuides({ origin, call, evaluate, wait, output });
+    await verifyEngineGuides({ origin, call, evaluate, wait, ready, click, move, capture, state });
+    await verifyAnimationGuides({ origin, call, evaluate, wait, ready, capture, state });
+    await verifyTouchPreviews({ origin, call, evaluate, wait });
     await verifySignals();
     await evaluate(`document.querySelector('iframe').scrollIntoView({block:'center',behavior:'instant'})`);
     const signalScreenshot = await call('Page.captureScreenshot', {format:'png',fromSurface:true});
@@ -715,17 +755,30 @@ try {
     result.charts = chartResults;
     assert.deepEqual(errors,[],'No chart JS/.NET/WebGPU errors are allowed');
     errors.length = 0;
-    await call('Page.addScriptToEvaluateOnNewDocument', {source:"Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true});"});
-    // UI input and host contracts can also run as value-only examples without a GPU.
+    await call('Page.addScriptToEvaluateOnNewDocument', {source:`
+        // Exercise both forms of unavailable WebGPU: missing API and missing adapter.
+        Object.defineProperty(navigator, 'gpu', {
+            value: location.pathname === '/guides/graphics/drawing2d/strokes/' ? {requestAdapter:async () => null} : undefined,
+            configurable: true,
+        });
+    `});
+    await verifyDrawingGuides({ origin, call, evaluate, wait, output }, true);
+    // Collision, world and UI contracts can also run as value-only examples without a GPU.
     for (const [page, id, initial, changed, last = changed] of [
-        ['headless', 'hit-test', {'クリック数':'0', 'ボタンの幅':'80'}, {'クリック数':'1', 'ボタンの幅':'160'}],
-        ['webview', 'ready', {'状態':'Creating', '送信数':'0'}, {'状態':'Ready', '送信数':'1'}],
-        ['concepts/input', 'focus-order', {'フォーカス':'なし', '実行結果':'未実行'},
+        ['execution/overview', 'buffer-return', {'返却済み':'0 / 2', '計上額（バイト）':'65536'},
+            {'返却済み':'1 / 2', '計上額（バイト）':'65536'}, {'返却済み':'2 / 2', '計上額（バイト）':'0'}],
+        ['game/collection', 'hit', {'中心の距離':'16', 'コイン':'残り 1 枚', '得点':'0'},
+            {'中心の距離':'15', 'コイン':'残り 1 枚', '得点':'0'}, {'中心の距離':'14', 'コイン':'取得済み', '得点':'1'}],
+        ['game/worlds', 'pause', {'ゲームの更新':'進む', 'ゲームの描画':'表示', 'ゲームの入力':'受け取る'},
+            {'ゲームの更新':'停止', 'ゲームの描画':'表示', 'ゲームの入力':'遮断'}, {'ゲームの更新':'進む', 'ゲームの描画':'表示', 'ゲームの入力':'受け取る'}],
+        ['ui/headless', 'hit-test', {'クリック数':'0', 'ボタンの幅':'80'}, {'クリック数':'1', 'ボタンの幅':'160'}],
+        ['ui/webview', 'ready', {'状態':'Creating', '送信数':'0'}, {'状態':'Ready', '送信数':'1'}],
+        ['ui/concepts/input', 'focus-order', {'フォーカス':'なし', '実行結果':'未実行'},
             {'フォーカス':'保存', '実行結果':'未実行'}, {'フォーカス':'保存', '実行結果':'保存'}],
-        ['tutorial/game', 'game-commands', {'状態':'プレイ中'}, {'状態':'ポーズ中'}, {'状態':'プレイ中'}],
+        ['ui/tutorial/game', 'game-commands', {'状態':'プレイ中'}, {'状態':'ポーズ中'}, {'状態':'プレイ中'}],
     ]) {
-        await call('Page.navigate', {url:origin+'/guides/ui/'+page+'/'});
-        await wait(`document.querySelector('#example-${id} .example-header')`, page);
+        await call('Page.navigate', {url:origin+'/guides/'+page+'/'});
+        await wait(`document.querySelector('#example-${id} .example-header')`, page, origin + '/guides/' + page + '/');
         await evaluate(`document.querySelector('#example-${id} button[data-example-src]').click()`);
         const preview = `${frame(0)}.contentWindow`;
         await wait(`${frame(0)}?.contentWindow?.signalDocumentationState?.Values`, page+' initial state');
@@ -736,7 +789,22 @@ try {
             assert.deepEqual(await evaluate(`${preview}.signalDocumentationState.Values`), expected, page + ' ' + button);
         }
     }
-    assert.deepEqual(errors, [], 'Value-only UI samples must not require a graphics adapter');
+    assert.deepEqual(errors, [], 'Value-only samples must not require a graphics adapter');
+    // WebKit may not deliver a stopped message from a hidden, failed frame.
+    // Retry without that reply; neither attempt should wait for the 15s timeout.
+    await call('Page.navigate', {url:origin+'/guides/graphics/drawing2d/shapes/'});
+    const retry = "document.querySelector('#example-rectangle button[data-example-src]')";
+    await wait(`document.querySelector('#example-rectangle .example-status')`, 'Unsupported drawing');
+    await evaluate(`window.addEventListener('message', event => {
+        if (event.data?.type === 'lumyte-docs-stopped') event.stopImmediatePropagation();
+    })`);
+    for (let attempt = 1; attempt <= 2; attempt++) {
+        const start = Date.now();
+        await evaluate(retry + '.click()');
+        await wait(`!${retry}.disabled && !document.querySelector('#example-rectangle iframe')
+            && document.querySelector('#example-rectangle .example-status').textContent.includes('WebGPU')`, 'Drawing retry ' + attempt);
+        assert.ok(Date.now() - start < 15000, 'Failed frame must not wait for a postMessage timeout');
+    }
     await call('Page.navigate', {url:origin+'/interactive/index.html?example='+encodeURIComponent('features/graphics/drawing2d/shapes.md#rectangle')});
     await wait(`document.querySelector('#status')?.dataset.result==='failed'`, 'explicit unsupported-WebGPU message');
     result.unavailable = await evaluate(`document.querySelector('#status').textContent`);

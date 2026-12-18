@@ -53,6 +53,26 @@ public sealed class UiVideoRecording : IAsyncDisposable
         }
     }
 
+    /// <summary>Annotates an already dispatched pointer observation; never injects input or guesses positions.</summary>
+    /// <param name="target">Actual observed target geometry, matched against each recorded frame.</param>
+    /// <param name="position">Actual surface-local logical position.</param>
+    /// <param name="phase">The observed transition of one pointer stream.</param>
+    /// <remarks>Call in dispatch order on receipt. Receipt time is used, never backdated. Enable PointerTrail explicitly.</remarks>
+    public void AnnotatePointer(Lumyte.Diagnostics.UI.Automation.Contracts.UiRemoteExecutionTarget target, Lumyte.Diagnostics.UI.Automation.Contracts.UiRemotePoint position, UiVideoPointerPhase phase)
+    {
+        if (_completion.IsCompleted || Volatile.Read(ref _stopTicks) != long.MaxValue)
+        {
+            throw new InvalidOperationException("The recording has ended.");
+        }
+
+        if (_annotations is null)
+        {
+            throw new InvalidOperationException("Enable video annotations before reporting pointer observations.");
+        }
+
+        _annotations.ObservePointer(target, position, phase);
+    }
+
     /// <summary>Stops sampling and publishes the finalized file. Canceling the wait does not abort finalization.</summary>
     /// <param name="cancellationToken">Cancels only this wait; dispose to abort the recording.</param>
     /// <returns>The same result on repeated calls.</returns>

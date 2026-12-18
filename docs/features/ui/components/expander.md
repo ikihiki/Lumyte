@@ -14,8 +14,8 @@ using static Lumyte.UI.Compose;
 
 return UiPreview.WithLabels((light, dark) =>
     Expander(isExpanded: true, with: [Align.Center()])[
-        Expander.Header()[Text(value: "配送の詳細", layoutProvider: dark, height: 36)],
-        Expander.Content()[Text(value: "明日お届け予定", layoutProvider: dark)]
+        Expander.Header()[Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "配送の詳細", height: 36))],
+        Expander.Content()[Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "明日お届け予定"))]
     ]);
 ```
 
@@ -30,6 +30,14 @@ if (example.Record().Count == 0)
 ## Playground
 
 `isExpanded` で開閉を切り替えます。
+
+## テーマ・スタイルのリファレンス
+
+- **テーマ経由の設定**：枠組み本体の専用ThemeKeyなし。
+- **継承と適用範囲**：同一Surface上の子が参照するTheme／Styleは継承されますが、本体の装飾を一括変更する登録はありません。
+- **個別指定・制限**：Header・Contentの宣言で外観を指定します。そこに配置した標準ButtonはButtonStyle、Textは文字設定をそれぞれ参照します。
+
+[テーマとStyleの基本](../styling.md) ／ [部品別対応一覧](../styling/reference.md) ／ [文字設定の全項目](../styling/typography.md)
 
 ## 主なプロパティ
 
@@ -71,8 +79,8 @@ return UiPreview.WithText(font =>
     Stack(spacing: 12, with: [Padding.All(16)])[
         Expander(isExpanded: open.Value, onChanged: v => open.Value = v)[
             Expander.Header()[Text(value: open.Value ? "− 配送の詳細" : "＋ 配送の詳細",
-                layoutProvider: font, height: 36)],
-            Expander.Content()[Text(value: "明日お届け予定", layoutProvider: font)]]
+height: 36)],
+            Expander.Content()[Text(value: "明日お届け予定")]]
     ]);
 ```
 
