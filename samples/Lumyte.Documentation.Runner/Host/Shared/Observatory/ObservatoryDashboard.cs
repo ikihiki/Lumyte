@@ -60,7 +60,15 @@ public sealed partial class ObservatoryDashboard : IDisposable
             record: dashboard.Record,
             snapshot: () => new(new((float)dashboard._clock.Position, (float)(dashboard._maximum - dashboard._minimum)), _cyan, dashboard._revision),
             pointerMove: point => dashboard.MoveCursor(point * 2),
-            click: dashboard._clock.Toggle,
+            click: () =>
+            {
+                if (dashboard._clock.Position >= ShopScenario.Duration)
+                {
+                    dashboard.Seek(0);
+                }
+
+                dashboard._clock.Toggle();
+            },
             dispose: dashboard.Dispose,
             advance: (_, seconds) => dashboard.Advance(seconds),
             playing: () => dashboard._clock.Playing,

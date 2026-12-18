@@ -53,5 +53,9 @@ public sealed class ObservatoryDashboardTests
         first.Timeline.Seek(900);
         Assert.False(first.IsPlaying);
         Assert.Contains("Cursor=900s", first.Caption);
+        first.Click();
+        Assert.True(first.IsPlaying);
+        Assert.Equal(0, first.Snapshot.Position.X);
+        Assert.True(first.Record().Count > 0);
     }
 }
