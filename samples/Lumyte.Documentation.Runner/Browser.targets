@@ -14,6 +14,7 @@
     <AdditionalFiles Include="../../docs/features/diagnostics/README.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/execution/README.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/input/*.md" LumyteDocumentationPreviewsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/audio/lessons/*.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/mathematics/README.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/pipelines/README.md" LumyteDocumentationPreviewsOnly="true" />
     <AdditionalFiles Include="../../docs/features/resources/README.md" LumyteDocumentationPreviewsOnly="true" />
@@ -115,6 +116,7 @@
     <SlangShader Include="Assets/graphics-contracts/Shaders/empty-compute.slang" ResourceName="Lumyte.Shaders.empty-compute" Stage="compute" />
     <SlangShader Include="Assets/graphics-contracts/Shaders/increment.slang" ResourceName="Lumyte.Shaders.increment" />
     <ProjectReference Include="../../src/Audio/Lumyte.Audio.Abstractions/Lumyte.Audio.Abstractions.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Audio/Lumyte.Resources.Audio/Lumyte.Resources.Audio.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <EmbeddedResource Include="Assets/graphics-contracts/Shaders/binding-layout.slang" LogicalName="Lumyte.Shaders.binding-layout.slang" />
     <EmbeddedResource Include="Assets/graphics-contracts/Shaders/binding-compute.slang" LogicalName="Lumyte.Shaders.binding-compute.slang" />
     <EmbeddedResource Include="Assets/graphics-contracts/Shaders/increment.slang" LogicalName="Lumyte.Shaders.increment.slang" />

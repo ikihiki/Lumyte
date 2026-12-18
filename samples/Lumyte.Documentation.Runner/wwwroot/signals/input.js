@@ -1,3 +1,5 @@
+import { bindLiteral } from './literal.js';
+
 // Browser events and the on-screen controls produce the same input samples.
 // Mapping, correction, the lesson clock and recognition live in C#.
 export function mountInput(root, initial, send, signal) {
@@ -161,35 +163,8 @@ export function mountInput(root, initial, send, signal) {
         const {Label, Min, Max, Step, Value} = initial.Range;
         parameter = range(Label, Min, Max, Step, Value, value => input('Setting',value));
     }
-    // Update the original code, including its copy target, without flattening
-    // the syntax highlighter's spans. Standalone previews have no code pane.
-    const card = (root.host ?? window.frameElement)?.closest('.example');
-    function bindLiteral(type, setting) {
-        const code = card?.querySelector('.example-code code');
-        if (!code || !setting) return;
-        const prefix = type + ' ' + setting.Name + ' = ';
-        const original = String(setting.Value);
-        const index = code.textContent.indexOf(prefix + original + ';');
-        if (index === -1) return;
-        let offset = index + prefix.length;
-        const walker = code.ownerDocument.createTreeWalker(code, NodeFilter.SHOW_TEXT);
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-            if (offset >= node.length) { offset -= node.length; continue; }
-            if (!node.data.slice(offset).startsWith(original)) return;
-            const literal = node.splitText(offset);
-            literal.splitText(original.length);
-            signal.addEventListener('abort', () => {
-                literal.data = original;
-                const parent = literal.parentNode;
-                queueMicrotask(() => parent?.normalize());
-            }, {once:true});
-            return value => {
-                if (literal.data !== String(value)) literal.data = String(value);
-            };
-        }
-    }
-    const updateRange = bindLiteral('int', initial.Range);
-    const updateToggle = bindLiteral('bool', initial.Toggle);
+    const updateRange = bindLiteral(root, signal, 'int', initial.Range);
+    const updateToggle = bindLiteral(root, signal, 'bool', initial.Toggle);
 
     let gameButton, gameNote;
     const sampled = new Map();

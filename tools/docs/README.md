@@ -252,6 +252,15 @@ URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作
 5. 専用画面が必要な例はRunnerの `wwwroot/<分野>/<例>/index.html` へMarkdownの相対リンクを張る。サイトでは `/interactive/` 配下に解決する。音声開始のように利用者の操作が必要なら明記する。
 6. [サンプル一覧](../../docs/samples.md)から案内し、Runnerの `--list` と `--verify`、生成サイトの操作結果を確認する。実行IDはソースのパスとマーカーの組で、プレビューの種類は生成カタログで決まる。既存のSignals・2D・チャートの単独URLは `kind` がなくても開ける。
 
+### オーディオ Playground
+
+[最初の効果音](../../docs/features/audio/lessons/first.md) をひな形に、`docs/features/audio/lessons/<slug>.md` に `kind=signals` の実行例を 1 件置く。音源には同梱の `LessonSounds` の PCM を使い、外部素材や自動再生に依存させない。
+
+- 再生処理は `preview.Audio.Connect` の中に置く。`Keep` で Clip、`Track` で Voice を登録すると、終了時に登録の逆順で解放される。再生を伴う操作だけを `PlayButton` にし、クリックから出力を再開する。停止や一時停止は `preview.Button` でよい。
+- 編集可能な値は `int music = 50;` のような独立した初期値にし、`Slider(nameof(music), ...)` で同名の変数に結び付ける。初期化時にも変更処理が走る。スライダー、掲載コード、コピー結果、リセット後の値を照合する。
+- `lumyte:verify` は出力デバイスなしで実行するため、音源データや計算式を検証する。Web Audio での再生・状態遷移・解放は `browser-tests/audio-guides.mjs` で、タッチ端末の直接起動は `touch-previews.mjs` で確認する。ヘッドレス検証は実機のスピーカーから聞こえる音までは保証しない。
+- 目次と検索は `SiteNavigation.cs` と `Assets/audio-terms.js`、サンプル一覧は `docs/samples.md` で更新する。
+
 ### 入力 Playground
 
 `docs/features/input/*.md` は Native、Browser、掲載コードのテストで共有する。`kind=signals` を使い、操作と `lumyte:verify` の両方で同じ `preview.Input` に入力を渡す。検証では `pad.Send("J", 1)`、`pad.Step(500)`、`pad.Send("J")` のように時刻を制御する。手の速さには依存させない。

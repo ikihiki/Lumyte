@@ -8,7 +8,7 @@
 - **ゲーム（WebGPU）**：[コインランを遊ぶ](features/game/README.md) ／ [移動を調整する](features/game/movement.md)
 - **描画（WebGPU）**：[図形](features/graphics/drawing2d/shapes.md) ／ [色とサイズを比較](features/graphics/drawing2d/paint.md) ／ [動きを比較](features/animation/easing.md)
 - **計算だけで試す（WebGPU 不要）**：[当たり判定](features/game/collection.md) ／ [ポーズの仕組み](features/game/worlds.md) ／ [スコアと通知](features/signals/README.md) ／ [キー割り当て](features/input/README.md)
-- **音と地図**：[効果音のプレイヤー](features/audio/browser.md)は Web Audio、[パンとズーム](features/maps/browser.md)は WebGPU を使います。
+- **音と地図**：[コイン音](features/audio/lessons/first.md)は Web Audio、[パンとズーム](features/maps/browser.md)は WebGPU を使います。
 - **手元で試す**：[設定の永続化](features/resources/settings.md) ／ [東京駅周辺の地図](features/maps/openfreemap.md)
 
 [専用画面の一覧](#ブラウザーで直接開く) ／ [ローカルの実行 ID](#手元での実行と検証) ／ [値とボタンの例](#値の変化を試すwebgpu不要)
@@ -46,6 +46,14 @@
 - **操作の認識**：[押下](features/input/press.md) ／ [長押し](features/input/hold.md) ／ [連続押し](features/input/multi-tap.md) ／ [同時押し](features/input/chord.md) ／ [順序入力](features/input/sequence.md) ／ [入力バッファ](features/input/buffer.md)
 - **入力の加工と仮想コントローラー**：[デッドゾーン](features/input/correction.md) ／ [平滑化](features/input/smoothing.md) ／ [仮想スティック](features/input/virtual-stick.md) ／ [ピンチと回転](features/input/gestures.md)
 - **キー設定と診断**：[キー変更](features/input/rebind.md) ／ [競合](features/input/conflicts.md) ／ [設定の保存](features/input/settings.md) ／ [記録と再生](features/input/replay.md) ／ [入力診断](features/input/diagnostics.md)
+
+## オーディオ Playground（Web Audio）
+
+「実行」で準備し、音量を下げてからパネル内のボタンで再生します。スライダーの設定は C# にも反映されます。WebGPU は不要です。
+
+- 音源：[コインの効果音](features/audio/lessons/first.md) ／ [Clip と Voice](features/audio/lessons/clips.md) ／ [PCM と時間](features/audio/lessons/pcm.md) ／ [左右の出力](features/audio/lessons/stereo.md) ／ [WAVE](features/audio/lessons/wave.md)
+- 再生：[一時停止と停止](features/audio/lessons/transport.md) ／ [シーク](features/audio/lessons/seek.md) ／ [繰り返し](features/audio/lessons/loop.md) ／ [終端](features/audio/lessons/endpoint.md) ／ [状態の観測](features/audio/lessons/snapshot.md)
+- ミックス：[音量](features/audio/lessons/gain.md) ／ [BGM と効果音](features/audio/lessons/mixer.md) ／ [重ね鳴らし](features/audio/lessons/overlap.md) ／ [ボイスプール](features/audio/lessons/pool.md) ／ [クロスフェード](features/audio/lessons/crossfade.md) ／ [ポーズ中の決定音](features/audio/lessons/game.md)
 
 ## UI：操作から表示まで
 

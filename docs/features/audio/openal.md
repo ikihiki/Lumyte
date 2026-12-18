@@ -6,6 +6,18 @@
 
 実際のbackendを使用します。必要なnative library／driverがなければ失敗し、別のbackendへは切り替えません。
 
+## ブラウザーとの違い
+
+[同じコイン音](lessons/first.md) をデスクトップで鳴らす場合、音の出口は Web Audio ではなく `new OpenALDevice(maxVoices: 2)` で用意します。以下は Voice を最大 2 本にした例です。停止中でも解放するまでは 1 本に数えます。
+
+- 生成したスレッドで Clip と Voice を作ります。入力イベントが別スレッドなら直接 Play せず、[Execution](execution.md) で所有スレッドへ渡します。
+- `Play()` が戻っても曲は終わっていません。ゲームループで `Update()` を呼び、[終了状態](lessons/endpoint.md) を読みます。
+- 終了時は Voice、Clip、Device の順に解放します。音が出ない場合は、まずドライバーと OpenAL Soft のロードを確認します。Web Audio の許可待ちとは異なります。
+
+[バックエンドの設定と制約](../../../src/Audio/Lumyte.Audio.OpenAL/README.md)
+
+## 手元での実行と検証
+
 ## 実行環境と操作
 
 OpenAL Soft をインストールし、`mise exec -- dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/audio/openal.md#workflow` で実行します。生成 PCM の再生と共通契約の検証を行い、成功時に `OpenAL audio contracts passed.` と出力します。
