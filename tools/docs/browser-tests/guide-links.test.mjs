@@ -44,3 +44,8 @@ test('both chart virtualization examples remain discoverable from the real sampl
         assert.ok(samples.includes('(features/ui/charts/virtual-data.md#example-' + name + ')'), 'Missing chart sample link: ' + name);
     }
 });
+
+test('the observatory executable remains discoverable in the sample index', async () => {
+    const samples = await readFile('docs/samples.md', 'utf8');
+    assert.ok(samples.includes('(features/ui/charts/observatory.md#example-shop-observatory)'));
+});

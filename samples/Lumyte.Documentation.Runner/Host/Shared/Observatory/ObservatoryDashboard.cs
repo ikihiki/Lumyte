@@ -104,9 +104,9 @@ public sealed partial class ObservatoryDashboard : IDisposable
                 axes: new ChartAxes(_font, intervals: 3, formatX: value => Time(value)),
                 legend: new ChartLegendOptions(_font),
                 width: 296,
-                height: 118);
+                height: 68);
             Widget body = Stack(spacing: 3)[Text(value: title), plot];
-            return Card(308, 150, body);
+            return Card(308, 100, body);
         }
 
         Widget stats = Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
@@ -127,14 +127,15 @@ public sealed partial class ObservatoryDashboard : IDisposable
             itemTemplate: item => Text(value: $"{Time(item.Second)}  {item.Severity}  {item.Service}  {item.Message}"),
             virtualization: new UiItemVirtualization(20, 1),
             width: 612,
-            height: 72,
+            height: 44,
             automationName: "Scenario event log");
         Widget log = Stack(spacing: 4)[Text(value: "Event log | time / severity / service / message"), list];
         Widget content = Stack(spacing: 8, with: [Padding.All(8)])[
             Text(value: "Lumyte Observatory | Shop operations | DEMO"),
             stats,
             charts,
-            Card(624, 104, log)];
+            new ObservatoryPanels(_source, _font, _minimum, _maximum, () => _cursor),
+            Card(624, 76, log)];
         Widget root = Panel(width: 640, height: 360)[
             Rectangle(fill: new SRgba<float>(0.025f, 0.055f, 0.09f, 1)), content];
         return UiTextContext.Provide(_font, root);

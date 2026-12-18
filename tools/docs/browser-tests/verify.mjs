@@ -8,6 +8,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { createBrowserWait } from './browser-wait.mjs';
+import { verifyObservatory } from './observatory.mjs';
 import { verifyChartPlaygrounds } from './chart-playground.mjs';
 import { verifySourceCopy } from './copy-source.mjs';
 import { verifyGuideLinks } from './guide-links.mjs';
@@ -329,6 +330,12 @@ async function verify() {
             await capturePreviews({ root, call, evaluate, reuse });
         }
     }
+    if (process.argv.includes('--observatory-only')) {
+        await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
+        await verifyObservatory({ origin, call, evaluate, wait, ready, capture, state, move });
+        assert.deepEqual(errors, [], 'Observatory must not emit runtime or GPU errors');
+        return;
+    }
     if (previewOnly) {
         await preparePreviews();
         // Exercise both real runtime paths with the same CSP, GPU audit and
@@ -459,6 +466,7 @@ async function verify() {
     await verifyDrawingGuides({ origin, call, evaluate, wait, output });
     await verifyEngineGuides({ origin, call, evaluate, wait, ready, click, move, capture, state });
     await verifyAnimationGuides({ origin, call, evaluate, wait, ready, capture, state });
+    await verifyObservatory({ origin, call, evaluate, wait, ready, capture, state, move });
     await verifyAudioGuides({ origin, call, evaluate, wait });
     await verifyInputGuides({ origin, call, evaluate, wait });
     await verifyTouchPreviews({ origin, call, evaluate, wait });

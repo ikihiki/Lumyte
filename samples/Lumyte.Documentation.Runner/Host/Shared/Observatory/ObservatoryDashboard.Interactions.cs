@@ -45,6 +45,8 @@ public sealed partial class ObservatoryDashboard
         _surface.Record(canvas);
         foreach (Rect2D plot in Plots(_surface.RootElement, Vector2.Zero))
         {
+            canvas.DrawLine(new(plot.X, plot.Y), new(plot.X, plot.Y + plot.Height), _cyan, new StrokeStyle2D { Width = 1 });
+            canvas.DrawLine(new(plot.X, plot.Y + plot.Height), new(plot.X + plot.Width, plot.Y + plot.Height), _cyan, new StrokeStyle2D { Width = 1 });
             foreach (ShopEvent marker in _source.Events)
             {
                 if (marker.Second >= _minimum && marker.Second <= _maximum)

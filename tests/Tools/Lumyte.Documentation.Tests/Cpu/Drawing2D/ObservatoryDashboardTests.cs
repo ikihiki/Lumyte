@@ -47,7 +47,7 @@ public sealed class ObservatoryDashboardTests
         Assert.True(first.Record().Count > 0);
         first.Timeline.SetOption(false);
         Assert.Equal(900, first.Snapshot.Position.Y);
-        first.Dispatch(new UiWheelInput(new(100, 85), new(0, -120)));
+        first.Dispatch(new UiWheelInput(new(100, 65), new(0, -120)));
         Assert.True(first.Snapshot.Position.Y < 900);
         Assert.True(first.Record().Count > 0);
         first.Timeline.Seek(900);
