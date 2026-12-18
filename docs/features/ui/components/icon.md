@@ -48,6 +48,18 @@ if (example.Record().Count == 0)
 
 `IconSource.Vector` の第2引数は元の図形の範囲です。表示寸法は `size` で決めます。
 
+## テーマ・スタイルのリファレンス
+
+この部品自身に登録できる専用Styleプロパティはありません。
+
+| 項目 | 対応・適用先 |
+| --- | --- |
+| テーマ経由の設定 | 専用ThemeKeyなし。 |
+| 継承と適用範囲 | 既に作成した画像・ベクター・glyphのsourceを使います。 |
+| 個別指定・制限 | 色・形は `IconSource` 側で定義します。glyph sourceは準備済みの文字描画であり、`Typography.Body` や `Style.Text` による再整形は行いません。 |
+
+[テーマとStyleの解決順序](../styling/theme.md) ／ [文字設定の詳細](../styling/typography.md)
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

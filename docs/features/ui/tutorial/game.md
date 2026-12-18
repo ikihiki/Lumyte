@@ -24,8 +24,7 @@ return UiPreview.WithText(font =>
     string label = coins.Value == 5 ? "もう一回" : "コインを取る";
     return Stack(width: 272, height: 136, spacing: 12, with: [Align.Center()])[
         Text(value: "コインラン", height: 24),
-        ProgressBar(value: coins.Value / 5d, width: 272, height: 12,
-            foreground: new SRgba<float>(1, 0.72f, 0.18f, 1)),
+        ProgressBar(value: coins.Value / 5d,width: 272,height: 12,style: new Lumyte.UI.Media.ProgressBarStyle { Foreground = new SRgba<float>(1, 0.72f, 0.18f, 1) }),
         Text(value: $"コイン {coins.Value} / 5", height: 24),
         Button(width: 272, height: 40, automationName: label,
             onClick: () => coins.Value = coins.Value == 5 ? 0 : coins.Value + 1)[
@@ -85,8 +84,7 @@ return UiPreview.WithText(font =>
 
     return Stack(width: 272, height: 136, spacing: 12, with: [Align.Center()])[
         Text(value: paused.Value ? "ポーズ中" : "プレイ中", height: 24),
-        ProgressBar(value: coins.Value / 5d, width: 272, height: 12,
-            foreground: new SRgba<float>(1, 0.72f, 0.18f, 1)),
+        ProgressBar(value: coins.Value / 5d,width: 272,height: 12,style: new Lumyte.UI.Media.ProgressBarStyle { Foreground = new SRgba<float>(1, 0.72f, 0.18f, 1) }),
         Text(value: $"コイン {coins.Value} / 5", height: 24),
         paused.Value
             ? Choice("再開", Menu)
@@ -166,8 +164,7 @@ return UiPreview.WithText(font =>
     string count = remaining.Value ? $"残り {5 - coins.Value}" : $"コイン {coins.Value} / 5";
     return Stack(width: 272, height: 136, spacing: 12, with: [Align.Center()])[
         Text(value: screen.Value, height: 24),
-        ProgressBar(value: coins.Value / 5d, width: 272, height: 12,
-            foreground: new SRgba<float>(1, 0.72f, 0.18f, 1)),
+        ProgressBar(value: coins.Value / 5d,width: 272,height: 12,style: new Lumyte.UI.Media.ProgressBarStyle { Foreground = new SRgba<float>(1, 0.72f, 0.18f, 1) }),
         Text(value: count, height: 24),
         screen.Value switch
         {

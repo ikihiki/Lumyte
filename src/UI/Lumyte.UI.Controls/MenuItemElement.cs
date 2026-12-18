@@ -1,6 +1,7 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Input.Abstractions;
+using Lumyte.UI.Styling;
 using ItemWidget = Lumyte.UI.Controls.Compose.Definitions.MenuItem;
 
 namespace Lumyte.UI.Controls;
@@ -8,6 +9,8 @@ namespace Lumyte.UI.Controls;
 /// <summary>Owns accepted checking and one generation-safe submenu request.</summary>
 public class MenuItemElement : UiElement<ItemWidget>
 {
+    private readonly UiComponentStyleState<MenuItemStyle> _appearance = new();
+
     private readonly UiActivationRecognizer _activation = new();
     private readonly PopupReservation _popup = new();
 
@@ -111,13 +114,18 @@ public class MenuItemElement : UiElement<ItemWidget>
     /// <inheritdoc/>
     protected override Action? PrepareUpdate(ItemWidget next, UiElementUpdateContext context)
     {
+        Action? appearance = _appearance.Prepare(context, next.Style, InvalidateAppearance);
         if (ReferenceEquals(next, Widget))
         {
-            return null;
+            return appearance;
         }
 
         context.CancelInput();
-        return () => IsChecked = next.IsChecked;
+        return () =>
+        {
+            appearance?.Invoke();
+            IsChecked = next.IsChecked;
+        };
     }
 
     /// <inheritdoc/>
@@ -147,9 +155,12 @@ public class MenuItemElement : UiElement<ItemWidget>
         if ((Widget.IsCheckable && IsChecked) || Widget.CreateSubmenu is not null)
         {
             float size = Math.Min(8, Math.Min(ContentSize.X, ContentSize.Y));
-            canvas.FillRect(new(0, Math.Max(0, (ContentSize.Y - size) / 2), size, size), Widget.Foreground);
+            canvas.FillRect(new(0, Math.Max(0, (ContentSize.Y - size) / 2), size, size), (IsEffectivelyEnabled ? _appearance.Value.Foreground : _appearance.Value.DisabledForeground)!.Value);
         }
     }
+
+    /// <inheritdoc/>
+    protected override void OnEnabledEnvironmentChanged() => InvalidateDrawing();
 
     private void Activate()
     {
@@ -200,5 +211,11 @@ public class MenuItemElement : UiElement<ItemWidget>
         {
             _popup.Open(host, this, Widget.PopupSize, create, false);
         }
+    }
+
+    private void InvalidateAppearance()
+    {
+        InvalidateLayout();
+        InvalidateDrawing();
     }
 }

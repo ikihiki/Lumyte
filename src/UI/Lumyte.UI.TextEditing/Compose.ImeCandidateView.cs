@@ -29,7 +29,7 @@ public static partial class Compose
 
             /// <summary>Gets or sets the style.</summary>
             [ComposeParameter]
-            public ImeCandidateStyle Style { get; set; } = ImeCandidateStyle.Default;
+            public ImeCandidateStyle? Style { get; set; }
 
             /// <summary>Gets or sets the on action.</summary>
             [ComposeParameter]

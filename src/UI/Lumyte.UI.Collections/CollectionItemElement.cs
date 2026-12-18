@@ -1,9 +1,12 @@
 using System.Numerics;
+using Lumyte.UI.Styling;
 
 namespace Lumyte.UI.Collections;
 
 internal sealed class CollectionItemElement(CollectionItem widget) : UiElement<CollectionItem>(widget)
 {
+    private readonly UiComponentStyleState<CollectionItemStyle> _appearance = new();
+
     private readonly UiActivationRecognizer _activation = new();
     private bool _glyphPress;
 
@@ -87,8 +90,22 @@ internal sealed class CollectionItemElement(CollectionItem widget) : UiElement<C
             glyphInside);
     }
 
+    protected override Action? PrepareUpdate(CollectionItem next, UiElementUpdateContext context) => _appearance.Prepare(context, next.Style, InvalidateDrawing);
+
+    protected override void OnPointerOverChanged(bool isOver) => InvalidateDrawing();
+
+    protected override void OnEnabledEnvironmentChanged() => InvalidateDrawing();
+
     protected override void OnRecord(Lumyte.Graphics.Drawing2D.DrawingCanvas2D canvas)
     {
+        CollectionItemStyle style = _appearance.Value;
+        Lumyte.Mathematics.Colors.SRgba<float> background = !IsEffectivelyEnabled ? style.DisabledBackground!.Value
+            : Widget.Selected() ? style.SelectedBackground!.Value : IsPointerOver ? style.HoverBackground!.Value : style.Background!.Value;
+        if (!Widget.PassiveRow && background.A > 0)
+        {
+            canvas.FillRect(new(0, 0, ContentSize.X, ContentSize.Y), background);
+        }
+
         if (Widget.Expanded is not { } expanded)
         {
             return;
@@ -96,7 +113,7 @@ internal sealed class CollectionItemElement(CollectionItem widget) : UiElement<C
 
         float x = Widget.GlyphStart + 4;
         float y = Math.Max(0, (ContentSize.Y - 2) / 2);
-        var color = new Lumyte.Mathematics.Colors.SRgba<float>(0.6f, 0.6f, 0.6f, 1);
+        Lumyte.Mathematics.Colors.SRgba<float> color = (IsEffectivelyEnabled ? _appearance.Value.GlyphColor : _appearance.Value.DisabledGlyphColor)!.Value;
         canvas.FillRect(new(x, y, 8, 2), color);
         if (!expanded())
         {

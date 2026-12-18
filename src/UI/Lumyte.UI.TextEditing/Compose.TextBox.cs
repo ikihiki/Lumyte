@@ -41,6 +41,10 @@ public static partial class Compose
             [ComposeParameter]
             public Action<TextCompositionSnapshot?>? OnCompositionChanged { get; set; }
 
+            /// <summary>Gets or sets an optional theme appearance patch.</summary>
+            [ComposeParameter]
+            public TextBoxStyle? Style { get; set; }
+
             /// <inheritdoc/>
             protected override UiElement CreateElement() => new TextBoxElement(this);
 

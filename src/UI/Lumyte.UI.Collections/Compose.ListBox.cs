@@ -21,6 +21,10 @@ public static partial class Compose
                 Height = 160;
             }
 
+            /// <summary>Gets or sets the standard item background and expansion glyph patch.</summary>
+            [ComposeParameter]
+            public CollectionItemStyle? ItemStyle { get; set; }
+
             /// <summary>Gets or sets the declared selected ordinal key.</summary>
             [ComposeParameter]
             public string? SelectedKey { get; set; }

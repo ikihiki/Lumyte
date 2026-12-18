@@ -1,5 +1,6 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.UI.Styling;
 using ProgressWidget = Lumyte.UI.Media.Compose.Definitions.ProgressBar;
 
 namespace Lumyte.UI.Media;
@@ -7,6 +8,8 @@ namespace Lumyte.UI.Media;
 /// <summary>Records read-only progress in body coordinates.</summary>
 public class ProgressBarElement : UiElement<ProgressWidget>
 {
+    private readonly UiComponentStyleState<ProgressBarStyle> _appearance = new();
+
     /// <summary>Initializes a new instance of the <see cref="ProgressBarElement"/> class.</summary>
     /// <param name="widget">The configuration.</param>
     protected internal ProgressBarElement(ProgressWidget widget)
@@ -33,7 +36,11 @@ public class ProgressBarElement : UiElement<ProgressWidget>
     protected override double? AutomationValue => Widget.Value;
 
     /// <inheritdoc/>
-    protected override bool CanReuseTransitionCapture(Lumyte.UI.Widget other) => other is ProgressWidget progress && progress.Value == Widget.Value && progress.Foreground == Widget.Foreground && progress.Background == Widget.Background && !progress.HasTrack && !progress.HasFill && !Widget.HasTrack && !Widget.HasFill;
+    protected override Action? PrepareUpdate(ProgressWidget next, UiElementUpdateContext context) =>
+        _appearance.Prepare(context, next.Style, InvalidateAppearance);
+
+    /// <inheritdoc/>
+    protected override bool CanReuseTransitionCapture(Lumyte.UI.Widget other) => false;
 
     /// <inheritdoc/>
     protected override UiInvalidation CompareConfiguration(ProgressWidget previous, ProgressWidget next)
@@ -43,7 +50,7 @@ public class ProgressBarElement : UiElement<ProgressWidget>
             return UiInvalidation.Layout | UiInvalidation.Visual;
         }
 
-        return previous.Value == next.Value && previous.Foreground == next.Foreground && previous.Background == next.Background
+        return previous.Value == next.Value && previous.Style == next.Style
             && previous.HasTrack == next.HasTrack && previous.HasFill == next.HasFill ? UiInvalidation.None : UiInvalidation.Visual;
     }
 
@@ -91,7 +98,7 @@ public class ProgressBarElement : UiElement<ProgressWidget>
         }
         else
         {
-            canvas.FillRect(new(0, 0, ContentSize.X, ContentSize.Y), Widget.Background);
+            canvas.FillRoundedRect(new(0, 0, ContentSize.X, ContentSize.Y), _appearance.Value.CornerRadius!.Value, _appearance.Value.Background!.Value);
         }
 
         Vector2 fillSize = new((float)(ContentSize.X * Widget.Value), ContentSize.Y);
@@ -103,7 +110,7 @@ public class ProgressBarElement : UiElement<ProgressWidget>
             }
             else
             {
-                canvas.FillRect(new(0, 0, fillSize.X, fillSize.Y), Widget.Foreground);
+                canvas.FillRoundedRect(new(0, 0, fillSize.X, fillSize.Y), _appearance.Value.CornerRadius!.Value, _appearance.Value.Foreground!.Value);
             }
         }
     }
@@ -118,12 +125,12 @@ public class ProgressBarElement : UiElement<ProgressWidget>
 
         if (!Widget.HasTrack)
         {
-            canvas.FillRect(new(0, 0, ContentSize.X, ContentSize.Y), Widget.Background);
+            canvas.FillRoundedRect(new(0, 0, ContentSize.X, ContentSize.Y), _appearance.Value.CornerRadius!.Value, _appearance.Value.Background!.Value);
         }
 
         if (!Widget.HasFill && Widget.Value > 0)
         {
-            canvas.FillRect(new(0, 0, (float)(ContentSize.X * Widget.Value), ContentSize.Y), Widget.Foreground);
+            canvas.FillRoundedRect(new(0, 0, (float)(ContentSize.X * Widget.Value), ContentSize.Y), _appearance.Value.CornerRadius!.Value, _appearance.Value.Foreground!.Value);
         }
     }
 
@@ -151,5 +158,11 @@ public class ProgressBarElement : UiElement<ProgressWidget>
         {
             canvas.Restore();
         }
+    }
+
+    private void InvalidateAppearance()
+    {
+        InvalidateLayout();
+        InvalidateDrawing();
     }
 }
