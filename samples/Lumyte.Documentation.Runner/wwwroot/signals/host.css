@@ -45,3 +45,15 @@ output { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 main:has(.input-pad) dl { margin:8px 0; row-gap:0; }
 main:has(.input-pad) dd { color:var(--accent); font-size:14px; }
 main:has(.input-pad) ol { list-style:none; padding-left:0; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+
+/* A transport and one independent, frame-based readout per voice. */
+main:has(.audio-pad) #actions button { min-height:44px; }
+main:has(.audio-pad) #actions button:first-child { background:var(--accent); color:var(--bg); }
+.audio-pad { margin:12px 0; }
+.audio-pad small { color:var(--muted); font-size:12px; }
+.audio-pad div, .audio-pad label { display:flex; align-items:baseline; gap:2px 8px; flex-wrap:wrap; justify-content:space-between; margin-top:10px; font-variant-numeric:tabular-nums; }
+.audio-pad div { padding:10px; border:1px solid var(--line); border-radius:10px; }
+.audio-pad span { font-size:13px; }
+.audio-pad strong, .audio-pad b { color:var(--accent); }
+.audio-pad progress, .audio-pad input { flex-basis:100%; min-width:0; width:100%; margin:0; accent-color:var(--accent); }
+.audio-pad input { min-height:32px; }

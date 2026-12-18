@@ -29,7 +29,7 @@ if (full == icon || full.Id != icon.Id)
 `ResourceId` は元データ、`ResourceAddress` はそこから取り出す対象と変換の種類まで含めた識別子です。
 ここでは識別子だけを作ります。実際のファイルの読み込みと変更監視はローカル例で扱います。
 
-次へ：[画像を読み込む手順](images.md) ／ [設定ファイルに保存する](settings.md) ／ [地図タイルを使う](../maps/README.md)
+次へ：[音声の Clip を共有する](../audio/resources.md) ／ [画像を読み込む手順](images.md) ／ [設定ファイルに保存する](settings.md) ／ [地図タイルを使う](../maps/README.md)
 
 ## 手元での実行と検証
 

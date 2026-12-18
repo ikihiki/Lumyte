@@ -6,6 +6,20 @@
 
 実際のbackendを使用します。必要なnative library／driverがなければ失敗し、別のbackendへは切り替えません。
 
+## いつ Execution が必要か
+
+[直接操作](lessons/transport.md) は同じスレッドで生成・再生・更新・解放を完結できる場合に向いています。ゲームの更新や非同期ロードの続きから音声を操作する場合は、`AudioModule` が所有する Device に処理を依頼します。
+
+1. `ExecutionRuntime` の起動後に `audio.Devices.AcquireAsync()` で Device の世代を取得します。
+2. `CreateClipAsync` → `CreateVoiceAsync` → `PlayAsync` と進みます。最後の待機は **再生開始命令の完了** で、曲の自然終了ではありません。
+3. 最新の位置や状態が必要なときは `RefreshAsync()` の後に読みます。Clip の直接所有なら `DestroyAsync` で Voice を破棄し、`DestroyClipAsync`、Device の Lease 返却へ進みます。[Manager 所有の Clip](resources.md) は直接破棄しません。
+
+## 専用スレッドと Host
+
+専用スレッドでは音声側が実行を進めます。Host 配置ではアプリが処理を取り出すため、同じスレッドで同期的に結果を待つと、待っている処理自体が進みません。準備中や終了中も Pump を続けます。ブラウザーでは [Host 版](execution-browser.md) を使います。
+
+## 手元での実行と検証
+
 ## 実行環境と操作
 
 OpenAL Softをインストールし、次の各構成を実行します。`--host`なしでは専用スレッド、`--host`ありでは単一スレッドへ統合します。

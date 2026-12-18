@@ -75,6 +75,19 @@ export async function verifyTouchPreviews({ origin, call, evaluate, wait }) {
         console.log('Tablet player: repeated tap, play, reset, stop, restart');
 
         await call('Emulation.setDeviceMetricsOverride', {width:838, height:1100, deviceScaleFactor:2, mobile:true});
+        await open('audio/lessons/mixer', '.audio-lesson .guide-source');
+        await tap(run);
+        await wait(ready, 'Tablet mixer');
+        const tracks = view + '.signalDocumentationState.Audio.Tracks';
+        await tap(inside('[data-action="BGM を再生"]'));
+        await wait(tracks + "[0].Position > 0", 'Tablet music advances');
+        await tap(run);
+        await wait(ready + ' && ' + tracks + '[0].Position === 0', 'Tablet music reset');
+        await tap("document.querySelector('.example-stop')");
+        await wait('!' + view + ' && !' + run + '.disabled', 'Tablet mixer stopped');
+        await intact();
+        console.log('Tablet mixer: play, reset and close without reloading');
+
         await open('input/chord', '.input-lesson .guide-source');
         await tap(run);
         await wait(ready, 'Tablet input');

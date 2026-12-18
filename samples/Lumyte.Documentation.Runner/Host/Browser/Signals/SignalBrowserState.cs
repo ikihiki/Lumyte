@@ -9,4 +9,5 @@ internal sealed record SignalBrowserState(
     string? Controls,
     InputRange? Range,
     InputAxes? Axes,
-    InputToggle? Toggle);
+    InputToggle? Toggle,
+    AudioSnapshot? Audio);
