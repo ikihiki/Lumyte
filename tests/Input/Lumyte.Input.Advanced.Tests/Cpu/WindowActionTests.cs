@@ -1,10 +1,10 @@
 using System.Numerics;
-using Lumyte.Input;
 using Lumyte.Input.Abstractions;
 using Lumyte.Input.Actions;
+using Lumyte.Tests.Input;
 using Xunit;
 
-namespace Lumyte.UI.IntegrationTests;
+namespace Lumyte.Input.Advanced.Tests;
 
 /// <summary>Checks action recognition selects the physical owner and scopes cancellation.</summary>
 public sealed class WindowActionTests
@@ -13,7 +13,7 @@ public sealed class WindowActionTests
     [Fact]
     public void WindowAndButtonCancellationDoNotResetOtherControls()
     {
-        var source = new OrderedFixture(InputDeviceKind.Keyboard, InputDeviceKind.Mouse);
+        var source = new FakeInput(InputDeviceKind.Keyboard, InputDeviceKind.Mouse);
         using var input = new InputSystem([source]);
         InputWindowId a = new(Guid.NewGuid());
         InputWindowId b = new(Guid.NewGuid());

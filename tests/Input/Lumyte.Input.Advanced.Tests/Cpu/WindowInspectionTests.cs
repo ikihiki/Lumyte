@@ -1,12 +1,12 @@
 using System.Numerics;
 using System.Text.Json;
-using Lumyte.Input;
 using Lumyte.Input.Abstractions;
 using Lumyte.Input.Actions;
 using Lumyte.Input.Diagnostics;
+using Lumyte.Tests.Input;
 using Xunit;
 
-namespace Lumyte.UI.IntegrationTests;
+namespace Lumyte.Input.Advanced.Tests;
 
 /// <summary>Checks overrides use physical owner metadata and explicitly selected windows.</summary>
 public sealed class WindowInspectionTests
@@ -16,7 +16,7 @@ public sealed class WindowInspectionTests
     public void WindowOverrideAndPhysicalOwnershipRemainIndependent()
     {
         using var inspection = new InputInspectionSession();
-        var source = new OrderedFixture(InputDeviceKind.Keyboard);
+        var source = new FakeInput(InputDeviceKind.Keyboard);
         using var input = new InputSystem([source], inspection);
         InputWindowId a = new(Guid.NewGuid());
         InputWindowId b = new(Guid.NewGuid());
@@ -48,7 +48,7 @@ public sealed class WindowInspectionTests
     public void EmptyBatchAdvancesWindowOverrideAndClosedScopeRejectsTargets()
     {
         using var inspection = new InputInspectionSession();
-        var source = new OrderedFixture(InputDeviceKind.Keyboard);
+        var source = new FakeInput(InputDeviceKind.Keyboard);
         using var input = new InputSystem([source], inspection);
         InputWindowId a = new(Guid.NewGuid());
         source.Add((0, a, new FocusData(true)));
@@ -72,7 +72,7 @@ public sealed class WindowInspectionTests
     public void TouchOverridesAreScopedAndTerminalRecordsKeepTheirType()
     {
         using var inspection = new InputInspectionSession();
-        var source = new OrderedFixture(InputDeviceKind.Touch);
+        var source = new FakeInput(InputDeviceKind.Touch);
         using var input = new InputSystem([source], inspection);
         InputWindowId a = new(Guid.NewGuid());
         var contact = new TouchContactId(1);
@@ -102,7 +102,7 @@ public sealed class WindowInspectionTests
     public void AggregateTargetsRequireExplicitWindowSelection()
     {
         using var inspection = new InputInspectionSession();
-        var source = new OrderedFixture(InputDeviceKind.Mouse);
+        var source = new FakeInput(InputDeviceKind.Mouse);
         using var input = new InputSystem([source], inspection);
         InputOverrideTarget aggregate = inspection.GetDeviceTarget(input, source.Devices[0], new(InputControlKind.MouseButton, (int)MouseButton.Left));
         InputWindowId a = new(Guid.NewGuid());

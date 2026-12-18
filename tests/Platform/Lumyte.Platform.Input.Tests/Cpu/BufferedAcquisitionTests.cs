@@ -4,7 +4,7 @@ using Lumyte.Platform.Internal;
 using Lumyte.Platform.Tests;
 using Xunit;
 
-namespace Lumyte.UI.IntegrationTests;
+namespace Lumyte.Platform.Input.Tests;
 
 /// <summary>Checks the acquisition buffer used by every standard platform.</summary>
 public sealed class BufferedAcquisitionTests

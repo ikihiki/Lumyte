@@ -39,4 +39,7 @@
   <ItemGroup>
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Application/Lumyte.UI.Application.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Lumyte.Tests.FakeInput/Lumyte.Tests.FakeInput.csproj" />
+  </ItemGroup>
 </Project>

@@ -1,9 +1,9 @@
-using Lumyte.Input;
 using Lumyte.Input.Abstractions;
 using Lumyte.Input.Processing;
+using Lumyte.Tests.Input;
 using Xunit;
 
-namespace Lumyte.UI.IntegrationTests;
+namespace Lumyte.Input.Advanced.Tests;
 
 /// <summary>Checks virtual branches share one physical stream and preserve cause metadata.</summary>
 public sealed class OrderedVirtualizationTests
@@ -12,7 +12,7 @@ public sealed class OrderedVirtualizationTests
     [Fact]
     public void VirtualDevicesAreNotDuplicatedPerWindow()
     {
-        var raw = new OrderedFixture(InputDeviceKind.Keyboard);
+        var raw = new FakeInput(InputDeviceKind.Keyboard);
         var created = new List<Generator>();
         IVirtualDeviceGenerator Factory(InputDeviceDescriptor descriptor, InputWindowId? window)
         {
@@ -56,7 +56,7 @@ public sealed class OrderedVirtualizationTests
     [Fact]
     public void NotificationFailureDoesNotReplayCommittedInput()
     {
-        var source = new OrderedFixture(InputDeviceKind.Mouse);
+        var source = new FakeInput(InputDeviceKind.Mouse);
         using var input = new InputSystem([source]);
         InputWindowId a = new(Guid.NewGuid());
         source.Add((0, a, new MouseMoveData(new(1, 2))));
@@ -79,7 +79,7 @@ public sealed class OrderedVirtualizationTests
     [Fact]
     public void TouchGestureCannotContinueAcrossWindowCoordinateSpaces()
     {
-        var raw = new OrderedFixture(InputDeviceKind.Touch);
+        var raw = new FakeInput(InputDeviceKind.Touch);
         using var source = new OrderedVirtualizingInputSource(raw, (_, _) => new TouchControllerGenerator(), () => TimeSpan.Zero);
         using var input = new InputSystem([source]);
         InputWindowId a = new(Guid.NewGuid());

@@ -34,3 +34,19 @@ assembly still inherit its separate resource-runtime dependency.
 
 Run `python3 -m unittest tools/ci/test_ui_test_boundaries.py` to check the direct
 reference, fixture and fake-device boundaries.
+
+## Input acquisition and CPU ownership
+
+`Tests.FakeInput` supplies normalized ordered acquisition, never OS input or IME.
+The window-mapping fixture delegates to it without putting platform dependencies
+into the common fake. Six input-only files no longer live in UI end-to-end tests:
+
+- Ordering, clock advancement, virtualization, scoped actions and inspection live
+  in `Input.Advanced.Tests/Cpu`. Their production state-processing assertions are
+  unchanged.
+- Managed buffered acquisition lives in `Platform.Input.Tests`, compiling the
+  actual shared platform buffer against fake window state. The buffer itself is
+  not replaced with a fake.
+
+Settings persistence, application lifecycle, native backend and sample-host
+integration are not made CPU-only merely by swapping their input provider.

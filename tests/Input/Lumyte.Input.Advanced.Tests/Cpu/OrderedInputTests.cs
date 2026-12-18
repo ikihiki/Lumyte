@@ -1,9 +1,9 @@
-using Lumyte.Input;
 using Lumyte.Input.Abstractions;
 using Lumyte.Input.Processing;
+using Lumyte.Tests.Input;
 using Xunit;
 
-namespace Lumyte.UI.IntegrationTests;
+namespace Lumyte.Input.Advanced.Tests;
 
 /// <summary>Checks physical ownership, stream order, retry and history without an OS input pump.</summary>
 public sealed class OrderedInputTests
@@ -12,7 +12,7 @@ public sealed class OrderedInputTests
     [Fact]
     public void DeviceRegistrationOrderDoesNotChangeAcquisitionOrder()
     {
-        var source = new OrderedFixture(InputDeviceKind.Mouse, InputDeviceKind.Keyboard);
+        var source = new FakeInput(InputDeviceKind.Mouse, InputDeviceKind.Keyboard);
         using var input = new InputSystem([source]);
         InputWindowId a = new(Guid.NewGuid());
         InputWindowId b = new(Guid.NewGuid());
@@ -34,7 +34,7 @@ public sealed class OrderedInputTests
     [Fact]
     public void CrossWindowUpReturnsToOriginalOwnerAndLossKeepsOtherWindows()
     {
-        var source = new OrderedFixture(InputDeviceKind.Keyboard);
+        var source = new FakeInput(InputDeviceKind.Keyboard);
         using var input = new InputSystem([source]);
         InputWindowId a = new(Guid.NewGuid());
         InputWindowId b = new(Guid.NewGuid());
@@ -57,7 +57,7 @@ public sealed class OrderedInputTests
     [Fact]
     public void RetiredWindowAndStoppedSourceNeverRestart()
     {
-        var source = new OrderedFixture(InputDeviceKind.Keyboard);
+        var source = new FakeInput(InputDeviceKind.Keyboard);
         using var input = new InputSystem([source]);
         InputWindowId a = new(Guid.NewGuid());
         source.Add((0, a, new FocusData(true)), (0, a, new WindowInputClosedData()), (0, a, new KeyData(Key.A, true, false)));
@@ -76,7 +76,7 @@ public sealed class OrderedInputTests
     [Fact]
     public void MouseCancellationIsNotANormalUp()
     {
-        var source = new OrderedFixture(InputDeviceKind.Mouse);
+        var source = new FakeInput(InputDeviceKind.Mouse);
         using var input = new InputSystem([source]);
         InputWindowId a = new(Guid.NewGuid());
         source.Add((0, a, new MouseButtonData(MouseButton.Left, true)), (0, a, new MouseButtonData(MouseButton.Right, true)), (0, a, new MouseButtonCanceledData(MouseButton.Left)));
@@ -90,7 +90,7 @@ public sealed class OrderedInputTests
     [Fact]
     public void OrderedCorrectionRetriesWithoutOvertakingOrLosingMetadata()
     {
-        var raw = new OrderedFixture(InputDeviceKind.Keyboard, InputDeviceKind.Mouse);
+        var raw = new FakeInput(InputDeviceKind.Keyboard, InputDeviceKind.Mouse);
         var first = new Processor();
         var second = new Processor { Fail = true };
         using var corrected = new OrderedCorrectingInputSource(raw, (descriptor, _) => descriptor.Kind == InputDeviceKind.Keyboard ? new[] { first, second } : [], () => TimeSpan.Zero);

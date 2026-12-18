@@ -185,8 +185,11 @@
     <Project Path="tests/Lumyte.Tests.Fake2D/Lumyte.Tests.Fake2D.csproj" />
     <Project Path="tests/Lumyte.Tests.Fake2D.Tests/Lumyte.Tests.Fake2D.Tests.csproj" />
     <Project Path="tests/Lumyte.Tests.Fake3D/Lumyte.Tests.Fake3D.csproj" />
+    <Project Path="tests/Lumyte.Tests.FakeInput/Lumyte.Tests.FakeInput.csproj" />
+    <Project Path="tests/Lumyte.Tests.FakeInput.Tests/Lumyte.Tests.FakeInput.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Platform/">
+    <Project Path="tests/Platform/Lumyte.Platform.Input.Tests/Lumyte.Platform.Input.Tests.csproj" />
     <Project Path="tests/Platform/Lumyte.Platform.Windows.TextInput.Tests/Lumyte.Platform.Windows.TextInput.Tests.Integration.csproj" />
     <Project Path="tests/Platform/Lumyte.Platform.Tests/Lumyte.Platform.Tests.csproj" />
     <Project Path="tests/Platform/Lumyte.Platform.Tests/Lumyte.Platform.Tests.Integration.csproj" />

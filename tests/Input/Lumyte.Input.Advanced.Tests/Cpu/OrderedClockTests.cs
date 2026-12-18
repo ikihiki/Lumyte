@@ -1,9 +1,9 @@
-using Lumyte.Input;
 using Lumyte.Input.Abstractions;
 using Lumyte.Input.Processing;
+using Lumyte.Tests.Input;
 using Xunit;
 
-namespace Lumyte.UI.IntegrationTests;
+namespace Lumyte.Input.Advanced.Tests;
 
 /// <summary>Checks ordered time processing continues after physical empty batches.</summary>
 public sealed class OrderedClockTests
@@ -15,7 +15,7 @@ public sealed class OrderedClockTests
     [InlineData(true)]
     public void EmptyPhysicalBatchStillAdvancesScopedTime(bool virtualizing)
     {
-        var raw = new OrderedFixture(InputDeviceKind.Keyboard);
+        var raw = new FakeInput(InputDeviceKind.Keyboard);
         var step = new ClockStep(virtualizing);
         TimeSpan now = TimeSpan.Zero;
         using IOrderedInputSource source = virtualizing
@@ -43,7 +43,7 @@ public sealed class OrderedClockTests
     [Fact]
     public void EmptyClockTickDoesNotRefocusVirtualDevice()
     {
-        var raw = new OrderedFixture(InputDeviceKind.Keyboard);
+        var raw = new FakeInput(InputDeviceKind.Keyboard);
         using var source = new OrderedVirtualizingInputSource(raw, (_, _) => new ClockStep(true), () => TimeSpan.Zero);
         using var input = new InputSystem([source]);
         InputWindowId window = new(Guid.NewGuid());

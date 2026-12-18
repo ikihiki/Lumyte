@@ -15,7 +15,9 @@
     <ProjectReference Include="../../../src/Input/Lumyte.Input.Diagnostics/Lumyte.Input.Diagnostics.csproj" />
     <Compile Include="../../Platform/Lumyte.Platform.Tests/Shared/TestPlatform.cs" Link="Fixtures/TestPlatform.cs" />
     <Compile Include="../../Platform/Lumyte.Platform.Tests/Shared/TestWindow.cs" Link="Fixtures/TestWindow.cs" />
-    <Compile Include="../../../src/Platform/Shared/BufferedInputSource.cs" Link="Fixtures/BufferedInputSource.cs" />
     <Compile Include="../../Graphics/Lumyte.Graphics.Drawing2D.Tests/Shared/Dispatch*.cs" Link="Fixtures/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Lumyte.Tests.FakeInput/Lumyte.Tests.FakeInput.csproj" />
   </ItemGroup>
 </Project>
