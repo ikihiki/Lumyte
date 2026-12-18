@@ -44,6 +44,8 @@ public static class CityInput
 
 `OnTextChanged` は通常の確定文字列変更を通知する。候補確定では文字列を置き換え、`OnTextChanged` を一度だけ通知してから `OnSelected` を呼ぶ。通知中にアンマウント、宣言置換、別の編集や Popup 再開が発生した場合は古い確定の `OnSelected` を呼ばない。IME の未確定文字列は `OnCompositionChanged` で扱う。
 
+候補に改行が含まれる場合、編集本文と `OnTextChanged` は単一行へ正規化する。`OnSelected` は選択した元の候補文字列を返す。標準 `CollectionPopupHost` は `Suggestion` モードで編集欄のキーボードフォーカスを維持し、ポインターによる候補選択も受け付ける。
+
 ## キーボードとポインター
 
 修飾キーなしの上下矢印で候補を開く。初期候補は先頭で、開いた後の上下矢印は末尾と先頭を循環する。Enter の初回キー押下は現在候補を確定し、Escape は候補だけを閉じる。候補行のポインター操作も同じ確定処理を通る。

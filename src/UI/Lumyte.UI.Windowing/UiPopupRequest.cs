@@ -13,7 +13,7 @@ public sealed class UiPopupRequest
     /// <param name="role">Popup or ContextMenu.</param>
     /// <param name="side">Preferred placement side.</param>
     /// <param name="gap">Nonnegative logical gap.</param>
-    /// <param name="inputMode">Menu scope or passive tooltip.</param>
+    /// <param name="inputMode">Menu scope, passive tooltip, or focus-preserving suggestions.</param>
     /// <param name="onOpened">One callback after the actual show commit.</param>
     /// <param name="onClosed">One callback after all cleanup, including failed opening.</param>
     /// <param name="onDismissRequested">Optional controlled dismissal; omitted requests retain automatic closing.</param>
@@ -21,7 +21,7 @@ public sealed class UiPopupRequest
     {
         ArgumentNullException.ThrowIfNull(anchor);
         ArgumentNullException.ThrowIfNull(createContent);
-        if (!float.IsFinite(clientSize.X) || !float.IsFinite(clientSize.Y) || clientSize.X <= 0 || clientSize.Y <= 0 || !float.IsFinite(gap) || gap < 0 || role is not (UiWindowRole.Popup or UiWindowRole.ContextMenu) || policy is < UiWindowPolicy.HostedOnly or > UiWindowPolicy.RequireNative || side is < UiWindowPlacementSide.Below or > UiWindowPlacementSide.Left || inputMode is not (UiPopupInputMode.Menu or UiPopupInputMode.Passive))
+        if (!float.IsFinite(clientSize.X) || !float.IsFinite(clientSize.Y) || clientSize.X <= 0 || clientSize.Y <= 0 || !float.IsFinite(gap) || gap < 0 || role is not (UiWindowRole.Popup or UiWindowRole.ContextMenu) || policy is < UiWindowPolicy.HostedOnly or > UiWindowPolicy.RequireNative || side is < UiWindowPlacementSide.Below or > UiWindowPlacementSide.Left || inputMode is not (UiPopupInputMode.Menu or UiPopupInputMode.Passive or UiPopupInputMode.Suggestion))
         {
             throw new ArgumentException("Invalid popup request.");
         }

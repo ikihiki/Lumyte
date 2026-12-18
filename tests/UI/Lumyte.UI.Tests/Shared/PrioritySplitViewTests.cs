@@ -9,6 +9,22 @@ namespace Lumyte.UI.Tests;
 /// <summary>Verifies finite allocation and real divider input.</summary>
 public sealed class PrioritySplitViewTests
 {
+    /// <summary>Increasing a retained pane maximum invalidates its clipped allocation.</summary>
+    [Fact]
+    public void IncreasingMaximumRestoresWeightedAllocation()
+    {
+        Lumyte.UI.Widget Build(float maximum) => SplitView()[SizedBox(key: "a", with: [SplitView.Pane(maximum: maximum)]), SizedBox(key: "b")];
+        using var surface = new UiSurface(Build(40));
+        surface.SetViewport(new(204, 100));
+        surface.UpdateLayout();
+        Assert.Equal(40, ((SplitViewElement)surface.RootElement).PaneSizes[0]);
+        UiElement retained = surface.RootElement.Children[0];
+        surface.Rebuild(Build(100));
+        surface.UpdateLayout();
+        Assert.Same(retained, surface.RootElement.Children[0]);
+        Assert.Equal(100, ((SplitViewElement)surface.RootElement).PaneSizes[0]);
+    }
+
     /// <summary>Checks maximum allocation and invalid range rejection.</summary>
     [Fact]
     public void MaximumBoundsRemainFinite()

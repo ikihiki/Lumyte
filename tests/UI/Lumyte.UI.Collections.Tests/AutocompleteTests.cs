@@ -9,6 +9,25 @@ namespace Lumyte.UI.Collections.Tests;
 /// <summary>Checks filtered suggestions through real input dispatch.</summary>
 public sealed class AutocompleteTests
 {
+    /// <summary>Candidate normalization uses committed text for the caret and text notification.</summary>
+    /// <param name="candidate">The original candidate.</param>
+    [Theory]
+    [InlineData("a\r\nb")]
+    [InlineData("a\nb")]
+    [InlineData("a\rb")]
+    public void CandidateBreaksNormalizeBeforeSelection(string candidate)
+    {
+        var events = new List<string>();
+        using var surface = new UiSurface(Autocomplete(width: 200, height: 30, candidates: new[] { candidate }, popupHost: new Host(), itemTemplate: _ => SizedBox(height: 20), onTextChanged: x => events.Add(x.Text), onSelected: x => events.Add(x)));
+        Focus(surface);
+        Press(surface, Key.ArrowDown);
+        Press(surface, Key.Enter);
+        AutocompleteElement editor = Assert.IsType<AutocompleteElement>(surface.RootElement);
+        Assert.Equal("a b", editor.Document.CaptureSnapshot().Text);
+        Assert.Equal(3, editor.Document.CaptureSnapshot().Selection.Active);
+        Assert.Equal(new[] { "a b", candidate }, events);
+    }
+
     /// <summary>Filtering, limiting, selection and Escape share one popup owner.</summary>
     [Fact]
     public void FiltersSelectsAndCancels()

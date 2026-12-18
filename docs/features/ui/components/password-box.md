@@ -38,6 +38,8 @@ static Compose.Definitions.PasswordBox CreateEditor(
 
 レイアウト提供者は借用であり、呼び出し側が寿命を管理する。レイアウト作成またはリビジョン検査が失敗した場合は以前のレイアウトを公開したまま例外を返す。提供者がない場合は描画しない。
 
+ブラウザーのDOMプロキシにも `ITextDocumentNavigator.AllowsClipboardExport` を伝え、コピー・切り取り・ドラッグ開始と切り取り由来の削除を抑止する。通常の入力欄へ移ると許可状態を戻す。これはOSやブラウザー拡張からの本文取得を防ぐ保管機構ではない。
+
 ## 主なプロパティと操作
 
 - `Text` は制御値、`OnTextChanged` は確定値の変更通知。`OnCompositionChanged` は IME の組み立て通知。

@@ -169,15 +169,16 @@ public sealed class AutocompleteElement(Compose.Definitions.Autocomplete widget)
                 return;
             }
 
-            if (!TextEditingCommands.ReplaceAll(Document, value, origin))
+            string accepted = Document.NormalizeInput(value);
+            if (!TextEditingCommands.ReplaceAll(Document, accepted, origin))
             {
                 return;
             }
 
             // Adopt the accepted revision to suppress a later input-connection echo.
-            ReplaceApplicationText(value);
+            ReplaceApplicationText(accepted);
             ulong revision = Document.CaptureSnapshot().Revision;
-            base.OnCommittedTextChanged(new(value, revision, origin));
+            base.OnCommittedTextChanged(new(accepted, revision, origin));
             if (IsMounted && ReferenceEquals(declaration, Widget) && Document.CaptureSnapshot().Revision == revision && closedGeneration == _generation)
             {
                 declaration.OnSelected?.Invoke(value);

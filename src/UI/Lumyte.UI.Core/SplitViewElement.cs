@@ -12,7 +12,8 @@ public sealed class SplitViewElement(SplitDeclaration widget) : UiElement<SplitD
     private UiElement[] _visible = [];
     private float[] _sizes = [];
     private float[] _minimums = [];
-    private (UiElement[] Visible, float[] Sizes, float[] Minimums, Dictionary<UiElement, (float Declared, double Accepted)> Weights, float Length, float Gap, UiOrientation Orientation, bool Reset)? _prepared;
+    private float[] _maximums = [];
+    private (UiElement[] Visible, float[] Sizes, float[] Minimums, float[] Maximums, Dictionary<UiElement, (float Declared, double Accepted)> Weights, float Length, float Gap, UiOrientation Orientation, bool Reset)? _prepared;
     private SplitDivider.DividerElement? _active;
     private Dictionary<UiElement, (float Declared, double Accepted)>? _requestedWeights;
     private float[]? _requestedSizes;
@@ -96,6 +97,7 @@ public sealed class SplitViewElement(SplitDeclaration widget) : UiElement<SplitD
             _visible = prepared.Visible;
             _sizes = prepared.Sizes;
             _minimums = prepared.Minimums;
+            _maximums = prepared.Maximums;
             _acceptedLength = prepared.Length;
             _acceptedGap = prepared.Gap;
             _acceptedOrientation = prepared.Orientation;
@@ -309,6 +311,7 @@ public sealed class SplitViewElement(SplitDeclaration widget) : UiElement<SplitD
         _visible = [];
         _sizes = [];
         _minimums = [];
+        _maximums = [];
         _notifyChanged = false;
         _notifyCommitted = false;
         _cancelActive = false;
@@ -330,12 +333,13 @@ public sealed class SplitViewElement(SplitDeclaration widget) : UiElement<SplitD
         UiElementChildren panes = GetChildren(Widget.Children);
         UiElement[] visible = panes.Where(child => child.LayoutVisible).ToArray();
         float[] minimums = visible.Select(child => Metadata(child.Widget).Minimum).ToArray();
+        float[] maximums = visible.Select(child => Metadata(child.Widget).Maximum).ToArray();
         bool reset = panes.Any(child => _weights.TryGetValue(child, out (float Declared, double Accepted) old) && old.Declared != Metadata(child.Widget).Weight);
         double[] weights = visible.Select(child => !reset && (_requestedWeights ?? _weights).TryGetValue(child, out (float Declared, double Accepted) old) ? old.Accepted : Metadata(child.Widget).Weight).ToArray();
         float length = C4Layout.Main(result, vertical);
         float[] sizes = SplitViewLayout.Allocate(length, Widget.DividerThickness, weights, minimums, out float gap);
         if (!reset && _acceptedLength == length && _acceptedGap == gap && _acceptedOrientation == Widget.Orientation
-            && _visible.SequenceEqual(visible) && _minimums.SequenceEqual(minimums)
+            && _visible.SequenceEqual(visible) && _minimums.SequenceEqual(minimums) && _maximums.SequenceEqual(maximums)
             && visible.All(child => _weights.TryGetValue(child, out (float Declared, double Accepted) previous) && previous.Declared == Metadata(child.Widget).Weight))
         {
             sizes = (float[])(_requestedSizes ?? _sizes).Clone();
@@ -383,13 +387,14 @@ public sealed class SplitViewElement(SplitDeclaration widget) : UiElement<SplitD
                 proposedWeights.Add(pane, !reset && (_requestedWeights ?? _weights).TryGetValue(pane, out (float Declared, double Accepted) old) && old.Declared == declared ? old : (declared, declared));
             }
 
-            _prepared = (visible, sizes, minimums, proposedWeights, length, gap, Widget.Orientation, reset);
+            _prepared = (visible, sizes, minimums, maximums, proposedWeights, length, gap, Widget.Orientation, reset);
         }
         else
         {
             _visible = visible;
             _sizes = sizes;
             _minimums = minimums;
+            _maximums = maximums;
         }
 
         return result;

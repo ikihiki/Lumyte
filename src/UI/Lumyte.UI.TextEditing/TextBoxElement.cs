@@ -75,6 +75,9 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     /// <summary>Gets a value indicating whether clipboard export and diagnostic text inspection are forbidden.</summary>
     public virtual bool IsPassword => false;
 
+    /// <inheritdoc/>
+    public bool AllowsClipboardExport => !IsPassword;
+
     /// <summary>Gets the vertical viewport offset.</summary>
     public float VerticalOffset => _verticalOffset;
 

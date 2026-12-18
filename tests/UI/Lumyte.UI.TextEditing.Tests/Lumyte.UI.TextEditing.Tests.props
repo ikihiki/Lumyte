@@ -29,6 +29,9 @@
   </ItemGroup>
   <ItemGroup Condition="'$(LumyteTestCategory)' == 'Cpu'">
     <AdditionalFiles Include="../../../docs/features/ui/automation-host.md" />
+    <Compile Include="../../../src/Platform/Lumyte.Platform.Windows.TextInput/WindowsTextKeyRouting.cs" Link="Acquisition/WindowsTextKeyRouting.cs" />
+    <Compile Include="../../../src/Platform/Lumyte.Platform.Browser.TextInput/BrowserTextEdits.cs" Link="Acquisition/BrowserTextEdits.cs" />
+    <Compile Include="../../../src/Platform/Lumyte.Platform.Browser.TextInput/BrowserTextPacket.cs" Link="Acquisition/BrowserTextPacket.cs" />
   </ItemGroup>
   <Import Project="../../../tools/markdown/Documentation.Declarations.targets" Condition="'$(LumyteTestCategory)' == 'Cpu'" />
 </Project>

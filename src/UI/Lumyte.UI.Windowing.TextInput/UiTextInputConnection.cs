@@ -474,7 +474,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
 
         TextDocumentSnapshot snapshot = document.CaptureSnapshot();
         WindowRect clip = new(window.ClipInPresentation.X, window.ClipInPresentation.Y, window.ClipInPresentation.Width, window.ClipInPresentation.Height);
-        Vector2 nodeOrigin = origin + new Vector2(_editor.HorizontalOffset - _editor.ContentBounds.X, -_editor.ContentBounds.Y);
+        Vector2 nodeOrigin = origin + new Vector2(_editor.HorizontalOffset - _editor.ContentBounds.X, _editor.VerticalOffset - _editor.ContentBounds.Y);
         for (Lumyte.UI.UiElement? node = _editor; node is not null; node = node.Parent)
         {
             if (node.Widget.ClipToBounds)
