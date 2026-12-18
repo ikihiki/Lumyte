@@ -1,0 +1,131 @@
+name: Documentation checks
+on:
+  pull_request:
+    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'Directory.Packages.props', 'native/**', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_workflow.py', 'tools/ci/documentation_cache.py', '.github/workflows/documentation-checks.yml', 'tools/graphics/browser-gpu.mjs', 'tools/ci/container/chrome.json']
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: documentation-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  images:
+    name: Resolve test environment
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      browser: ${{ steps.images.outputs.browser }}
+      available: ${{ steps.images.outputs.available }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Resolve the existing pinned Browser toolchain image
+        id: images
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/ci/container/image-map.py resolve
+  documentation-tests:
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    env:
+      LUMYTE_CI_APT: '1'
+      CARGO_HOME: ${{ github.workspace }}/artifacts/build/tools/cargo
+      RUSTUP_HOME: ${{ github.workspace }}/artifacts/build/tools/rustup
+      LUMYTE_CI_IMAGE: ${{ needs.images.outputs.browser }}
+      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.images.outputs.available != 'true' }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Pull the immutable existing build environment
+        if: needs.images.outputs.available == 'true'
+        shell: bash
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          auth=$(mktemp -d "$RUNNER_TEMP/documentation-image-auth-XXXXXX")
+          trap 'rm -rf -- "$auth"' EXIT
+          export DOCKER_CONFIG="$auth"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          docker pull "$LUMYTE_CI_IMAGE"
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        if: needs.images.outputs.available != 'true'
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/cache-dependencies
+        if: needs.images.outputs.available != 'true'
+        with:
+          profile: browser
+      - uses: ./.github/actions/setup-linux
+        if: needs.images.outputs.available != 'true'
+      - name: Provision virtual-display runtime for Canvas presentation on host fallback
+        if: needs.images.outputs.available != 'true'
+        run: bash tools/setup/install-ci-runtime.sh native
+      - name: Build both Native documentation test projects in one graph
+        run: bash tools/ci/container/exec-build.sh dotnet build tools/docs/Documentation.Tests.slnx -c Release
+      - name: Run documentation CPU tests without rebuilding
+        run: bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj -c Release --no-build --no-restore
+      - name: Run documentation integration tests without rebuilding
+        run: bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj -c Release --no-build --no-restore
+
+  browser-regression:
+    # Native tests normally finish while the preview builds. Do not occupy
+    # another runner for that wait, or hide browser failures if Native failed.
+    needs: documentation-tests
+    if: "!cancelled() && github.event_name == 'pull_request'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    permissions:
+      actions: read
+      contents: read
+    env:
+      LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Find the successful site build for this exact PR head
+        id: preview
+        run: node tools/docs/browser-tests/preview-artifact.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.preview.outputs.run }}
+          artifact-ids: ${{ steps.preview.outputs.artifact }}
+          merge-multiple: true
+          path: artifacts/documentation-site
+      - name: Use the same pinned Chrome and SwiftShader without the build image
+        run: bash tools/docs/browser-tests/setup-chrome.sh
+      - name: Verify source and static assets, then run all browser scenarios on the preview
+        run: |
+          node tools/docs/deploy/validate.mjs artifacts/documentation-site
+          grep -Fq "Source: $SOURCE_SHA" artifacts/documentation-site/index.html
+          npm ci --ignore-scripts --prefix tools/docs/browser-tests
+          xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site --capture-previews --reuse-previews
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure()
+        with:
+          name: documentation-browser-proof
+          path: artifacts/documentation-browser-tests/
+          if-no-files-found: ignore
+          retention-days: 7

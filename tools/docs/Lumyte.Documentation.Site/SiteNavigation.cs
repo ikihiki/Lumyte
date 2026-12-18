@@ -26,7 +26,6 @@ public static class SiteNavigation
             ("graphics/drawing2d/shapes", "ポインターとクリックで図形を動かす"),
             ("audio/browser", "効果音を鳴らし、音量とループを変える"),
             ("maps/browser", "外部サービスに接続せずにパンとズームを試す"),
-            ("input/README", "ジャンプのキー割り当てを変える"),
             ("composition/README", "親のグリッドと子の配置を切り分ける"),
             ("mathematics/README", "8 ビットの色を描画用の値に直す"),
             ("signals/README", "値の変更から購読までを5つの例で試す"),
@@ -48,6 +47,47 @@ public static class SiteNavigation
             ("maps/README", "ローカルの地図を起動する"),
             ("maps/openfreemap", "通信と帰属の条件を確認して東京駅を表示する"),
             ("signals/async", "値を残したまま通知を止める"),
+        ]),
+        ("最初の入力", [
+            ("input/README", "ジャンプのキーを変更して押し直す"),
+            ("input/monitor", "キーを押した順番と操作の状態を見る"),
+            ("input/records", "同じフレームで押して離した入力を拾う"),
+        ]),
+        ("デバイス別の操作", [
+            ("input/keyboard", "長く押してもジャンプが連発しないようにする"),
+            ("input/mouse", "クリックした位置と現在位置を分ける"),
+            ("input/touch", "複数の指を追い、途中で取り消す"),
+            ("input/pen", "筆圧の応答を変えて線幅を比べる"),
+            ("input/gamepad", "ボタン・スティック・トリガーの違いを試す"),
+        ]),
+        ("操作と場面", [
+            ("input/actions", "複数の入力を同じジャンプに割り当てる"),
+            ("input/threshold", "トリガーの押下と解放に別々のしきい値を設ける"),
+            ("input/movement", "キーボードと仮想キーでプレイヤーを動かす"),
+            ("input/devices", "入力元を一つに限定する"),
+            ("input/contexts", "メニュー操作をゲームより優先する"),
+            ("input/menu", "Escape と Start で画面を切り替える"),
+        ]),
+        ("操作の認識", [
+            ("input/press", "押した瞬間だけ反応する"),
+            ("input/hold", "チャージが成立する時間を変える"),
+            ("input/multi-tap", "ダブルタップの間隔を調整する"),
+            ("input/chord", "押したまま別のキーを重ねる"),
+            ("input/sequence", "コマンドの順序と制限時間を判定する"),
+            ("input/buffer", "着地直前の入力を一度だけ使う"),
+        ]),
+        ("入力の加工と仮想コントローラー", [
+            ("input/correction", "小さな揺れを除いた値と元の値を比べる"),
+            ("input/smoothing", "スティックの追従速度を調整する"),
+            ("input/virtual-stick", "指の移動を方向とスワイプに変換する"),
+            ("input/gestures", "2 点の距離と角度から操作を読み取る"),
+        ]),
+        ("キー設定と診断", [
+            ("input/rebind", "次に押したキーを候補にして確定する"),
+            ("input/conflicts", "拒否・共有・置き換えを適用前に比べる"),
+            ("input/settings", "キー設定を JSON に変換して復元する"),
+            ("input/replay", "入力の間隔を保って再現する"),
+            ("input/diagnostics", "機器・割り当て・認識のどこで止まったかを調べる"),
         ]),
         ("時刻と値", [
             ("animation/README", "時刻から透明度を求め、表示に反映する流れを知る"),
@@ -358,6 +398,7 @@ public static class SiteNavigation
             landing.AppendLine(category.Key switch
             {
                 "ui" => "初めての方はクイックスタートでボタンを押し、次に設定画面を作ってみましょう。各例は前のページのコードなしで試せます。",
+                "input" => "[キーを変えてジャンプ](overview/index.md) → [入力モニター](monitor/index.md) → [キャラクターを動かす](movement/index.md) の順に試せます。各例は WebGPU 不要です。機器がないときは画面のキーや固定操作を使ってください。",
                 "animation" => "[時刻と値の入門](overview/index.md)から始めるか、[プレイヤー](player/index.md)で動きを止めてみましょう。画像付きの例はタッチ端末や WebGPU が使えない環境でも SVG で再生できます。数値の例は 1 ステップずつ試せます。",
                 "graphics" => "[基本図形](drawing2d/shapes/index.md)から始めるか、[文字システム](text-browser/index.md)でフォントと行の配置を学びましょう。各 Playground では見本と C# が一緒に変わります。WebGPU が使えないときも初期画像とコードを確認できます。",
                 _ => "目的に合う項目を選んでください。各例は単独で読めます。",

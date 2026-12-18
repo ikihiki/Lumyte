@@ -48,6 +48,7 @@ async function createRuntime() {
             return {
                 snapshot: () => signals.Snapshot(id),
                 invoke: action => signals.Invoke(id, action),
+                input: (...args) => signals.Input(id, ...args),
                 reset() {
                     signals.Stop(id);
                     signals.Open(id, key);

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <LumyteTestCategory>Gpu</LumyteTestCategory>
+  </PropertyGroup>
+  <Import Project="../../Maps/Lumyte.Maps.Session.Tests/Lumyte.Maps.Session.Tests.props" />
+</Project>
