@@ -22,6 +22,20 @@ internal sealed partial class Playground
         Light = story.Light;
     }
 
+    internal Playground(string key, Lumyte.UI.Styling.UiTheme? theme)
+        : this(key)
+    {
+        GalleryTheme = theme;
+    }
+
+    internal Lumyte.UI.Styling.UiTheme? GalleryTheme { get; }
+
+    internal SRgba<float> GalleryBackground => new Lumyte.UI.Styling.ThemeResolver(GalleryTheme ?? Lumyte.UI.ModernThemes.Light).Resolve(Lumyte.UI.ModernThemes.Raised);
+
+    internal SRgba<float> GallerySelection => new Lumyte.UI.Styling.ThemeResolver(GalleryTheme ?? Lumyte.UI.ModernThemes.Light).Resolve(Lumyte.UI.ModernThemes.Selection);
+
+    internal SRgba<float> GalleryPrimary => (GalleryTheme ?? Lumyte.UI.ModernThemes.Light).Colors.Primary;
+
     internal bool Light { get; }
 
     internal static string? Format(object? value) => value switch

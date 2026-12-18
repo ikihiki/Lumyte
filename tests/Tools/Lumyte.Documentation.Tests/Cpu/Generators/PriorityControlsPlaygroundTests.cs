@@ -65,10 +65,14 @@ public sealed partial class GeneratorTests
                 playground,
                 BindingFlags.Instance | BindingFlags.NonPublic,
                 binder: null,
-                args: ["playground:" + slug],
+                args: ["playground:" + slug, ModernThemes.Dark],
                 culture: null)!;
             using var example = (DrawingExample2D)playground.GetMethod("Create", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .Invoke(state, ["playground:" + slug])!;
+            using DrawingExample2D gallery = UiPreview.WithTheme(ModernThemes.Dark, () =>
+                (DrawingExample2D)playground.GetMethod("CreateGallery", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(state, ["playground:" + slug])!);
+            Assert.True(gallery.Record().Count > 0, "Expected themed gallery drawing: " + slug);
             Assert.True(example.Record().Count > 0, "Expected drawing: " + slug);
             example.MovePointer(new(160, 40));
             example.Click();
