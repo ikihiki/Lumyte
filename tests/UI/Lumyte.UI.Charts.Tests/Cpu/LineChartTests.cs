@@ -1,6 +1,7 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Signals;
+using Lumyte.Tests;
 using Xunit;
 using static Lumyte.UI.Charts.Compose;
 
@@ -114,7 +115,7 @@ public sealed class LineChartTests
         viewport.Value = new(0, 20, 0, 20);
         surface.UpdateLayout();
         Assert.Same(element, surface.RootElement);
-        var canvas = new Canvas2D();
+        var canvas = new Fake2D();
         canvas.Begin();
         surface.Record(canvas);
         DrawList2D list = canvas.End();
@@ -154,7 +155,7 @@ public sealed class LineChartTests
         using var surface = new UiSurface(LineChart(viewport: _bounds, series: new[] { Make([new(0, 0), new(10, 10)]) }, width: 0, height: 0));
         surface.SetViewport(new(0, 0));
         surface.UpdateLayout();
-        var canvas = new Canvas2D();
+        var canvas = new Fake2D();
         canvas.Begin();
         surface.Record(canvas);
         Assert.Equal(0, canvas.End().Count);
@@ -178,7 +179,7 @@ public sealed class LineChartTests
         data.Value = Array.Empty<ChartSeries>();
         surface.UpdateLayout();
         Assert.Same(element, surface.RootElement);
-        var canvas = new Canvas2D();
+        var canvas = new Fake2D();
         canvas.Begin();
         surface.Record(canvas);
         Assert.Equal(0, canvas.End().Count);
@@ -208,14 +209,14 @@ public sealed class LineChartTests
         using UiDrawingScene2D adapter = surface.CreateDrawingScene();
         adapter.Update();
         using DrawingSnapshot2D before = adapter.Scene.CaptureSnapshot();
-        DrawingSceneEntry2D[] chunks = ((IDrawingSceneSource2D)before).Entries.Where(e => e.Content.Count > 0).ToArray();
+        DrawingSceneObservation2D[] chunks = before.ObservedEntries().Where(e => e.Content.Count > 0).ToArray();
         Assert.Equal(4, chunks.Length);
         Assert.Single(chunks, e => e.Visible);
         Assert.All(chunks.Where(e => e.Visible), e => Assert.NotNull(e.ViewportBounds));
         range.Value = new(600, 610, 0, 10);
         adapter.Update();
         using DrawingSnapshot2D after = adapter.Scene.CaptureSnapshot();
-        DrawingSceneEntry2D[] moved = ((IDrawingSceneSource2D)after).Entries.Where(e => e.Content.Count > 0).ToArray();
+        DrawingSceneObservation2D[] moved = after.ObservedEntries().Where(e => e.Content.Count > 0).ToArray();
         Assert.Single(moved, e => e.Visible);
         for (int i = 0; i < chunks.Length; i++)
         {
@@ -227,7 +228,7 @@ public sealed class LineChartTests
         range.Value = new(600, 610, 100, 110);
         adapter.Update();
         using DrawingSnapshot2D hidden = adapter.Scene.CaptureSnapshot();
-        Assert.DoesNotContain(((IDrawingSceneSource2D)hidden).Entries.Where(e => e.Content.Count > 0), e => e.Visible);
+        Assert.DoesNotContain(hidden.ObservedEntries().Where(e => e.Content.Count > 0), e => e.Visible);
         using UiDrawingScene2D second = surface.CreateDrawingScene();
         second.Update(); // Independent adapter state must never reuse the first scene's handles.
     }
@@ -244,13 +245,13 @@ public sealed class LineChartTests
         adapter.Update();
         using (DrawingSnapshot2D snapshot = adapter.Scene.CaptureSnapshot())
         {
-            Assert.Equal(257, ((IDrawingSceneSource2D)snapshot).Entries.Sum(e => e.Content.Count));
+            Assert.Equal(257, snapshot.ObservedEntries().Sum(e => e.Content.Count));
         }
 
         data.Value = Array.Empty<ChartSeries>();
         adapter.Update();
         using DrawingSnapshot2D empty = adapter.Scene.CaptureSnapshot();
-        Assert.All(((IDrawingSceneSource2D)empty).Entries, e => Assert.Equal(0, e.Content.Count));
+        Assert.All(empty.ObservedEntries(), e => Assert.Equal(0, e.Content.Count));
     }
 
     /// <summary>Exact clipping preserves intersections even when floating entry and exit parameters coincide.</summary>
@@ -292,8 +293,8 @@ public sealed class LineChartTests
             range.Value = viewport;
             adapter.Update();
             using DrawingSnapshot2D snapshot = adapter.Scene.CaptureSnapshot();
-            DrawingSceneEntry2D entry = Assert.Single(((IDrawingSceneSource2D)snapshot).Entries, e => e.Content.Count > 0);
-            DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.Commands));
+            DrawingSceneObservation2D entry = Assert.Single(snapshot.ObservedEntries(), e => e.Content.Count > 0);
+            DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.ObservedCommands()));
             Assert.True(entry.Visible);
             DrawLineCommand2D expected = RecordedLine(surface);
             Assert.Equal(expected.Start, line.Start);
@@ -320,8 +321,8 @@ public sealed class LineChartTests
             surface.SetViewport(new(width, 100));
             adapter.Update();
             using DrawingSnapshot2D snapshot = adapter.Scene.CaptureSnapshot();
-            DrawingSceneEntry2D entry = Assert.Single(((IDrawingSceneSource2D)snapshot).Entries, e => e.Content.Count > 0);
-            DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.Commands));
+            DrawingSceneObservation2D entry = Assert.Single(snapshot.ObservedEntries(), e => e.Content.Count > 0);
+            DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.ObservedCommands()));
             Assert.Equal(new Vector2(width, 0), line.End);
         }
     }
@@ -336,8 +337,8 @@ public sealed class LineChartTests
         using UiDrawingScene2D adapter = surface.CreateDrawingScene();
         adapter.Update();
         using DrawingSnapshot2D snapshot = adapter.Scene.CaptureSnapshot();
-        DrawingSceneEntry2D entry = Assert.Single(((IDrawingSceneSource2D)snapshot).Entries, e => e.Content.Count > 0);
-        DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.Commands));
+        DrawingSceneObservation2D entry = Assert.Single(snapshot.ObservedEntries(), e => e.Content.Count > 0);
+        DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.ObservedCommands()));
         Assert.Equal(new Vector2(500_000, 100.5f), line.Start);
         Assert.Equal(new Vector2(500_000, -0.5f), line.End);
     }
@@ -360,8 +361,8 @@ public sealed class LineChartTests
             range.Value = viewport;
             adapter.Update();
             using DrawingSnapshot2D snapshot = adapter.Scene.CaptureSnapshot();
-            DrawingSceneEntry2D entry = Assert.Single(((IDrawingSceneSource2D)snapshot).Entries, e => e.Content.Count > 0);
-            DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.Commands));
+            DrawingSceneObservation2D entry = Assert.Single(snapshot.ObservedEntries(), e => e.Content.Count > 0);
+            DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.ObservedCommands()));
             DrawLineCommand2D expected = RecordedLine(surface);
             Assert.Equal(expected.Start, line.Start);
             Assert.Equal(expected.End, line.End);
@@ -389,8 +390,8 @@ public sealed class LineChartTests
         using UiDrawingScene2D adapter = surface.CreateDrawingScene();
         adapter.Update();
         using DrawingSnapshot2D snapshot = adapter.Scene.CaptureSnapshot();
-        DrawingSceneEntry2D entry = Assert.Single(((IDrawingSceneSource2D)snapshot).Entries, e => e.Content.Count > 0);
-        DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.Commands));
+        DrawingSceneObservation2D entry = Assert.Single(snapshot.ObservedEntries(), e => e.Content.Count > 0);
+        DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.ObservedCommands()));
         Assert.True(entry.Visible);
         Assert.Equal(Vector2.Transform(expected.Start, expected.State.Transform), Vector2.Transform(line.Start, line.State.Transform * entry.Transform));
         Assert.Equal(Vector2.Transform(expected.End, expected.State.Transform), Vector2.Transform(line.End, line.State.Transform * entry.Transform));
@@ -398,10 +399,10 @@ public sealed class LineChartTests
 
     private static DrawLineCommand2D RecordedLine(UiSurface surface)
     {
-        var canvas = new Canvas2D();
+        var canvas = new Fake2D();
         canvas.Begin();
         surface.Record(canvas);
-        return Assert.IsType<DrawLineCommand2D>(Assert.Single(canvas.End().Commands));
+        return Assert.IsType<DrawLineCommand2D>(Assert.Single(canvas.End().ObservedCommands()));
     }
 
     private static ChartSeries Make(ChartPoint[] points) => new("curve", "Curve", points, new(0.2f, 0.6f, 1, 1));

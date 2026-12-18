@@ -19,12 +19,16 @@
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.TextEditing.Automation/Lumyte.UI.TextEditing.Automation.csproj" />
     <Compile Include="../Lumyte.UI.Windowing.Tests/TestSource.cs" Link="Fixtures/TestSource.cs" />
-    <ProjectReference Include="../../../src/UI/Lumyte.UI.TextEditing.Parley/Lumyte.UI.TextEditing.Parley.csproj" />
+    <ProjectReference Condition="'$(LumyteTestCategory)' == 'Integration' or '$(LumyteTestCategory)' == 'Gpu'" Include="../../../src/UI/Lumyte.UI.TextEditing.Parley/Lumyte.UI.TextEditing.Parley.csproj" />
     <None Include="../../Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/DejaVuSans.ttf" Link="Fonts/DejaVuSans.ttf" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.TextEditing/Lumyte.UI.TextEditing.csproj" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Controls/Lumyte.UI.Controls.csproj" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Collections/Lumyte.UI.Collections.csproj" />
     <ProjectReference Include="../../../src/Platform/Lumyte.Platform.TextInput.Abstractions/Lumyte.Platform.TextInput.Abstractions.csproj" />
-    <ProjectReference Include="../../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj" />
+    <ProjectReference Condition="'$(LumyteTestCategory)' == 'Integration' or '$(LumyteTestCategory)' == 'Gpu'" Include="../../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj" />
   </ItemGroup>
+  <ItemGroup Condition="'$(LumyteTestCategory)' == 'Cpu'">
+    <AdditionalFiles Include="../../../docs/features/ui/automation-host.md" />
+  </ItemGroup>
+  <Import Project="../../../tools/markdown/Documentation.Declarations.targets" Condition="'$(LumyteTestCategory)' == 'Cpu'" />
 </Project>

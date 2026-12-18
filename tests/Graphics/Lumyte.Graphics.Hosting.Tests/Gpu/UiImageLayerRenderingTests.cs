@@ -18,15 +18,25 @@ public sealed class UiImageLayerRenderingTests
     [Trait("Execution", "Gpu")]
     [Trait("GpuBackend", "Wgpu")]
     [IntegrationGpuFact]
-    public async Task WgpuImageLayersRespectHostClipsAndOrdinaryOverlaysAsync()
+    public Task WgpuImageLayersRespectHostClipsAndOrdinaryOverlaysAsync() => VerifyAsync(translucent: false);
+
+    /// <summary>Checks linear premultiplied blending and fractional parent clips against independently calculated pixels.</summary>
+    /// <returns>The actual device readback comparison.</returns>
+    [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
+    [IntegrationGpuFact]
+    public Task WgpuImageLayersPreservePremultipliedPainterOrderAsync() => VerifyAsync(translucent: true);
+
+    private static async Task VerifyAsync(bool translucent)
     {
         using var device = WgpuDevice.Create();
         using var presenter = new UiHostPresenter(device, default);
         var canvas = new Canvas2D();
         var bounds = new Rect2D(0, 0, 64, 48);
         var red = new SRgba<float>(1, 0, 0, 1);
-        var green = new SRgba<float>(0, 1, 0, 1);
-        var blue = new SRgba<float>(0, 0, 1, 1);
+        float alpha = translucent ? 0.5f : 1;
+        var green = new SRgba<float>(0, 1, 0, alpha);
+        var blue = new SRgba<float>(0, 0, 1, alpha);
         using UiVisualSnapshot? first = await presenter.CaptureVisualAsync(Rect(bounds, blue), 64, 48, new Reservation());
         using UiVisualSnapshot? second = await presenter.CaptureVisualAsync(Rect(bounds, green), 64, 48, new Reservation());
         Assert.NotNull(first);
@@ -41,8 +51,8 @@ public sealed class UiImageLayerRenderingTests
         using var renderer = new UiImageLayerRenderer(device);
         UiHostedDrawingSource.LayerPlacement[] placements =
         [
-            new(new Layer(first.View.Texture, bounds), 1, Matrix3x2.Identity, new(5, 2, 30, 36)),
-            new(new Layer(second.View.Texture, bounds), 2, Matrix3x2.Identity, new(15, 12, 25, 27)),
+            new(new Layer(first.View.Texture, bounds), 1, Matrix3x2.Identity, translucent ? new(5.25f, 2.75f, 29.5f, 35) : new(5, 2, 30, 36)),
+            new(new Layer(second.View.Texture, bounds), 2, Matrix3x2.Identity, translucent ? new(15.75f, 12.25f, 24.5f, 26.5f) : new(15, 12, 25, 27)),
         ];
         var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);
         var transition = new TextureBarrierDesc { Texture = target, Range = new(0, 1, 0, 1), BeforeState = TextureState.Undefined, AfterState = TextureState.ColorAttachment, Before = default, After = color };
@@ -77,16 +87,48 @@ public sealed class UiImageLayerRenderingTests
         {
             for (int x = 0; x < 64; x++)
             {
-                int channel = y is >= 20 and < 25 ? 2
-                    : x is >= 15 and < 40 && y is >= 12 and < 39 ? 1
-                    : x is >= 5 and < 35 && x is not (>= 12 and < 18) && y is >= 2 and < 38 ? 2 : 0;
+                Vector3 pixelColor = Vector3.UnitX;
+                if (x is >= 5 and < 35 && y >= (translucent ? 3 : 2) && y < 38)
+                {
+                    pixelColor = (Vector3.UnitZ * alpha) + (pixelColor * (1 - alpha));
+                }
+
+                if (x is >= 12 and < 18)
+                {
+                    pixelColor = Vector3.UnitX;
+                }
+
+                if (x >= (translucent ? 16 : 15) && x < 40 && y is >= 12 and < 39)
+                {
+                    pixelColor = (Vector3.UnitY * alpha) + (pixelColor * (1 - alpha));
+                }
+
+                if (y is >= 20 and < 25)
+                {
+                    pixelColor = (Vector3.UnitZ * alpha) + (pixelColor * (1 - alpha));
+                }
+
                 int offset = ((y * 64) + x) * 4;
-                expected[offset + channel] = 255;
+                expected[offset] = Encode(pixelColor.X);
+                expected[offset + 1] = Encode(pixelColor.Y);
+                expected[offset + 2] = Encode(pixelColor.Z);
                 expected[offset + 3] = 255;
             }
         }
 
-        Assert.Equal(expected, actual);
+        if (translucent)
+        {
+            for (int index = 0; index < actual.Length; index++)
+            {
+                Assert.InRange(Math.Abs(actual[index] - expected[index]), 0, 1);
+            }
+        }
+        else
+        {
+            Assert.Equal(expected, actual);
+        }
+
+        static byte Encode(float value) => (byte)Math.Round(255 * (value <= 0.0031308f ? 12.92f * value : (1.055f * MathF.Pow(value, 1 / 2.4f)) - 0.055f));
 
         DrawList2D Rect(Rect2D rect, SRgba<float> fill)
         {

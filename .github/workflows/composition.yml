@@ -382,7 +382,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/prebuilt/test-Cpu-linux-x64.tar.gz" -C artifacts/test-publish --no-same-owner
         '
     - name: Verify virtual drawing dependency boundaries
-      run: bash tools/ci/container/exec-cpu.sh python3 -m unittest tools/ci/test_virtual_scroll_boundaries.py
+      run: bash tools/ci/container/exec-cpu.sh python3 -m unittest tools/ci/test_virtual_scroll_boundaries.py tools/ci/test_ui_test_boundaries.py tools/ci/test_fake_input_boundaries.py
     - name: Run CPU tests
       shell: bash
       run: |

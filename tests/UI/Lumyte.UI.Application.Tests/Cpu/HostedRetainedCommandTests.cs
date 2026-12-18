@@ -148,10 +148,10 @@ public sealed partial class HostedRetainedCommandTests
             }
 
             DrawList2D actual = retained.End();
-            Assert.Equal(direct.Commands.Count, actual.Commands.Count);
-            for (int index = 0; index < direct.Commands.Count; index++)
+            Assert.Equal(direct.ObservedCommands().Count, actual.ObservedCommands().Count);
+            for (int index = 0; index < direct.ObservedCommands().Count; index++)
             {
-                Assert.Equal(Fake2D.Describe(direct.Commands[index], true), Fake2D.Describe(actual.Commands[index], true));
+                Assert.Equal(Fake2D.Describe(direct.ObservedCommands()[index], true), Fake2D.Describe(actual.ObservedCommands()[index], true));
             }
 
             void Record(UiSurface content, UiWindowPresentationView placement)
