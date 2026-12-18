@@ -101,10 +101,12 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
         assert.ok(await evaluate(`document.getElementById('example-${slug}').contains(${canvas})`));
         const original = await evaluate(code);
         assert.doesNotMatch(original, /__LUMYTE_|DrawingExample2D/);
-        assert.match(original, /\.Record\(canvas\)|canvas\./);
-        if (!codeOnly || vector) {
-            await evaluate("document.querySelector('.pg-reset').click()");
-            await wait(idle, slug + ' start', '', { timeoutMs: drawingStartupTimeoutMs });
+        assert.match(original, /canvas\./);
+        if (!codeOnly) {
+            // Start once: reset also queues a second render while the cold
+            // Wasm/GPU session is booting. Reset is exercised after editing below.
+            await evaluate("document.querySelector('.pg-start').click()");
+            await wait(idle, slug + ' start');
         }
         const before = codeOnly && !vector ? null : await screenshot();
         await evaluate(`(() => {

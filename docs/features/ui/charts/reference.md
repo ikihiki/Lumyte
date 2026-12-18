@@ -74,6 +74,8 @@ var mixed = ChartScale(viewport: range, width: 320, height: 180)[
 `key` は空白不可、`name` はnull不可、色の各成分は0〜1の有限値です。
 `Points` は読み取り専用です。更新には新しい系列を作って `series` を置き換えます。
 
+第5引数に `virtualize: true` を渡すと、昇順Xを検証して範囲索引を構築します。折れ線では[共通仮想ページと間引き](virtual-data.md)を使用します。元データと索引の初期作成はO(N)です。
+
 [ChartPoint](../../../../src/UI/Lumyte.UI.Charts/ChartPoint.cs) ／ [ChartSeries](../../../../src/UI/Lumyte.UI.Charts/ChartSeries.cs)
 
 ### ChartViewport
@@ -163,7 +165,7 @@ ChartScale／Plotへはこの引数を追加していません。高度な合成
 `PointIndex` は元の系列の0始まりの点番号です。選択変更の外部通知イベントはありません。
 
 Inspectionを指定しないChartはフォーカスを受け取りません。hoverはcaptureせず、通常のMoveを消費しません。
-値表示は別レイヤーで更新しますが、点探索は全点走査です。大量点での応答時間保証はありません。
+値表示は別レイヤーで更新します。通常系列の点探索は全点走査、索引化系列はX範囲で絞り込みます。大量点での応答時間保証はありません。
 範囲選択・チャート間のカーソル同期は未対応です。
 
 [ChartInspection](../../../../src/UI/Lumyte.UI.Charts/ChartInspection.cs) ／ [ChartSelection](../../../../src/UI/Lumyte.UI.Charts/ChartSelection.cs) ／ [操作できる見本](../components/line-chart.md#観測点の値を表示する)
@@ -171,7 +173,7 @@ Inspectionを指定しないChartはフォーカスを受け取りません。ho
 ## 描画とアクセシビリティ
 
 retained描画の折れ線はScene所有Viewportへチャンクで登録し、画面外の描画準備を除外します。
-全期間を縮小表示すると全チャンクが可視になります。間引きや末尾だけの差分更新の保証はありません。
+全期間を縮小表示すると全チャンクが可視になります。索引化系列では折れ線LODを有効にできます。末尾だけの差分更新の保証はありません。
 詳細は[仮想化と制限](line-chart.md#仮想化と現在の制限)を参照してください。
 
 `automationName` は内容の説明であり、全系列値の読み上げを提供しません。

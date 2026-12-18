@@ -286,6 +286,7 @@ public static class SiteNavigation
             ("map-view", "地図を UI に置き、ドラッグとホイールで動かす"),
             ("charts/line-chart", "複数の値を折れ線で比較する"),
             ("charts/navigation", "チャートのzoom・pan・Touch pinchを設定する"),
+            ("charts/virtual-data", "大量の折れ線データを仮想ページと間引きで表示する"),
             ("text-editing", "Windowsで文字を入力する"),
         ]),
         ("一覧と大量データ", [
