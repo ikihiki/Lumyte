@@ -101,3 +101,11 @@
 `ChartLegendOptions`・`ChartInspection`・`ChartSelection`をまとめて確認できます。
 
 [ChartNavigationの使い方](charts/navigation.md) — zoom／pan／Touch pinchと、範囲の所有・共有・リセット。
+
+## 色の選択
+
+[ColorPicker](components/color-picker.md) はRGBA成分と透明度を編集する。
+
+## 入力と手順の組み合わせ
+
+[検索する（SearchBox）](components/search-box.md) ／ [複数のタグを入力する（TagInput）](components/tag-input.md) ／ [階層位置を示す（Breadcrumb）](components/breadcrumb.md) ／ [ページを切り替える（Pagination）](components/pagination.md) ／ [手順と進捗を示す（Stepper）](components/stepper.md)

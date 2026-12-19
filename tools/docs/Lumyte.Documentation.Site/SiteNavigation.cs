@@ -278,6 +278,8 @@ public static class SiteNavigation
         ]),
         ("レシピ集", [
             ("recipes", "複数の部品を組み合わせる"),
+            ("recipes/toolbar-status", "操作群と状態欄を作る"),
+            ("recipes/persistent-messages", "残る警告と結果を表示する"),
         ]),
         ("入力と表示", [
             ("controls", "オンとオフを切り替える"),
@@ -357,6 +359,12 @@ public static class SiteNavigation
             ("components/radio-button", "RadioGroup の中で一つの候補を表します"),
             ("components/toggle-button", "お気に入りのように、押した後も選択が残るボタンです"),
             ("components/slider", "音量のような値を範囲から選びます"),
+            ("components/search-box", "検索する（SearchBox）"),
+            ("components/tag-input", "複数のタグを入力する（TagInput）"),
+            ("components/breadcrumb", "階層位置を示す（Breadcrumb）"),
+            ("components/pagination", "ページを切り替える（Pagination）"),
+            ("components/stepper", "手順と進捗を示す（Stepper）"),
+            ("components/color-picker", "RGBAと透明度を選びます"),
             ("components/range-slider", "価格帯など、下端と上端を一つの範囲として操作します"),
             ("components/numeric-box", "金額や倍率をキーボードから正確に指定します"),
             ("components/text-box", "ユーザーが編集できる文字列を扱います"),

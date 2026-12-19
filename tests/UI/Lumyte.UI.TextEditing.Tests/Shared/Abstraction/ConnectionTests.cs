@@ -36,6 +36,18 @@ public sealed partial class ConnectionTests
         throw new InvalidOperationException("The declaration is not mounted.");
     }
 
+    private static IEnumerable<UiElement> Descendants(UiElement element)
+    {
+        yield return element;
+        foreach (UiElement child in element.Children)
+        {
+            foreach (UiElement nested in Descendants(child))
+            {
+                yield return nested;
+            }
+        }
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly UiWindowRegistration _registration;
@@ -52,7 +64,8 @@ public sealed partial class ConnectionTests
         /// <param name="textEditor">An optional specialized text editor.</param>
         /// <param name="clipboard">An optional borrowed clipboard probe.</param>
         /// <param name="layoutProvider">An optional borrowed provider for native recording only.</param>
-        public Fixture(bool multipleEditors = false, bool decorated = false, bool scrolled = false, Compose.Definitions.NumericBox? numeric = null, int panel = 0, bool virtualized = false, Compose.Definitions.TextBox? textEditor = null, IClipboard? clipboard = null, IUiTextLayoutProvider? layoutProvider = null)
+        /// <param name="content">An optional composite containing an editor.</param>
+        public Fixture(bool multipleEditors = false, bool decorated = false, bool scrolled = false, Compose.Definitions.NumericBox? numeric = null, int panel = 0, bool virtualized = false, Compose.Definitions.TextBox? textEditor = null, IClipboard? clipboard = null, IUiTextLayoutProvider? layoutProvider = null, Widget? content = null)
         {
             Provider = layoutProvider ?? new LayoutProvider();
             Compose.Definitions.TextBox editor = textEditor ?? numeric ?? new Compose.Definitions.TextBox()
@@ -74,7 +87,12 @@ public sealed partial class ConnectionTests
                 Lumyte.UI.CoreCompose.Border.Stroke(new(1, 0, 0, 1), 0)(editor);
             }
 
-            Surface = new(virtualized ? Collections.Compose.ListBox<int>(items: Enumerable.Range(0, 1000).ToArray(), keySelector: item => item.ToString(CultureInfo.InvariantCulture), itemTemplate: item => item == 0 ? editor : Lumyte.UI.CoreCompose.SizedBox(height: 20), height: 60, virtualization: new Collections.UiItemVirtualization(20, 0)) : scrolled ? Lumyte.UI.CoreCompose.ScrollView(controller: Scroll)[Lumyte.UI.CoreCompose.Stack()[editor, Lumyte.UI.CoreCompose.SizedBox(height: 600)]] : multipleEditors ? Lumyte.UI.CoreCompose.Stack()[editor, other] : editor);
+            if (content is not null)
+            {
+                UiEditorTextContext.Provide(Provider, content);
+            }
+
+            Surface = new(content ?? (virtualized ? Collections.Compose.ListBox<int>(items: Enumerable.Range(0, 1000).ToArray(), keySelector: item => item.ToString(CultureInfo.InvariantCulture), itemTemplate: item => item == 0 ? editor : Lumyte.UI.CoreCompose.SizedBox(height: 20), height: 60, virtualization: new Collections.UiItemVirtualization(20, 0)) : scrolled ? Lumyte.UI.CoreCompose.ScrollView(controller: Scroll)[Lumyte.UI.CoreCompose.Stack()[editor, Lumyte.UI.CoreCompose.SizedBox(height: 600)]] : multipleEditors ? Lumyte.UI.CoreCompose.Stack()[editor, other] : editor));
             if (panel != 0)
             {
                 Surface.Dispose();
@@ -89,7 +107,7 @@ public sealed partial class ConnectionTests
                 Surface.UpdateLayout();
             }
 
-            Editor = Element(Surface, editor);
+            Editor = content is null ? Element(Surface, editor) : Descendants(Surface.RootElement).OfType<TextBoxElement>().First();
             _registration = Windows.Register(Source);
             Task<UiWindowBinding> binding = Windows.BindPresentationAsync(_registration.Window, Surface).AsTask();
             for (int index = 0; index < 12; index++)
@@ -267,7 +285,12 @@ public sealed partial class ConnectionTests
         /// <summary>Gets the candidate state.</summary>
         public override ImeCandidateState CandidateState => new(Candidates?.Id, _custom && Candidates is not null ? ImeCandidatePresentationState.Custom : ImeCandidatePresentationState.System, string.Empty);
 
+        /// <summary>Gets a value indicating whether the test session has no queued platform input.</summary>
+        public override bool IsInputIdle => !InputBusy && base.IsInputIdle;
+
         internal bool DelayRelease { get; set; }
+
+        internal bool InputBusy { get; set; }
 
         protected override bool CanRelease => !DelayRelease;
 
