@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Lumyte.TextEditing;
 
-/// <summary>Owns a single-line document with committed text, preedit and atomic revisions.</summary>
+/// <summary>Owns an optionally multiline document with committed text, preedit and atomic revisions.</summary>
 public sealed class TextDocument
 {
     private readonly List<TextDocumentChange> _changes = [];
@@ -13,7 +13,8 @@ public sealed class TextDocument
     /// <summary>Initializes a new instance of the <see cref = "TextDocument"/> class.</summary>
     /// <param name = "initialText">The initial text.</param>
     /// <param name = "maximumLength">The maximum length.</param>
-    public TextDocument(string initialText = "", int maximumLength = 32768)
+    /// <param name = "acceptsReturn">Whether line breaks are retained as LF.</param>
+    public TextDocument(string initialText = "", int maximumLength = 32768, bool acceptsReturn = false)
     {
         if (maximumLength is < 1 or > 1048576)
         {
@@ -21,13 +22,17 @@ public sealed class TextDocument
         }
 
         MaximumLength = maximumLength;
-        string text = Normalize(initialText);
+        AcceptsReturn = acceptsReturn;
+        string text = NormalizeInput(initialText);
         ValidateText(text);
         _state = new(text, text, new(text.Length, text.Length), null, null, string.Empty);
     }
 
     /// <summary>Gets the maximum length.</summary>
     public int MaximumLength { get; }
+
+    /// <summary>Gets a value indicating whether line breaks are retained.</summary>
+    public bool AcceptsReturn { get; }
 
     /// <summary>Normalize.</summary>
     /// <param name = "text">The text.</param>
@@ -45,6 +50,15 @@ public sealed class TextDocument
     {
         ValidateUnicode(text);
         return [.. StringInfo.ParseCombiningCharacters(text), text.Length];
+    }
+
+    /// <summary>Normalizes input according to this document policy.</summary>
+    /// <param name="text">The input text.</param>
+    /// <returns>The normalized text.</returns>
+    public string NormalizeInput(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return AcceptsReturn ? text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n') : Normalize(text);
     }
 
     /// <summary>Capture Snapshot.</summary>

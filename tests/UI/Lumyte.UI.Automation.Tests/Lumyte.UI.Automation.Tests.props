@@ -10,9 +10,10 @@
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Collections/Lumyte.UI.Collections.csproj" />
     <ProjectReference Include="../../../src/Core/Lumyte.Composition.Generators/Lumyte.Composition.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Controls/Lumyte.UI.Controls.csproj" />
-    <ProjectReference Include="../../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj" />
+    <AdditionalFiles Include="../../../docs/features/ui/automation-host.md" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
   </ItemGroup>
+  <Import Project="../../../tools/markdown/Documentation.Declarations.targets" />
 </Project>

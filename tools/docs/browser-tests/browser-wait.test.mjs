@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import { createBrowserWait, drawingStartupTimeoutMs, interactionTimeoutMs } from './browser-wait.mjs';
 
 function fixture(readyAt, url = 'https://example.test/drawing/') {
@@ -43,4 +44,11 @@ test('browser exceptions fail immediately rather than consuming the startup budg
     const wait = createBrowserWait({ evaluate: async () => { throw new Error('WebGPU validation'); },
         currentUrl: () => '', errors: () => [], pause: async () => assert.fail('No retry after a browser exception') });
     await assert.rejects(wait('ready', 'layers start', '', { timeoutMs: drawingStartupTimeoutMs }), /WebGPU validation/);
+});
+
+test('drawing guides pass the cold-start budget only to the first frame', async () => {
+    const source = await readFile(new URL('./drawing-guides.mjs', import.meta.url), 'utf8');
+    assert.ok(source.includes("await wait(idle, slug + ' start', '', { timeoutMs: drawingStartupTimeoutMs });"));
+    assert.equal((source.match(/timeoutMs: drawingStartupTimeoutMs/g) || []).length, 1);
+    assert.ok(source.includes("await wait(idle, slug + ' initial reset');"));
 });

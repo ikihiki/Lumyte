@@ -44,3 +44,9 @@ test('both chart virtualization examples remain discoverable from the real sampl
         assert.ok(samples.includes('(features/ui/charts/virtual-data.md#example-' + name + ')'), 'Missing chart sample link: ' + name);
     }
 });
+
+test('the fixture still enforces both map learning paths', async t => {
+    const root = await fixture(t, true);
+    await writeFile(join(root, 'guides/graphics/index.html'), '<article><a href="drawing2d/map/index.html">Map</a></article>');
+    await assert.rejects(verifyGuideLinks(root), /Missing guide link: graphics → drawing2d\/svg\/index\.html/u);
+});

@@ -30,6 +30,8 @@ public partial class UiElement
 
     internal UiTreeItemState? SemanticTreeItem => AutomationTreeItem;
 
+    internal UiFormFieldState? SemanticFormField => AutomationFormField;
+
     internal UiGridCellState? SemanticGridCell => AutomationGridCell;
 
     internal bool? SemanticAutomationChecked => AutomationChecked;
@@ -41,6 +43,9 @@ public partial class UiElement
     internal string? SemanticAutomationOptionKey => AutomationOptionKey;
 
     internal string? SemanticAutomationSelectedKey => AutomationSelectedKey;
+
+    /// <summary>Gets explicit label, editor and validation relationships.</summary>
+    protected virtual UiFormFieldState? AutomationFormField => null;
 
     /// <summary>Gets immutable read-only cell coordinates.</summary>
     protected virtual UiGridCellState? AutomationGridCell => null;

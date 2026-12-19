@@ -25,9 +25,6 @@ class CpuArtifactTests(unittest.TestCase):
         self.jobs = yaml.safe_load((ROOT / '.github/workflows/composition.yml').read_text())['jobs']
         job = self.jobs['cpu-linux-x64']
         self.script = next(s['run'] for s in job['steps'] if s.get('name') == 'Extract published Cpu tests')
-        wrapper = self.root / 'tools/ci/container/exec-cpu.sh'
-        wrapper.parent.mkdir(parents=True)
-        wrapper.write_text('#!/usr/bin/env bash\nset -euo pipefail\nexec "$@"\n')
         with tarfile.open(self.archive, 'w:gz') as archive:
             content = b'Lumyte.Test.Tests\n'
             entry = tarfile.TarInfo('Cpu/projects.txt')
@@ -78,7 +75,9 @@ class CpuArtifactTests(unittest.TestCase):
         self.assertLess(script.index('gzip -t'), script.index('mv --'))
         self.assertLess(script.index('mv --'), script.index('sha256sum'))
         upload = next(s for s in steps if s.get('with', {}).get('name') == 'tests-Cpu-linux-x64')
-        self.assertIn('test-Cpu-linux-x64.tar.gz.sha256', upload['with']['path'])
+        # One glob is translated as one container path; multiline host paths
+        # left the second entry untranslated and uploaded only the archive.
+        self.assertEqual(upload['with']['path'], '${{ runner.temp }}/prebuilt/test-Cpu-linux-x64.tar.gz*')
         download = next(s for s in self.jobs['cpu-linux-x64']['steps'] if s.get('with', {}).get('name') == 'tests-Cpu-linux-x64')
         self.assertEqual(download['uses'], 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333')
         self.assertEqual(download['with']['digest-mismatch'], 'error')

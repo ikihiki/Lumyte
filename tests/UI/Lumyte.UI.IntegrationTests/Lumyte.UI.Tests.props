@@ -1,5 +1,6 @@
 <Project>
   <PropertyGroup>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
@@ -9,13 +10,38 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
-    <ProjectReference Include="../../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj" />
+    <Compile Include="Cpu/**/*.cs;OrderedFixture.cs" />
+    <AdditionalFiles Include="../../../docs/features/ui/contracts.md" />
     <ProjectReference Include="../../../src/Input/Lumyte.Input.Processing/Lumyte.Input.Processing.csproj" />
     <ProjectReference Include="../../../src/Input/Lumyte.Input.Actions/Lumyte.Input.Actions.csproj" />
     <ProjectReference Include="../../../src/Input/Lumyte.Input.Diagnostics/Lumyte.Input.Diagnostics.csproj" />
     <Compile Include="../../Platform/Lumyte.Platform.Tests/Shared/TestPlatform.cs" Link="Fixtures/TestPlatform.cs" />
     <Compile Include="../../Platform/Lumyte.Platform.Tests/Shared/TestWindow.cs" Link="Fixtures/TestWindow.cs" />
-    <Compile Include="../../../src/Platform/Shared/BufferedInputSource.cs" Link="Fixtures/BufferedInputSource.cs" />
     <Compile Include="../../Graphics/Lumyte.Graphics.Drawing2D.Tests/Shared/Dispatch*.cs" Link="Fixtures/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Lumyte.Tests.FakeInput/Lumyte.Tests.FakeInput.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/UI/Lumyte.UI/Lumyte.UI.csproj" />
+    <ProjectReference Include="../../../src/Core/Lumyte.Memory.DependencyInjection/Lumyte.Memory.DependencyInjection.csproj" />
+    <ProjectReference Include="../../../src/Core/Lumyte.Resources.DependencyInjection/Lumyte.Resources.DependencyInjection.csproj" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Resources.Graphics/Lumyte.Resources.Graphics.csproj" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Drawing2D.RenderGraph/Lumyte.Graphics.Drawing2D.RenderGraph.csproj" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Hosting/Lumyte.Graphics.Hosting.csproj" />
+  </ItemGroup>
+  <Import Project="../../../tools/markdown/Documentation.Declarations.targets" />
+  <ItemGroup>
+    <ProjectReference Include="../../../src/UI/Lumyte.UI.Application/Lumyte.UI.Application.csproj" />
+    <ProjectReference Include="../../../src/UI/Lumyte.UI.Automation/Lumyte.UI.Automation.csproj" />
+    <ProjectReference Include="../../../src/UI/Lumyte.UI.Windowing/Lumyte.UI.Windowing.csproj" />
+    <ProjectReference Include="../../../src/Platform/Lumyte.Windowing/Lumyte.Windowing.csproj" />
+    <ProjectReference Include="../../../src/Platform/Lumyte.Platform.Abstractions/Lumyte.Platform.Abstractions.csproj" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Resources.Graphics.Drawing2D/Lumyte.Resources.Graphics.Drawing2D.csproj" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Resources.Graphics.Drawing2D.RenderGraph/Lumyte.Resources.Graphics.Drawing2D.RenderGraph.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Generators/Lumyte.Graphics.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <AdditionalFiles Include="../../../docs/features/ui/automation-host.md" />
   </ItemGroup>
 </Project>
