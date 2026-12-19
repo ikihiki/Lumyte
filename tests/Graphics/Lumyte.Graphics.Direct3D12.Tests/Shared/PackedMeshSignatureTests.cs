@@ -1,10 +1,8 @@
 using System.Buffers.Binary;
-using Xunit;
 
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Checks native signature admission using compiled DXIL without a Windows driver.</summary>
-[Trait("Execution", "Integration")]
 public sealed partial class PackedMeshSignatureTests
 {
     private static byte[] Container(uint vertexRegister, uint primitiveRegister)

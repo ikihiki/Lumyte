@@ -25,7 +25,7 @@ internal sealed class BrowserTextSession : TextInputSessionBase
         _key = key;
         TextDocumentSnapshot snapshot = document.CaptureSnapshot();
         _appliedRevision = snapshot.Revision;
-        if (!BrowserTextInterop.Begin(handle, Status.SessionId.ToString("N"), generation.ToString(CultureInfo.InvariantCulture), snapshot.Text, snapshot.Selection.Anchor, snapshot.Selection.Active))
+        if (!BrowserTextInterop.Begin(handle, Status.SessionId.ToString("N"), generation.ToString(CultureInfo.InvariantCulture), snapshot.Text, snapshot.Selection.Anchor, snapshot.Selection.Active, navigator.AllowsClipboardExport))
         {
             BrowserTextInterop.Release(handle);
             throw new NotSupportedException("The textarea proxy cannot receive focus.");
@@ -124,67 +124,8 @@ internal sealed class BrowserTextSession : TextInputSessionBase
                 throw new InvalidOperationException("The DOM edit was acquired against an outdated document.");
             }
 
-            Apply(packet);
+            BrowserTextEdits.Apply(Document, packet, ref _compositionId);
             _appliedRevision = Document.CaptureSnapshot().Revision;
         }
-    }
-
-    private void Apply(BrowserTextPacket packet)
-    {
-        TextDocumentSnapshot snapshot = Document.CaptureSnapshot();
-        string value = TextDocument.Normalize(packet.Value);
-        using TextDocumentTransaction edit = Document.BeginEdit(TextEditOrigin.Platform);
-        if ((packet.Kind == "start" || packet.Composing) && snapshot.Composition is null)
-        {
-            _compositionId = Guid.NewGuid();
-            int start = Math.Min(snapshot.Selection.Anchor, snapshot.Selection.Active);
-            int length = Math.Abs(snapshot.Selection.Active - snapshot.Selection.Anchor);
-            var span = new TextSpan(start, length);
-            edit.SetComposition(new(_compositionId, span, []));
-        }
-
-        if (value != snapshot.Text)
-        {
-            int prefix = 0;
-            while (prefix < value.Length && prefix < snapshot.Text.Length && value[prefix] == snapshot.Text[prefix])
-            {
-                prefix++;
-            }
-
-            if (prefix > 0 && prefix < snapshot.Text.Length && char.IsLowSurrogate(snapshot.Text[prefix]))
-            {
-                prefix--;
-            }
-
-            int suffix = 0;
-            while (suffix < value.Length - prefix && suffix < snapshot.Text.Length - prefix && value[value.Length - suffix - 1] == snapshot.Text[snapshot.Text.Length - suffix - 1])
-            {
-                suffix++;
-            }
-
-            if (suffix > 0 && suffix < snapshot.Text.Length && char.IsLowSurrogate(snapshot.Text[snapshot.Text.Length - suffix]))
-            {
-                suffix--;
-            }
-
-            edit.Replace(new(prefix, snapshot.Text.Length - prefix - suffix), value.Substring(prefix, value.Length - prefix - suffix), new(packet.Anchor, packet.Active));
-        }
-        else
-        {
-            edit.SetSelection(new(packet.Anchor, packet.Active));
-        }
-
-        if (packet.Composing)
-        {
-            var span = new TextSpan(packet.Start, packet.Length);
-            edit.SetComposition(new(_compositionId, span, [new(span, TextUnderline.Solid, true)]));
-        }
-        else if (packet.Kind == "end" || snapshot.Composition is not null)
-        {
-            edit.EndComposition(TextCompositionEnd.Commit);
-            _compositionId = Guid.Empty;
-        }
-
-        edit.Commit();
     }
 }

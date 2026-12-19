@@ -87,6 +87,9 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
     /// <summary>Gets the candidate session.</summary>
     public ITextInputCandidateSession? CandidateSession => _session as ITextInputCandidateSession;
 
+    /// <summary>Gets a value indicating whether the active or retiring input session owns a password editor.</summary>
+    public bool IsPasswordSession => _editor?.IsPassword == true;
+
     /// <summary>Gets the latest published geometry.</summary>
     public TextInputGeometry? Geometry { get; private set; }
 
@@ -177,6 +180,17 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
             {
                 BeginPaste(editor);
             }
+            else if (key.Key == Key.Enter && editor.AcceptsReturn && !editor.Widget.IsReadOnly)
+            {
+                TextEditingCommands.ReplaceSelection(editor.Document, "\n", TextEditOrigin.Keyboard);
+            }
+            else if (editor.AcceptsReturn && key.Key is Key.ArrowUp or Key.ArrowDown && editor.CurrentLayout is { } layout)
+            {
+                TextDocumentSnapshot snapshot = editor.Document.CaptureSnapshot();
+                Rect2D bounds = layout.GetCaretBounds(new(snapshot.Selection.Active, snapshot.Selection.ActiveAffinity));
+                UiTextCaret next = layout.HitTest(new(bounds.X, bounds.Y + (bounds.Height / 2) + ((key.Key == Key.ArrowDown ? 1 : -1) * MathF.Max(1, bounds.Height))));
+                editor.Document.TrySetSelection(snapshot.Revision, new(extend ? snapshot.Selection.Anchor : next.Position, next.Position, extend ? snapshot.Selection.AnchorAffinity : next.Affinity, next.Affinity), TextEditOrigin.Keyboard);
+            }
             else
             {
                 TextEditCommand? command = key.Key switch
@@ -234,7 +248,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
         }
 
         if (_session is not null && desired is not null && ReferenceEquals(desired.Document, _ownedDocument) && desired.HasSourceValueChange
-            && (_session.Status.IsComposing || _session is ITextInputQuiescence { IsInputIdle: false } || !_session.Status.IsActive))
+            && (desired.RequiresSourceSessionEnd || _session.Status.IsComposing || _session is ITextInputQuiescence { IsInputIdle: false } || !_session.Status.IsActive))
         {
             desired.SourceUpdatesBlocked = true;
             _session.RequestEnd(TextCompositionEnd.Cancel);
@@ -249,6 +263,10 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
             if (_editor is not null)
             {
                 _editor.SourceUpdatesBlocked = false;
+                if (_editor.IsMounted && _editor.RequiresSourceSessionEnd)
+                {
+                    _editor.SynchronizeText();
+                }
             }
 
             _session.Dispose();
@@ -299,6 +317,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
 
         TextInputTarget target = _targets.Resolve(window.KeyboardRoot, window.PresentationRoot, attachment.SurfaceId, Guid.NewGuid());
         _navigator = new UiTextDocumentNavigator(desired.Font!, () => desired.TextStyle);
+        _navigator.UpdateProvider(desired.Font!, desired.IsPassword, desired.NavigationMaxWidth);
         ITextInputSession session = _service.Begin(target, documentToOwn, _navigator);
         _documentOwners.Remove(documentToOwn);
         _documentOwners.Add(documentToOwn, new(this));
@@ -412,7 +431,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
             try
             {
                 TextDocumentChange? latest = changes.LastOrDefault(change => change.CommittedTextChanged && change.Origin != TextEditOrigin.Application && change.Revision > editor.SourceRevision);
-                if (latest is not null)
+                if (latest is not null && !editor.RequiresSourceSessionEnd)
                 {
                     editor.NotifyTextChanged(new(snapshot.CommittedText, snapshot.Revision, latest.Origin));
                 }
@@ -451,7 +470,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
             return;
         }
 
-        Vector2 origin = new(window.BoundsInPresentation.X - _editor.HorizontalOffset + _editor.ContentBounds.X, window.BoundsInPresentation.Y + _editor.ContentBounds.Y);
+        Vector2 origin = new(window.BoundsInPresentation.X - _editor.HorizontalOffset + _editor.ContentBounds.X, window.BoundsInPresentation.Y - _editor.VerticalOffset + _editor.ContentBounds.Y);
         for (Lumyte.UI.UiElement? node = _editor; node is not null; node = node.Parent)
         {
             origin += new Vector2(node.Bounds.X, node.Bounds.Y) + (node.Parent is { } parent ? new Vector2(parent.ContentBounds.X, parent.ContentBounds.Y) : Vector2.Zero);
@@ -459,7 +478,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
 
         TextDocumentSnapshot snapshot = document.CaptureSnapshot();
         WindowRect clip = new(window.ClipInPresentation.X, window.ClipInPresentation.Y, window.ClipInPresentation.Width, window.ClipInPresentation.Height);
-        Vector2 nodeOrigin = origin + new Vector2(_editor.HorizontalOffset - _editor.ContentBounds.X, -_editor.ContentBounds.Y);
+        Vector2 nodeOrigin = origin + new Vector2(_editor.HorizontalOffset - _editor.ContentBounds.X, _editor.VerticalOffset - _editor.ContentBounds.Y);
         for (Lumyte.UI.UiElement? node = _editor; node is not null; node = node.Parent)
         {
             if (node.Widget.ClipToBounds)
@@ -569,7 +588,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
     {
         if (_editor is { Font: { } provider } && ReferenceEquals(_editor.InputHandler, this))
         {
-            _navigator?.UpdateProvider(provider);
+            _navigator?.UpdateProvider(provider, _editor.IsPassword, _editor.NavigationMaxWidth);
         }
     }
 
@@ -579,6 +598,11 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
 
     private void Copy(TextBox editor, bool cut)
     {
+        if (editor.IsPassword)
+        {
+            return;
+        }
+
         if (_clipboard is null || editor.Document is null)
         {
             return;

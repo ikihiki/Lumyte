@@ -117,7 +117,13 @@ public sealed class UiTextAutomationHost : IUiAutomationHost, IUiAutomationTextH
             throw new NotSupportedException("Text inspection is disabled for this host.");
         }
 
-        return Require(surface, editor).Document!.CaptureSnapshot().CommittedText;
+        TextBoxElement target = Require(surface, editor);
+        if (target.IsPassword)
+        {
+            throw new NotSupportedException("Password inspection is disabled.");
+        }
+
+        return target.Document.CaptureSnapshot().CommittedText;
     }
 
     /// <summary>Capture Ime Candidates.</summary>
@@ -128,6 +134,11 @@ public sealed class UiTextAutomationHost : IUiAutomationHost, IUiAutomationTextH
         if (!_allowInspection)
         {
             throw new NotSupportedException("Text inspection is disabled for this host.");
+        }
+
+        if (_connection.IsPasswordSession || surface.FocusedElement is TextBoxElement { IsPassword: true })
+        {
+            return null;
         }
 
         ImeCandidateSnapshot? snapshot = _candidates?.CaptureSnapshot();

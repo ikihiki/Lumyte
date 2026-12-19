@@ -11,22 +11,6 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def accepts(row, project, method):
-    if row['project'] and row['project'] != project:
-        return False
-    if row['exclude'] == project:
-        return False
-    for term in filter(None, row['filter'].split('&')):
-        if '!=' in term:
-            field, value = term.split('!=', 1)
-            if field != 'FullyQualifiedName' or method == value:
-                return False
-        else:
-            field, value = term.split('=', 1)
-            if field != 'FullyQualifiedName' or method != value:
-                return False
-    return True
-
 
 class BalancedLaneTests(unittest.TestCase):
     def setUp(self):
@@ -50,33 +34,17 @@ class BalancedLaneTests(unittest.TestCase):
             self.assertEqual(commands.count('--target TestAotGroup' + group + ' '), 1)
         self.assertEqual(sum('actions/download-artifact@' in step.get('uses', '') for step in steps), 1)
 
-    def test_gpu_filters_partition_heavy_remaining_and_future_cases_exactly_once(self):
+    def test_gpu_backends_each_receive_their_contracts_and_common_cases(self):
         job = self.jobs['gpu-linux-x64']
         self.assertFalse(job['strategy']['fail-fast'])
-        rows = job['strategy']['matrix']['include']
-        self.assertEqual(len(rows), 4)
-        self.assertEqual(len({row['shard'] for row in rows}), 4)
-        heavy = [row['filter'].split('=', 1)[1] for row in rows if row['filter'].startswith('FullyQualifiedName=')]
-        self.assertEqual(len(heavy), 2)
-        for project, methods in [
-            ('Lumyte.Graphics.Tests.Gpu', heavy + ['Future.NewGpuCase', 'Drawing2DTests.VulkanGeometryAndCoverageAsync']),
-            ('Lumyte.Maps.Session.Tests.Gpu', ['Future.MapCase']),
-            ('Lumyte.Graphics.Svg.Tests.Gpu', ['Future.SvgCase']),
-            ('Future.Tests.Gpu', ['New.Case']),
-        ]:
-            for method in methods:
-                self.assertEqual(sum(accepts(row, project, method) for row in rows), 1, (project, method))
-        cold = next(s for s in job['steps'] if s.get('name') == 'Native / cold-cache maximum drawing program')
-        self.assertEqual(cold['if'], "matrix.shard == 'graphics-rest'")
-        runtime = next(s['run'] for s in job['steps'] if s.get('name') == 'GPU backend and pixel contracts')
-        self.assertIn('if [[ "$GPU_TEST_SHARD" == graphics-rest ]]', runtime)
-        cache = next(s for s in job['steps'] if s.get('name') == 'Cache ordinary GPU compiled shaders')
-        self.assertIn('${{ matrix.shard }}', cache['with']['key'])
-        upload = next(s for s in job['steps'] if s.get('name') == 'Upload gpu results')
-        self.assertIn('${{ matrix.shard }}', upload['with']['name'])
-        wrapper = (ROOT / 'tools/ci/container/exec-image.sh').read_text()
-        for name in ('GPU_TEST_SHARD', 'GPU_TEST_PROJECT', 'GPU_TEST_EXCLUDE', 'GPU_TEST_FILTER'):
-            self.assertIn(name, wrapper)
+        self.assertEqual(['Vulkan', 'Wgpu'], job['strategy']['matrix']['backend'])
+        self.assertEqual('GpuBackend=${{ matrix.backend }}|GpuContract=Common', job['env']['GPU_TEST_FILTER'])
+        commands = '\n'.join(step.get('run', '') for step in job['steps'])
+        self.assertIn('\"-p:TestFilter=$GPU_TEST_FILTER\"', commands)
+        self.assertIn('\"-p:TestResultsRoot=artifacts/test-results/Gpu/$GPU_TEST_SHARD\"', commands)
+        self.assertIn('if [[ "$GPU_TEST_SHARD" == Vulkan ]]', commands)
+        self.assertEqual(job['container']['image'], job['env']['LUMYTE_CI_IMAGE'])
+        self.assertNotIn('docker run', commands)
 
     @unittest.skipUnless(shutil.which('dotnet'), 'requires .NET SDK for published runner checks')
     def test_published_runner_selects_or_excludes_assemblies_without_project_sources(self):

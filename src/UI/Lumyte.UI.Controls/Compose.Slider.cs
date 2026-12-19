@@ -56,6 +56,8 @@ public static partial class Compose
             [ComposeParameter]
             public Action<double>? OnCommitted { get; set; }
 
+            internal bool AdoptValueOnAppearanceUpdate { get; set; }
+
             internal CompositionTemplate<SliderThumbContext, Widget>? TrackTemplate { get; private set; }
 
             internal CompositionTemplate<SliderThumbContext, Widget>? ThumbTemplate { get; private set; }

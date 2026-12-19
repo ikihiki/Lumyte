@@ -15,6 +15,12 @@ public static class DrawingObservations
     /// <returns>The borrowed direct commands.</returns>
     public static IReadOnlyList<DrawingCommand2D> ObservedDirectCommands(this DrawList2D list) => list.DirectCommands;
 
+    /// <summary>Gets retained content identity and revision observations without exposing internal placement records.</summary>
+    /// <param name="snapshot">The retained snapshot to observe.</param>
+    /// <returns>The captured placement observations.</returns>
+    public static IReadOnlyList<DrawingSceneObservation2D> ObservedEntries(this DrawingSnapshot2D snapshot) =>
+        ((IDrawingSceneSource2D)snapshot).Entries.Select(entry => new DrawingSceneObservation2D(entry.Node, entry.Content, entry.ContentRevision, entry.ViewportBounds, entry.Visible, entry.Transform)).ToArray();
+
     /// <summary>Gets typed command observations within a recorded range.</summary>
     /// <typeparam name="TCommand">The expected drawing command kind.</typeparam>
     /// <param name="list">The immutable recording.</param>

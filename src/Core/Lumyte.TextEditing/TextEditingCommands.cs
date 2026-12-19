@@ -69,7 +69,7 @@ public static class TextEditingCommands
             return false;
         }
 
-        int caret = TextDocument.Normalize(text).Length;
+        int caret = document.NormalizeInput(text).Length;
         return document.TryReplace(snapshot.Revision, new(0, snapshot.Text.Length), text, new(caret, caret), origin);
     }
 
@@ -83,7 +83,7 @@ public static class TextEditingCommands
         TextDocumentSnapshot snapshot = document.CaptureSnapshot();
         int start = Math.Min(snapshot.Selection.Anchor, snapshot.Selection.Active);
         int length = Math.Abs(snapshot.Selection.Anchor - snapshot.Selection.Active);
-        int caret = checked(start + TextDocument.Normalize(text).Length);
+        int caret = checked(start + document.NormalizeInput(text).Length);
         return document.TryReplace(snapshot.Revision, new(start, length), text, new(caret, caret), origin);
     }
 }

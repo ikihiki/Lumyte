@@ -46,11 +46,11 @@ test('browser exceptions fail immediately rather than consuming the startup budg
     await assert.rejects(wait('ready', 'layers start', '', { timeoutMs: drawingStartupTimeoutMs }), /WebGPU validation/);
 });
 
-// Check the actual caller as well as the timer helper: importing the budget is not enough.
-test('drawing guide first-frame waits actually use the cold-start budget', async () => {
+test('drawing guides pass the cold-start budget only to the first frame', async () => {
     const source = await readFile(new URL('./drawing-guides.mjs', import.meta.url), 'utf8');
-    assert.ok(source.includes("await wait(idle, slug + ' start', '', {timeoutMs:drawingStartupTimeoutMs})"));
-    assert.ok(source.includes("await wait(idle, slug + ' initial reset')"));
+    assert.ok(source.includes("await wait(idle, slug + ' start', '', { timeoutMs: drawingStartupTimeoutMs });"));
+    assert.equal((source.match(/timeoutMs: drawingStartupTimeoutMs/g) || []).length, 1);
+    assert.ok(source.includes("await wait(idle, slug + ' initial reset');"));
 });
 
 test('standalone transport exists before the first responsive frame', async () => {

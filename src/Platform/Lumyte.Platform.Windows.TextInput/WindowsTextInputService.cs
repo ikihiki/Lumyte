@@ -319,7 +319,7 @@ public sealed unsafe class WindowsTextInputService : ITextInputService, ITextInp
                 return WindowsTextInputDisposition.Consumed;
             }
 
-            if (key is Key.Tab or Key.Enter or Key.Escape || (control && key is Key.C or Key.X or Key.V))
+            if (WindowsTextKeyRouting.ShouldRoute(key, control, session.Status.IsComposing))
             {
                 InputWindowId owner = Origin(session.Target.FocusWindow);
                 _routed.TryAdd(key, (session, owner));

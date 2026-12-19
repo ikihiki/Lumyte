@@ -15,5 +15,5 @@
       <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests" />
     <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests.Integration" />
   </ItemGroup>
-<ItemGroup><InternalsVisibleTo Include="Lumyte.Platform.Windows.TextInput.Tests.Integration" /></ItemGroup>
+<ItemGroup><InternalsVisibleTo Include="Lumyte.Platform.Windows.TextInput.Tests" /></ItemGroup>
 </Project>
