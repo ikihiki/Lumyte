@@ -7,7 +7,21 @@ namespace Lumyte.UI.TextEditing;
 public sealed record TextBoxStyle : IUiComponentStyle<TextBoxStyle>
 {
     /// <summary>Gets the shared appearance identity.</summary>
-    public static ThemeKey<TextBoxStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<TextBoxStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        ContentPaddingHorizontalToken = StandardAppearance.InputHorizontalPadding,
+        ContentPaddingVerticalToken = StandardAppearance.InputVerticalPadding,
+        CenterSingleLine = true,
+        BackgroundToken = StandardAppearance.Raised,
+        DisabledBackgroundToken = ThemeTokens.Colors.DisabledSurface,
+        BorderColorToken = ThemeTokens.Colors.Outline,
+        FocusBorderColorToken = ThemeTokens.Colors.Primary,
+        CornerRadiusToken = StandardAppearance.Radius,
+        BorderWidth = 1,
+        SelectionBackgroundToken = StandardAppearance.Selection,
+        CaretColorToken = ThemeTokens.Colors.Primary,
+        CompositionUnderlineColorToken = ThemeTokens.Colors.Primary,
+    });
 
     /// <summary>Gets the optional token supplying SelectionBackground when no fixed value is specified.</summary>
     public ThemeToken<SRgba<float>>? SelectionBackgroundToken { get; init; }

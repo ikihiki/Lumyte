@@ -18,22 +18,66 @@ public sealed record ControlSurfaceStyle
     };
 
     /// <summary>Gets the Expander surface identity.</summary>
-    public static ThemeKey<ControlSurfaceStyle> ExpanderKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<ControlSurfaceStyle> ExpanderKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        BackgroundToken = ThemeTokens.Colors.Surface,
+        HoverBackgroundToken = StandardAppearance.Hover,
+        PressedBackgroundToken = StandardAppearance.Selection,
+        SelectedBackgroundToken = StandardAppearance.Selection,
+        DisabledBackgroundToken = ThemeTokens.Colors.DisabledSurface,
+        CornerRadiusToken = StandardAppearance.Radius,
+    });
 
     /// <summary>Gets the TabItem surface identity.</summary>
-    public static ThemeKey<ControlSurfaceStyle> TabItemKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<ControlSurfaceStyle> TabItemKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        BackgroundToken = ThemeTokens.Colors.Surface,
+        HoverBackgroundToken = StandardAppearance.Hover,
+        PressedBackgroundToken = StandardAppearance.Selection,
+        SelectedBackgroundToken = StandardAppearance.Selection,
+        DisabledBackgroundToken = ThemeTokens.Colors.DisabledSurface,
+        CornerRadiusToken = StandardAppearance.Radius,
+    });
 
     /// <summary>Gets the TabView surface identity.</summary>
-    public static ThemeKey<ControlSurfaceStyle> TabViewKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<ControlSurfaceStyle> TabViewKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        BackgroundToken = StandardAppearance.Raised,
+        BorderColorToken = ThemeTokens.Colors.DisabledSurface,
+        DisabledBackgroundToken = ThemeTokens.Colors.DisabledSurface,
+        CornerRadiusToken = StandardAppearance.Radius,
+        BorderWidth = 1,
+    });
 
     /// <summary>Gets the Menu surface identity.</summary>
-    public static ThemeKey<ControlSurfaceStyle> MenuKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<ControlSurfaceStyle> MenuKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        BackgroundToken = StandardAppearance.Raised,
+        BorderColorToken = ThemeTokens.Colors.DisabledSurface,
+        DisabledBackgroundToken = ThemeTokens.Colors.DisabledSurface,
+        CornerRadiusToken = StandardAppearance.Radius,
+        BorderWidth = 1,
+    });
 
     /// <summary>Gets the DialogContent surface identity.</summary>
-    public static ThemeKey<ControlSurfaceStyle> DialogContentKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<ControlSurfaceStyle> DialogContentKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        BackgroundToken = StandardAppearance.Raised,
+        BorderColorToken = ThemeTokens.Colors.DisabledSurface,
+        DisabledBackgroundToken = ThemeTokens.Colors.DisabledSurface,
+        CornerRadiusToken = StandardAppearance.Radius,
+        BorderWidth = 1,
+    });
 
     /// <summary>Gets the Toast surface identity.</summary>
-    public static ThemeKey<ControlSurfaceStyle> ToastKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<ControlSurfaceStyle> ToastKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        BackgroundToken = StandardAppearance.Raised,
+        BorderColorToken = ThemeTokens.Colors.DisabledSurface,
+        DisabledBackgroundToken = ThemeTokens.Colors.DisabledSurface,
+        CornerRadiusToken = StandardAppearance.Radius,
+        BorderWidth = 1,
+    });
 
     /// <summary>Gets the optional Background token.</summary>
     public ThemeToken<SRgba<float>>? BackgroundToken { get; init; }

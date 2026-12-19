@@ -71,7 +71,7 @@ public sealed class ModernStateAuditTests
     [Fact]
     public void ExplicitBackgroundAndLegacyThemesRemainCompatible()
     {
-        using var surface = new UiSurface(Theme(StandardThemes.Light)[TextBox()]);
+        using var surface = new UiSurface(Theme(LegacyThemes.Light)[TextBox()]);
         surface.SetViewport(new(100, 40));
         surface.UpdateLayout();
         Assert.Empty(Record(surface).Commands);
@@ -110,6 +110,22 @@ public sealed class ModernStateAuditTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new TextBoxStyle { ContentPaddingHorizontal = value });
         Assert.Throws<ArgumentOutOfRangeException>(() => new TextBoxStyle { ContentPaddingVertical = value });
+    }
+
+    /// <summary>Applications need no theme scope to obtain standard editor chrome and spacing.</summary>
+    [Fact]
+    public void UnscopedEditorUsesStandardAppearance()
+    {
+        using var surface = new UiSurface(TextBox());
+        surface.SetViewport(new(160, 40));
+        surface.UpdateLayout();
+        TextBoxElement editor = Assert.IsType<TextBoxElement>(surface.RootElement);
+        Assert.Equal(10, editor.TextViewport.X);
+        Assert.Equal(6, editor.TextViewport.Y);
+        FillRoundedRectCommand2D background = Record(surface).Commands.OfType<FillRoundedRectCommand2D>().First();
+        Assert.Equal(4, background.Radius);
+        Assert.Equal(new ThemeResolver(StandardThemes.Light).Resolve(StandardAppearance.Raised), Color(background.Paint));
+        Assert.True(UiComponentStyleState<TextBoxStyle>.Resolve(StandardThemes.Light, UiStyle.Empty).CenterSingleLine);
     }
 
     private static void Check(SRgba<float>? foreground, params SRgba<float>?[] backgrounds)

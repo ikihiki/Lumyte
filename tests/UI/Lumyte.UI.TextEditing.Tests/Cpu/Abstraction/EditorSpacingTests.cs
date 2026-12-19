@@ -90,11 +90,13 @@ public sealed partial class ConnectionTests
         Assert.Equal(new Vector2(10, 2), fixture.Editor.TextOrigin);
     }
 
-    /// <summary>Unspecified spacing preserves existing top-left editor coordinates.</summary>
+    /// <summary>The explicit compatibility theme preserves top-left editor coordinates.</summary>
     [Fact]
     public void LegacyEditorHasNoImplicitInsets()
     {
-        using var fixture = new Fixture(textEditor: new Compose.Definitions.TextBox { Width = 160, Height = 40 });
+        var declaration = new Compose.Definitions.TextBox { Width = 160, Height = 40 };
+        Lumyte.UI.Styling.UiThemeContext.Provide(Lumyte.UI.Styling.LegacyThemes.Light, declaration);
+        using var fixture = new Fixture(textEditor: declaration);
         fixture.Source.Size = new(160, 40);
         fixture.Pump();
         Assert.Equal(new Rect2D(0, 0, 160, 40), fixture.Editor.TextViewport);

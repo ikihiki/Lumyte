@@ -7,7 +7,12 @@ namespace Lumyte.UI.Controls;
 public sealed record ButtonStyle
 {
     /// <summary>Gets the component theme identity.</summary>
-    public static ThemeKey<ButtonStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<ButtonStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        CornerRadiusToken = StandardAppearance.Radius,
+        HoverBackgroundToken = StandardAppearance.AccentHover,
+        PressedBackgroundToken = StandardAppearance.AccentPressed,
+    });
 
     /// <summary>Gets the default appearance.</summary>
     public static ButtonStyle Default { get; } = new();

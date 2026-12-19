@@ -102,10 +102,10 @@ public static class UiPreview
                 Lumyte.UI.Media.Compose.Icon(source: PlusIcon, size: 14, clipToBounds: false, with: [Lumyte.UI.CoreCompose.Align.Center()]),
                 Lumyte.UI.Media.UiTextContext.Provide(font, Lumyte.UI.Media.Compose.Text(value: label, with: [Lumyte.UI.CoreCompose.Align.Center()]))]
             : Lumyte.UI.Media.UiTextContext.Provide(font, Lumyte.UI.Media.Compose.Text(value: label, with: [Lumyte.UI.CoreCompose.Align.Center(), Lumyte.UI.CoreCompose.Padding.All(padding)]));
-        return font is LabelProvider { Theme: not null } themed
+        return font is LabelProvider { Theme: not null }
             ? Lumyte.UI.Compose.Style(new Lumyte.UI.Styling.UiStyle
             {
-                Text = new() { Foreground = themed.Theme.Colors.OnPrimary },
+                Text = new() { ForegroundToken = Lumyte.UI.Styling.ThemeTokens.Colors.OnPrimary },
             })[result] : result;
     }
 
@@ -388,7 +388,7 @@ public static class UiPreview
     {
         private readonly PaintGraph2D _ink = PaintGraph2D.Solid(ink);
 
-        internal Lumyte.UI.Styling.UiTheme? Theme { get; } = _buildingTheme;
+        internal Lumyte.UI.Styling.UiTheme? Theme { get; } = _buildingTheme ?? Lumyte.UI.Styling.StandardThemes.Light;
 
         public TextLayout2D CreateLayout(string value, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null)
         {

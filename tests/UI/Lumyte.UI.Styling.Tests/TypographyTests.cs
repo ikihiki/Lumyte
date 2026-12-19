@@ -13,7 +13,7 @@ public sealed class TypographyTests
         UiTheme changed = theme.With(new ThemeKey<string>(), "custom");
         Assert.Same(theme.Typography, changed.Typography);
         Assert.Equal(20, changed.Typography.Body.FontSize);
-        Assert.Equal(16, TextStyle.Resolve(StandardThemes.Light, UiStyle.Empty).FontSize);
+        Assert.Equal(15, TextStyle.Resolve(StandardThemes.Light, UiStyle.Empty).FontSize);
     }
 
     /// <summary>Local typography overrides keep unspecified inherited values.</summary>

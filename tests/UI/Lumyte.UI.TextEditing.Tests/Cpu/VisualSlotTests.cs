@@ -41,7 +41,7 @@ public sealed partial class VisualSlotTests
         using var intrinsic = new UiSurface(Panel()[TextBox()[TextBox.Background()[Panel(width: 900, height: 900)]]]);
         intrinsic.SetViewport(new(1000));
         intrinsic.UpdateLayout();
-        Assert.Equal(Vector2.Zero, intrinsic.RootElement.Children[0].Size);
+        Assert.Equal(new Vector2(20, 12), intrinsic.RootElement.Children[0].Size);
     }
 
     /// <summary>Opaque chrome draws even without a layout provider and empty chrome is transparent.</summary>
@@ -50,7 +50,7 @@ public sealed partial class VisualSlotTests
     {
         using var surface = new UiSurface(TextBox(width: 100, height: 30));
         surface.SetViewport(new(100, 30));
-        Assert.Equal(0, Record(surface).Count);
+        Assert.Equal(2, Record(surface).Count);
         surface.Rebuild(TextBox(width: 100, height: 30)[TextBox.Background()[Rectangle(fill: new Lumyte.Mathematics.Colors.SRgba<float>(1, 0, 0, 1))]]);
         surface.UpdateTree();
         Assert.Equal(1, Record(surface).Count);
