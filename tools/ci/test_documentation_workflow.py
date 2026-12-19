@@ -1,5 +1,7 @@
 """Run: python3 -m unittest discover -s tools/ci -p test_documentation_workflow.py."""
 import os
+import json
+import subprocess
 from pathlib import Path
 import re
 import tempfile
@@ -89,6 +91,20 @@ class DocumentationWorkflowTests(unittest.TestCase):
         for lane in (self.jobs['build'], browser):
             self.assertIn('bash tools/docs/browser-tests/setup-chrome.sh', lane)
             self.assertIn("LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'", lane)
+
+    def test_chrome_manifest_uses_provisioned_node_and_keeps_integrity_check(self):
+        setup = (ROOT / 'tools/docs/browser-tests/setup-chrome.sh').read_text()
+        self.assertNotIn('$(jq ', setup)
+        self.assertIn('sha256sum --check --strict', setup)
+        prefix = setup.split('target=', 1)[0]
+        manifest = json.loads((ROOT / 'tools/ci/container/chrome.json').read_text())
+        for field in ('url', 'sha256', 'version'):
+            result = subprocess.run(['bash', '-c', prefix + '\nmanifest_value ' + field],
+                                    cwd=ROOT, text=True, capture_output=True, check=True)
+            self.assertEqual(result.stdout, manifest[field])
+        invalid = subprocess.run(['bash', '-c', prefix + '\nmanifest_value missing'],
+                                 cwd=ROOT, text=True, capture_output=True)
+        self.assertNotEqual(invalid.returncode, 0)
 
     def test_only_pr_may_restore_exact_cache_and_pages_are_always_regenerated(self):
         lane = self.jobs['build']
