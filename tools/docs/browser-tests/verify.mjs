@@ -1,3 +1,4 @@
+import { verifyObservatoryInput } from './observatory-input.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -330,6 +331,18 @@ async function verify() {
             await capturePreviews({ root, call, evaluate, reuse });
         }
     }
+    if (process.argv.includes('--touch-previews-only')) {
+        await preparePreviews();
+        await verifyTouchPreviews({origin,call,evaluate,wait});
+        assert.deepEqual(errors, []);
+        return;
+    }
+    if (process.argv.includes('--observatory-input-only')) {
+        await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
+        await verifyObservatoryInput({origin,call,evaluate,wait,ready,capture,state,move});
+        assert.deepEqual(errors, []);
+        return;
+    }
     if (previewOnly) {
         await preparePreviews();
         // Exercise both real runtime paths with the same CSP, GPU audit and
@@ -460,6 +473,7 @@ async function verify() {
     await verifyDrawingGuides({ origin, call, evaluate, wait, output });
     await verifyEngineGuides({ origin, call, evaluate, wait, ready, click, move, capture, state });
     await verifyAnimationGuides({ origin, call, evaluate, wait, ready, capture, state });
+    await verifyObservatoryInput({origin,call,evaluate,wait,ready,capture,state,move});
     await verifyAudioGuides({ origin, call, evaluate, wait });
     await verifyInputGuides({ origin, call, evaluate, wait });
     await verifyTouchPreviews({ origin, call, evaluate, wait });

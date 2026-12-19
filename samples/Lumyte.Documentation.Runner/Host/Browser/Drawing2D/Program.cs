@@ -160,6 +160,10 @@ internal sealed partial class Program : IDisposable
         {
             case "move": _example.MovePointer(new Vector2((float)x, (float)y)); break;
             case "tap": _example.Tap(new Vector2((float)x, (float)y)); break;
+            case "activate":
+                _example.MovePointer(new Vector2((float)x, (float)y));
+                _example.Click();
+                break;
             case "click": _example.Click(); break;
             case "seek" when _example.Timeline is { } timeline && double.IsFinite(x):
                 timeline.Seek(Math.Clamp(x, 0, timeline.Duration));
@@ -196,7 +200,7 @@ internal sealed partial class Program : IDisposable
         }
 
         DrawingExampleState state = _example.Snapshot;
-        return JsonSerializer.Serialize(new BrowserState(state.Position.X, state.Position.Y, state.Color.R, state.Color.G, state.Color.B, state.Revision, _frames, _example.IsTimed, _example.IsPlaying, _example.Caption, _example.Timeline?.Duration ?? 0, _example.Timeline?.Position() ?? 0, _example.Timeline?.OptionLabel, shapes), BrowserJsonContext.Default.BrowserState);
+        return JsonSerializer.Serialize(new BrowserState(state.Position.X, state.Position.Y, state.Color.R, state.Color.G, state.Color.B, state.Revision, _frames, _example.IsTimed, _example.IsPlaying, _example.Caption, _example.Timeline?.Duration ?? 0, _example.Timeline?.Position() ?? 0, _example.Timeline?.OptionLabel, shapes, _example.AcceptsInput, _example.CaptureNavigation), BrowserJsonContext.Default.BrowserState);
     }
 
     private async Task<string> RenderPlaygroundAsync(Playground playground, int width, int height)
