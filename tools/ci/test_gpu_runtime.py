@@ -97,6 +97,18 @@ class GpuRuntimeTests(unittest.TestCase):
         self.assertIn('export MESA_SHADER_CACHE_DIR=', cold['run'])
         self.assertLess(steps.index(cold), next(i for i, step in enumerate(steps) if step.get('name') == 'Cache ordinary GPU compiled shaders'))
 
+    def test_ci_cache_experiment_is_local_and_preserves_contracts(self):
+        workflow = yaml.safe_load((RUNTIME.ROOT / '.github/workflows/composition.yml').read_text())
+        steps = workflow['jobs']['gpu-linux-x64']['steps']
+        cache = next(s for s in steps if s.get('name') == 'Cache ordinary GPU compiled shaders')
+        self.assertEqual(cache['if'], "matrix.backend != 'Wgpu'")
+        experiment = next(s for s in steps if s.get('name') == 'Measure Wgpu cold and warm shaders on the same runner')
+        self.assertEqual(experiment['if'], "matrix.backend == 'Wgpu'")
+        self.assertIn('cold1 warm1 warm2 cold2', experiment['run'])
+        self.assertEqual(experiment['run'].count('mktemp -d'), 2)
+        self.assertIn('--logger:trx', experiment['run'])
+        self.assertIn('lscpu', experiment['run'])
+
     def test_workflow_overrides_only_gpu_lane_after_extract(self):
         workflow = (RUNTIME.ROOT / ".github/workflows/composition.yml").read_text()
         before, remaining = workflow.split("  gpu-linux-x64:\n", 1)
@@ -104,7 +116,7 @@ class GpuRuntimeTests(unittest.TestCase):
         provision = gpu.index("python3 tools/ci/gpu-runtime.py")
         extract = gpu.index('tar -xzf "$archive"')
         self.assertGreater(provision, extract)
-        self.assertEqual(gpu.count("source tools/ci/activate-gpu-runtime.sh"), 3)
+        self.assertEqual(gpu.count("source tools/ci/activate-gpu-runtime.sh"), 4)
         self.assertNotIn("activate-gpu-runtime.sh", before + after)
 
 
