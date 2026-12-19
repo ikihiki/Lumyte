@@ -111,7 +111,7 @@ public sealed class SliderElement(ControlWidget widget) : SliderElementBase<Cont
     protected override Action? PrepareUpdate(ControlWidget next, UiElementUpdateContext context)
     {
         Action? appearance = _appearance.Prepare(context, next.Style, InvalidateAppearance);
-        if (ReferenceEquals(next, Widget) || (appearance is not null && next.Value == Widget.Value && next.Min == Widget.Min && next.Max == Widget.Max && next.Step == Widget.Step && next.Orientation == Widget.Orientation && next.IsReversed == Widget.IsReversed))
+        if (ReferenceEquals(next, Widget) || (!next.AdoptValueOnAppearanceUpdate && appearance is not null && next.Value == Widget.Value && next.Min == Widget.Min && next.Max == Widget.Max && next.Step == Widget.Step && next.Orientation == Widget.Orientation && next.IsReversed == Widget.IsReversed))
         {
             return appearance;
         }

@@ -14,4 +14,7 @@
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Application.Headless/Lumyte.UI.Application.Headless.csproj" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Application.Navigation/Lumyte.UI.Application.Navigation.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/UI/Lumyte.UI.Application/Lumyte.UI.Application.csproj" />
+  </ItemGroup>
 </Project>

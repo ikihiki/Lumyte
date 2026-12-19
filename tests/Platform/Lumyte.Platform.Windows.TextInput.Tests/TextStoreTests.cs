@@ -7,7 +7,7 @@ namespace Lumyte.Platform.Windows.TextInput.Tests;
 
 /// <summary>Defines text store tests.</summary>
 [SupportedOSPlatform("windows10.0.17763")]
-[Trait("Execution", "Integration")]
+[Trait("Execution", "Cpu")]
 public sealed unsafe class TextStoreTests
 {
     /// <summary>Read Requires Lock And Returns Bounded Utf16 Buffers.</summary>

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <LumyteTestCategory>Cpu</LumyteTestCategory>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Input/Lumyte.Input/Lumyte.Input.csproj" />
+    <ProjectReference Include="../../../src/Platform/Lumyte.Platform.Abstractions/Lumyte.Platform.Abstractions.csproj" />
+    <Compile Include="../../../src/Platform/Shared/BufferedInputSource.cs" Link="Subject/BufferedInputSource.cs" />
+    <Compile Include="../Lumyte.Platform.Tests/Shared/TestPlatform.cs" Link="Fixtures/TestPlatform.cs" />
+    <Compile Include="../Lumyte.Platform.Tests/Shared/TestWindow.cs" Link="Fixtures/TestWindow.cs" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

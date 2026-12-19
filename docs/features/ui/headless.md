@@ -64,7 +64,7 @@ dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/hea
 
 ## 実行コード
 
-<!-- lumyte:example id=workflow lane=integration -->
+<!-- lumyte:example id=workflow lane=cpu -->
 ```csharp
 using Lumyte.Animation;
 using Lumyte.Core.Time;

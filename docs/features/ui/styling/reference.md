@@ -61,6 +61,19 @@
 | [WebView](../components/web-view.md) | Lumyte側の専用ThemeKeyなし。 | ページの配色はWeb側で定義します。アプリのテーマと同期する場合は、WebViewのメッセージ経路などで必要な値をページへ渡す設計にします。 |
 | [Wrap](../components/wrap.md) | 本体専用のThemeKeyなし。 | 余白・枠・配置は `with` とレイアウト引数、背景は子Rectangle等で明示します。Themeスコープを置いてもレイアウト値は自動変更されません。 |
 
+## 組み合わせ部品とレシピ
+
+| 部品 | テーマ経由の設定 | 個別指定・適用範囲 |
+| --- | --- | --- |
+| [ColorPicker](../components/color-picker.md) | 子Sliderの継承テーマ | `channelStyle` で行の外観を上書きする。プレビュー色は値そのもので、テーマによる変換はしない。 |
+| [SearchBox](../components/search-box.md) | 子TextBox／Buttonと文字設定 | `editorStyle` は入力欄だけに適用する。ボタン内容は各関数が新しく生成する。 |
+| [TagInput](../components/tag-input.md) | 子TextBox／Buttonと文字設定 | `editorStyle` は追加欄、`tagTemplate` はタグの本文を決める。 |
+| [Breadcrumb](../components/breadcrumb.md) | 子Buttonと文字設定 | 経路内容は `itemTemplate` で渡す。専用のThemeKeyはない。 |
+| [Pagination](../components/pagination.md) | 子Buttonと文字設定 | 現在位置はFilled、それ以外のページはText variant。ページ数はテーマで変えない。 |
+| [Stepper](../components/stepper.md) | 子Buttonと文字設定 | 現在位置はFilled、それ以外はText variant。`stepTemplate` が状態に応じた本文を作る。 |
+| [Toolbar／StatusBar](../recipes/toolbar-status.md) | 配置した子の既存テーマ | レシピは水平配置のみを指定し、専用のStyleを持たない。 |
+| [Alert／MessageBanner](../recipes/persistent-messages.md) | 本文と操作Widgetの既存テーマ | 色線はseverityの固定色または `accent` で直接指定する。テーマの自動置換はしない。 |
+
 ## 同じ「style」という名前でも異なるもの
 
 - `UiStyle` は部分木へ渡す一般の値です。文字と型付き部品登録を持ちます。

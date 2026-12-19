@@ -1,7 +1,7 @@
-using Lumyte.Graphics.Benchmarks.Testing;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Tests;
+using Lumyte.Tests.Graphics;
 using Xunit;
 using static Lumyte.UI.CoreCompose;
 
@@ -15,7 +15,7 @@ public sealed partial class HostedRetainedCommandTests
     [Fact]
     public async Task CandidateAndVisualLayersReleaseRetainedFramesAsync()
     {
-        using var device = new CpuGraphicsDevice();
+        using var device = new Fake3D();
         using var presenter = new UiHostPresenter(device, default);
         using var surface = new UiSurface(Rectangle(fill: new SRgba<float>(1, 0, 0, 1)));
         surface.SetViewport(new(16, 16));

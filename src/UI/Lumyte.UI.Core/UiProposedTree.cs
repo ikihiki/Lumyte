@@ -60,7 +60,7 @@ internal sealed class UiProposedTree
         return Array.AsReadOnly(children.Select(Configuration).ToArray());
     }
 
-    internal bool IsOrdinaryChild(Widget widget, UiElement? receiver, bool grid)
+    internal bool IsOrdinaryChild(Widget widget, UiElement? receiver, UiParentDataKind kind)
     {
         EnsureIndex();
         UiElement child = Resolve(widget, receiver);
@@ -70,7 +70,13 @@ internal sealed class UiProposedTree
         }
 
         Widget configuration = Configuration(parent);
-        WidgetChildren? ordinary = grid ? (configuration as CoreCompose.Definitions.Grid)?.Children : (configuration as CoreCompose.Definitions.Flex)?.Children;
+        WidgetChildren? ordinary = kind switch
+        {
+            UiParentDataKind.Grid => (configuration as CoreCompose.Definitions.Grid)?.Children,
+            UiParentDataKind.Flex => (configuration as CoreCompose.Definitions.Flex)?.Children,
+            UiParentDataKind.SplitView => (configuration as CoreCompose.Definitions.SplitView)?.Children,
+            _ => null,
+        };
         if (ordinary is null)
         {
             return false;

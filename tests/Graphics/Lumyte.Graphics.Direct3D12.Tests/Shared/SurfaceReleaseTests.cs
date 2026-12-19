@@ -5,7 +5,6 @@ using Xunit;
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Checks acquisition and post-Present fence lifetimes on a hidden WARP swapchain.</summary>
-[Trait("Execution", "Integration")]
 public sealed partial class SurfaceReleaseTests
 {
     private static void VerifyOnWindowThread()

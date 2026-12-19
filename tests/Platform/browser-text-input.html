@@ -25,6 +25,31 @@ try {
  api.requestEnd(h);api.drain(h);check(api.endReady(h),"uncomposed end drains");api.release(h);
  check(api.begin(h,"second","2","B",1,1),"next editor session");
  check(proxy.readOnly,"gate survives focus change");api.setInputGate(h,false);
+ for (const code of ["ArrowUp", "ArrowDown"]) {
+  const down=new KeyboardEvent("keydown",{code,key:code,cancelable:true});
+  const up=new KeyboardEvent("keyup",{code,key:code,cancelable:true});
+  proxy.dispatchEvent(down);proxy.dispatchEvent(up);
+  const routed=JSON.parse(api.drain(h)).filter(p=>p.kind==="key");
+  check(down.defaultPrevented&&up.defaultPrevented,"vertical arrows suppress DOM navigation");
+  check(routed.length===2&&routed[0].code===code&&routed[0].down&&!routed[1].down,"vertical arrows route both edges");
+ }
+ proxy.dispatchEvent(new CompositionEvent("compositionstart"));api.drain(h);
+ proxy.dispatchEvent(new KeyboardEvent("keydown",{code:"ArrowDown",isComposing:true,cancelable:true}));
+ proxy.dispatchEvent(new KeyboardEvent("keyup",{code:"ArrowDown",isComposing:true,cancelable:true}));
+ check(!JSON.parse(api.drain(h)).some(p=>p.kind==="key"),"IME arrows remain with composition");
+ proxy.dispatchEvent(new CompositionEvent("compositionend"));api.drain(h);
+ api.release(h);check(api.begin(h,"password","3","secret",0,6,false),"password acquisition");api.drain(h);
+ for(const operation of ["copy","cut","dragstart"]) {
+  const event=new Event(operation,{cancelable:true});proxy.dispatchEvent(event);
+  check(event.defaultPrevented,"password blocks "+operation);
+ }
+ const cut=new InputEvent("beforeinput",{inputType:"deleteByCut",cancelable:true});proxy.dispatchEvent(cut);
+ check(cut.defaultPrevented&&proxy.value==="secret","password cut preserves value");
+ api.release(h);check(api.begin(h,"plain","4","one\ntwo",0,7,true),"plain acquisition");api.drain(h);
+ const copy=new Event("copy",{cancelable:true});proxy.dispatchEvent(copy);
+ check(!copy.defaultPrevented,"plain text clipboard policy resets");
+ proxy.dispatchEvent(new InputEvent("input",{inputType:"insertText"}));
+ check(JSON.parse(api.drain(h)).some(p=>p.value==="one\ntwo"),"DOM multiline buffer stays intact");
  proxy.lumyteFocusBridge=()=>false;
  proxy.dispatchEvent(new KeyboardEvent("keydown",{code:"Tab",key:"Tab",cancelable:true}));
  check(JSON.parse(api.drain(h)).some(p=>p.kind==="overflow"),"unsafe boundary cancels acquired packets");
