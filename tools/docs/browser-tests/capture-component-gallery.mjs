@@ -6,6 +6,7 @@ import { resolve, join, extname, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
+import { auditEntry, compareThemes } from './gallery-audit.mjs';
 import { browserGpuArguments, installBrowserGpuAudit, verifySoftwareWebGpu } from '../../graphics/browser-gpu.mjs';
 
 const root = resolve(process.argv[2] || 'artifacts/component-gallery-browser/wwwroot');
@@ -71,7 +72,7 @@ try {
     await call('Page.enable');await call('Runtime.enable');
     await call('Page.addScriptToEvaluateOnNewDocument',{source:'(' + installBrowserGpuAudit.toString() + ')();'});
     await call('Emulation.setDeviceMetricsOverride',{width:2400,height:1100,deviceScaleFactor:1,mobile:false});
-    const evidence=[];
+    const evidence=[]; const audited=[];
     for(const theme of ['light','dark']) {
         await call('Page.navigate',{url:origin+'/component-gallery.html?theme='+theme});
         const until=Date.now()+60000;
@@ -89,7 +90,22 @@ try {
             assert.ok(colors.size>1,'Blank component capture: '+theme+'/'+entry.slug);
             await writeFile(join(folder,entry.slug+'.png'),bytes);
             evidence.push({theme,slug:entry.slug,vector:state.vector,colors:colors.size,note:entry.note});
+            if(process.argv.includes('--audit')) {
+                const folder=join(output,'states',theme,entry.slug);await mkdir(folder,{recursive:true});
+                const audit=await auditEntry({
+                    entry,opened:state,theme,evaluate,
+                    capture:async name=>{
+                        const shot=await call('Page.captureScreenshot',{format:'png',fromSurface:true,clip:{x:0,y:0,width:320,height:180,scale:1}});
+                        const bytes=Buffer.from(shot.data,'base64');
+                        await writeFile(join(folder,name+'.png'),bytes);return bytes;
+                    },
+                });
+                audited.push(audit);
+                await writeFile(join(output,'audit-partial.json'),JSON.stringify(audited,null,2));
+                console.log('Audited '+theme+' '+entry.slug+': '+audit.states.join(','));
+            }
             if(entry.slug==='switch') {
+                await evaluate('window.componentGallery.open('+JSON.stringify(entry.slug)+')');
                 const down={kind:'pointer',phase:'Down',id:1,device:'Mouse',x:160,y:90};
                 const up={...down,phase:'Up'};
                 await evaluate('window.componentGallery.input('+JSON.stringify(down)+')');
@@ -112,6 +128,30 @@ try {
     }
     await writeFile(join(output,'evidence.json'),JSON.stringify(evidence,null,2));
     assert.equal(evidence.length,116);
+    if(process.argv.includes('--audit')) {
+        assert.equal(audited.length,116);
+        const results=[];
+        for(const entry of entries) {
+            const pair=audited.filter(row=>row.slug===entry.slug);
+            assert.equal(pair.length,2);
+            const light=await readFile(join(root,'gallery-previews/light',entry.slug+'.png'));
+            const dark=await readFile(join(root,'gallery-previews/dark',entry.slug+'.png'));
+            results.push({...entry,themeDiff:compareThemes(light,dark),checks:pair,status:entry.slug==='web-view'?'limited-cef-unconnected':entry.slug==='map-view'?'limited-offline-vector-fixture':'verified-gallery-scope'});
+        }
+        await writeFile(join(output,'audit.json'),JSON.stringify(results,null,2));
+        const lines=['# 全58部品の実描画・テーマ監査','',
+            '検証範囲：実C#部品の識別、両テーマの描画、有限レイアウト、実要素への無効・非表示状態反映。該当部品は選択・ホバー・押下・入力フォーカスも確認。','',
+            'WebViewは未接続の配置のみ。CEFの実ページ描画は未検証。MapViewはオフラインのC#ベクター見本。通常の入力ホスト／IMEやオンラインタイルの検証ではない。',''];
+        for(const [index,row] of results.entries()) {
+            lines.push('## '+(index+1)+'. '+row.name, '', '- 判定: '+row.status,
+                '- テーマ間の内容画素変化: '+row.themeDiff.changedContentPixels+' / '+row.themeDiff.contentPixels);
+            for(const check of row.checks)lines.push('- '+check.theme+': '+check.states.join(' / '));
+            for(const limit of new Set(row.checks.flatMap(check=>check.limits)))lines.push('- 制限: '+limit);
+            lines.push('');
+        }
+        await writeFile(join(output,'audit.md'),lines.join('\n'));
+        console.log('Audited all 58 catalog entries in both themes; CEF limitation is explicit.');
+    }
     console.log('Verified 116 real component captures; both contact sheets saved to '+output);
 } finally {
     socket?.close();browser?.kill();server.close();

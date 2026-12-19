@@ -3,17 +3,22 @@ const theme = new URLSearchParams(location.search).get('theme') === 'dark' ? 'da
 document.documentElement.dataset.theme = theme;
 const entries = await (await fetch('./gallery-catalog.json')).json();
 if (entries.length !== 58 || new Set(entries.map(entry => entry.slug)).size !== 58) throw new Error('Expected all 58 catalog components exactly once.');
+let definition, settings, acceptsRaw = false;
 let session, runtime, canvas = document.querySelector('canvas');
 let serial = Promise.resolve();
 async function select(entry) {
     runtime ??= await loadRuntime();
-    const definition = runtime.controls(entry.key);
+    definition = runtime.controls(entry.key);
+    settings = Object.fromEntries(definition.Fields.map(field => [field.Name, field.Initial]));
     const nextCanvas = document.createElement('canvas');
     nextCanvas.width = 320; nextCanvas.height = 180;
     canvas.replaceWith(nextCanvas); canvas = nextCanvas;
     nextCanvas.tabIndex = 0;
     const send = data => {
-        serial = serial.then(() => session?.interact(JSON.stringify(data), 320, 180))
+        serial = serial.then(() => {
+            if (acceptsRaw) return session?.interact(JSON.stringify(data), 320, 180);
+            if (data.kind === 'pointer' && data.phase === 'Up') return session?.play('', data.x, data.y, 320, 180);
+        })
             .catch(error => { document.querySelector('#status').textContent = String(error); });
     };
     for (const [event, phase] of [['pointerdown','Down'],['pointermove','Move'],['pointerup','Up'],['pointercancel','Cancel']]) {
@@ -39,12 +44,12 @@ async function select(entry) {
     const next = await runtime.drawing('gallery:' + theme + ':' + entry.key, canvas.getContext(definition.Vector ? '2d' : 'webgpu'));
     await session?.stop();
     session = next;
-    if (definition.Vector) await session.play('', -1, -1, 320, 180);
-    else await session.input('frame', 0, 0, 320, 180);
+    const state = JSON.parse(await session.play('', -1, -1, 320, 180));
+    acceptsRaw = state._acceptsInput === 'true';
     document.querySelector('#live-title').textContent = entry.name;
     document.querySelector('#live').hidden = false;
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    return { slug: entry.slug, vector: definition.Vector, note: entry.note };
+    return { slug: entry.slug, vector: definition.Vector, note: entry.note, definition, state };
 }
 function open(entry) {
     const run = serial.then(() => select(entry));
@@ -81,5 +86,11 @@ window.componentGallery = {
     entries, theme,
     open: slug => { const entry = entries.find(entry => entry.slug === slug); if (!entry) throw new Error('Unknown component'); return open(entry); },
     close,
+    async snapshot() { if (!session) throw new Error('Select a component first'); return JSON.parse(await session.play('', -1, -1, 320, 180)); },
+    async configure(patch) {
+        if (!session) throw new Error('Select a component first');
+        settings = {...settings, ...patch};
+        return JSON.parse(await session.play(JSON.stringify(settings), -1, -1, 320, 180));
+    },
     async input(data) { if (!session) throw new Error('Select a component first'); return session.interact(JSON.stringify(data), 320, 180); },
 };

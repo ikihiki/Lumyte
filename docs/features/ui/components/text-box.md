@@ -64,6 +64,22 @@ NumericBoxも同じTextBoxStyle.ThemeKeyとstyle引数を使います。文字�
 
 同じ項目の固定値とToken参照を同じStyleへ指定した場合は固定値が優先されます。内側Styleの参照は外側の固定値を置き換えます。[トークンの定義と解決](../styling/theme.md#型付きテーマトークン)を参照してください。
 
+### 背景・枠・角丸のテーマ
+
+TextBox・TextArea・PasswordBox・NumericBox・DatePicker・TimePicker・Autocompleteは
+同じ `TextBoxStyle.ThemeKey` から、次の外観を継承します。
+
+- `Background`／`DisabledBackground`：通常／無効時の背景色。
+- `BorderColor`／`FocusBorderColor`：通常／フォーカス時の内側枠。
+- `CornerRadius`／`BorderWidth`：有限・非負の角丸と枠幅。
+- 各項目の `Token` 接尾辞：同じ型のテーマトークンを参照。
+
+未指定の旧テーマでは透明・枠なしを維持します。`ModernThemes` は面色、1論理単位の枠、
+共通の4論理単位の角丸を登録します。背景は保持描画のself記録に含まれ、
+横／縦スクロールしても枠は移動しません。文字座標、選択、IME、文書の所有権は変更しません。
+`Background()[...]` を明示した場合は既存の置換スロットを優先します。
+空のスロットを明示すれば、テーマの背景・枠も描画しません。
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

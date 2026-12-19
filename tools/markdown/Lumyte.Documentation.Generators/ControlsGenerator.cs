@@ -345,7 +345,7 @@ public sealed partial class ControlsGenerator : IIncrementalGenerator
         file.AppendLine(code);
         file.AppendLine("    }");
         file.AppendLine("    internal static DrawingExample2D CreateGallery(Playground args)\n    {");
-        file.AppendLine(new GalleryDefaultsRewriter(name).Visit(CSharpSyntaxTree.ParseText(code).GetRoot())!.ToFullString());
+        file.AppendLine(new GalleryDefaultsRewriter(name, bindings.ContainsKey("testId")).Visit(CSharpSyntaxTree.ParseText(code).GetRoot())!.ToFullString());
         file.AppendLine("    }\n}");
         output.AddSource(name + "Story.g.cs", SourceText.From(file.ToString(), Encoding.UTF8));
     }

@@ -28,6 +28,11 @@ internal sealed partial class Playground
             state["_vector"] = JsonSerializer.Serialize(shapes, BrowserJsonContext.Default.VectorShapeArray);
         }
 
+        foreach (KeyValuePair<string, string?> diagnostic in example.AuditSnapshot)
+        {
+            state[diagnostic.Key] = diagnostic.Value;
+        }
+
         foreach (KeyValuePair<string, string?> observation in _observations)
         {
             state[observation.Key] = observation.Value;

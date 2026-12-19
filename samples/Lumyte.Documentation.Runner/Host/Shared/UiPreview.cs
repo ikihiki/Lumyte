@@ -55,24 +55,28 @@ public static class UiPreview
         ArgumentNullException.ThrowIfNull(build);
         UiSurface? surface = null;
         Lumyte.UI.Styling.UiTheme? theme = _buildingTheme;
-        return new(
+        return new DrawingExample2D(
             record: canvas =>
             {
                 if (surface is null)
                 {
                     (uint width, uint height) = texture.View.Texture.GetMipSize(0);
                     var image = new PreparedImage(new Image2D(texture.View, texture.Sampler, AlphaRepresentation2D.Straight), new(width, height), new(0, 0, width, height));
-                    Widget root = build(image);
-                    surface = new UiSurface(theme is null ? root : Lumyte.UI.Compose.Theme(theme)[root]);
+                    surface = new UiSurface(() =>
+                    {
+                        Widget root = build(image);
+                        return theme is null ? root : Lumyte.UI.Compose.Theme(theme)[root];
+                    });
                     surface.SetViewport(new(320, 180));
                 }
 
+                surface.UpdateTree();
                 surface.UpdateLayout();
                 surface.Record(canvas);
             },
             snapshot: () => new(default, default, 0),
             texture: texture,
-            dispose: () => surface?.Dispose());
+            dispose: () => surface?.Dispose()).WithAudit(() => AuditSurface(surface));
     }
 
     /// <summary>Creates an unconnected browser session for placement only. No navigation or native host.</summary>
@@ -247,7 +251,7 @@ public static class UiPreview
                         clicks++;
                     }
                 },
-                dispose: Dispose).WithInput(popup is null || editorInput ? Dispatch : null);
+                dispose: Dispose).WithInput(popup is null || editorInput ? Dispatch : null).WithAudit(() => AuditSurface(surface));
         }
         catch
         {
@@ -306,6 +310,44 @@ public static class UiPreview
                 }
             }
         }
+    }
+
+    private static IReadOnlyDictionary<string, string?> AuditSurface(UiSurface? surface)
+    {
+        var result = new Dictionary<string, string?>();
+        if (surface is null)
+        {
+            return result;
+        }
+
+        var pending = new Stack<UiElement>();
+        pending.Push(surface.RootElement);
+        while (pending.TryPop(out UiElement? element))
+        {
+            if (element.Widget.TestId == "gallery-target")
+            {
+                Vector2 origin = Vector2.Zero;
+                for (UiElement? current = element; current is not null; current = current.Parent)
+                {
+                    origin += new Vector2(current.Bounds.X + current.ContentBounds.X, current.Bounds.Y + current.ContentBounds.Y);
+                }
+
+                result["_targetType"] = element.GetType().Name;
+                result["_targetRole"] = element.Widget.Role.ToString();
+                result["_targetEnabled"] = element.Widget.IsEnabled ? "true" : "false";
+                result["_targetVisible"] = element.Widget.IsVisible ? "true" : "false";
+                result["_targetFocused"] = ReferenceEquals(surface.FocusedElement, element) ? "true" : "false";
+                result["_targetRect"] = FormattableString.Invariant($"{origin.X},{origin.Y},{element.ContentSize.X},{element.ContentSize.Y}");
+                return result;
+            }
+
+            foreach (UiElement child in element.Children)
+            {
+                pending.Push(child);
+            }
+        }
+
+        return result;
     }
 
     private static ITextLayoutProvider LightLabel(ParleyTextEngine2D engine, string family) =>

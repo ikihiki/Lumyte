@@ -48,7 +48,7 @@ public sealed class ModernThemeTests
             Assert.Equal(12, Resolve<RadioButtonStyle>(changed).CornerRadius);
             Resolve<CollectionItemStyle>(changed);
             Resolve<DataGridStyle>(changed);
-            Resolve<TextBoxStyle>(changed);
+            Assert.Equal(3, Resolve<TextBoxStyle>(changed).CornerRadius);
             Resolve<ImeCandidateStyle>(changed);
             Resolve<MenuItemStyle>(changed);
             Resolve<BusyIndicatorStyle>(changed);
@@ -177,6 +177,15 @@ public sealed class ModernThemeTests
     internal static void Label(StringBuilder svg, float x, float y, string value, string color, int size) =>
         svg.Append(CultureInfo.InvariantCulture, $"<text x='{x}' y='{y}' fill='{color}' font-family='DejaVu Sans,sans-serif' font-size='{size}'>{value}</text>");
 
+    internal static double Contrast(SRgba<float> a, SRgba<float> b)
+    {
+        static double Linear(float c) => c <= 0.04045f ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        static double Luminance(SRgba<float> c) => (0.2126 * Linear(c.R)) + (0.7152 * Linear(c.G)) + (0.0722 * Linear(c.B));
+        double left = Luminance(a);
+        double right = Luminance(b);
+        return (Math.Max(left, right) + 0.05) / (Math.Min(left, right) + 0.05);
+    }
+
     private static T Resolve<T>(UiTheme theme)
         where T : class, IUiComponentStyle<T>, new()
     {
@@ -185,14 +194,5 @@ public sealed class ModernThemeTests
         T resolved = UiComponentStyleState<T>.Resolve(theme, UiStyle.Empty);
         resolved.Validate();
         return resolved;
-    }
-
-    private static double Contrast(SRgba<float> a, SRgba<float> b)
-    {
-        static double Linear(float c) => c <= 0.04045f ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
-        static double Luminance(SRgba<float> c) => (0.2126 * Linear(c.R)) + (0.7152 * Linear(c.G)) + (0.0722 * Linear(c.B));
-        double left = Luminance(a);
-        double right = Luminance(b);
-        return (Math.Max(left, right) + 0.05) / (Math.Min(left, right) + 0.05);
     }
 }

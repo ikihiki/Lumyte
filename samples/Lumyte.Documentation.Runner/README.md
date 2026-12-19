@@ -38,3 +38,19 @@ Renderer2D／WebGPUの描画結果をChromeのcompositorで撮影し、画像や
 MapViewは既存のC#ベクター経路を使う。WebViewは未接続の配置見本で、CEF内のページ描画ではない。
 どれか一つの実行や撮影が失敗したら処理は失敗とし、未検証の画像で埋めない。
 撮影したPNGとevidence.jsonは生成物であり、ソースへコミットしない。
+
+### 全58部品の状態監査
+
+撮影コマンドへ `--audit` を付けると、初期画像の確認だけでなく、
+生成器で識別した実Elementの型・ロール・有限な描画座標、
+isEnabled／isVisibleの実要素への反映を全UI部品で検査する。
+該当する部品では選択・値・ホバー・押下・入力フォーカスも撮影する。
+MapViewはオフラインのC#ベクター見本として別扱いにする。
+
+```sh
+node tools/docs/browser-tests/capture-component-gallery.mjs artifacts/component-gallery-browser/wwwroot artifacts/component-gallery-audit --audit
+```
+
+`audit.json`／`audit.md` は58種類を一件ずつ記録し、状態画像を `states/` に保存する。
+WebViewのCEF実ページ、オンラインタイル、OS入力ホスト／IMEをこの検査で確認済みとしない。
+検査用のtestIdと診断はギャラリー専用factoryへ限定し、通常のPlaygroundやアプリの宣言へ追加しない。

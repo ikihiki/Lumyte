@@ -22,7 +22,7 @@ public static partial class Compose
                 BackgroundChildren = CreateChildren(1);
             }
 
-            /// <summary>Gets optional chrome behind the text; omitted and empty slots are transparent.</summary>
+            /// <summary>Gets replacement chrome behind the text; an explicit empty slot suppresses themed chrome.</summary>
             public WidgetChildren BackgroundChildren { get; }
 
             /// <summary>Gets or sets the controlled committed text.</summary>

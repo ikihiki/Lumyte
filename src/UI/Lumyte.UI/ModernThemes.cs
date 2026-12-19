@@ -98,7 +98,7 @@ public static class ModernThemes
                 MarkSizeToken = MarkSize,
                 GapToken = Gap,
                 TrackColorToken = ThemeTokens.Colors.DisabledSurface,
-                HoverTrackColorToken = Hover,
+                HoverTrackColorToken = AccentHover,
                 PressedTrackColorToken = AccentPressed,
             })
             .With(RadioButtonStyle.ThemeKey, new RadioButtonStyle
@@ -107,7 +107,7 @@ public static class ModernThemes
                 MarkSizeToken = MarkSize,
                 GapToken = Gap,
                 TrackColorToken = ThemeTokens.Colors.DisabledSurface,
-                HoverTrackColorToken = Hover,
+                HoverTrackColorToken = AccentHover,
                 PressedTrackColorToken = AccentPressed,
             })
             .With(SwitchStyle.ThemeKey, new SwitchStyle
@@ -116,7 +116,7 @@ public static class ModernThemes
                 MarkSizeToken = SwitchSize,
                 GapToken = Gap,
                 TrackColorToken = ThemeTokens.Colors.DisabledSurface,
-                HoverTrackColorToken = Hover,
+                HoverTrackColorToken = AccentHover,
                 PressedTrackColorToken = AccentPressed,
             })
             .With(ToggleButtonStyle.ThemeKey, new ToggleButtonStyle
@@ -125,7 +125,7 @@ public static class ModernThemes
                 MarkSizeToken = MarkSize,
                 GapToken = Gap,
                 TrackColorToken = ThemeTokens.Colors.DisabledSurface,
-                HoverTrackColorToken = Hover,
+                HoverTrackColorToken = AccentHover,
                 PressedTrackColorToken = AccentPressed,
             })
             .With(SliderStyle.ThemeKey, new SliderStyle
@@ -185,6 +185,12 @@ public static class ModernThemes
             })
             .With(TextBoxStyle.ThemeKey, new TextBoxStyle
             {
+                BackgroundToken = Raised,
+                DisabledBackgroundToken = ThemeTokens.Colors.DisabledSurface,
+                BorderColorToken = ThemeTokens.Colors.Outline,
+                FocusBorderColorToken = ThemeTokens.Colors.Primary,
+                CornerRadiusToken = Radius,
+                BorderWidth = 1,
                 SelectionBackgroundToken = Selection,
                 CaretColorToken = ThemeTokens.Colors.Primary,
                 CompositionUnderlineColorToken = ThemeTokens.Colors.Primary,

@@ -27,6 +27,42 @@ public sealed record TextBoxStyle : IUiComponentStyle<TextBoxStyle>
     /// <summary>Gets the optional CompositionUnderlineColor override.</summary>
     public SRgba<float>? CompositionUnderlineColor { get; init => field = UiStyleValues.Color(value, nameof(CompositionUnderlineColor)); }
 
+    /// <summary>Gets the optional Background token.</summary>
+    public ThemeToken<SRgba<float>>? BackgroundToken { get; init; }
+
+    /// <summary>Gets the optional Background override; null inherits and legacy chrome stays transparent.</summary>
+    public SRgba<float>? Background { get; init => field = UiStyleValues.Color(value, nameof(Background)); }
+
+    /// <summary>Gets the optional DisabledBackground token.</summary>
+    public ThemeToken<SRgba<float>>? DisabledBackgroundToken { get; init; }
+
+    /// <summary>Gets the optional DisabledBackground override; null inherits and legacy chrome stays transparent.</summary>
+    public SRgba<float>? DisabledBackground { get; init => field = UiStyleValues.Color(value, nameof(DisabledBackground)); }
+
+    /// <summary>Gets the optional BorderColor token.</summary>
+    public ThemeToken<SRgba<float>>? BorderColorToken { get; init; }
+
+    /// <summary>Gets the optional BorderColor override; null inherits and legacy chrome stays transparent.</summary>
+    public SRgba<float>? BorderColor { get; init => field = UiStyleValues.Color(value, nameof(BorderColor)); }
+
+    /// <summary>Gets the optional FocusBorderColor token.</summary>
+    public ThemeToken<SRgba<float>>? FocusBorderColorToken { get; init; }
+
+    /// <summary>Gets the optional FocusBorderColor override; null inherits and legacy chrome stays transparent.</summary>
+    public SRgba<float>? FocusBorderColor { get; init => field = UiStyleValues.Color(value, nameof(FocusBorderColor)); }
+
+    /// <summary>Gets the optional CornerRadius token.</summary>
+    public ThemeToken<float>? CornerRadiusToken { get; init; }
+
+    /// <summary>Gets the optional CornerRadius override; null inherits and legacy chrome stays transparent.</summary>
+    public float? CornerRadius { get; init => field = UiStyleValues.Dimension(value, nameof(CornerRadius)); }
+
+    /// <summary>Gets the optional BorderWidth token.</summary>
+    public ThemeToken<float>? BorderWidthToken { get; init; }
+
+    /// <summary>Gets the optional BorderWidth override; null inherits and legacy chrome stays transparent.</summary>
+    public float? BorderWidth { get; init => field = UiStyleValues.Dimension(value, nameof(BorderWidth)); }
+
     /// <inheritdoc/>
     public static TextBoxStyle CreateDefault(UiTheme theme)
     {
@@ -42,6 +78,18 @@ public sealed record TextBoxStyle : IUiComponentStyle<TextBoxStyle>
     /// <inheritdoc/>
     public TextBoxStyle Overlay(TextBoxStyle? local) => local is null ? this : this with
     {
+        Background = local.Background ?? (local.BackgroundToken is null ? Background : null),
+        BackgroundToken = local.Background is not null ? null : local.BackgroundToken ?? BackgroundToken,
+        DisabledBackground = local.DisabledBackground ?? (local.DisabledBackgroundToken is null ? DisabledBackground : null),
+        DisabledBackgroundToken = local.DisabledBackground is not null ? null : local.DisabledBackgroundToken ?? DisabledBackgroundToken,
+        BorderColor = local.BorderColor ?? (local.BorderColorToken is null ? BorderColor : null),
+        BorderColorToken = local.BorderColor is not null ? null : local.BorderColorToken ?? BorderColorToken,
+        FocusBorderColor = local.FocusBorderColor ?? (local.FocusBorderColorToken is null ? FocusBorderColor : null),
+        FocusBorderColorToken = local.FocusBorderColor is not null ? null : local.FocusBorderColorToken ?? FocusBorderColorToken,
+        CornerRadius = local.CornerRadius ?? (local.CornerRadiusToken is null ? CornerRadius : null),
+        CornerRadiusToken = local.CornerRadius is not null ? null : local.CornerRadiusToken ?? CornerRadiusToken,
+        BorderWidth = local.BorderWidth ?? (local.BorderWidthToken is null ? BorderWidth : null),
+        BorderWidthToken = local.BorderWidth is not null ? null : local.BorderWidthToken ?? BorderWidthToken,
         SelectionBackground = local.SelectionBackground ?? (local.SelectionBackgroundToken is null ? SelectionBackground : null),
         SelectionBackgroundToken = local.SelectionBackground is not null ? null : local.SelectionBackgroundToken ?? SelectionBackgroundToken,
         CaretColor = local.CaretColor ?? (local.CaretColorToken is null ? CaretColor : null),
@@ -58,6 +106,18 @@ public sealed record TextBoxStyle : IUiComponentStyle<TextBoxStyle>
         ArgumentNullException.ThrowIfNull(resolver);
         TextBoxStyle value = this with
         {
+            Background = Background ?? (BackgroundToken is { } tokenBackground ? resolver.Resolve(tokenBackground) : (SRgba<float>?)null),
+            BackgroundToken = null,
+            DisabledBackground = DisabledBackground ?? (DisabledBackgroundToken is { } tokenDisabledBackground ? resolver.Resolve(tokenDisabledBackground) : (SRgba<float>?)null),
+            DisabledBackgroundToken = null,
+            BorderColor = BorderColor ?? (BorderColorToken is { } tokenBorderColor ? resolver.Resolve(tokenBorderColor) : (SRgba<float>?)null),
+            BorderColorToken = null,
+            FocusBorderColor = FocusBorderColor ?? (FocusBorderColorToken is { } tokenFocusBorderColor ? resolver.Resolve(tokenFocusBorderColor) : (SRgba<float>?)null),
+            FocusBorderColorToken = null,
+            CornerRadius = CornerRadius ?? (CornerRadiusToken is { } tokenCornerRadius ? resolver.Resolve(tokenCornerRadius) : (float?)null),
+            CornerRadiusToken = null,
+            BorderWidth = BorderWidth ?? (BorderWidthToken is { } tokenBorderWidth ? resolver.Resolve(tokenBorderWidth) : (float?)null),
+            BorderWidthToken = null,
             SelectionBackground = SelectionBackground ?? (SelectionBackgroundToken is { } tokenSelectionBackground ? resolver.Resolve(tokenSelectionBackground) : (SRgba<float>?)null),
             SelectionBackgroundToken = null,
             CaretColor = CaretColor ?? (CaretColorToken is { } tokenCaretColor ? resolver.Resolve(tokenCaretColor) : (SRgba<float>?)null),
@@ -72,6 +132,12 @@ public sealed record TextBoxStyle : IUiComponentStyle<TextBoxStyle>
     /// <inheritdoc/>
     public void Validate()
     {
+        _ = UiStyleValues.Color(Background, nameof(Background));
+        _ = UiStyleValues.Color(DisabledBackground, nameof(DisabledBackground));
+        _ = UiStyleValues.Color(BorderColor, nameof(BorderColor));
+        _ = UiStyleValues.Color(FocusBorderColor, nameof(FocusBorderColor));
+        _ = UiStyleValues.Dimension(CornerRadius, nameof(CornerRadius));
+        _ = UiStyleValues.Dimension(BorderWidth, nameof(BorderWidth));
         _ = UiStyleValues.Color(SelectionBackground, nameof(SelectionBackground));
         _ = UiStyleValues.Color(CaretColor, nameof(CaretColor));
         _ = UiStyleValues.Color(CompositionUnderlineColor, nameof(CompositionUnderlineColor));

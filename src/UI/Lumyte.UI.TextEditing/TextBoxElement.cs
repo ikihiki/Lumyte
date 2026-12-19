@@ -7,7 +7,7 @@ using Lumyte.UI.Styling;
 namespace Lumyte.UI.TextEditing;
 
 /// <summary>Owns editing, selection, composition, layout and scrolling across declaration rebuilds.</summary>
-public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocumentNavigator
+public partial class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocumentNavigator
 {
     private readonly UiComponentStyleState<TextBoxStyle> _appearance = new();
     private Lumyte.UI.Styling.TextStyle? _textStyle;
@@ -276,6 +276,9 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     }
 
     /// <inheritdoc/>
+    protected override void OnEnabledEnvironmentChanged() => InvalidateDrawing();
+
+    /// <inheritdoc/>
     protected override bool HostServicesChanged(Lumyte.UI.Widget previous, Lumyte.UI.Widget next)
     {
         var before = (Compose.Definitions.TextBox)previous;
@@ -396,6 +399,8 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     /// <param name = "canvas">The canvas.</param>
     protected override void OnRecord(DrawingCanvas2D canvas)
     {
+        TextBoxStyle appearance = _appearance.Value;
+        RecordChrome(canvas, appearance);
         if (_layout is null || Document is null)
         {
             return;
@@ -412,7 +417,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
         int length = Math.Abs(snapshot.Selection.Active - snapshot.Selection.Anchor);
         foreach (Rect2D rect in _layout.GetRangeBounds(new(start, length)))
         {
-            canvas.FillRect(rect, _appearance.Value.SelectionBackground!.Value);
+            canvas.FillRect(rect, appearance.SelectionBackground!.Value);
         }
 
         if (snapshot.Composition is { } preedit)
@@ -421,7 +426,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             {
                 foreach (Rect2D rect in _layout.GetRangeBounds(selected.Range))
                 {
-                    canvas.FillRect(rect, _appearance.Value.SelectionBackground!.Value);
+                    canvas.FillRect(rect, appearance.SelectionBackground!.Value);
                 }
             }
         }
@@ -445,12 +450,12 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
                         float right = MathF.Min(rect.X + rect.Width, _offset + ContentSize.X);
                         for (float x = MathF.Max(rect.X, _offset); x < right; x += 4)
                         {
-                            canvas.FillRect(new(x, y, MathF.Min(2, right - x), height), _appearance.Value.CompositionUnderlineColor!.Value);
+                            canvas.FillRect(new(x, y, MathF.Min(2, right - x), height), appearance.CompositionUnderlineColor!.Value);
                         }
                     }
                     else
                     {
-                        canvas.FillRect(new(rect.X, y, rect.Width, height), _appearance.Value.CompositionUnderlineColor!.Value);
+                        canvas.FillRect(new(rect.X, y, rect.Width, height), appearance.CompositionUnderlineColor!.Value);
                     }
                 }
             }
@@ -458,7 +463,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
 
         if (_focused)
         {
-            canvas.FillRect(_layout.GetCaretBounds(new(snapshot.Selection.Active, snapshot.Selection.ActiveAffinity)), _appearance.Value.CaretColor!.Value);
+            canvas.FillRect(_layout.GetCaretBounds(new(snapshot.Selection.Active, snapshot.Selection.ActiveAffinity)), appearance.CaretColor!.Value);
         }
     }
 

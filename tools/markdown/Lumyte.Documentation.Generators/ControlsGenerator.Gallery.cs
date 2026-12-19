@@ -11,21 +11,32 @@ public sealed partial class ControlsGenerator
 {
     // Gallery factories keep the same real controls and content, while allowing
     // the selected theme to supply default control appearances.
-    private sealed class GalleryDefaultsRewriter(string component) : CSharpSyntaxRewriter
+    private sealed class GalleryDefaultsRewriter(string component, bool identifyTarget) : CSharpSyntaxRewriter
     {
         private static readonly HashSet<string> _controls = new(System.StringComparer.Ordinal)
         {
             "Button", "CheckBox", "Switch", "RadioButton", "ToggleButton", "Slider", "RangeSlider",
             "ScrollBar", "ProgressBar", "BusyIndicator", "ComboBox", "TextBox", "TextArea", "PasswordBox",
-            "NumericBox", "ImeCandidateView", "MenuItem", "Menu", "TabItem", "TabView", "Expander",
+            "NumericBox", "DatePicker", "TimePicker", "Autocomplete", "ImeCandidateView", "MenuItem", "Menu", "TabItem", "TabView", "Expander",
             "DialogContent", "Toast",
         };
 
         private int _surfaceIndex;
+        private bool _identified;
 
         public override SyntaxNode? VisitInvocationExpression(InvocationExpressionSyntax node)
         {
+            bool target = identifyTarget && !_identified && node.Expression is SimpleNameSyntax candidate && candidate.Identifier.ValueText == component;
+            _identified |= target;
             var result = (InvocationExpressionSyntax)base.VisitInvocationExpression(node)!;
+            if (target)
+            {
+                result = result.WithArgumentList(result.ArgumentList.WithArguments(SyntaxFactory.SeparatedList(
+                    result.ArgumentList.Arguments.Where(argument => argument.NameColon?.Name.Identifier.ValueText != "testId")
+                        .Append(SyntaxFactory.Argument(SyntaxFactory.LiteralExpression(SyntaxKind.StringLiteralExpression, SyntaxFactory.Literal("gallery-target")))
+                            .WithNameColon(SyntaxFactory.NameColon("testId"))))));
+            }
+
             if (node.Expression is SimpleNameSyntax name && _controls.Contains(name.Identifier.ValueText))
             {
                 result = result.WithArgumentList(result.ArgumentList.WithArguments(
