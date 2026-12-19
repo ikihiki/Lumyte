@@ -141,6 +141,8 @@ class CpuContainerTests(unittest.TestCase):
     def test_aot_producer_and_consumer_share_container_and_package_root_identity(self):
         jobs = yaml.safe_load((ROOT / '.github/workflows/composition.yml').read_text())['jobs']
         producer, consumer = jobs['aot-build'], jobs['aot-all']
+        # AOT compiles DXIL shaders; the native profile intentionally omits DXC.
+        self.assertEqual(producer['container']['image'], '${{ needs.resolve-ci-images.outputs.browser }}')
         self.assertEqual(producer['container'], consumer['container'])
         self.assertEqual(producer['env']['LUMYTE_CI_IMAGE'], consumer['env']['LUMYTE_CI_IMAGE'])
         needs = producer['needs']

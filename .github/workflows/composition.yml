@@ -150,9 +150,7 @@ jobs:
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: tests-Cpu-linux-x64
-        path: |
-          ${{ runner.temp }}/prebuilt/test-Cpu-linux-x64.tar.gz
-          ${{ runner.temp }}/prebuilt/test-Cpu-linux-x64.tar.gz.sha256
+        path: ${{ runner.temp }}/prebuilt/test-Cpu-linux-x64.tar.gz*
         if-no-files-found: error
         retention-days: 1
         overwrite: true
@@ -1408,7 +1406,7 @@ jobs:
     needs: resolve-ci-images
     runs-on: ubuntu-24.04
     container:
-      image: ${{ needs.resolve-ci-images.outputs.native }}
+      image: ${{ needs.resolve-ci-images.outputs.browser }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -1420,7 +1418,7 @@ jobs:
       contents: read
       packages: read
     env:
-      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.native }}
+      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.browser }}
     timeout-minutes: 120
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
@@ -1471,7 +1469,7 @@ jobs:
     - aot-build
     runs-on: ubuntu-24.04
     container:
-      image: ${{ needs.resolve-ci-images.outputs.native }}
+      image: ${{ needs.resolve-ci-images.outputs.browser }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -1527,7 +1525,7 @@ jobs:
         if-no-files-found: ignore
         overwrite: true
     env:
-      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.native }}
+      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.browser }}
       LUMYTE_PREBUILT_CONSUMER: '1'
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
