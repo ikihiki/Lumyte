@@ -52,3 +52,10 @@ test('drawing guide first-frame waits actually use the cold-start budget', async
     assert.ok(source.includes("await wait(idle, slug + ' start', '', {timeoutMs:drawingStartupTimeoutMs})"));
     assert.ok(source.includes("await wait(idle, slug + ' initial reset')"));
 });
+
+test('standalone transport exists before the first responsive frame', async () => {
+    const source = await readFile(new URL('../../../samples/Lumyte.Documentation.Runner/wwwroot/drawing2d/preview.js', import.meta.url), 'utf8');
+    const transport = source.indexOf("if (responsive) transport = createTransport('Focus 3 min / full range');");
+    const frame = source.indexOf("host.documentationReady = input('frame');");
+    assert.ok(transport >= 0 && frame > transport);
+});
