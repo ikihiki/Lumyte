@@ -1445,12 +1445,14 @@ jobs:
       shell: bash
       run: |-
         source tools/setup/activate.sh
+        export NUGET_PACKAGES="$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
         dotnet run --project build -c Release --no-build --no-restore -- --target PublishAot --configuration Release --host-only
     - name: Seal immutable build outputs
       shell: bash
       run: |-
         test "$(dotnet --version)" = 10.0.403
         source tools/setup/activate.sh
+        export NUGET_PACKAGES="$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
         test "$(dotnet --version)" = 10.0.403
         mkdir -p "$RUNNER_TEMP/prebuilt"
         python3 tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/aot-linux-x64.tar.gz" --kind aot --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"

@@ -145,6 +145,11 @@ class CpuContainerTests(unittest.TestCase):
         self.assertEqual(producer['container']['image'], '${{ needs.resolve-ci-images.outputs.browser }}')
         self.assertEqual(producer['container'], consumer['container'])
         self.assertEqual(producer['env']['LUMYTE_CI_IMAGE'], consumer['env']['LUMYTE_CI_IMAGE'])
+        for step in producer['steps']:
+            command = step.get('run', '')
+            if 'source tools/setup/activate.sh' in command:
+                # Activation resets NUGET_PACKAGES to the image tool root.
+                self.assertIn('source tools/setup/activate.sh\nexport NUGET_PACKAGES="$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"', command)
         needs = producer['needs']
         self.assertIn('resolve-ci-images', [needs] if isinstance(needs, str) else needs)
         for job, operation in [(producer, 'create'), (consumer, 'extract')]:
