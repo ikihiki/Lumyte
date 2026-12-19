@@ -34,10 +34,15 @@ export async function verifyObservatoryInput({ origin, call, evaluate, wait, rea
     await wait(`${current}.Y < 900`, 'observatory raw wheel zoom');
     const range = (await state(0)).Caption;
     const from = await point(100,65), to = await point(120,65);
+    let frames = (await state(0)).Frames;
     await call('Input.dispatchMouseEvent',{type:'mousePressed',...from,button:'left',buttons:1,clickCount:1});
+    await wait(`${current}.Frames > ${frames}`, 'observatory raw drag press');
+    frames = (await state(0)).Frames;
     await call('Input.dispatchMouseEvent',{type:'mouseMoved',...to,button:'left',buttons:1});
+    await wait(`${current}.Frames > ${frames} && ${current}.Caption.split(' | Cursor=')[0] !== ${JSON.stringify(range.split(' | Cursor=')[0])}`, 'observatory raw drag move pans');
+    frames = (await state(0)).Frames;
     await call('Input.dispatchMouseEvent',{type:'mouseReleased',...to,button:'left',buttons:0,clickCount:1});
-    await wait(`${current}.Caption.split(' | Cursor=')[0] !== ${JSON.stringify(range.split(' | Cursor=')[0])}`, 'observatory raw drag pan');
+    await wait(`${current}.Frames > ${frames}`, 'observatory raw drag release');
     await evaluate(run + '.click()');
     await ready(0);
     await wait(`${current}.Y === 900`, 'restore full log range');
