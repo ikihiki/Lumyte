@@ -289,5 +289,8 @@ export function mount(root, host, parameters, loadRuntime) {
         stop().then(() => parent.postMessage({ type: 'lumyte-docs-stopped', request: event.data.request }, location.origin)).catch(fail);
     }, { signal });
     window.addEventListener('pagehide', event => { if (!event.persisted) stop().catch(() => {}); }, { signal });
+    // Establish the standalone viewport before the first expensive GPU frame.
+    // Appending transport after drawing otherwise immediately resizes the canvas.
+    if (responsive) transport = createTransport('Focus 3 min / full range');
     host.documentationReady = input('frame');
 }
