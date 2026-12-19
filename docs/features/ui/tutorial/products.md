@@ -87,7 +87,7 @@ return UiPreview.WithText(font =>
             Button.Background()[Rectangle(fill: enabled.Value
                 ? new SRgba<float>(0.03f, 0.45f, 0.40f, 1)
                 : new SRgba<float>(0.14f, 0.23f, 0.32f, 1))],
-            Text(value: label, with: [Align.Center()])];
+            Style(new Lumyte.UI.Styling.UiStyle { Text = new() { Foreground = new(0.96f, 0.98f, 1, 1) } })[Text(value: label, with: [Align.Center()])]];
 
     var matches = products
         .Where(p => !inStock.Value || p.Stock > 0)
@@ -160,7 +160,7 @@ return UiPreview.WithText(font =>
             Button.Background()[Rectangle(fill: active
                 ? new SRgba<float>(0.03f, 0.45f, 0.40f, 1)
                 : new SRgba<float>(0.14f, 0.23f, 0.32f, 1))],
-            Text(value: label, with: [Align.Center()])];
+            Style(new Lumyte.UI.Styling.UiStyle { Text = new() { Foreground = new(0.96f, 0.98f, 1, 1) } })[Text(value: label, with: [Align.Center()])]];
 
     var rows = cheapestFirst.Value ? products.OrderBy(p => p.Price).ToArray() : products;
     var selected = rows.FirstOrDefault(p => p.Id == selectedId.Value);
@@ -246,7 +246,7 @@ return UiPreview.WithText(font =>
             Button.Background()[Rectangle(fill: active
                 ? new SRgba<float>(0.03f, 0.45f, 0.40f, 1)
                 : new SRgba<float>(0.14f, 0.23f, 0.32f, 1))],
-            Text(value: label, with: [Align.Center()])];
+            Style(new Lumyte.UI.Styling.UiStyle { Text = new() { Foreground = new(0.96f, 0.98f, 1, 1) } })[Text(value: label, with: [Align.Center()])]];
 
     var matches = products
         .Where(p => !inStock.Value || p.Stock > 0)

@@ -289,7 +289,7 @@ internal sealed partial class Program : IDisposable
             View = _targetView!,
             PixelScale = scale,
             LoadOp = AttachmentLoadOp.Clear,
-            ClearColor = _galleryTheme?.Colors.Surface ?? (_playground is not null && !_key.Contains("drawing2d/", StringComparison.Ordinal)
+            ClearColor = _galleryTheme?.Colors.Surface ?? (_example.IsUiPreview
                 ? Lumyte.UI.Styling.StandardThemes.Light.Colors.Surface
                 : ((_playground?.Light ?? _key.Contains("#look-", StringComparison.Ordinal))
                     ? new SRgba<float>(1, 1, 1, 1)

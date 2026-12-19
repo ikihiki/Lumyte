@@ -76,7 +76,7 @@ public static class UiPreview
             },
             snapshot: () => new(default, default, 0),
             texture: texture,
-            dispose: () => surface?.Dispose()).WithAudit(() => AuditSurface(surface));
+            dispose: () => surface?.Dispose()).WithUiPreview().WithAudit(() => AuditSurface(surface));
     }
 
     /// <summary>Creates an unconnected browser session for placement only. No navigation or native host.</summary>
@@ -251,7 +251,7 @@ public static class UiPreview
                         clicks++;
                     }
                 },
-                dispose: Dispose).WithInput(popup is null || editorInput ? Dispatch : null).WithAudit(() => AuditSurface(surface));
+                dispose: Dispose).WithInput(popup is null || editorInput ? Dispatch : null).WithUiPreview().WithAudit(() => AuditSurface(surface));
         }
         catch
         {
