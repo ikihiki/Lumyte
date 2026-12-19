@@ -27,6 +27,9 @@ public abstract class HeaderPanelElement<TWidget>(TWidget widget) : UiElement<TW
     protected abstract bool ContentActive { get; }
 
     /// <inheritdoc/>
+    protected override bool ObservePointerPresence => true;
+
+    /// <inheritdoc/>
     protected override bool IsAutomationPressed => _activation.IsPressed;
 
     /// <inheritdoc/>
@@ -69,6 +72,17 @@ public abstract class HeaderPanelElement<TWidget>(TWidget widget) : UiElement<TW
     }
 
     /// <inheritdoc/>
+    protected override void OnPointerPresenceChanged(UiPointerPresenceState state)
+    {
+        bool hovered = state.IsInside && OnProbePointerDown(state.Position) == UiInputResult.Handled;
+        if (_pointerInHeader != hovered)
+        {
+            _pointerInHeader = hovered;
+            InvalidateDrawing();
+        }
+    }
+
+    /// <inheritdoc/>
     protected override void OnEnabledEnvironmentChanged() => InvalidateDrawing();
 
     /// <inheritdoc/>
@@ -89,11 +103,6 @@ public abstract class HeaderPanelElement<TWidget>(TWidget widget) : UiElement<TW
 
         UiInputResult disposition = context.Input is UiPointerInput { Phase: UiPointerPhase.Down } && context.PointerPosition is { } position ? OnProbePointerDown(position) : UiInputResult.Unhandled;
         bool? inside = context.PointerPosition is { } at ? OnProbePointerDown(at) == UiInputResult.Handled : null;
-        if (context.Input is UiPointerInput && context.PointerPosition is { } pointer)
-        {
-            _pointerInHeader = OnProbePointerDown(pointer) == UiInputResult.Handled;
-        }
-
         UiInputResult result = _activation.HandleInput(in context, disposition, Activate, inside);
         InvalidateDrawing();
         return result;
