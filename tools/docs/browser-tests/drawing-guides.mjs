@@ -112,7 +112,7 @@ export async function verifyDrawingGuides({ origin, call, evaluate, wait, output
             // start finish before restoring the baseline for the pixel comparison.
             const poster = await evaluate("!!document.querySelector('.pg-start img')");
             await evaluate("document.querySelector('.pg-start').click()");
-            await wait(idle, slug + ' start');
+            await wait(idle, slug + ' start', '', {timeoutMs:drawingStartupTimeoutMs});
             if (poster) {
                 await evaluate("document.querySelector('.pg-reset').click()");
                 await wait(idle, slug + ' initial reset');
