@@ -50,3 +50,38 @@ test('the fixture still enforces both map learning paths', async t => {
     await writeFile(join(root, 'guides/graphics/index.html'), '<article><a href="drawing2d/map/index.html">Map</a></article>');
     await assert.rejects(verifyGuideLinks(root), /Missing guide link: graphics → drawing2d\/svg\/index\.html/u);
 });
+
+async function componentFixture(t, slug, count, linked = true) {
+    const root = await fixture(t, true);
+    const path = 'guides/ui/components/' + slug + '/index.html';
+    const content = '<h2>テーマ・スタイルのリファレンス</h2>'
+        + '<section class="component-story" id="example-try-image"></section>'.repeat(count);
+    await mkdir(join(root, path, '..'), { recursive: true });
+    await writeFile(join(root, path), '<article>' + content + '</article>');
+    const index = JSON.parse(await readFile(join(root, 'index.json'), 'utf8'));
+    index[path] = content;
+    await writeFile(join(root, 'index.json'), JSON.stringify(index));
+    if (linked) {
+        const samples = join(root, 'samples/index.html');
+        await writeFile(samples, (await readFile(samples, 'utf8')).replace('</article>', '<a href="../' + path + '">Component</a></article>'));
+    }
+    return root;
+}
+
+test('an Image can have a Markdown Playground and a separate host-backed gallery story', async t => {
+    await verifyGuideLinks(await componentFixture(t, 'image', 1));
+});
+
+test('host-backed components without a Markdown Playground still have no component-story', async t => {
+    await verifyGuideLinks(await componentFixture(t, 'text-box', 0));
+});
+
+test('the Image Markdown Playground cannot be omitted or duplicated', async t => {
+    for (const count of [0, 2]) {
+        await assert.rejects(verifyGuideLinks(await componentFixture(t, 'image', count)), /guides\/ui\/components\/image\/index\.html/u);
+    }
+});
+
+test('a host-backed component with a Markdown Playground must still be in the sample index', async t => {
+    await assert.rejects(verifyGuideLinks(await componentFixture(t, 'image', 1, false)), /Missing from samples: guides\/ui\/components\/image\/index\.html/u);
+});

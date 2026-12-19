@@ -818,7 +818,7 @@ async function verify() {
     let ink = 0, changed = 0;
     for (let y = 65; y < 100; y++) {
         for (let x = 16; x < 140; x++) {
-            if (savedLabel(x,y)[0] > 160) ink++;
+            if (Math.abs(savedLabel(x,y)[0] - savedLabel(0,0)[0]) > 80) ink++;
             if (Math.abs(savedLabel(x,y)[0] - updatedLabel(x,y)[0]) > 80) changed++;
         }
     }

@@ -43,6 +43,10 @@ public static partial class Compose
             [ComposeParameter]
             public string CloseName { get; set; } = "Close dialog";
 
+            /// <summary>Gets or sets theme-relative background, border and corner overrides.</summary>
+            [ComposeParameter]
+            public ControlSurfaceStyle? Style { get; set; }
+
             /// <inheritdoc/>
             protected override UiElement CreateElement() => new DialogContentElement(this);
 

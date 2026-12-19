@@ -7,7 +7,12 @@ namespace Lumyte.UI.Controls;
 public sealed record SliderStyle : IUiComponentStyle<SliderStyle>
 {
     /// <summary>Gets the shared appearance identity.</summary>
-    public static ThemeKey<SliderStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<SliderStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        CornerRadiusToken = StandardAppearance.Radius,
+        HoverThumbColorToken = StandardAppearance.AccentHover,
+        PressedThumbColorToken = StandardAppearance.AccentPressed,
+    });
 
     /// <summary>Gets the optional token supplying TrackColor when no fixed value is specified.</summary>
     public ThemeToken<SRgba<float>>? TrackColorToken { get; init; }

@@ -5,6 +5,8 @@ namespace Lumyte.UI.Controls;
 /// <summary>Composes notification sections with one ordinary, separately focusable dismissal button.</summary>
 public class ToastElement : UiElement<Compose.Definitions.Toast>
 {
+    private readonly ControlSurfaceAppearance _appearance = new();
+
     private object? _generation;
     private Widget? _dismiss;
 
@@ -14,6 +16,10 @@ public class ToastElement : UiElement<Compose.Definitions.Toast>
         : base(widget)
     {
     }
+
+    /// <inheritdoc/>
+    protected override Action? PrepareUpdate(Compose.Definitions.Toast next, UiElementUpdateContext context) =>
+        _appearance.Prepare(context, ControlSurfaceStyle.ToastKey, next.Style, InvalidateDrawing);
 
     /// <inheritdoc/>
     protected override UiElementContent? BuildContent(Widget next, UiElementBuildContext context)
@@ -29,10 +35,10 @@ public class ToastElement : UiElement<Compose.Definitions.Toast>
             }
         });
         dismiss.Children.Initialize(declaration.DismissChildren.ToArray());
-        Compose.Definitions.DialogContent actions = Compose.DialogContent();
+        Compose.Definitions.DialogContent actions = Compose.DialogContent(style: ControlSurfaceStyle.Transparent);
         actions.ContentChildren.Initialize(declaration.ActionsChildren.ToArray());
         actions.ActionsChildren.Initialize(dismiss);
-        Compose.Definitions.DialogContent sections = Compose.DialogContent();
+        Compose.Definitions.DialogContent sections = Compose.DialogContent(style: ControlSurfaceStyle.Transparent);
         sections.HeaderChildren.Initialize(Passive(declaration.HeaderChildren));
         sections.ContentChildren.Initialize(Passive(declaration.ContentChildren));
         sections.ActionsChildren.Initialize(actions);
@@ -61,6 +67,13 @@ public class ToastElement : UiElement<Compose.Definitions.Toast>
     protected override bool HitTestSelf(Vector2 localPosition) => false;
 
     /// <inheritdoc/>
+    protected override void OnRecord(Lumyte.Graphics.Drawing2D.DrawingCanvas2D canvas) =>
+        _appearance.Record(canvas, new(0, 0, ContentSize.X, ContentSize.Y), IsEffectivelyEnabled);
+
+    /// <inheritdoc/>
+    protected override void OnEnabledEnvironmentChanged() => InvalidateDrawing();
+
+    /// <inheritdoc/>
     protected override Vector2 LayoutOverride(UiBoxConstraints constraints)
     {
         UiElement content = Children[0];
@@ -71,7 +84,7 @@ public class ToastElement : UiElement<Compose.Definitions.Toast>
 
     private static Widget Passive(WidgetChildren content)
     {
-        Compose.Definitions.DialogContent root = Compose.DialogContent(hitTestVisible: false);
+        Compose.Definitions.DialogContent root = Compose.DialogContent(hitTestVisible: false, style: ControlSurfaceStyle.Transparent);
         root.ContentChildren.Initialize(content.ToArray());
         return root;
     }

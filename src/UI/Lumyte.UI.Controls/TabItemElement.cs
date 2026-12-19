@@ -19,6 +19,9 @@ public class TabItemElement : HeaderPanelElement<TabWidget>
     internal TabViewElement? Group => Parent as TabViewElement;
 
     /// <inheritdoc/>
+    protected override bool SurfaceSelected => IsSelected;
+
+    /// <inheritdoc/>
     protected override WidgetChildren HeaderSlot => Widget.HeaderChildren;
 
     /// <inheritdoc/>

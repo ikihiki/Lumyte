@@ -7,7 +7,11 @@ namespace Lumyte.UI.Controls;
 public sealed record MenuItemStyle : IUiComponentStyle<MenuItemStyle>
 {
     /// <summary>Gets the shared appearance identity.</summary>
-    public static ThemeKey<MenuItemStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<MenuItemStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        ForegroundToken = ThemeTokens.Colors.OnSurface,
+        DisabledForegroundToken = ThemeTokens.Colors.OnDisabledSurface,
+    });
 
     /// <summary>Gets the optional token supplying Foreground when no fixed value is specified.</summary>
     public ThemeToken<SRgba<float>>? ForegroundToken { get; init; }

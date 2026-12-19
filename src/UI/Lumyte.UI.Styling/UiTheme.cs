@@ -76,7 +76,7 @@ public sealed record UiTheme
     public T Get<T>(ThemeKey<T> key, T fallback)
     {
         ArgumentNullException.ThrowIfNull(key);
-        return _styles.TryGetValue(key, out object? value) ? (T)value! : fallback;
+        return key.StandardValue(this, _styles.TryGetValue(key, out object? value) ? (T)value! : fallback);
     }
 
     /// <summary>Returns a snapshot with a fixed token value.</summary>

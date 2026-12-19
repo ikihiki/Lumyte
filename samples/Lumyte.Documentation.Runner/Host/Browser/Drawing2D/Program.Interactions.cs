@@ -26,7 +26,7 @@ internal sealed partial class Program
         if (kind == "reset")
         {
             playground.ResetObservations();
-            DrawingExample2D replacement = playground.Create(session._key);
+            DrawingExample2D replacement = session.CreateExample();
             session._example.Dispose();
             session._example = replacement;
         }

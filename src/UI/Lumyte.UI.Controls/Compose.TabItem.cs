@@ -32,6 +32,10 @@ public static partial class Compose
             /// <summary>Gets the optional retained content slot.</summary>
             public WidgetChildren ContentChildren { get; }
 
+            /// <summary>Gets or sets theme-relative background, border and corner overrides.</summary>
+            [ComposeParameter]
+            public ControlSurfaceStyle? Style { get; set; }
+
             /// <inheritdoc/>
             protected override UiElement CreateElement() => new TabItemElement(this);
 

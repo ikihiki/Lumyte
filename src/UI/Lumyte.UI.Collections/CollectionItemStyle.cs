@@ -7,7 +7,12 @@ namespace Lumyte.UI.Collections;
 public sealed record CollectionItemStyle : IUiComponentStyle<CollectionItemStyle>
 {
     /// <summary>Gets the shared appearance identity.</summary>
-    public static ThemeKey<CollectionItemStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<CollectionItemStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        BackgroundToken = ThemeTokens.Colors.Surface,
+        HoverBackgroundToken = StandardAppearance.Hover,
+        SelectedBackgroundToken = StandardAppearance.Selection,
+    });
 
     /// <summary>Gets the optional token supplying GlyphColor when no fixed value is specified.</summary>
     public ThemeToken<SRgba<float>>? GlyphColorToken { get; init; }

@@ -1,0 +1,466 @@
+[
+  {
+    "name": "Button",
+    "slug": "button",
+    "key": "button",
+    "group": "基本と表示",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Text",
+    "slug": "text",
+    "key": "text",
+    "group": "基本と表示",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Image",
+    "slug": "image",
+    "key": "image",
+    "group": "基本と表示",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "MapView",
+    "slug": "map-view",
+    "key": "drawing2d/map-view",
+    "group": "基本と表示",
+    "host": true,
+    "note": ""
+  },
+  {
+    "name": "Icon",
+    "slug": "icon",
+    "key": "icon",
+    "group": "基本と表示",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Rectangle",
+    "slug": "rectangle",
+    "key": "rectangle",
+    "group": "基本と表示",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Separator",
+    "slug": "separator",
+    "key": "separator",
+    "group": "基本と表示",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "BusyIndicator",
+    "slug": "busy-indicator",
+    "key": "busy-indicator",
+    "group": "基本と表示",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "ProgressBar",
+    "slug": "progress-bar",
+    "key": "progress-bar",
+    "group": "基本と表示",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "LineChart",
+    "slug": "line-chart",
+    "key": "line-chart",
+    "group": "チャート",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "ScatterChart",
+    "slug": "scatter-chart",
+    "key": "scatter-chart",
+    "group": "チャート",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "ChartScale",
+    "slug": "chart-scale",
+    "key": "chart-scale",
+    "group": "チャート",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "LinePlot",
+    "slug": "line-plot",
+    "key": "line-plot",
+    "group": "チャート",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "ScatterPlot",
+    "slug": "scatter-plot",
+    "key": "scatter-plot",
+    "group": "チャート",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "ChartLegend",
+    "slug": "chart-legend",
+    "key": "chart-legend",
+    "group": "チャート",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Switch",
+    "slug": "switch",
+    "key": "switch",
+    "group": "入力と選択",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "CheckBox",
+    "slug": "check-box",
+    "key": "check-box",
+    "group": "入力と選択",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "RadioGroup",
+    "slug": "radio-group",
+    "key": "radio-group",
+    "group": "入力と選択",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "RadioButton",
+    "slug": "radio-button",
+    "key": "radio-button",
+    "group": "入力と選択",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "ToggleButton",
+    "slug": "toggle-button",
+    "key": "toggle-button",
+    "group": "入力と選択",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Slider",
+    "slug": "slider",
+    "key": "slider",
+    "group": "入力と選択",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "RangeSlider",
+    "slug": "range-slider",
+    "key": "range-slider",
+    "group": "入力と選択",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "NumericBox",
+    "slug": "numeric-box",
+    "key": "numeric-box",
+    "group": "入力と選択",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "TextBox",
+    "slug": "text-box",
+    "key": "text-box",
+    "group": "入力と選択",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "TextArea",
+    "slug": "text-area",
+    "key": "text-area",
+    "group": "入力と選択",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "PasswordBox",
+    "slug": "password-box",
+    "key": "password-box",
+    "group": "入力と選択",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Autocomplete",
+    "slug": "autocomplete",
+    "key": "autocomplete",
+    "group": "入力と選択",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "DatePicker",
+    "slug": "date-picker",
+    "key": "date-picker",
+    "group": "入力と選択",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "TimePicker",
+    "slug": "time-picker",
+    "key": "time-picker",
+    "group": "入力と選択",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "ImeCandidateView",
+    "slug": "ime-candidate-view",
+    "key": "ime-candidate-view",
+    "group": "入力と選択",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Stack",
+    "slug": "stack",
+    "key": "stack",
+    "group": "レイアウト",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Flex",
+    "slug": "flex",
+    "key": "flex",
+    "group": "レイアウト",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Grid",
+    "slug": "grid",
+    "key": "grid",
+    "group": "レイアウト",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Wrap",
+    "slug": "wrap",
+    "key": "wrap",
+    "group": "レイアウト",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Panel",
+    "slug": "panel",
+    "key": "panel",
+    "group": "レイアウト",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "SizedBox",
+    "slug": "sized-box",
+    "key": "sized-box",
+    "group": "レイアウト",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "ScrollView",
+    "slug": "scroll-view",
+    "key": "scroll-view",
+    "group": "レイアウト",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "ScrollBar",
+    "slug": "scroll-bar",
+    "key": "scroll-bar",
+    "group": "レイアウト",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "SplitView",
+    "slug": "split-view",
+    "key": "split-view",
+    "group": "レイアウト",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "FormField",
+    "slug": "form-field",
+    "key": "form-field",
+    "group": "フォーム",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "ValidationMessage",
+    "slug": "validation-message",
+    "key": "validation-message",
+    "group": "フォーム",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "ItemsRepeater",
+    "slug": "items-repeater",
+    "key": "items-repeater",
+    "group": "一覧とデータ",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "ListBox",
+    "slug": "list-box",
+    "key": "list-box",
+    "group": "一覧とデータ",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "ComboBox",
+    "slug": "combo-box",
+    "key": "combo-box",
+    "group": "一覧とデータ",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "TreeView",
+    "slug": "tree-view",
+    "key": "tree-view",
+    "group": "一覧とデータ",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "DataGrid",
+    "slug": "data-grid",
+    "key": "data-grid",
+    "group": "一覧とデータ",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "TabView",
+    "slug": "tab-view",
+    "key": "tab-view",
+    "group": "切り替えと通知",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "TabItem",
+    "slug": "tab-item",
+    "key": "tab-item",
+    "group": "切り替えと通知",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Expander",
+    "slug": "expander",
+    "key": "expander",
+    "group": "切り替えと通知",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Menu",
+    "slug": "menu",
+    "key": "menu",
+    "group": "切り替えと通知",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "MenuItem",
+    "slug": "menu-item",
+    "key": "menu-item",
+    "group": "切り替えと通知",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Tooltip",
+    "slug": "tooltip",
+    "key": "tooltip",
+    "group": "切り替えと通知",
+    "host": true,
+    "note": ""
+  },
+  {
+    "name": "Popup",
+    "slug": "popup",
+    "key": "popup",
+    "group": "切り替えと通知",
+    "host": true,
+    "note": ""
+  },
+  {
+    "name": "Dialog",
+    "slug": "dialog",
+    "key": "dialog",
+    "group": "切り替えと通知",
+    "host": true,
+    "note": ""
+  },
+  {
+    "name": "DialogContent",
+    "slug": "dialog-content",
+    "key": "dialog-content",
+    "group": "切り替えと通知",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "Toast",
+    "slug": "toast",
+    "key": "toast",
+    "group": "切り替えと通知",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "ToastHost",
+    "slug": "toast-host",
+    "key": "toast-host",
+    "group": "切り替えと通知",
+    "host": false,
+    "note": ""
+  },
+  {
+    "name": "WebView",
+    "slug": "web-view",
+    "key": "web-view",
+    "group": "切り替えと通知",
+    "host": true,
+    "note": "未接続WebViewの配置。CEFページ描画ではありません。"
+  }
+]

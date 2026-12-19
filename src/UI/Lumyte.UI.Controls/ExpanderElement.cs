@@ -62,11 +62,13 @@ public class ExpanderElement : HeaderPanelElement<ExpanderWidget>
     /// <inheritdoc/>
     protected override Action? PrepareUpdate(ExpanderWidget next, UiElementUpdateContext context)
     {
+        Action? appearance = base.PrepareUpdate(next, context);
         bool expanded = ReferenceEquals(next, Widget) ? IsExpanded : next.IsExpanded;
         long request = Surface?.FocusRequest ?? 0;
         bool restore = !expanded && Surface?.FocusedElement is { } focused && GetChildren(ContentSlot).Any(child => child.EnumerateSubtree().Contains(focused));
         return () =>
         {
+            appearance?.Invoke();
             IsExpanded = expanded;
             InvalidateLayout();
             InvalidateInput();

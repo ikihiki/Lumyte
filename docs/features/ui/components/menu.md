@@ -28,13 +28,24 @@ if (example.Record().Count == 0)
 
 ## テーマ・スタイルのリファレンス
 
-この部品自身に登録できる専用Styleプロパティはありません。
+`ControlSurfaceStyle.MenuKey` をTheme／UiStyleへ登録するか、
+`Menu(style: new ControlSurfaceStyle { ... })` で個別に上書きします。
 
 | 項目 | 対応・適用先 |
 | --- | --- |
-| テーマ経由の設定 | 枠組み本体の専用ThemeKeyなし。 |
-| 継承と適用範囲 | 同一Surface上の子が参照するTheme／Styleは継承されますが、本体の装飾を一括変更する登録はありません。 |
-| 個別指定・制限 | 各MenuItemの宣言で外観を指定します。そこに配置した標準ButtonはButtonStyle、Textは文字設定をそれぞれ参照します。 |
+| `Background` | 本体の背景領域の通常色。未登録では透明。 |
+| `HoverBackground`・`PressedBackground` | Expander／TabItemの見出しの状態色。 |
+| `SelectedBackground` | TabItemの選択状態色。 |
+| `DisabledBackground` | 無効状態の面色。 |
+| `BorderColor`・`BorderWidth` | 本体の背景領域の内側枠。既定の太さは0。 |
+| `CornerRadius` | 本体の背景領域の角丸。 |
+| 各プロパティの `Token` 接尾辞 | 型付きトークンでThemeの値を参照。 |
+
+解決順はTheme → UiStyle → 直接のstyle引数です。nullの項目だけを外側から継承します。
+色は0〜1、寸法は有限・非負です。値だけを保持し、フォントやGPU資源を所有しません。
+Themeを明示しなくても `StandardThemes.Light` の配色と4論理単位の角丸が適用されます。`ModernThemes` も同じ共有トークンを参照します。旧外観は `LegacyThemes` で選択できます。
+子のスロットはそのまま上に描画され、独自の不透明な背景はテーマ背景を覆います。
+テーマの変更は既存Elementの描画へ反映しますが、余白・入力・内容の配置は変更しません。
 
 [テーマとStyleの解決順序](../styling/theme.md) ／ [文字設定の詳細](../styling/typography.md)
 

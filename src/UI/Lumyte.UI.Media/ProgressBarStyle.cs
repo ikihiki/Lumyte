@@ -7,7 +7,10 @@ namespace Lumyte.UI.Media;
 public sealed record ProgressBarStyle : IUiComponentStyle<ProgressBarStyle>
 {
     /// <summary>Gets the shared appearance identity.</summary>
-    public static ThemeKey<ProgressBarStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<ProgressBarStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        CornerRadiusToken = StandardAppearance.Radius,
+    });
 
     /// <summary>Gets the optional token supplying Foreground when no fixed value is specified.</summary>
     public ThemeToken<SRgba<float>>? ForegroundToken { get; init; }
