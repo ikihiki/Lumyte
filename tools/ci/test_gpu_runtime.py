@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import yaml
+
 SPEC = importlib.util.spec_from_file_location("gpu_runtime", Path(__file__).with_name("gpu-runtime.py"))
 RUNTIME = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(RUNTIME)
@@ -78,6 +80,22 @@ class GpuRuntimeTests(unittest.TestCase):
         RUNTIME.extract_library(archive, self.item, output)
         self.assertEqual(output.read_bytes(), self.payload)
         self.assertFalse((self.root / "libunwanted.so").exists())
+
+    def test_shader_cache_reuses_only_matching_driver_and_backend(self):
+        jobs = yaml.safe_load((RUNTIME.ROOT / '.github/workflows/composition.yml').read_text())['jobs']
+        steps = jobs['gpu-linux-x64']['steps']
+        cache = next(step for step in steps if step.get('name') == 'Cache ordinary GPU compiled shaders')['with']
+        prefix = cache['restore-keys'].strip()
+        self.assertEqual(len(cache['restore-keys'].splitlines()), 1)
+        self.assertEqual(cache['key'], prefix + '${{ steps.gpu-cache.outputs.source }}')
+        for identity in ('runner.arch', 'steps.gpu-cache.outputs.driver', 'steps.gpu-cache.outputs.packages', 'matrix.backend'):
+            self.assertIn('${{ ' + identity + ' }}', prefix)
+        self.assertEqual(cache['path'], 'artifacts/dev-env/mesa-cache')
+        cold = next(step for step in steps if step.get('name') == 'Native / cold-cache maximum drawing program')
+        self.assertEqual(cold['if'], "matrix.backend == 'Vulkan'")
+        self.assertIn('mktemp -d', cold['run'])
+        self.assertIn('export MESA_SHADER_CACHE_DIR=', cold['run'])
+        self.assertLess(steps.index(cold), next(i for i, step in enumerate(steps) if step.get('name') == 'Cache ordinary GPU compiled shaders'))
 
     def test_workflow_overrides_only_gpu_lane_after_extract(self):
         workflow = (RUNTIME.ROOT / ".github/workflows/composition.yml").read_text()

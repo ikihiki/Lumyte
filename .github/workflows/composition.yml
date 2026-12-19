@@ -484,8 +484,12 @@ jobs:
       uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
       with:
         path: artifacts/dev-env/mesa-cache
-        key: gpu-shaders-v1-ubuntu24-${{ runner.arch }}-${{ steps.gpu-cache.outputs.driver }}-${{ steps.gpu-cache.outputs.packages }}-${{
-          steps.gpu-cache.outputs.source }}-${{ matrix.backend }}
+        # Mesa validates each entry against shader/pipeline contents. Keep the
+        # driver and backend namespace fixed, but seed unchanged shaders after
+        # unrelated managed outputs change. A new exact key saves new entries.
+        key: gpu-shaders-v2-ubuntu24-${{ runner.arch }}-${{ steps.gpu-cache.outputs.driver }}-${{ steps.gpu-cache.outputs.packages }}-${{ matrix.backend }}-${{ steps.gpu-cache.outputs.source }}
+        restore-keys: |
+          gpu-shaders-v2-ubuntu24-${{ runner.arch }}-${{ steps.gpu-cache.outputs.driver }}-${{ steps.gpu-cache.outputs.packages }}-${{ matrix.backend }}-
     - name: GPU backend and pixel contracts
       run: |
         bash -eo pipefail -c '
