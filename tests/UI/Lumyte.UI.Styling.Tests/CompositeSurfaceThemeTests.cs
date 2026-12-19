@@ -107,6 +107,34 @@ public sealed class CompositeSurfaceThemeTests
         Assert.Equal(normal, Fills(Record(surface)).First());
     }
 
+    /// <summary>Header hover clears even when a child editor consumes the pointer move.</summary>
+    /// <param name="tabs">Whether to exercise a TabItem instead of an Expander.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HeaderHoverClearsOverInteractiveContent(bool tabs)
+    {
+        Widget editor = TextBox(width: 240, height: 48);
+        Widget declaration = tabs
+            ? TabView(selectedKey: "one", headerWidth: 240, headerHeight: 32)[
+                TabItem(key: "one")[TabItem.Header()[Rectangle(width: 240, height: 32)], TabItem.Content()[editor]]]
+            : Expander(isExpanded: true)[
+                Expander.Header()[Rectangle(width: 240, height: 32)], Expander.Content()[editor]];
+        using var surface = new UiSurface(Theme(ModernThemes.Light)[declaration]);
+        surface.SetViewport(new(260, 120));
+        surface.UpdateLayout();
+        SRgba<float> hover = new ThemeResolver(ModernThemes.Light).Resolve(ModernThemes.Hover);
+        Assert.DoesNotContain(hover, Fills(Record(surface)));
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Move, new(10, 10)));
+        Assert.Contains(hover, Fills(Record(surface)));
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Move, new(10, 50)));
+        Assert.DoesNotContain(hover, Fills(Record(surface)));
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Move, new(10, 10)));
+        Assert.Contains(hover, Fills(Record(surface)));
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Cancel, new(10, 10)));
+        Assert.DoesNotContain(hover, Fills(Record(surface)));
+    }
+
     /// <summary>Exports actual new composite surface recordings for both palettes.</summary>
     [Fact]
     public void ExportCompositeOverview()
