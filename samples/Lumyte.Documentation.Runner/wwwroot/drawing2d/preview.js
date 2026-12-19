@@ -19,8 +19,7 @@ export function mount(root, host, parameters, loadRuntime) {
     if (parameters.get('swatch') === '1' && key?.startsWith('features/ui/components/')) {
         container.classList.add('swatch');
         host.activateSwatch = async (x, y) => {
-            await input('move', x, y);
-            await input('click');
+            await input('activate', x, y);
         };
     }
     const theme = parameters.get('theme');
