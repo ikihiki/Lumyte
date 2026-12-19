@@ -7,7 +7,10 @@ namespace Lumyte.UI.Media;
 public sealed record BusyIndicatorStyle : IUiComponentStyle<BusyIndicatorStyle>
 {
     /// <summary>Gets the shared appearance identity.</summary>
-    public static ThemeKey<BusyIndicatorStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<BusyIndicatorStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        ColorToken = ThemeTokens.Colors.Primary,
+    });
 
     /// <summary>Gets the optional token supplying Color when no fixed value is specified.</summary>
     public ThemeToken<SRgba<float>>? ColorToken { get; init; }

@@ -72,9 +72,9 @@ public sealed class CompositeSurfaceThemeTests
 
     /// <summary>Legacy standard themes keep previously transparent composite surfaces transparent.</summary>
     [Fact]
-    public void StandardThemeRetainsTransparentSurface()
+    public void LegacyThemeRetainsTransparentSurface()
     {
-        using var surface = new UiSurface(Theme(StandardThemes.Light)[Expander()]);
+        using var surface = new UiSurface(Theme(LegacyThemes.Light)[Expander()]);
         surface.SetViewport(new(100));
         surface.UpdateLayout();
         Assert.Empty(Record(surface).Commands);

@@ -249,7 +249,9 @@ public sealed class ComponentThemeTests
         where T : class, IUiComponentStyle<T>, new()
     {
         T defaults = T.CreateDefault(StandardThemes.Dark);
-        Assert.Equal(defaults, UiComponentStyleState<T>.Resolve(StandardThemes.Dark, UiStyle.Empty));
+        T standard = defaults.Overlay(StandardThemes.Dark.Get(T.ThemeKey, new T())).ResolveTokens(new ThemeResolver(StandardThemes.Dark));
+        Assert.Equal(standard, UiComponentStyleState<T>.Resolve(StandardThemes.Dark, UiStyle.Empty));
+        Assert.Equal(T.CreateDefault(LegacyThemes.Dark), UiComponentStyleState<T>.Resolve(LegacyThemes.Dark, UiStyle.Empty));
         Assert.Equal(defaults, defaults.Overlay(new T()));
         defaults.Validate();
     }

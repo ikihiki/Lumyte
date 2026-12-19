@@ -30,9 +30,12 @@ using var surface = new UiSurface(Theme(StandardThemes.Dark)[
 
 ## モダンテーマ
 
-`Theme(ModernThemes.Light)[...]` または `Theme(ModernThemes.Dark)[...]` で、
+Themeを指定しない通常の部品も、`StandardThemes.Light` の外観を自動使用します。
+`Theme(StandardThemes.Dark)[...]` でダークテーマへ切り替えられます。
+互換用の旧外観は `LegacyThemes.Light`／`LegacyThemes.Dark` で明示指定できます。
+`ModernThemes.Light`／`Dark` は標準テーマと同じ共有トークンを使用し、
 青緑のアクセントとニュートラルな面、共通の角丸・選択マーク・余白を標準部品へ適用する。
-従来の `StandardThemes` は変更しない。レイアウトや入力動作、背景スロットは置き換えない。
+`StandardThemes` が既定の新しい外観です。以前の外観が必要な場合だけ `LegacyThemes` を指定します。明示的な背景スロットとStyleの上書きは維持します。
 
 ```csharp
 var theme = ModernThemes.Dark

@@ -19,7 +19,8 @@ public sealed class TextInputBoundaryTests
         var handler = new Handler();
         using IDisposable registration = UiTextInputScope.Attach(surface, handler);
         Assert.Throws<ArgumentException>(() => UiTextInputScope.Attach(surface, handler));
-        var point = new System.Numerics.Vector2(30, 5);
+        TextBoxElement editor = Assert.IsType<TextBoxElement>(surface.RootElement.Children.Single());
+        var point = new System.Numerics.Vector2(editor.Bounds.X + (editor.Bounds.Width / 2), editor.Bounds.Y + (editor.Bounds.Height / 2));
         Assert.Null(surface.ProbePointer(point).ActivationTarget);
         surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, point));
         surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Up, point));

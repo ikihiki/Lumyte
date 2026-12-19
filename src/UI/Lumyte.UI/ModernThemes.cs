@@ -7,41 +7,41 @@ using Lumyte.UI.TextEditing;
 
 namespace Lumyte.UI;
 
-/// <summary>Coordinated, opt-in component themes for the standard UI library.</summary>
+/// <summary>Coordinated component themes for the standard UI library.</summary>
 public static class ModernThemes
 {
     /// <summary>Gets the shared control radius token, overridable in a theme or local style.</summary>
-    public static ThemeToken<float> Radius { get; } = new("Modern.Radius");
+    public static ThemeToken<float> Radius => StandardAppearance.Radius;
 
     /// <summary>Gets the horizontal editor inset token.</summary>
-    public static ThemeToken<float> InputHorizontalPadding { get; } = new("Modern.InputHorizontalPadding");
+    public static ThemeToken<float> InputHorizontalPadding => StandardAppearance.InputHorizontalPadding;
 
     /// <summary>Gets the vertical editor inset token.</summary>
-    public static ThemeToken<float> InputVerticalPadding { get; } = new("Modern.InputVerticalPadding");
+    public static ThemeToken<float> InputVerticalPadding => StandardAppearance.InputVerticalPadding;
 
     /// <summary>Gets the shared selection mark size token.</summary>
-    public static ThemeToken<float> MarkSize { get; } = new("Modern.MarkSize");
+    public static ThemeToken<float> MarkSize => StandardAppearance.MarkSize;
 
     /// <summary>Gets the switch track width token.</summary>
-    public static ThemeToken<float> SwitchSize { get; } = new("Modern.SwitchSize");
+    public static ThemeToken<float> SwitchSize => StandardAppearance.SwitchSize;
 
     /// <summary>Gets the shared label gap token.</summary>
-    public static ThemeToken<float> Gap { get; } = new("Modern.Gap");
+    public static ThemeToken<float> Gap => StandardAppearance.Gap;
 
     /// <summary>Gets the raised neutral surface token.</summary>
-    public static ThemeToken<SRgba<float>> Raised { get; } = new("Modern.Raised");
+    public static ThemeToken<SRgba<float>> Raised => StandardAppearance.Raised;
 
     /// <summary>Gets the neutral hover surface token.</summary>
-    public static ThemeToken<SRgba<float>> Hover { get; } = new("Modern.Hover");
+    public static ThemeToken<SRgba<float>> Hover => StandardAppearance.Hover;
 
     /// <summary>Gets the accent hover token.</summary>
-    public static ThemeToken<SRgba<float>> AccentHover { get; } = new("Modern.AccentHover");
+    public static ThemeToken<SRgba<float>> AccentHover => StandardAppearance.AccentHover;
 
     /// <summary>Gets the accent pressed token.</summary>
-    public static ThemeToken<SRgba<float>> AccentPressed { get; } = new("Modern.AccentPressed");
+    public static ThemeToken<SRgba<float>> AccentPressed => StandardAppearance.AccentPressed;
 
     /// <summary>Gets the soft selection surface token.</summary>
-    public static ThemeToken<SRgba<float>> Selection { get; } = new("Modern.Selection");
+    public static ThemeToken<SRgba<float>> Selection => StandardAppearance.Selection;
 
     /// <summary>Gets the light palette and component recipes.</summary>
     public static UiTheme Light { get; } = Create(false);
@@ -51,24 +51,7 @@ public static class ModernThemes
 
     private static UiTheme Create(bool dark)
     {
-        UiTheme theme = new(new ThemeColors(
-            dark ? Color(0x111b21) : Color(0xf6f8fa),
-            dark ? Color(0xe5edf2) : Color(0x172b36),
-            dark ? Color(0x51d5bc) : Color(0x087f70),
-            dark ? Color(0x102b26) : Color(0xffffff),
-            dark ? Color(0x66818e) : Color(0x6d8290),
-            dark ? Color(0x263740) : Color(0xe5ebef),
-            dark ? Color(0x96aab5) : Color(0x566b78)));
-        theme = theme
-            .With(InputHorizontalPadding, 10f).With(InputVerticalPadding, 6f)
-            .With(Radius, 4f).With(MarkSize, 22f).With(SwitchSize, 36f).With(Gap, 10f)
-            .With(Raised, dark ? Color(0x1a2831) : Color(0xffffff))
-            .With(Hover, dark ? Color(0x304650) : Color(0xdce8ec))
-            .With(AccentHover, dark ? Color(0x7be5d1) : Color(0x066b60))
-            .With(AccentPressed, dark ? Color(0x30b69e) : Color(0x05584f))
-            .With(Selection, dark ? Color(0x234b48) : Color(0xd4eee8))
-            .With(ThemeTokens.Typography.FontSize, 15f)
-            .With(ThemeTokens.Typography.LineHeight, 1.5f);
+        UiTheme theme = StandardAppearance.Create(dark);
         var panel = new ControlSurfaceStyle
         {
             BackgroundToken = Raised,

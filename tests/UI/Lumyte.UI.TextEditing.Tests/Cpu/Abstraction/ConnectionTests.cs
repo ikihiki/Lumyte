@@ -272,7 +272,7 @@ public sealed partial class ConnectionTests
         plain.Pump();
         decorated.Pump();
         Assert.Equal(plain.Connection.Geometry!.Caret.X + 13, decorated.Connection.Geometry!.Caret.X);
-        Assert.Equal(plain.Connection.Geometry.Caret.Y + 7, decorated.Connection.Geometry.Caret.Y);
+        Assert.Equal(plain.Connection.Geometry.Caret.Y + 7 + decorated.Editor.TextOrigin.Y - plain.Editor.TextOrigin.Y, decorated.Connection.Geometry.Caret.Y);
     }
 
     /// <summary>Checks border color does not edit text or republish identical IME geometry.</summary>
