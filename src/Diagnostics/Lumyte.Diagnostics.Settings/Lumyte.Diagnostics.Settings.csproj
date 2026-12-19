@@ -8,6 +8,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Lumyte.Diagnostics.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.Diagnostics.EndToEnd.Tests.Integration" />
+    <InternalsVisibleTo Include="Lumyte.Diagnostics.EndToEnd.Tests" />
     <None Update="README.md" Pack="true" PackagePath="/" />
     <ProjectReference Include="../Lumyte.Diagnostics/Lumyte.Diagnostics.csproj" />
     <ProjectReference Include="../../Core/Lumyte.Settings/Lumyte.Settings.csproj" />

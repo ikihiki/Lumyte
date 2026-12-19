@@ -6,7 +6,6 @@ using Xunit;
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Exercises raw queue native-call sequencing and retention with managed driver failures and no GPU. Decorator diagnostic cases belong to Validation.Tests.</summary>
-[Trait("Execution", "Integration")]
 public sealed partial class PartialSubmissionTests
 {
     private static Direct3D12Semaphore[] CreateSemaphores(Direct3D12Device device, int count)

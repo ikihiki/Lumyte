@@ -1,11 +1,9 @@
 using System.Reflection;
 using System.Reflection.Emit;
-using Xunit;
 
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Guards selection-time native recording rather than equivalent final pixels.</summary>
-[Trait("Execution", "Integration")]
 public sealed partial class ImmediateRootCommandTests
 {
     private static IEnumerable<(OpCode Code, MemberInfo? Member)> Instructions(MethodInfo method)

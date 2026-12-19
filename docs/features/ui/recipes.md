@@ -23,6 +23,11 @@
 - [1万行の候補](virtualization.md)を扱う。行高をそろえ、画面外の生成を減らす。
 - [ページ間で設定を引き継ぐ](pages-browser.md)。共有サービスに保持した値を別ページから読む。
 
+## 操作列と常設メッセージ
+
+- [ToolbarとStatusBar](recipes/toolbar-status.md#example-toolbar-status)で操作と状態をまとめる。
+- [AlertとMessageBanner](recipes/persistent-messages.md#example-persistent-message)で結果を残し、明示的に閉じる。
+
 ## 操作の結果を伝える
 
 - 重要な操作の直前には[削除の確認](dialogs.md#example-try-dialog)。終了後は元の位置から操作を再開する。

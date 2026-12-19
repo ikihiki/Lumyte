@@ -48,7 +48,7 @@ if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
 
 Flex・Wrap・Gridで配置し、通常入力とAutomationの座標が一致することを確認します。GPU・フォントは不要です。
 
-<!-- lumyte:example id=workflow lane=integration -->
+<!-- lumyte:example id=workflow lane=cpu -->
 ```csharp
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;

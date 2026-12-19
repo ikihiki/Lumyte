@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <LumyteTestCategory>Cpu</LumyteTestCategory>
+  </PropertyGroup>
+  <Import Project="Lumyte.Maps.UI.Tests.props" />
+  <ItemGroup>
+    <Compile Remove="Cpu/**/*.cs" />
+    <Compile Include="Host/**/*.cs" />
+    <ProjectReference Include="../../../src/UI/Lumyte.UI.Application.Headless/Lumyte.UI.Application.Headless.csproj" />
+  </ItemGroup>
+</Project>

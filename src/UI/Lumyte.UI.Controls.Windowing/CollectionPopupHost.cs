@@ -37,7 +37,7 @@ public sealed class CollectionPopupHost : ICollectionPopupHost
     /// <inheritdoc/>
     public IDisposable Open(UiElement anchor, Vector2 size, Func<Widget> createContent, Action closed)
     {
-        UiPopupHandle handle = _manager.RequestOpen(_owner(), new UiPopupRequest(anchor, size, createContent, _policy, onClosed: _ => closed()));
+        UiPopupHandle handle = _manager.RequestOpen(_owner(), new UiPopupRequest(anchor, size, createContent, _policy, inputMode: anchor is AutocompleteElement ? UiPopupInputMode.Suggestion : UiPopupInputMode.Menu, onClosed: _ => closed()));
         return new CloseRequest(handle);
     }
 

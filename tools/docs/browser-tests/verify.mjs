@@ -13,6 +13,7 @@ import { verifyObservatory } from './observatory.mjs';
 import { verifyChartPlaygrounds } from './chart-playground.mjs';
 import { verifySourceCopy } from './copy-source.mjs';
 import { verifyGuideLinks } from './guide-links.mjs';
+import { verifyComponentCatalog } from './component-catalog.mjs';
 import { verifyDrawingGuides } from './drawing-guides.mjs';
 import { verifyTouchPreviews } from './touch-previews.mjs';
 import { verifyAnimationGuides } from './animation-guides.mjs';
@@ -375,7 +376,7 @@ async function verify() {
     await call('Page.navigate', {url:origin+'/guides/ui/components/'});
     await wait(`document.querySelector('.component-count') && !document.querySelector('#search-query').disabled`, 'UI catalog and search');
     const entries = await evaluate(`[...document.querySelectorAll('.component-grid a')].map(a => a.pathname)`);
-    assert.equal(entries.filter(path => path.startsWith('/guides/ui/components/')).length, 49, 'All standard UI components are listed');
+    verifyComponentCatalog(entries, await readFile(new URL('../../../docs/features/ui/components.md', import.meta.url), 'utf8'));
     assert.ok(entries.includes('/guides/ui/map-view/'));
     assert.ok(entries.includes('/guides/ui/components/button/'));
     assert.equal(new Set(entries).size, entries.length, 'Each component appears once');

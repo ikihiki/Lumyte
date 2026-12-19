@@ -49,3 +49,9 @@ test('the observatory executable remains discoverable in the sample index', asyn
     const samples = await readFile('docs/samples.md', 'utf8');
     assert.ok(samples.includes('(features/ui/charts/observatory.md#example-shop-observatory)'));
 });
+
+test('the fixture still enforces both map learning paths', async t => {
+    const root = await fixture(t, true);
+    await writeFile(join(root, 'guides/graphics/index.html'), '<article><a href="drawing2d/map/index.html">Map</a></article>');
+    await assert.rejects(verifyGuideLinks(root), /Missing guide link: graphics → drawing2d\/svg\/index\.html/u);
+});

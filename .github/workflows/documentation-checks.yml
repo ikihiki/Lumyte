@@ -33,6 +33,15 @@ jobs:
   documentation-tests:
     needs: images
     runs-on: ubuntu-24.04
+    container:
+      image: ${{ needs.images.outputs.browser }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init --shm-size=1g
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 30
     permissions:
       contents: read
@@ -42,24 +51,11 @@ jobs:
       CARGO_HOME: ${{ github.workspace }}/artifacts/build/tools/cargo
       RUSTUP_HOME: ${{ github.workspace }}/artifacts/build/tools/rustup
       LUMYTE_CI_IMAGE: ${{ needs.images.outputs.browser }}
-      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.images.outputs.available != 'true' }}
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Pull the immutable existing build environment
-        if: needs.images.outputs.available == 'true'
-        shell: bash
-        env:
-          GHCR_USER: ${{ github.actor }}
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          auth=$(mktemp -d "$RUNNER_TEMP/documentation-image-auth-XXXXXX")
-          trap 'rm -rf -- "$auth"' EXIT
-          export DOCKER_CONFIG="$auth"
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-          docker pull "$LUMYTE_CI_IMAGE"
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
         if: needs.images.outputs.available != 'true'
         with:
@@ -73,12 +69,16 @@ jobs:
       - name: Provision virtual-display runtime for Canvas presentation on host fallback
         if: needs.images.outputs.available != 'true'
         run: bash tools/setup/install-ci-runtime.sh native
+      - name: Initialize job environment
+        uses: ./.github/actions/initialize-ci
+        with:
+          mode: build
       - name: Build both Native documentation test projects in one graph
-        run: bash tools/ci/container/exec-build.sh dotnet build tools/docs/Documentation.Tests.slnx -c Release
+        run: dotnet build tools/docs/Documentation.Tests.slnx -c Release
       - name: Run documentation CPU tests without rebuilding
-        run: bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj -c Release --no-build --no-restore
+        run: dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj -c Release --no-build --no-restore
       - name: Run documentation integration tests without rebuilding
-        run: bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj -c Release --no-build --no-restore
+        run: dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj -c Release --no-build --no-restore
 
   browser-regression:
     # Native tests normally finish while the preview builds. Do not occupy

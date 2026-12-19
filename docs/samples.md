@@ -256,3 +256,8 @@ dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/get
 ## 監視ダッシュボード
 
 - [Lumyte Observatory](features/ui/charts/observatory.md#example-shop-observatory)：架空のショップの時系列・現在値・仮想イベントログを組み合わせます。
+
+## 操作列と常設メッセージ
+
+- [Toolbar／StatusBar](features/ui/recipes/toolbar-status.md#example-toolbar-status)：操作と件数の更新を試す。
+- [Alert／MessageBanner](features/ui/recipes/persistent-messages.md#example-persistent-message)：通知を明示的に閉じ、再表示する。

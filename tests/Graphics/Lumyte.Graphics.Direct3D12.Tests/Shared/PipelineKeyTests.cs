@@ -5,7 +5,6 @@ using Xunit;
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Deterministic compact Direct3D 12 cache identity and admission contracts.</summary>
-[Trait("Execution", "Integration")]
 public sealed partial class PipelineKeyTests
 {
     private static readonly DeviceCaps _caps = new() { MaxColorAttachments = 8, Features = GraphicsFeatures.DepthBiasClamp };

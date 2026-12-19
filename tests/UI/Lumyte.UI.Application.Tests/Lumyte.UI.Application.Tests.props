@@ -14,9 +14,6 @@
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Application.Diagnostics/Lumyte.UI.Application.Diagnostics.csproj" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Media/Lumyte.UI.Media.csproj" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Charts/Lumyte.UI.Charts.csproj" />
-    <ProjectReference Include="../../../src/UI/Lumyte.UI.TextEditing.Parley/Lumyte.UI.TextEditing.Parley.csproj" />
-    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Drawing2D.RenderGraph/Lumyte.Graphics.Drawing2D.RenderGraph.csproj" />
-    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Text.Parley/Lumyte.Graphics.Text.Parley.csproj" />
     <Compile Include="../../Platform/Lumyte.Platform.Tests/Shared/TestPlatform.cs" Link="Fixtures/TestPlatform.cs" />
     <Compile Include="../../Platform/Lumyte.Platform.Tests/Shared/TestWindow.cs" Link="Fixtures/TestWindow.cs" />
     <Compile Include="../Lumyte.UI.IntegrationTests/OrderedFixture.cs" Link="Fixtures/OrderedFixture.cs" />
@@ -28,7 +25,7 @@
     <None Include="../../Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/LICENSE.txt" Link="Fonts/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../benchmarks/Graphics/Shared/CpuGraphics/Lumyte.Graphics.BenchmarkDevice.csproj" />
+    <ProjectReference Include="../../Lumyte.Tests.Fake3D/Lumyte.Tests.Fake3D.csproj" />
     <ProjectReference Include="../../Lumyte.Tests.Fake2D/Lumyte.Tests.Fake2D.csproj" />
   </ItemGroup>
   <!-- Compile only the observer under test, not the complete sample runner. -->
@@ -36,4 +33,10 @@
     <AdditionalFiles Include="../../../docs/features/ui/capture-diagnostics.md" />
   </ItemGroup>
   <Import Project="../../../tools/markdown/Documentation.Declarations.targets" Condition="'$(LumyteTestCategory)' == 'Cpu'" />
+  <ItemGroup>
+    <ProjectReference Include="../../../src/UI/Lumyte.UI.Application/Lumyte.UI.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Lumyte.Tests.FakeInput/Lumyte.Tests.FakeInput.csproj" />
+  </ItemGroup>
 </Project>

@@ -1,7 +1,7 @@
 using System.Diagnostics.Tracing;
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.Benchmarks.Testing;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Tests.Graphics;
 using Xunit;
 using static Lumyte.UI.CoreCompose;
 
@@ -16,7 +16,7 @@ public sealed partial class ProfilingTests
     public async Task PresenterTerminalCountersAndOwnerRelationAreUniqueAsync()
     {
         using var listener = new Capture((EventKeywords)7);
-        using var device = new CpuGraphicsDevice(recordSemaphoreOwnership: true);
+        using var device = new Fake3D(recordSemaphoreOwnership: true);
         using var presenter = new UiHostPresenter(device, default);
         using var surface = new UiSurface(Panel());
         surface.SetViewport(new(16, 16));
