@@ -40,7 +40,10 @@ internal sealed partial class Build
             foreach (XElement project in document.Descendants("Project").Where(element => element.Attribute("Path") is not null).ToArray())
             {
                 string path = Path.GetFullPath(project.Attribute("Path")!.Value, Path.GetDirectoryName(source)!);
-                if (!IsHostProject(path) || (CiNativeBuild && !IsCiNativeRoot(path)))
+                bool testProject = path.Replace('\\', '/').Contains("/tests/", StringComparison.Ordinal);
+                bool included = (!CiNativeBuild || !testProject)
+                    && IsHostProject(path) && (!CiNativeBuild || IsCiNativeRoot(path));
+                if (!included)
                 {
                     project.Remove();
                     continue;
@@ -64,37 +67,12 @@ internal sealed partial class Build
     private static bool IsCiNativeRoot(string path)
     {
         string name = Path.GetFileNameWithoutExtension(path);
-        if (name.EndsWith(".Tests.Gpu", StringComparison.Ordinal))
-        {
-            if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64)
-            {
-                return false;
-            }
-
-            if (OperatingSystem.IsWindows())
-            {
-                return name is "Lumyte.Graphics.Tests.Gpu" or "Lumyte.Graphics.Direct3D12.Tests.Gpu";
-            }
-
-            return OperatingSystem.IsLinux() && name is "Lumyte.Graphics.Tests.Gpu"
-                or "Lumyte.Graphics.Hosting.Tests.Gpu" or "Lumyte.Graphics.Drawing.Tests.Gpu"
-                or "Lumyte.Graphics.Drawing.Conformance.Tests.Gpu" or "Lumyte.Graphics.Virtualization.Tests.Gpu"
-                or "Lumyte.Graphics.Wgpu.Tests.Gpu";
-        }
-
         bool linuxX64 = OperatingSystem.IsLinux()
             && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64;
         string normalized = path.Replace('\\', '/');
         if (normalized.Contains("/benchmarks/", StringComparison.Ordinal))
         {
             return false;
-        }
-
-        if (normalized.Contains("/tests/", StringComparison.Ordinal))
-        {
-            return name == "Lumyte.Resources.Audio.IntegrationTests"
-                || name.EndsWith(".Tests.Integration", StringComparison.Ordinal)
-                || (linuxX64 && name.EndsWith(".Tests", StringComparison.Ordinal));
         }
 
         if (linuxX64)

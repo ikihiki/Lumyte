@@ -166,9 +166,9 @@ class ConsolidationTests(unittest.TestCase):
             self.assertEqual(job['env']['LUMYTE_CI_IMAGE'], '${{ needs.resolve-ci-images.outputs.browser }}')
             self.assertEqual(job['permissions']['packages'], 'read')
             commands = '\n'.join(step.get('run', '') for step in job['steps'])
-            self.assertIn('exec-build.sh dotnet build build', commands)
+            self.assertIn('dotnet build build', commands)
             if name == 'browser-build':
-                self.assertIn('exec-build.sh python3 tools/ci/prebuilt.py create', commands)
+                self.assertIn('python3 tools/ci/prebuilt.py create', commands)
             else:
                 self.assertNotIn('prebuilt.py create', commands)
             for forbidden in ('apt-get', 'mise install', 'setup.sh', 'workload install'):
@@ -177,7 +177,8 @@ class ConsolidationTests(unittest.TestCase):
                 if any(name in step.get('uses', '') for name in ('setup-dotnet', 'cache-dependencies', 'setup-linux')):
                     self.assertEqual(step['if'], "needs.resolve-ci-images.outputs.available != 'true'")
         cargo = next(step for step in self.jobs['native-build-linux-x64']['steps'] if step.get('name') == 'Restore native Cargo compilation')
-        self.assertIn('container-image', cargo['with'])
+        self.assertNotIn('container-image', cargo.get('with', {}))
+        self.assertEqual(self.jobs['native-build-linux-x64']['container']['image'], self.jobs['native-build-linux-x64']['env']['LUMYTE_CI_IMAGE'])
         self.assertEqual(cargo['if'], "env.LUMYTE_IMAGE_CARGO_CACHE_READY != '1'")
         checkpoint = next(step for step in self.jobs['native-build-linux-x64']['steps'] if step.get('name') == 'Checkpoint verified native Cargo compilation')
         self.assertEqual(checkpoint['if'], cargo['if'])
@@ -195,10 +196,10 @@ class ConsolidationTests(unittest.TestCase):
             self.assertNotIn('--filter', tests)
         normal = self.jobs['cpu-linux-x64']
         self.assertNotIn('cpu-container-linux-x64', self.jobs)
-        self.assertNotIn('container', normal)
+        self.assertEqual(normal['container']['image'], normal['env']['LUMYTE_CI_IMAGE'])
         self.assertEqual(normal['permissions']['packages'], 'read')
         commands = '\n'.join(step.get('run', '') for step in normal['steps'])
-        self.assertIn('docker pull "$LUMYTE_CI_IMAGE"', commands)
+        self.assertNotIn('docker pull', commands)
         self.assertNotIn('mise install', commands)
         for step in normal['steps']:
             if 'setup-dotnet' in step.get('uses', '') or 'LUMYTE_SETUP_TOOLS_ONLY' in step.get('run', ''):
@@ -331,7 +332,8 @@ class ImageConsumerTests(unittest.TestCase):
                 if any(part in uses for part in ('setup-dotnet@', 'setup-chrome@')) or 'LUMYTE_SETUP_TOOLS_ONLY' in command or 'bash tools/setup/setup.sh' in command or 'apt-get' in command:
                     self.assertEqual(step['if'], "needs.resolve-ci-images.outputs.available != 'true'", key)
                 elif command and 'docker pull' not in command:
-                    self.assertIn('exec-build.sh' if key.startswith('quality-') else 'exec-cpu.sh', command, key)
+                    self.assertEqual(job['container']['image'], job['env']['LUMYTE_CI_IMAGE'])
+                    self.assertNotIn('docker run', command, key)
                     self.assertNotIn('source tools/setup/activate.sh', command, key)
                     self.assertNotIn('install-ci-runtime.sh', command, key)
                 if 'actions/checkout@' in uses:
