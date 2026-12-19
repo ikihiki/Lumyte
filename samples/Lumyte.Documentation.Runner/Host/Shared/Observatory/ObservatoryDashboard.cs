@@ -34,9 +34,12 @@ public sealed partial class ObservatoryDashboard : IDisposable
     private int _lastSecond = 480;
     private bool _dirty;
     private bool _disposed;
+    private float _width = 640;
+    private float _height = 360;
+    private bool _responsive;
 
     /// <summary>Initializes a new instance of the <see cref="ObservatoryDashboard"/> class.</summary>
-    /// <param name="streaming">Displays only observations reached by the scenario clock.</param>
+    /// <param name="streaming">Starts at zero and reveals observations as time advances.</param>
     public ObservatoryDashboard(bool streaming = false)
     {
         try
@@ -65,14 +68,14 @@ public sealed partial class ObservatoryDashboard : IDisposable
 
     /// <summary>Creates an isolated drawing example owned by the documentation host.</summary>
     /// <returns>A disposable executable example.</returns>
-    /// <param name="streaming">Starts at zero and consumes progressively generated observations.</param>
+    /// <param name="streaming">Generates data progressively and starts automatic playback from zero.</param>
     public static DrawingExample2D Create(bool streaming = false)
     {
         var dashboard = new ObservatoryDashboard(streaming);
         return new DrawingExample2D(
             record: dashboard.Record,
             snapshot: () => new(new((float)dashboard._clock.Position, (float)(dashboard._maximum - dashboard._minimum)), _cyan, dashboard._revision),
-            pointerMove: point => dashboard.MoveCursor(point * 2),
+            pointerMove: point => dashboard.MoveCursor(point * new System.Numerics.Vector2(dashboard._width / 320, dashboard._height / 180)),
             click: () =>
             {
                 if (dashboard._clock.Position >= ShopScenario.Duration)
@@ -91,7 +94,7 @@ public sealed partial class ObservatoryDashboard : IDisposable
             {
                 OptionLabel = "Focus 3 min / full range",
                 SetOption = focus => dashboard.SetRange(focus ? dashboard._clock.Position - 90 : 0, focus ? dashboard._clock.Position + 90 : 900),
-            }).WithInput(dashboard.Input, captureNavigation: true).WithMaximumTimeStep(5);
+            }).WithInput(dashboard.Input, captureNavigation: true).WithViewport(dashboard.Resize).WithMaximumTimeStep(5);
     }
 
     /// <inheritdoc/>
@@ -105,7 +108,7 @@ public sealed partial class ObservatoryDashboard : IDisposable
         }
     }
 
-    private static Widget Stat(string title, string value) => Card(150, 48, Stack(spacing: 2)[Text(value: title), Text(value: value)]);
+    private static Widget Stat(string title, string value, float width) => Card(width, 48, Stack(spacing: 2)[Text(value: title), Text(value: value)]);
 
     private static Widget Card(float width, float height, Widget content) => Panel(width: width, height: height)[
         Rectangle(fill: new SRgba<float>(0.045f, 0.095f, 0.14f, 1)),
@@ -125,6 +128,11 @@ public sealed partial class ObservatoryDashboard : IDisposable
         }
 
         ShopSample current = _source.Sample((int)_clock.Position);
+        bool narrow = _width < 600;
+        float contentWidth = _width - 16;
+        float chartWidth = narrow ? contentWidth : (contentWidth - 8) / 2;
+        float chartHeight = Math.Max(100, (_height - (narrow ? 450 : 280)) / (narrow ? 2 : 1));
+        float statWidth = (contentWidth - (narrow ? 8 : 24)) / (narrow ? 2 : 4);
         Widget Chart(string title, double maximum, ChartSeries[] series)
         {
             Widget plot = Lumyte.UI.Charts.Compose.LineChart(
@@ -134,18 +142,21 @@ public sealed partial class ObservatoryDashboard : IDisposable
                 onViewportChanged: range => SetRange(range.MinimumX, range.MaximumX),
                 axes: new ChartAxes(_chartFont, intervals: 3, formatX: value => Time(value), formatY: value => value.ToString("0", CultureInfo.InvariantCulture), automaticTicks: false),
                 legend: new ChartLegendOptions(_chartFont),
-                width: 296,
-                height: 68);
+                width: chartWidth - 12,
+                height: chartHeight - 32);
             Widget body = Stack(spacing: 3)[Text(value: title), plot];
-            return Card(308, 100, body);
+            return Card(chartWidth, chartHeight, body);
         }
 
-        Widget stats = Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
-            Stat("Requests / sec", current.Requests.ToString("F0", CultureInfo.InvariantCulture)),
-            Stat("Error rate", (100 * current.ServerErrors / current.Requests).ToString("F1", CultureInfo.InvariantCulture) + "%"),
-            Stat("Latency p95", current.P95.ToString("F0", CultureInfo.InvariantCulture) + " ms"),
-            Stat("Instances", current.Instances.ToString(CultureInfo.InvariantCulture))];
-        Widget charts = Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
+        Widget[] cards = [
+            Stat("Requests / sec", current.Requests.ToString("F0", CultureInfo.InvariantCulture), statWidth),
+            Stat("Error rate", (100 * current.ServerErrors / current.Requests).ToString("F1", CultureInfo.InvariantCulture) + "%", statWidth),
+            Stat("Latency p95", current.P95.ToString("F0", CultureInfo.InvariantCulture) + " ms", statWidth),
+            Stat("Instances", current.Instances.ToString(CultureInfo.InvariantCulture), statWidth)];
+        Widget stats = narrow
+            ? Stack(spacing: 6)[Stack(orientation: UiOrientation.Horizontal, spacing: 8)[cards[0], cards[1]], Stack(orientation: UiOrientation.Horizontal, spacing: 8)[cards[2], cards[3]]]
+            : Stack(orientation: UiOrientation.Horizontal, spacing: 8)[cards];
+        Widget charts = Stack(orientation: narrow ? UiOrientation.Vertical : UiOrientation.Horizontal, spacing: 8)[
             Chart("Request traffic", 1600, [_series[0]]),
             Chart("Response latency (ms)", 1600, [_series[1], _series[2], _series[3]])];
         ShopEvent[] events = _source.Events.Concat(Enumerable.Range(0, (current.Second / 10) + 1)
@@ -156,19 +167,21 @@ public sealed partial class ObservatoryDashboard : IDisposable
             items: events,
             key: _streaming ? "stream-log-" + current.Second.ToString(CultureInfo.InvariantCulture) : null,
             keySelector: item => item.Second.ToString(CultureInfo.InvariantCulture) + item.Service,
-            itemTemplate: item => Text(value: $"{Time(item.Second)}  {item.Severity}  {item.Service}  {item.Message}"),
-            virtualization: new UiItemVirtualization(20, 1),
-            width: 612,
-            height: 44,
+            itemTemplate: item => narrow
+                ? Stack(spacing: 2)[Text(value: $"{Time(item.Second)}  {item.Severity}  {item.Service}"), Text(value: item.Message)]
+                : Text(value: $"{Time(item.Second)}  {item.Severity}  {item.Service}  {item.Message}"),
+            virtualization: new UiItemVirtualization(narrow ? 52 : 20, 1),
+            width: contentWidth - 12,
+            height: narrow ? 74 : 44,
             automationName: "Scenario event log");
-        Widget log = Stack(spacing: 4)[Text(value: "Event log | time / severity / service / message"), list];
+        Widget log = Stack(spacing: 4)[Text(value: narrow ? "Event log" : "Event log | time / severity / service / message"), list];
         Widget content = Stack(spacing: 6, with: [Padding.All(8)])[
             Text(value: "Lumyte Observatory | Shop operations | DEMO"),
             stats,
             charts,
-            new ObservatoryPanels(_source, _font, _minimum, _maximum, () => _cursor, _streaming ? Math.Floor(_clock.Position) : ShopScenario.Duration),
-            Card(624, 76, log)];
-        Widget root = Panel(width: 640, height: 360)[
+            new ObservatoryPanels(_source, _font, _minimum, _maximum, () => _cursor, contentWidth, narrow, _streaming ? Math.Floor(_clock.Position) : ShopScenario.Duration),
+            Card(contentWidth, narrow ? 106 : 76, log)];
+        Widget root = Panel(width: _width, height: _height)[
             Rectangle(fill: new SRgba<float>(0.025f, 0.055f, 0.09f, 1)), content];
         return UiTextContext.Provide(_font, root);
     }

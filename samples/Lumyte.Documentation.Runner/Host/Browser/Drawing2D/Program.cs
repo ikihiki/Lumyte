@@ -181,6 +181,11 @@ internal sealed partial class Program : IDisposable
                 break;
             case "reset":
                 DrawingExample2D replacement = DrawingExampleCatalog.Create(_key);
+                if (_example.HasCustomViewport)
+                {
+                    replacement.SetViewport(_example.Viewport);
+                }
+
                 _example.Dispose();
                 _example = replacement;
                 break;
@@ -262,7 +267,7 @@ internal sealed partial class Program : IDisposable
             _rendered = false;
         }
 
-        await DrawAsync((float)width / 320);
+        await DrawAsync(width / _example.Viewport.X);
     }
 
     private async Task DrawAsync(float scale)

@@ -9,6 +9,8 @@ export function mount(root, host, parameters, loadRuntime) {
     const canvas = root.querySelector('canvas');
     const status = root.querySelector('#status');
     const key = parameters.get('example');
+    const responsive = root === document && !window.frameElement && key === 'features/ui/charts/observatory.md#shop-observatory';
+    if (responsive) container.classList.add('responsive-dashboard');
     const motion = key?.startsWith('features/animation/');
     const surface = motion ? document.createElement('div') : canvas;
     if (motion) {
@@ -38,7 +40,7 @@ export function mount(root, host, parameters, loadRuntime) {
         // Inline previews use the same density cap as Playground.
         const scale = root.host ? Math.min(2, devicePixelRatio) : devicePixelRatio;
         const width = Math.max(1, Math.min(4096, Math.round(bounds.width * scale)));
-        return { width, height: Math.max(1, Math.round(width * 180 / 320)) };
+        return { width, height: responsive ? Math.max(1, Math.min(4096, Math.round(bounds.height * scale))) : Math.max(1, Math.round(width * 180 / 320)) };
     }
     let present;
     async function start() {
@@ -170,9 +172,15 @@ export function mount(root, host, parameters, loadRuntime) {
             if (action === 'advance' && !shouldAdvance(host.documentationState, keys.size)) return;
             if (!session) await start();
             const { width, height } = dimensions();
-            if (action === 'frame' && lastWidth === width) return;
+            if (action === 'frame' && lastWidth === width && lastHeight === height) return;
+            let resized;
+            if (responsive && (lastWidth !== width || lastHeight !== height)) {
+                const bounds = surface.getBoundingClientRect();
+                resized = await session.interact(JSON.stringify({kind:'viewport',width:Math.min(4096,bounds.width),height:Math.min(4096,bounds.height)}),width,height);
+            }
             lastWidth = width;
-            const state = JSON.parse(await (action === 'raw'
+            lastHeight = height;
+            const state = JSON.parse(action === 'frame' && resized ? resized : await (action === 'raw'
                 ? session.interact(JSON.stringify(x), width, height)
                 : session.input(action, x, y, width, height)));
             rawValues.navigation = state.CaptureNavigation ? 'true' : null;
@@ -254,11 +262,12 @@ export function mount(root, host, parameters, loadRuntime) {
         }
     });
     // The first ResizeObserver notification normally repeats the initial frame.
-    let lastWidth;
+    let lastWidth, lastHeight;
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(surface);
     function resize() {
-        if (dimensions().width !== lastWidth) input('frame');
+        const size = dimensions();
+        if (size.width !== lastWidth || size.height !== lastHeight) input('frame');
     }
     window.addEventListener('resize', resize);
     let resolution = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
@@ -279,5 +288,8 @@ export function mount(root, host, parameters, loadRuntime) {
         stop().then(() => parent.postMessage({ type: 'lumyte-docs-stopped', request: event.data.request }, location.origin)).catch(fail);
     }, { signal });
     window.addEventListener('pagehide', event => { if (!event.persisted) stop().catch(() => {}); }, { signal });
+    // Establish the standalone viewport before the first expensive GPU frame.
+    // Appending transport after drawing otherwise immediately resizes the canvas.
+    if (responsive) transport = createTransport('Focus 3 min / full range');
     host.documentationReady = input('frame');
 }
