@@ -160,6 +160,10 @@ internal sealed partial class Program : IDisposable
         {
             case "move": _example.MovePointer(new Vector2((float)x, (float)y)); break;
             case "tap": _example.Tap(new Vector2((float)x, (float)y)); break;
+            case "activate":
+                _example.MovePointer(new Vector2((float)x, (float)y));
+                _example.Click();
+                break;
             case "click": _example.Click(); break;
             case "seek" when _example.Timeline is { } timeline && double.IsFinite(x):
                 timeline.Seek(Math.Clamp(x, 0, timeline.Duration));

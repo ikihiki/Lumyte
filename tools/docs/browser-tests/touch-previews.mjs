@@ -182,7 +182,12 @@ export async function verifyTouchPreviews({ origin, call, evaluate, wait }) {
         await open('ui/components/switch', '#example-look-size .example-poster');
         const swatch = "document.querySelector('#example-look-size button[data-example-src]')";
         await tap(swatch);
-        await wait(`${view}?.documentationState?.Revision === 1 && !${swatch}.disabled`, 'First touch reaches switch');
+        try {
+            await wait(`${view}?.documentationState?.Revision === 1 && !${swatch}.disabled`, 'First touch reaches switch');
+        } catch (error) {
+            console.log('first touch diagnostics', await evaluate(`({state:${view}?.documentationState,status:${view}?.shadowRoot?.querySelector('#status')?.outerHTML,disabled:${swatch}.disabled,output:document.querySelector('#example-look-size .example-status')?.textContent})`));
+            throw error;
+        }
         await tap(inside('canvas'));
         await wait(`${state}.Revision === 2`, 'Second touch reaches switch');
         await intact();
