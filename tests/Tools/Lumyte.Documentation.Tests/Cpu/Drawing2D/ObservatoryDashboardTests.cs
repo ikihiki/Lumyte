@@ -9,6 +9,26 @@ namespace Lumyte.Documentation.Tests.Drawing2D;
 /// <summary>Checks the real documentation catalog and sample resource ownership.</summary>
 public sealed class ObservatoryDashboardTests
 {
+    /// <summary>Viewport changes retain replay state while rebuilding wide and narrow layouts.</summary>
+    [Fact]
+    public void ResponsiveViewportPreservesStateAcrossResize()
+    {
+        using DrawingExample2D example = ObservatoryDashboard.Create();
+        Assert.False(example.HasCustomViewport);
+        example.SetViewport(new(320, 180));
+        Assert.True(example.HasCustomViewport);
+        example.Timeline!.Seek(720);
+        foreach (Vector2 size in new Vector2[] { new(1280, 720), new(390, 850), new(900, 600) })
+        {
+            example.SetViewport(size);
+            Assert.Equal(size, example.Viewport);
+            Assert.InRange(example.Record().Count, 1, 10_000);
+            Assert.Equal(720, example.Snapshot.Position.X);
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => example.SetViewport(new(float.NaN, 720)));
+    }
+
     /// <summary>Each catalog factory owns independent state and can be stopped repeatedly.</summary>
     [Fact]
     public void CatalogRecordsIndependentDashboardAndDisposes()

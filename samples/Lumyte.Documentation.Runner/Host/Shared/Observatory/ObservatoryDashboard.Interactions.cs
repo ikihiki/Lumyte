@@ -33,6 +33,15 @@ public sealed partial class ObservatoryDashboard
         return new(minimum, minimum + width, range.MinimumY, range.MaximumY);
     }
 
+    private void Resize(Vector2 size)
+    {
+        _width = size.X;
+        _height = size.Y;
+        _responsive = true;
+        _surface.SetViewport(size);
+        _dirty = true;
+    }
+
     private void Refresh()
     {
         if (_dirty)
@@ -48,7 +57,7 @@ public sealed partial class ObservatoryDashboard
     {
         Refresh();
         canvas.Save();
-        canvas.Scale(new Vector2(0.5f));
+        canvas.Scale(new Vector2(_responsive ? 1 : 0.5f));
         _surface.Record(canvas);
         foreach (Rect2D plot in Plots(_surface.RootElement, Vector2.Zero))
         {
@@ -121,8 +130,8 @@ public sealed partial class ObservatoryDashboard
         Refresh();
         UiInput scaled = value switch
         {
-            UiPointerInput pointer => pointer with { Position = pointer.Position * 2 },
-            UiWheelInput wheel => wheel with { Position = wheel.Position * 2, Delta = wheel.Delta * 2 },
+            UiPointerInput pointer => pointer with { Position = pointer.Position * new Vector2(_width / 320, _height / 180) },
+            UiWheelInput wheel => wheel with { Position = wheel.Position * new Vector2(_width / 320, _height / 180), Delta = wheel.Delta * (_responsive ? 1 : 2) },
             _ => value,
         };
         if (scaled is UiPointerInput moved)
@@ -136,6 +145,6 @@ public sealed partial class ObservatoryDashboard
     private string Describe()
     {
         ShopSample selected = _source.Sample((int)Math.Clamp(_cursor, 0, ShopScenario.Duration));
-        return string.Create(CultureInfo.InvariantCulture, $"DEMO DATA | Replay={_clock.Position:F2}s | Range={_minimum:F0}..{_maximum:F0}s | Cursor={selected.Second}s | req/s={selected.Requests:F0} | p95={selected.P95:F0}ms");
+        return string.Create(CultureInfo.InvariantCulture, $"DEMO DATA | Replay={_clock.Position:F2}s | Range={_minimum:F0}..{_maximum:F0}s | Cursor={selected.Second}s | req/s={selected.Requests:F0} | p95={selected.P95:F0}ms") + (_responsive ? string.Create(CultureInfo.InvariantCulture, $" | Viewport={_width:F0}x{_height:F0} | Columns={(_width < 600 ? 1 : 2)}") : string.Empty);
     }
 }

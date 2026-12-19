@@ -28,7 +28,11 @@ internal sealed partial class Program
         using var document = JsonDocument.Parse(data);
         JsonElement input = document.RootElement;
         string kind = input.GetProperty("kind").GetString() ?? string.Empty;
-        if (kind == "reset")
+        if (kind == "viewport")
+        {
+            session._example.SetViewport(new(input.GetProperty("width").GetSingle(), input.GetProperty("height").GetSingle()));
+        }
+        else if (kind == "reset")
         {
             playground?.ResetObservations();
             DrawingExample2D replacement = playground?.Create(session._key) ?? DrawingExampleCatalog.Create(session._key);
