@@ -1,3 +1,4 @@
+import { verifyObservatoryResponsive } from './observatory-responsive.mjs';
 import { verifyObservatoryInput } from './observatory-input.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -330,6 +331,11 @@ async function verify() {
             await wait("location.pathname==='/' && typeof window.lumytePreviewRuntime==='function'", 'preview host');
             await capturePreviews({ root, call, evaluate, reuse });
         }
+    }
+    if (process.argv.includes('--observatory-responsive-only')) {
+        await verifyObservatoryResponsive({origin,call,evaluate,wait,output});
+        assert.deepEqual(errors, []);
+        return;
     }
     if (process.argv.includes('--observatory-input-only')) {
         await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
@@ -808,6 +814,7 @@ async function verify() {
         assert.equal(await evaluate(code), initial, component + ' initial C#');
     }
     await verifyChartPlaygrounds({call, evaluate, wait, origin, output});
+    await verifyObservatoryResponsive({origin,call,evaluate,wait,output});
     await call('Page.navigate', {url:origin+'/guides/ui/concepts/state/'});
     await wait(`document.querySelector('#example-save .example-header')`, 'labelled button');
     if (process.argv.includes('--capture-previews')) {

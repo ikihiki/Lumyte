@@ -15,6 +15,8 @@ public sealed class ObservatoryPanels : Widget
     private readonly Func<double> _cursor;
     private readonly double _minimum;
     private readonly double _maximum;
+    private readonly float _width;
+    private readonly bool _narrow;
     private readonly double _availableThrough;
 
     /// <summary>Initializes a new instance of the <see cref="ObservatoryPanels"/> class.</summary>
@@ -23,8 +25,10 @@ public sealed class ObservatoryPanels : Widget
     /// <param name="minimum">First visible scenario second.</param>
     /// <param name="maximum">Last visible scenario second.</param>
     /// <param name="cursor">Reads the shared cursor second.</param>
-    /// <param name="availableThrough">Latest reached second; future state cells remain empty.</param>
-    public ObservatoryPanels(ShopScenario source, ITextLayoutProvider font, double minimum, double maximum, Func<double> cursor, double availableThrough = ShopScenario.Duration)
+    /// <param name="width">Available logical width.</param>
+    /// <param name="narrow">Stacks the two panels vertically.</param>
+    /// <param name="availableThrough">Latest observed scenario second; future cells remain empty.</param>
+    public ObservatoryPanels(ShopScenario source, ITextLayoutProvider font, double minimum, double maximum, Func<double> cursor, float width = 624, bool narrow = false, double availableThrough = ShopScenario.Duration)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(font);
@@ -45,8 +49,10 @@ public sealed class ObservatoryPanels : Widget
         _font = font;
         _minimum = minimum;
         _maximum = maximum;
-        Width = 624;
-        Height = 76;
+        _width = width;
+        _narrow = narrow;
+        Width = width;
+        Height = narrow ? 158 : 76;
         AutomationName = "HTTP status percentages and instance states";
     }
 
@@ -63,14 +69,20 @@ public sealed class ObservatoryPanels : Widget
 
         protected override UiInvalidation CompareConfiguration(ObservatoryPanels previous, ObservatoryPanels next) => UiInvalidation.Visual;
 
-        protected override Vector2 LayoutOverride(UiBoxConstraints constraints) => constraints.Constrain(new(624, 76));
+        protected override Vector2 LayoutOverride(UiBoxConstraints constraints) => constraints.Constrain(new(Widget._width, Widget._narrow ? 158 : 76));
 
         protected override void OnRecord(DrawingCanvas2D canvas)
         {
-            canvas.FillRect(new(0, 0, 308, 76), new SRgba<float>(0.045f, 0.095f, 0.14f, 1));
-            canvas.FillRect(new(316, 0, 308, 76), new SRgba<float>(0.045f, 0.095f, 0.14f, 1));
-            canvas.DrawText(Widget._font.CreateLayout("HTTP % | 2xx / 4xx / 5xx", 300), new(6, 2));
-            canvas.DrawText(Widget._font.CreateLayout("Instances 1-8 | healthy / slow / down / off", 300), new(322, 2));
+            float panelWidth = Widget._narrow ? Widget._width : (Widget._width - 8) / 2;
+            float secondX = Widget._narrow ? 0 : panelWidth + 8;
+            float secondY = Widget._narrow ? 82 : 0;
+            float bandWidth = panelWidth - 12;
+            float stateWidth = panelWidth - 38;
+            float stateX = secondX + 32;
+            canvas.FillRect(new(0, 0, panelWidth, 76), new SRgba<float>(0.045f, 0.095f, 0.14f, 1));
+            canvas.FillRect(new(secondX, secondY, panelWidth, 76), new SRgba<float>(0.045f, 0.095f, 0.14f, 1));
+            canvas.DrawText(Widget._font.CreateLayout("HTTP % | 2xx / 4xx / 5xx", bandWidth), new(6, 2));
+            canvas.DrawText(Widget._font.CreateLayout("Instances 1-8 | healthy / slow / down / off", bandWidth), new(secondX + 6, secondY + 2));
             const int Columns = 120;
             int visibleColumns = (int)Math.Clamp(Math.Floor(Columns * (Widget._availableThrough - Widget._minimum) / (Widget._maximum - Widget._minimum)), 0, Columns);
             ShopSample[] points = Enumerable.Range(0, visibleColumns).Select(column => Widget._source.Sample((int)Math.Round(
@@ -81,7 +93,7 @@ public sealed class ObservatoryPanels : Widget
                 for (int column = 0; column < points.Length; column++)
                 {
                     float lower = Boundary(points[column], band);
-                    var left = new Vector2(6 + (column * 296f / Columns), 70 - (lower * 46));
+                    var left = new Vector2(6 + (column * bandWidth / Columns), 70 - (lower * 46));
                     if (column == 0)
                     {
                         path.MoveTo(left);
@@ -91,15 +103,15 @@ public sealed class ObservatoryPanels : Widget
                         path.LineTo(left);
                     }
 
-                    path.LineTo(new(6 + ((column + 1) * 296f / Columns), left.Y));
+                    path.LineTo(new(6 + ((column + 1) * bandWidth / Columns), left.Y));
                 }
 
                 for (int column = points.Length - 1; column >= 0; column--)
                 {
                     float upper = Boundary(points[column], band + 1);
                     float y = 70 - (upper * 46);
-                    path.LineTo(new(6 + ((column + 1) * 296f / Columns), y));
-                    path.LineTo(new(6 + (column * 296f / Columns), y));
+                    path.LineTo(new(6 + ((column + 1) * bandWidth / Columns), y));
+                    path.LineTo(new(6 + (column * bandWidth / Columns), y));
                 }
 
                 path.Close();
@@ -118,7 +130,7 @@ public sealed class ObservatoryPanels : Widget
                         last++;
                     }
 
-                    canvas.FillRect(new(348 + (first * 270f / Columns), 24 + (row * 6), (last - first) * 270f / Columns, 4), color);
+                    canvas.FillRect(new(stateX + (first * stateWidth / Columns), secondY + 24 + (row * 6), (last - first) * stateWidth / Columns, 4), color);
                     first = last;
                 }
             }
@@ -127,8 +139,8 @@ public sealed class ObservatoryPanels : Widget
             if (cursor >= Widget._minimum && cursor <= Widget._maximum && cursor <= Widget._availableThrough)
             {
                 float position = (float)((cursor - Widget._minimum) / (Widget._maximum - Widget._minimum));
-                canvas.DrawLine(new(6 + (position * 296), 24), new(6 + (position * 296), 70), _warning, new StrokeStyle2D { Width = 1 });
-                canvas.DrawLine(new(348 + (position * 270), 24), new(348 + (position * 270), 72), _warning, new StrokeStyle2D { Width = 1 });
+                canvas.DrawLine(new(6 + (position * bandWidth), 24), new(6 + (position * bandWidth), 70), _warning, new StrokeStyle2D { Width = 1 });
+                canvas.DrawLine(new(stateX + (position * stateWidth), secondY + 24), new(stateX + (position * stateWidth), secondY + 72), _warning, new StrokeStyle2D { Width = 1 });
             }
         }
 
