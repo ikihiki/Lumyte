@@ -51,3 +51,16 @@ for (const [key, expected, kind] of [
         }
     });
 }
+
+test('first swatch activation updates position and clicks before a single rendering response', async () => {
+    const preview = await readFile(new URL('../../../samples/Lumyte.Documentation.Runner/wwwroot/drawing2d/preview.js', import.meta.url), 'utf8');
+    const activation = preview.split('host.activateSwatch = async (x, y) => {')[1]?.split('};')[0];
+    assert.ok(activation);
+    assert.equal((activation.match(/await input\(/gu) || []).length, 1);
+    assert.ok(activation.includes("input('activate', x, y)"));
+    const managed = await readFile(new URL('../../../samples/Lumyte.Documentation.Runner/Host/Browser/Drawing2D/Program.cs', import.meta.url), 'utf8');
+    const action = managed.split('case "activate":')[1]?.split('break;')[0];
+    assert.ok(action);
+    assert.ok(action.indexOf('_example.MovePointer(') >= 0);
+    assert.ok(action.indexOf('_example.Click()') > action.indexOf('_example.MovePointer('));
+});

@@ -338,6 +338,12 @@ async function verify() {
         assert.deepEqual(errors, []);
         return;
     }
+    if (process.argv.includes('--touch-previews-only')) {
+        await preparePreviews();
+        await verifyTouchPreviews({origin,call,evaluate,wait});
+        assert.deepEqual(errors, []);
+        return;
+    }
     if (process.argv.includes('--observatory-input-only')) {
         await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
         await verifyObservatoryInput({origin,call,evaluate,wait,ready,capture,state,move});
