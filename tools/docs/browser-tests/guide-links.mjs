@@ -51,11 +51,16 @@ export async function verifyGuideLinks(root) {
             const slug = path.split('/').at(-2);
             const story = join(repo, 'samples/Lumyte.Documentation.Runner/Host/Browser/Drawing2D', slug + '.story');
             const hostBacked = await stat(story).catch(() => null);
-            assert.equal((article.match(/class="component-story"/gu) || []).length, hostBacked ? 0 : 1, path);
+            const markdown = await readFile(join(repo, 'docs/features/ui/components', slug + '.md'), 'utf8');
+            const playground = markdown.split(/^## Playground\s*$/mu)[1]?.split(/^## /mu)[0] ?? '';
+            const declared = [...playground.matchAll(/<!-- lumyte:example id=([a-z][a-z0-9-]*) kind=drawing2d -->/gu)];
+            assert.ok(declared.length <= 1 && (hostBacked || declared.length === 1), 'Missing or duplicate component Playground source: ' + path);
+            assert.equal((article.match(/class="component-story"/gu) || []).length, declared.length, path);
             assert.ok(!/id="example-look-(basic|vertical)"/u.test(article), 'Retired single-control swatch: ' + path);
-            if (!hostBacked) {
+            if (declared.length === 1) {
                 assert.ok(samples.has(path), 'Missing from samples: ' + path);
                 const id = /class="component-story" id="example-([^"]+)"/u.exec(article)?.[1];
+                assert.equal(id, declared[0][1], path);
                 assert.ok(id === 'try-' + slug || id === 'look-' + slug, path);
                 assert.equal(article.split('id="example-' + id + '"').length, 2, 'Duplicate Playground: ' + path);
             }
