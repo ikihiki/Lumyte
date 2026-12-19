@@ -21,7 +21,7 @@ return UiPreview.WithLabels((light, dark) =>
         with: [Align.Center()])[
         Button(width: 68, height: 38, automationName: "保存")[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.49f, 0.45f, 1))],
-            Text(value: "保存", with: [Align.Center()])],
+            Style(new Lumyte.UI.Styling.UiStyle { Text = new() { Foreground = new SRgba<float>(0.96f, 0.97f, 0.99f, 1) } })[Text(value: "保存", with: [Align.Center()])]],
         Button(width: 68, height: 38, automationName: "保存")[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.89f, 0.96f, 0.94f, 1))],
             Lumyte.UI.Media.UiTextContext.Provide(dark, Text(value: "保存", with: [Align.Center()]))],
@@ -57,19 +57,19 @@ return UiPreview.WithText(light =>
         Button(width: 50, height: 26, automationName: "保存",
             with: [Align.Center()])[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.49f, 0.45f, 1))],
-            Text(value: "保存", with: [Align.Center()])],
+            Style(new Lumyte.UI.Styling.UiStyle { Text = new() { Foreground = new SRgba<float>(0.96f, 0.97f, 0.99f, 1) } })[Text(value: "保存", with: [Align.Center()])]],
         Button(width: 60, height: 32, automationName: "保存",
             with: [Align.Center()])[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.49f, 0.45f, 1))],
-            Text(value: "保存", with: [Align.Center()])],
+            Style(new Lumyte.UI.Styling.UiStyle { Text = new() { Foreground = new SRgba<float>(0.96f, 0.97f, 0.99f, 1) } })[Text(value: "保存", with: [Align.Center()])]],
         Button(width: 72, height: 38, automationName: "保存",
             with: [Align.Center()])[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.49f, 0.45f, 1))],
-            Text(value: "保存", with: [Align.Center()])],
+            Style(new Lumyte.UI.Styling.UiStyle { Text = new() { Foreground = new SRgba<float>(0.96f, 0.97f, 0.99f, 1) } })[Text(value: "保存", with: [Align.Center()])]],
         Button(width: 90, height: 46, automationName: "保存",
             with: [Align.Center()])[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.49f, 0.45f, 1))],
-            Text(value: "保存", with: [Align.Center()])]
+            Style(new Lumyte.UI.Styling.UiStyle { Text = new() { Foreground = new SRgba<float>(0.96f, 0.97f, 0.99f, 1) } })[Text(value: "保存", with: [Align.Center()])]]
     ]);
 ```
 
@@ -96,19 +96,19 @@ return UiPreview.WithText(light =>
         with: [Align.Center()])[
         Button(width: 55, height: 38, automationName: "保存")[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.14f, 0.23f, 0.29f, 1))],
-            Text(value: "保存", with: [Align.Center()])],
+            Style(new Lumyte.UI.Styling.UiStyle { Text = new() { Foreground = new SRgba<float>(0.96f, 0.97f, 0.99f, 1) } })[Text(value: "保存", with: [Align.Center()])]],
         Button(width: 55, height: 38, automationName: "保存")[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.03f, 0.49f, 0.45f, 1))],
-            Text(value: "保存", with: [Align.Center()])],
+            Style(new Lumyte.UI.Styling.UiStyle { Text = new() { Foreground = new SRgba<float>(0.96f, 0.97f, 0.99f, 1) } })[Text(value: "保存", with: [Align.Center()])]],
         Button(width: 55, height: 38, automationName: "保存")[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.17f, 0.39f, 0.79f, 1))],
-            Text(value: "保存", with: [Align.Center()])],
+            Style(new Lumyte.UI.Styling.UiStyle { Text = new() { Foreground = new SRgba<float>(0.96f, 0.97f, 0.99f, 1) } })[Text(value: "保存", with: [Align.Center()])]],
         Button(width: 55, height: 38, automationName: "保存")[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.45f, 0.31f, 0.75f, 1))],
-            Text(value: "保存", with: [Align.Center()])],
+            Style(new Lumyte.UI.Styling.UiStyle { Text = new() { Foreground = new SRgba<float>(0.96f, 0.97f, 0.99f, 1) } })[Text(value: "保存", with: [Align.Center()])]],
         Button(width: 55, height: 38, automationName: "保存")[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.74f, 0.23f, 0.33f, 1))],
-            Text(value: "保存", with: [Align.Center()])]
+            Style(new Lumyte.UI.Styling.UiStyle { Text = new() { Foreground = new SRgba<float>(0.96f, 0.97f, 0.99f, 1) } })[Text(value: "保存", with: [Align.Center()])]]
     ]);
 ```
 
@@ -247,7 +247,7 @@ return UiPreview.WithText(font =>
         Button(width: 128, height: 40, automationName: "保存",
             onClick: () => saved.Value = true)[
             Button.Background()[Rectangle(fill: new SRgba<float>(0.10f, 0.36f, 0.65f, 1))],
-            Text(value: "保存", with: [Align.Center()])
+            Style(new Lumyte.UI.Styling.UiStyle { Text = new() { Foreground = new SRgba<float>(0.96f, 0.97f, 0.99f, 1) } })[Text(value: "保存", with: [Align.Center()])]
         ],
         Text(value: saved.Value ? "保存しました" : "未保存")
     ]);
