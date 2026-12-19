@@ -1,4 +1,5 @@
 using System.Globalization;
+using Lumyte.Graphics.Text;
 using Lumyte.Graphics.Text.Parley;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
@@ -19,6 +20,7 @@ public sealed partial class ObservatoryDashboard : IDisposable
     private readonly ParleyTextEngine2D _engine = new();
     private readonly ShopScenario _source = new();
     private readonly ITextLayoutProvider _font;
+    private readonly ITextLayoutProvider _chartFont;
     private readonly UiSurface _surface;
     private readonly ReplayClock _clock = new();
     private readonly bool _streaming;
@@ -40,6 +42,7 @@ public sealed partial class ObservatoryDashboard : IDisposable
         try
         {
             _font = UiPreview.CreateLabelFont(_engine);
+            _chartFont = new ChartLabels(_font);
             _streaming = streaming;
             if (streaming)
             {
@@ -78,6 +81,7 @@ public sealed partial class ObservatoryDashboard : IDisposable
                 }
 
                 dashboard._clock.Toggle();
+                dashboard._dirty = true;
             },
             dispose: dashboard.Dispose,
             advance: (_, seconds) => dashboard.Advance(seconds),
@@ -86,7 +90,7 @@ public sealed partial class ObservatoryDashboard : IDisposable
             timeline: new DrawingTimeline(ShopScenario.Duration, () => dashboard._clock.Position, dashboard.Seek, dashboard._clock.SetSpeed)
             {
                 OptionLabel = "Focus 3 min / full range",
-                SetOption = focus => dashboard.SetRange(focus ? Math.Max(0, dashboard._clock.Position - 90) : 0, focus ? Math.Min(900, dashboard._clock.Position + 90) : 900),
+                SetOption = focus => dashboard.SetRange(focus ? dashboard._clock.Position - 90 : 0, focus ? dashboard._clock.Position + 90 : 900),
             }).WithInput(dashboard.Input, captureNavigation: true).WithMaximumTimeStep(5);
     }
 
@@ -128,12 +132,12 @@ public sealed partial class ObservatoryDashboard : IDisposable
                 series: series,
                 navigation: new ChartNavigation(panAxes: ChartNavigationAxes.X, zoomAxes: ChartNavigationAxes.X, constrainViewport: ConstrainRange),
                 onViewportChanged: range => SetRange(range.MinimumX, range.MaximumX),
-                axes: new ChartAxes(_font, intervals: 3, formatX: value => Time(value)),
-                legend: new ChartLegendOptions(_font),
+                axes: new ChartAxes(_chartFont, intervals: 3, formatX: value => Time(value), formatY: value => value.ToString("0", CultureInfo.InvariantCulture), automaticTicks: false),
+                legend: new ChartLegendOptions(_chartFont),
                 width: 296,
-                height: 118);
+                height: 68);
             Widget body = Stack(spacing: 3)[Text(value: title), plot];
-            return Card(308, 150, body);
+            return Card(308, 100, body);
         }
 
         Widget stats = Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
@@ -155,16 +159,24 @@ public sealed partial class ObservatoryDashboard : IDisposable
             itemTemplate: item => Text(value: $"{Time(item.Second)}  {item.Severity}  {item.Service}  {item.Message}"),
             virtualization: new UiItemVirtualization(20, 1),
             width: 612,
-            height: 72,
+            height: 44,
             automationName: "Scenario event log");
         Widget log = Stack(spacing: 4)[Text(value: "Event log | time / severity / service / message"), list];
-        Widget content = Stack(spacing: 8, with: [Padding.All(8)])[
+        Widget content = Stack(spacing: 6, with: [Padding.All(8)])[
             Text(value: "Lumyte Observatory | Shop operations | DEMO"),
             stats,
             charts,
-            Card(624, 104, log)];
+            new ObservatoryPanels(_source, _font, _minimum, _maximum, () => _cursor, _streaming ? Math.Floor(_clock.Position) : ShopScenario.Duration),
+            Card(624, 76, log)];
         Widget root = Panel(width: 640, height: 360)[
             Rectangle(fill: new SRgba<float>(0.025f, 0.055f, 0.09f, 1)), content];
         return UiTextContext.Provide(_font, root);
+    }
+
+    private sealed class ChartLabels(ITextLayoutProvider font) : ITextLayoutProvider
+    {
+        /// <inheritdoc/>
+        public TextLayout2D CreateLayout(string value, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null) =>
+            font.CreateLayout(value, maximumWidth, (style ?? new()) with { FontSize = 10, LineHeight = 1 });
     }
 }
