@@ -332,6 +332,17 @@ public static class UiPreview
                     origin += new Vector2(current.Bounds.X + current.ContentBounds.X, current.Bounds.Y + current.ContentBounds.Y);
                 }
 
+                if (element is TextBoxElement editor)
+                {
+                    Rect2D viewport = editor.TextViewport;
+                    result["_editorViewport"] = FormattableString.Invariant($"{viewport.X},{viewport.Y},{viewport.Width},{viewport.Height}");
+                    result["_editorOrigin"] = FormattableString.Invariant($"{editor.TextOrigin.X},{editor.TextOrigin.Y}");
+                    if (editor.CurrentLayout is { } layout)
+                    {
+                        result["_editorLayoutSize"] = FormattableString.Invariant($"{layout.Size.X},{layout.Size.Y}");
+                    }
+                }
+
                 result["_targetType"] = element.GetType().Name;
                 result["_targetRole"] = element.Widget.Role.ToString();
                 result["_targetEnabled"] = element.Widget.IsEnabled ? "true" : "false";

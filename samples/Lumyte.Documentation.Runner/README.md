@@ -45,6 +45,7 @@ MapViewは既存のC#ベクター経路を使う。WebViewは未接続の配置�
 生成器で識別した実Elementの型・ロール・有限な描画座標、
 isEnabled／isVisibleの実要素への反映を全UI部品で検査する。
 該当する部品では選択・値・ホバー・押下・入力フォーカスも撮影する。
+入力欄系は実Elementの文字領域を読み、内側余白と一行中央／複数行上揃えを検査する。
 MapViewはオフラインのC#ベクター見本として別扱いにする。
 
 ```sh
@@ -52,5 +53,6 @@ node tools/docs/browser-tests/capture-component-gallery.mjs artifacts/component-
 ```
 
 `audit.json`／`audit.md` は58種類を一件ずつ記録し、状態画像を `states/` に保存する。
+入力欄7種の拡大一覧は `input-components-light.png`／`input-components-dark.png` へ保存する。
 WebViewのCEF実ページ、オンラインタイル、OS入力ホスト／IMEをこの検査で確認済みとしない。
 検査用のtestIdと診断はギャラリー専用factoryへ限定し、通常のPlaygroundやアプリの宣言へ追加しない。

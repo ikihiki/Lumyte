@@ -80,6 +80,38 @@ public sealed class ModernStateAuditTests
         Assert.Empty(Record(surface).Commands);
     }
 
+    /// <summary>Modern editor spacing resolves shared tokens, while fixed local zero can remove the inset.</summary>
+    [Fact]
+    public void EditorSpacingResolvesThemeAndLocalOverrides()
+    {
+        var centered = new ThemeToken<bool>("Test.Editor.Centered");
+        UiTheme theme = ModernThemes.Light.With(ModernThemes.InputHorizontalPadding, 14f).With(centered, false);
+        TextBoxStyle inherited = UiComponentStyleState<TextBoxStyle>.Resolve(theme, UiStyle.Empty);
+        Assert.Equal(14, inherited.ContentPaddingHorizontal);
+        Assert.Equal(6, inherited.ContentPaddingVertical);
+        Assert.True(inherited.CenterSingleLine);
+        TextBoxStyle local = UiComponentStyleState<TextBoxStyle>.Resolve(theme, UiStyle.Empty, new()
+        {
+            ContentPaddingHorizontal = 0,
+            ContentPaddingHorizontalToken = ModernThemes.InputHorizontalPadding,
+            CenterSingleLineToken = centered,
+        });
+        Assert.Equal(0, local.ContentPaddingHorizontal);
+        Assert.False(local.CenterSingleLine);
+    }
+
+    /// <summary>Editor insets reject negative and nonfinite dimensions before adoption.</summary>
+    /// <param name="value">An invalid inset.</param>
+    [Theory]
+    [InlineData(-1f)]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void EditorSpacingRejectsInvalidValues(float value)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TextBoxStyle { ContentPaddingHorizontal = value });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TextBoxStyle { ContentPaddingVertical = value });
+    }
+
     private static void Check(SRgba<float>? foreground, params SRgba<float>?[] backgrounds)
     {
         foreach (SRgba<float>? background in backgrounds)

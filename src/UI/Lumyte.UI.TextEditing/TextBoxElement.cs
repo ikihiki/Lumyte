@@ -26,6 +26,8 @@ public partial class TextBoxElement : UiElement<Compose.Definitions.TextBox>, IT
     private float _verticalOffset;
     private float _availableWidth = float.PositiveInfinity;
     private bool _focused;
+    private Rect2D _textViewport;
+    private Vector2 _textOrigin;
 
     /// <summary>Initializes a new instance of the <see cref="TextBoxElement"/> class.</summary>
     /// <param name="widget">The initial controlled editor configuration.</param>
@@ -80,6 +82,12 @@ public partial class TextBoxElement : UiElement<Compose.Definitions.TextBox>, IT
 
     /// <summary>Gets the vertical viewport offset.</summary>
     public float VerticalOffset => _verticalOffset;
+
+    /// <summary>Gets the inner text clip in local content coordinates, excluding theme insets.</summary>
+    public Rect2D TextViewport => _textViewport;
+
+    /// <summary>Gets the text-layout origin in local content coordinates, including alignment and scrolling.</summary>
+    public Vector2 TextOrigin => _textOrigin;
 
     internal IUiTextInputHandler? InputHandler => UiTextInputScope.Resolve(Surface);
 
@@ -199,7 +207,7 @@ public partial class TextBoxElement : UiElement<Compose.Definitions.TextBox>, IT
 
     internal UiTextCaret HitCaret(Vector2 position)
     {
-        UiTextCaret caret = _layout?.HitTest(position + new Vector2(_offset, _verticalOffset)) ?? default;
+        UiTextCaret caret = _layout?.HitTest(position - _textOrigin) ?? default;
         if (IsPassword)
         {
             string text = Document.CaptureSnapshot().Text;
@@ -333,8 +341,8 @@ public partial class TextBoxElement : UiElement<Compose.Definitions.TextBox>, IT
 
         if (AcceptsReturn && context.Input is UiWheelInput wheel && _layout is not null)
         {
-            float horizontal = Math.Clamp(_offset + wheel.Delta.X, 0, MathF.Max(0, _layout.Size.X - ContentSize.X));
-            float vertical = Math.Clamp(_verticalOffset + wheel.Delta.Y, 0, MathF.Max(0, _layout.Size.Y - ContentSize.Y));
+            float horizontal = Math.Clamp(_offset + wheel.Delta.X, 0, MathF.Max(0, _layout.Size.X - _textViewport.Width));
+            float vertical = Math.Clamp(_verticalOffset + wheel.Delta.Y, 0, MathF.Max(0, _layout.Size.Y - _textViewport.Height));
             if (horizontal == _offset && vertical == _verticalOffset)
             {
                 return UiInputResult.Unhandled;
@@ -342,6 +350,7 @@ public partial class TextBoxElement : UiElement<Compose.Definitions.TextBox>, IT
 
             _offset = horizontal;
             _verticalOffset = vertical;
+            UpdateTextOrigin();
             InvalidateDrawing();
             return UiInputResult.Handled;
         }
@@ -412,7 +421,8 @@ public partial class TextBoxElement : UiElement<Compose.Definitions.TextBox>, IT
             throw new InvalidOperationException("Layout must be updated after editing before recording.");
         }
 
-        canvas.Translate(new(-_offset, -_verticalOffset));
+        canvas.ClipRect(_textViewport);
+        canvas.Translate(_textOrigin);
         int start = Math.Min(snapshot.Selection.Anchor, snapshot.Selection.Active);
         int length = Math.Abs(snapshot.Selection.Active - snapshot.Selection.Anchor);
         foreach (Rect2D rect in _layout.GetRangeBounds(new(start, length)))
@@ -447,7 +457,7 @@ public partial class TextBoxElement : UiElement<Compose.Definitions.TextBox>, IT
                     float y = rect.Y + MathF.Max(0, rect.Height - height);
                     if (span.Underline == TextUnderline.Dotted)
                     {
-                        float right = MathF.Min(rect.X + rect.Width, _offset + ContentSize.X);
+                        float right = MathF.Min(rect.X + rect.Width, _offset + _textViewport.Width);
                         for (float x = MathF.Max(rect.X, _offset); x < right; x += 4)
                         {
                             canvas.FillRect(new(x, y, MathF.Min(2, right - x), height), appearance.CompositionUnderlineColor!.Value);
@@ -469,7 +479,9 @@ public partial class TextBoxElement : UiElement<Compose.Definitions.TextBox>, IT
 
     private Vector2 LayoutEditor(UiBoxConstraints constraints)
     {
-        _availableWidth = AcceptsReturn && float.IsFinite(LayoutMaxWidth) ? constraints.MaxWidth : LayoutMaxWidth;
+        float paddingX = _appearance.Value.ContentPaddingHorizontal ?? 0;
+        float paddingY = _appearance.Value.ContentPaddingVertical ?? 0;
+        _availableWidth = AcceptsReturn && float.IsFinite(LayoutMaxWidth) ? MathF.Max(0, constraints.MaxWidth - (2 * paddingX)) : LayoutMaxWidth;
         SynchronizeText();
         if (Document is null || Font is null)
         {
@@ -482,7 +494,9 @@ public partial class TextBoxElement : UiElement<Compose.Definitions.TextBox>, IT
             _layoutProvider = Font;
             _layoutStyle = TextStyle;
             _layoutRevision = Document?.CaptureSnapshot().Revision ?? 0;
-            return constraints.Constrain(Vector2.Zero);
+            Vector2 emptySize = constraints.Constrain(new(2 * paddingX, 2 * paddingY));
+            UpdateTextViewport(emptySize);
+            return emptySize;
         }
 
         TextDocumentSnapshot snapshot = Document.CaptureSnapshot();
@@ -505,13 +519,15 @@ public partial class TextBoxElement : UiElement<Compose.Definitions.TextBox>, IT
         }
 
         float previousOffset = _offset;
-        Vector2 size = constraints.Constrain(_layout.Size);
+        Vector2 size = constraints.Constrain(_layout.Size + new Vector2(2 * paddingX, 2 * paddingY));
+        UpdateTextViewport(size);
+        Vector2 textSize = new(_textViewport.Width, _textViewport.Height);
         Rect2D caret = _layout.GetCaretBounds(new(snapshot.Selection.Active, snapshot.Selection.ActiveAffinity));
         float right = caret.X + caret.Width;
-        _offset = Math.Clamp(_offset, 0, MathF.Max(0, _layout.Size.X - size.X + 1));
-        if (right - _offset > size.X)
+        _offset = Math.Clamp(_offset, 0, MathF.Max(0, _layout.Size.X - textSize.X + 1));
+        if (right - _offset > textSize.X)
         {
-            _offset = MathF.Max(0, right - size.X);
+            _offset = MathF.Max(0, right - textSize.X);
         }
         else if (caret.X < _offset)
         {
@@ -524,10 +540,10 @@ public partial class TextBoxElement : UiElement<Compose.Definitions.TextBox>, IT
         }
 
         float oldVerticalOffset = _verticalOffset;
-        _verticalOffset = Math.Clamp(_verticalOffset, 0, MathF.Max(0, _layout.Size.Y - size.Y));
-        if (caret.Y + caret.Height - _verticalOffset > size.Y)
+        _verticalOffset = Math.Clamp(_verticalOffset, 0, MathF.Max(0, _layout.Size.Y - textSize.Y));
+        if (caret.Y + caret.Height - _verticalOffset > textSize.Y)
         {
-            _verticalOffset = MathF.Max(0, caret.Y + caret.Height - size.Y);
+            _verticalOffset = MathF.Max(0, caret.Y + caret.Height - textSize.Y);
         }
         else if (caret.Y < _verticalOffset)
         {
@@ -539,6 +555,7 @@ public partial class TextBoxElement : UiElement<Compose.Definitions.TextBox>, IT
             InvalidateDrawing();
         }
 
+        UpdateTextOrigin();
         return size;
     }
 

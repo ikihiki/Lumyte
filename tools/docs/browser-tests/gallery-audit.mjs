@@ -47,6 +47,17 @@ export async function auditEntry({entry,opened,theme,evaluate,capture}) {
     result.inViewport=rect[0]>=-0.01 && rect[1]>=-0.01 && rect[0]+rect[2]<=320.01 && rect[1]+rect[3]<=180.01;
     assert.ok(result.inViewport,entry.slug+' target extends beyond the sample viewport: '+rect.join(','));
     result.states.push('real-element-identity','normal-paint','finite-layout');
+    if(initial._editorViewport) {
+        const viewport=initial._editorViewport.split(',').map(Number);
+        const origin=initial._editorOrigin.split(',').map(Number);
+        const layout=initial._editorLayoutSize.split(',').map(Number);
+        assert.ok(Math.abs(viewport[0]-Math.min(10,rect[2]/2))<0.05,entry.slug+' horizontal inset');
+        assert.ok(viewport[1]>0 && viewport[1]<=6.05,entry.slug+' vertical inset');
+        if(entry.slug!=='text-area')assert.ok(Math.abs(origin[1]-Math.max(0,(rect[3]-layout[1])/2))<0.05,entry.slug+' single-line vertical center');
+        else assert.ok(Math.abs(origin[1]-viewport[1])<0.05,entry.slug+' multiline top alignment');
+        result.states.push('inset-text-viewport',entry.slug==='text-area'?'multiline-top-alignment':'single-line-vertical-center');
+    }
+
     const base=Object.fromEntries(fields.map(field=>[field.Name,field.Initial]));
     const configure=patch=>evaluate('window.componentGallery.configure('+JSON.stringify(patch)+')');
     async function restore(){return configure(base);}

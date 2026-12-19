@@ -13,6 +13,12 @@ public static class ModernThemes
     /// <summary>Gets the shared control radius token, overridable in a theme or local style.</summary>
     public static ThemeToken<float> Radius { get; } = new("Modern.Radius");
 
+    /// <summary>Gets the horizontal editor inset token.</summary>
+    public static ThemeToken<float> InputHorizontalPadding { get; } = new("Modern.InputHorizontalPadding");
+
+    /// <summary>Gets the vertical editor inset token.</summary>
+    public static ThemeToken<float> InputVerticalPadding { get; } = new("Modern.InputVerticalPadding");
+
     /// <summary>Gets the shared selection mark size token.</summary>
     public static ThemeToken<float> MarkSize { get; } = new("Modern.MarkSize");
 
@@ -54,6 +60,7 @@ public static class ModernThemes
             dark ? Color(0x263740) : Color(0xe5ebef),
             dark ? Color(0x96aab5) : Color(0x566b78)));
         theme = theme
+            .With(InputHorizontalPadding, 10f).With(InputVerticalPadding, 6f)
             .With(Radius, 4f).With(MarkSize, 22f).With(SwitchSize, 36f).With(Gap, 10f)
             .With(Raised, dark ? Color(0x1a2831) : Color(0xffffff))
             .With(Hover, dark ? Color(0x304650) : Color(0xdce8ec))
@@ -185,6 +192,9 @@ public static class ModernThemes
             })
             .With(TextBoxStyle.ThemeKey, new TextBoxStyle
             {
+                ContentPaddingHorizontalToken = InputHorizontalPadding,
+                ContentPaddingVerticalToken = InputVerticalPadding,
+                CenterSingleLine = true,
                 BackgroundToken = Raised,
                 DisabledBackgroundToken = ThemeTokens.Colors.DisabledSurface,
                 BorderColorToken = ThemeTokens.Colors.Outline,

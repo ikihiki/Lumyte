@@ -72,13 +72,22 @@ TextBox・TextArea・PasswordBox・NumericBox・DatePicker・TimePicker・Autoco
 - `Background`／`DisabledBackground`：通常／無効時の背景色。
 - `BorderColor`／`FocusBorderColor`：通常／フォーカス時の内側枠。
 - `CornerRadius`／`BorderWidth`：有限・非負の角丸と枠幅。
+- `ContentPaddingHorizontal`／`ContentPaddingVertical`：外枠から文字領域までの左右／上下の内側余白。
+- `CenterSingleLine`：一行入力の行ボックスを文字領域内で上下中央に配置。TextAreaは常に上揃え。
 - 各項目の `Token` 接尾辞：同じ型のテーマトークンを参照。
 
 未指定の旧テーマでは透明・枠なしを維持します。`ModernThemes` は面色、1論理単位の枠、
-共通の4論理単位の角丸を登録します。背景は保持描画のself記録に含まれ、
-横／縦スクロールしても枠は移動しません。文字座標、選択、IME、文書の所有権は変更しません。
+共通の4論理単位の角丸、左右10・上下6の内側余白、一行の上下中央揃えを登録します。
+高さが足りない一行入力は上下の余白を縮め、収まる行を余白のために切り取りません。
+旧テーマの既定は余白0・上揃えです。
+背景は保持描画のself記録に含まれ、横／縦スクロールしても枠は移動しません。
+文字・選択・キャレットは内側の `TextViewport` でクリップし、
+`TextOrigin` を描画・クリック判定・IME矩形に共通使用します。文書と入力セッションの所有権は変更しません。
 `Background()[...]` を明示した場合は既存の置換スロットを優先します。
-空のスロットを明示すれば、テーマの背景・枠も描画しません。
+空のスロットを明示すれば、テーマの背景・枠も描画しません。文字領域の余白・揃えは別に適用されます。
+
+Modernテーマの余白は `ModernThemes.InputHorizontalPadding`／`InputVerticalPadding` トークンで一括調整でき、
+個別の `TextBoxStyle` では固定値0を指定して余白を解除することもできます。
 
 ## 主なプロパティ
 

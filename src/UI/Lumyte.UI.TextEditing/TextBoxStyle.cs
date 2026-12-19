@@ -63,6 +63,24 @@ public sealed record TextBoxStyle : IUiComponentStyle<TextBoxStyle>
     /// <summary>Gets the optional BorderWidth override; null inherits and legacy chrome stays transparent.</summary>
     public float? BorderWidth { get; init => field = UiStyleValues.Dimension(value, nameof(BorderWidth)); }
 
+    /// <summary>Gets the optional ContentPaddingHorizontal token.</summary>
+    public ThemeToken<float>? ContentPaddingHorizontalToken { get; init; }
+
+    /// <summary>Gets the optional horizontal inset between the frame and text viewport.</summary>
+    public float? ContentPaddingHorizontal { get; init => field = UiStyleValues.Dimension(value, nameof(ContentPaddingHorizontal)); }
+
+    /// <summary>Gets the optional ContentPaddingVertical token.</summary>
+    public ThemeToken<float>? ContentPaddingVerticalToken { get; init; }
+
+    /// <summary>Gets the optional vertical inset between the frame and text viewport.</summary>
+    public float? ContentPaddingVertical { get; init => field = UiStyleValues.Dimension(value, nameof(ContentPaddingVertical)); }
+
+    /// <summary>Gets the optional token controlling single-line vertical centering.</summary>
+    public ThemeToken<bool>? CenterSingleLineToken { get; init; }
+
+    /// <summary>Gets a value indicating whether single-line text is vertically centered; null inherits.</summary>
+    public bool? CenterSingleLine { get; init; }
+
     /// <inheritdoc/>
     public static TextBoxStyle CreateDefault(UiTheme theme)
     {
@@ -78,6 +96,12 @@ public sealed record TextBoxStyle : IUiComponentStyle<TextBoxStyle>
     /// <inheritdoc/>
     public TextBoxStyle Overlay(TextBoxStyle? local) => local is null ? this : this with
     {
+        ContentPaddingHorizontal = local.ContentPaddingHorizontal ?? (local.ContentPaddingHorizontalToken is null ? ContentPaddingHorizontal : null),
+        ContentPaddingHorizontalToken = local.ContentPaddingHorizontal is not null ? null : local.ContentPaddingHorizontalToken ?? ContentPaddingHorizontalToken,
+        ContentPaddingVertical = local.ContentPaddingVertical ?? (local.ContentPaddingVerticalToken is null ? ContentPaddingVertical : null),
+        ContentPaddingVerticalToken = local.ContentPaddingVertical is not null ? null : local.ContentPaddingVerticalToken ?? ContentPaddingVerticalToken,
+        CenterSingleLine = local.CenterSingleLine ?? (local.CenterSingleLineToken is null ? CenterSingleLine : null),
+        CenterSingleLineToken = local.CenterSingleLine is not null ? null : local.CenterSingleLineToken ?? CenterSingleLineToken,
         Background = local.Background ?? (local.BackgroundToken is null ? Background : null),
         BackgroundToken = local.Background is not null ? null : local.BackgroundToken ?? BackgroundToken,
         DisabledBackground = local.DisabledBackground ?? (local.DisabledBackgroundToken is null ? DisabledBackground : null),
@@ -106,6 +130,12 @@ public sealed record TextBoxStyle : IUiComponentStyle<TextBoxStyle>
         ArgumentNullException.ThrowIfNull(resolver);
         TextBoxStyle value = this with
         {
+            ContentPaddingHorizontal = ContentPaddingHorizontal ?? (ContentPaddingHorizontalToken is { } tokenContentPaddingHorizontal ? resolver.Resolve(tokenContentPaddingHorizontal) : (float?)null),
+            ContentPaddingHorizontalToken = null,
+            ContentPaddingVertical = ContentPaddingVertical ?? (ContentPaddingVerticalToken is { } tokenContentPaddingVertical ? resolver.Resolve(tokenContentPaddingVertical) : (float?)null),
+            ContentPaddingVerticalToken = null,
+            CenterSingleLine = CenterSingleLine ?? (CenterSingleLineToken is { } tokenCenterSingleLine ? resolver.Resolve(tokenCenterSingleLine) : (bool?)null),
+            CenterSingleLineToken = null,
             Background = Background ?? (BackgroundToken is { } tokenBackground ? resolver.Resolve(tokenBackground) : (SRgba<float>?)null),
             BackgroundToken = null,
             DisabledBackground = DisabledBackground ?? (DisabledBackgroundToken is { } tokenDisabledBackground ? resolver.Resolve(tokenDisabledBackground) : (SRgba<float>?)null),
@@ -132,6 +162,8 @@ public sealed record TextBoxStyle : IUiComponentStyle<TextBoxStyle>
     /// <inheritdoc/>
     public void Validate()
     {
+        _ = UiStyleValues.Dimension(ContentPaddingHorizontal, nameof(ContentPaddingHorizontal));
+        _ = UiStyleValues.Dimension(ContentPaddingVertical, nameof(ContentPaddingVertical));
         _ = UiStyleValues.Color(Background, nameof(Background));
         _ = UiStyleValues.Color(DisabledBackground, nameof(DisabledBackground));
         _ = UiStyleValues.Color(BorderColor, nameof(BorderColor));

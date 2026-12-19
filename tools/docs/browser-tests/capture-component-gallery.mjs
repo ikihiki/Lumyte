@@ -124,6 +124,23 @@ try {
         const gpu=await evaluate('window.__lumyteBrowserGpuAudit');
         verifySoftwareWebGpu(gpu);
         await writeFile(join(output,'gpu-'+theme+'.json'),JSON.stringify(gpu,null,2));
+        if(process.argv.includes('--audit')) {
+            await call('Emulation.setDeviceMetricsOverride',{width:1072,height:1000,deviceScaleFactor:1,mobile:false});
+            await evaluate(`(() => {
+                const order=['text-box','numeric-box','password-box','autocomplete','date-picker','time-picker','text-area'];
+                const cards=order.map(slug=>document.querySelector('.card[data-slug="'+slug+'"]'));
+                const grid=document.createElement('div');grid.className='grid';grid.style.gridTemplateColumns='repeat(3,320px)';
+                grid.append(...cards);document.querySelector('main').replaceChildren(grid);
+                document.querySelector('h1').textContent='LUMYTE / INPUT SPACING';
+                document.querySelector('header p').textContent='左右10・上下6の内側余白 / 一行は上下中央 / 複数行は上揃え';
+                document.querySelector('header .note').textContent='実C#部品の描画キャプチャ / '+window.componentGallery.theme;
+                document.querySelector('nav').hidden=true;
+            })()`);
+            const detailHeight=await evaluate('Math.ceil(document.documentElement.scrollHeight)');
+            const detail=await call('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:true,clip:{x:0,y:0,width:1072,height:detailHeight,scale:1}});
+            await writeFile(join(output,'input-components-'+theme+'.png'),Buffer.from(detail.data,'base64'));
+            await call('Emulation.setDeviceMetricsOverride',{width:2400,height:1100,deviceScaleFactor:1,mobile:false});
+        }
         assert.equal(errors.length,0,errors.join('\n'));
     }
     await writeFile(join(output,'evidence.json'),JSON.stringify(evidence,null,2));
