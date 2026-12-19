@@ -49,10 +49,8 @@ public sealed class ObservatoryDashboardTests
         Assert.Equal(0, example.Snapshot.Position.X);
         Assert.True(example.Record().Count > 0);
         Assert.Contains("Samples=1", example.Caption);
-        for (int i = 0; i < 30; i++)
-        {
-            example.Advance(Vector2.Zero, 0.05f);
-        }
+        example.Advance(Vector2.Zero, 1.5f);
+        Assert.Equal(1.5f, example.Snapshot.Position.X);
 
         Assert.True(example.Record().Count > 0);
         Assert.Contains("Samples=2", example.Caption);

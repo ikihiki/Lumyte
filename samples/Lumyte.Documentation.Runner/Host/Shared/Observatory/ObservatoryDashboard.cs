@@ -94,7 +94,7 @@ public sealed partial class ObservatoryDashboard : IDisposable
             {
                 OptionLabel = "Focus 3 min / full range",
                 SetOption = focus => dashboard.SetRange(focus ? dashboard._clock.Position - 90 : 0, focus ? dashboard._clock.Position + 90 : 900),
-            }).WithInput(dashboard.Input, captureNavigation: true).WithViewport(dashboard.Resize);
+            }).WithInput(dashboard.Input, captureNavigation: true).WithViewport(dashboard.Resize).WithMaximumTimeStep(5);
     }
 
     /// <inheritdoc/>
