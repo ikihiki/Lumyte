@@ -5,10 +5,12 @@
 
 ## PR の依存順
 
-1. `feat/observatory-data` → main：純粋な秒単位データ、イベント、明示的な仮想時計、取得範囲の集約、再現性テスト。
-2. `feat/observatory-sample` → `feat/observatory-data`：現在値、時系列、仮想ログ、ガイド・サンプル一覧への登録。
-3. `feat/observatory-interactions` → `feat/observatory-sample`：再生・一時停止・倍速・seek、共有時間範囲・カーソル、範囲変更とテスト。
-4. `feat/observatory-panels` → `feat/observatory-interactions`：HTTP 状態の積み上げ、インスタンス状態、サイトとブラウザー検証。
+1. `feat/observatory-data` → main：純粋な秒単位データ、イベント、明示的な仮想時計、取得範囲の集約、逐次追加と巻き戻し、再現性テスト。
+2. `feat/observatory-sample-v2` → `feat/observatory-data`：現在値、時系列、仮想ログ、ガイド・サンプル一覧への登録。
+3. `feat/observatory-interactions-v2` → `feat/observatory-sample-v2`：再生・一時停止・倍速・seek、共有時間範囲・カーソル、範囲変更とテスト。
+4. `feat/observatory-panels-v2` → `feat/observatory-interactions-v2`：HTTP 状態の積み上げ、インスタンス状態、サイトとブラウザー検証。
+
+5. `feat/observatory-responsive-v2` → `feat/observatory-panels-v2`：別画面の全幅表示、画面幅に応じた再配置、リサイズと入力の検証。
 
 上段から順にレビューする。各 PR の base は直前のブランチに固定し、全変更を main 向けの重複 PR にしない。
 この作業ではマージしない。下段を取り込む場合は次段の base・差分・CI を確認してから進める。
@@ -23,6 +25,8 @@ seed と秒から値を算出し、取得順序・一時停止・速度変更に
 ## データと検証の境界
 
 `ShopScenario` は UI・GPU・時計・ネットワークに依存しないサンプル専用データソース。
+`ShopReplayData` は到達した秒までの観測だけを追加し、同じ時刻では変更せず、巻き戻すと後続観測を削除する。
+表示・入力・状態パネル・レスポンシブ対応は後続PRでこの生成器を利用し、生成器自身には含めない。
 Query は p95 の区間内極値と先頭・末尾を原時刻で保持する。全メトリクスの極値保証ではない。
 現在のソース評価は範囲秒数に比例し、出力だけを指定件数以内に制限する。
 実サービスに接続するときは取得側の集約・キャンセル・キャッシュを別途実装する。

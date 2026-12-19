@@ -32,7 +32,6 @@ public sealed partial class DrawingExample2D(
 {
     private bool _disposed;
     private Task? _ready;
-    private float _maximumTimeStep = 0.05f;
 
     /// <summary>Gets the optional image used by this example.</summary>
     public PreviewTexture2D? Texture { get; } = texture;
@@ -70,7 +69,7 @@ public sealed partial class DrawingExample2D(
             throw new ArgumentOutOfRangeException(nameof(seconds));
         }
 
-        advance?.Invoke(direction, Math.Min(seconds, _maximumTimeStep));
+        advance?.Invoke(direction, Math.Min(seconds, 0.05f));
     }
 
     /// <summary>Dispatches logical input through the same entry point for a browser and scenario.</summary>

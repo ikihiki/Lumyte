@@ -132,10 +132,3 @@ retainedの折れ線は同じ倍率のpanで命令を再利用しますが、zoo
 [ChartNavigationの定義](../../../../src/UI/Lumyte.UI.Charts/ChartNavigation.cs) ／ [ChartNavigationAxesの定義](../../../../src/UI/Lumyte.UI.Charts/ChartNavigationAxes.cs) ／ [チャートAPIリファレンス](reference.md)
 
 大量データのpan／zoomには、[仮想データページと間引き](virtual-data.md)を組み合わせられます。
-
-## 操作範囲を制約する
-
-`ChartNavigation(constrainViewport: range => ...)` は、操作で生成された範囲を保存・通知する前に正規化します。
-コールバックは副作用を持たず、非nullの `ChartViewport` を返してください。
-宣言済みの範囲と同じ結果に戻る場合でも、操作元の内部範囲だけが境界を越えることを防ぎます。
-通常の `onViewportChanged` は正規化後に変更があった場合だけ呼ばれます。

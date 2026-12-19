@@ -1,5 +1,3 @@
-import { bindPreviewInput } from './input.js';
-import { createStopGate, shouldAdvance } from './stop-gate.js';
 // One controller per example, whether its DOM belongs to a standalone
 // document, a desktop iframe or an inline preview in the guide.
 export function mount(root, host, parameters, loadRuntime) {
@@ -9,8 +7,6 @@ export function mount(root, host, parameters, loadRuntime) {
     const canvas = root.querySelector('canvas');
     const status = root.querySelector('#status');
     const key = parameters.get('example');
-    const responsive = root === document && !window.frameElement && key === 'features/ui/charts/observatory.md#shop-observatory';
-    if (responsive) container.classList.add('responsive-dashboard');
     const motion = key?.startsWith('features/animation/');
     const surface = motion ? document.createElement('div') : canvas;
     if (motion) {
@@ -41,7 +37,7 @@ export function mount(root, host, parameters, loadRuntime) {
         // Inline previews use the same density cap as Playground.
         const scale = root.host ? Math.min(2, devicePixelRatio) : devicePixelRatio;
         const width = Math.max(1, Math.min(4096, Math.round(bounds.width * scale)));
-        return { width, height: responsive ? Math.max(1, Math.min(4096, Math.round(bounds.height * scale))) : Math.max(1, Math.round(width * 180 / 320)) };
+        return { width, height: Math.max(1, Math.round(width * 180 / 320)) };
     }
     let present;
     async function start() {
@@ -74,13 +70,13 @@ export function mount(root, host, parameters, loadRuntime) {
     let tick, previous;
     function schedule() {
         const state = host.documentationState;
-        if (failed || stopped || !state?.Timed || document.hidden || !shouldAdvance(state, keys.size)) {
+        if (failed || stopped || !state?.Timed || document.hidden || (!state.Playing && !keys.size)) {
             previous = undefined;
             return;
         }
         if (tick !== undefined) return;
         tick = requestAnimationFrame(async now => {
-            if (!document.hidden && shouldAdvance(host.documentationState, keys.size)) {
+            if (!document.hidden && (keys.size || host.documentationState.Playing)) {
                 const dx = Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'));
                 const dy = Number(keys.has('ArrowDown')) - Number(keys.has('ArrowUp'));
                 const seconds = previous === undefined ? 0 : (now - previous) / 1000;
@@ -170,24 +166,11 @@ export function mount(root, host, parameters, loadRuntime) {
     function input(action, x = 0, y = 0) {
         queue = queue.then(async () => {
             if (stopped || failed) return;
-            if (action === 'advance' && !shouldAdvance(host.documentationState, keys.size)) return;
             if (!session) await start();
             const { width, height } = dimensions();
-            if (action === 'frame' && lastWidth === width && lastHeight === height) return;
-            let resized;
-            if (responsive && (lastWidth !== width || lastHeight !== height)) {
-                const bounds = surface.getBoundingClientRect();
-                resized = await session.interact(JSON.stringify({kind:'viewport',width:Math.min(4096,bounds.width),height:Math.min(4096,bounds.height)}),width,height);
-            }
+            if (action === 'frame' && lastWidth === width) return;
             lastWidth = width;
-            lastHeight = height;
-            const state = JSON.parse(action === 'frame' && resized ? resized : await (action === 'raw'
-                ? session.interact(JSON.stringify(x), width, height)
-                : session.input(action, x, y, width, height)));
-            rawValues.navigation = state.CaptureNavigation ? 'true' : null;
-            rawValues['navigation.panAxes'] = rawValues['navigation.zoomAxes'] = 'Both';
-            raw.update({_acceptsInput: state.AcceptsInput ? 'true' : 'false'});
-            if (!state.AcceptsInput) { surface.tabIndex = 0; surface.style.touchAction = legacyTouchAction; }
+            const state = JSON.parse(await session.input(action, x, y, width, height));
             if (present) present(state.Shapes);
             host.documentationState = state;
             if (state.Duration > 0) {
@@ -203,27 +186,21 @@ export function mount(root, host, parameters, loadRuntime) {
         }).catch(fail);
         return queue;
     }
-    const legacyTouchAction = surface.style.touchAction;
-    const rawValues = {};
-    const raw = bindPreviewInput(surface, rawValues, value => input('raw', value), () => {});
-    const stop = createStopGate({
-        pending: () => queue,
-        seal: () => {
-            stopped = true;
-            raw.dispose();
+    async function stop() {
+        await queue;
+        if (!stopped) {
             lifetime.abort();
             resizeObserver.disconnect();
             window.removeEventListener('resize', resize);
             resolution.removeEventListener('change', resolutionChanged);
+            stopped = true;
             release();
             cancelAnimationFrame(tick);
-        },
-        dispose: async () => {
             await session?.stop();
             status.dataset.result = 'stopped';
             status.textContent = '停止しました。描画資源を解放しました。';
-        },
-    });
+        }
+    }
     host.stopDocumentationExample = stop;
     host.resetDocumentationExample = () => { release(); return input('reset'); };
     let point, scheduled = false;
@@ -232,7 +209,6 @@ export function mount(root, host, parameters, loadRuntime) {
         return [(event.clientX - bounds.left) * 320 / bounds.width, (event.clientY - bounds.top) * 180 / bounds.height];
     }
     surface.addEventListener('pointermove', event => {
-        if (host.documentationState?.AcceptsInput) return;
         point = position(event);
         if (!scheduled) {
             scheduled = true;
@@ -240,7 +216,6 @@ export function mount(root, host, parameters, loadRuntime) {
         }
     });
     surface.addEventListener('click', event => {
-        if (host.documentationState?.AcceptsInput) return;
         // A tap may not be preceded by a pointermove, or its frame may still be queued.
         if (event.detail) {
             const [x, y] = position(event);
@@ -252,7 +227,6 @@ export function mount(root, host, parameters, loadRuntime) {
         input('click');
     });
     surface.addEventListener('keydown', event => {
-        if (host.documentationState?.AcceptsInput) return;
         if (host.documentationState?.Timed && !transport && event.key.startsWith('Arrow')) {
             event.preventDefault();
             keys.add(event.key);
@@ -263,12 +237,11 @@ export function mount(root, host, parameters, loadRuntime) {
         }
     });
     // The first ResizeObserver notification normally repeats the initial frame.
-    let lastWidth, lastHeight;
+    let lastWidth;
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(surface);
     function resize() {
-        const size = dimensions();
-        if (size.width !== lastWidth || size.height !== lastHeight) input('frame');
+        if (dimensions().width !== lastWidth) input('frame');
     }
     window.addEventListener('resize', resize);
     let resolution = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
@@ -289,8 +262,5 @@ export function mount(root, host, parameters, loadRuntime) {
         stop().then(() => parent.postMessage({ type: 'lumyte-docs-stopped', request: event.data.request }, location.origin)).catch(fail);
     }, { signal });
     window.addEventListener('pagehide', event => { if (!event.persisted) stop().catch(() => {}); }, { signal });
-    // Establish the standalone viewport before the first expensive GPU frame.
-    // Appending transport after drawing otherwise immediately resizes the canvas.
-    if (responsive) transport = createTransport('Focus 3 min / full range');
     host.documentationReady = input('frame');
 }

@@ -29,21 +29,6 @@ public sealed record ChartNavigation
         ZoomSensitivity = zoomSensitivity;
     }
 
-    /// <summary>Initializes a new instance of the <see cref="ChartNavigation"/> class with a range constraint.</summary>
-    /// <param name="constrainViewport">Pure constraint applied before a gesture range is stored or published.</param>
-    /// <param name="panAxes">Axes moved by dragging.</param>
-    /// <param name="zoomAxes">Axes changed by wheel input or pinch.</param>
-    /// <param name="zoomSensitivity">Positive finite exponential scale.</param>
-    public ChartNavigation(Func<ChartViewport, ChartViewport> constrainViewport, ChartNavigationAxes panAxes = ChartNavigationAxes.Both, ChartNavigationAxes zoomAxes = ChartNavigationAxes.Both, double zoomSensitivity = 0.0025)
-        : this(panAxes, zoomAxes, zoomSensitivity)
-    {
-        ArgumentNullException.ThrowIfNull(constrainViewport);
-        ConstrainViewport = constrainViewport;
-    }
-
-    /// <summary>Gets the optional constraint; it must return a non-null validated range without side effects.</summary>
-    public Func<ChartViewport, ChartViewport>? ConstrainViewport { get; }
-
     /// <summary>Gets the independently enabled drag axes.</summary>
     public ChartNavigationAxes PanAxes { get; }
 

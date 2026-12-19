@@ -160,11 +160,6 @@ internal sealed partial class ChartNavigator
         }
 
         var next = new ChartViewport(minimumX, maximumX, minimumY, maximumY);
-        if (_options?.ConstrainViewport is { } constrain)
-        {
-            next = constrain(next) ?? throw new InvalidOperationException("A viewport constraint returned null.");
-        }
-
         if (next == Viewport)
         {
             return false;

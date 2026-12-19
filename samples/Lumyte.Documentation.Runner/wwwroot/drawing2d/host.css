@@ -28,12 +28,3 @@ canvas:focus-visible, .motion-surface svg:focus-visible { outline: 3px solid #08
   .timeline { flex-wrap: wrap; justify-content: center; }
   .timeline input { order: -1; flex-basis: 100%; }
 }
-
-/* Standalone monitoring samples use available space; embedded samples stay 320x180. */
-.responsive-dashboard body { height: 100dvh; padding: 8px; gap: 6px; grid-template-rows: minmax(540px, 1fr); }
-.responsive-dashboard canvas { width: 100%; height: 100%; min-height: 540px; aspect-ratio: auto; }
-.responsive-dashboard .timeline { width: 100%; flex-wrap: wrap; }
-@media (max-width: 600px) {
-  .responsive-dashboard body { grid-template-rows: minmax(850px, 1fr); }
-  .responsive-dashboard canvas { min-height: 850px; }
-}

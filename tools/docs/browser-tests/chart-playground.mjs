@@ -6,7 +6,7 @@ import { join } from 'node:path';
 export async function verifyChartPlaygrounds({call, evaluate, wait, origin, output}) {
     for (const slug of ['line-chart','scatter-chart']) {
         await call('Page.navigate', {url:origin + '/guides/ui/components/' + slug + '/'});
-        await wait(`location.pathname === '/guides/ui/components/${slug}/' && document.readyState === 'complete' && document.querySelector('.playground > button, .pg-stage')`, slug + ' playground');
+        await wait("document.querySelector('.playground > button, .pg-stage')", slug + ' playground');
         await evaluate("document.querySelector('.playground > button')?.click()");
         await wait("document.querySelector('.pg-editor [name=navigation]')", slug + ' optional settings');
         assert.equal(await evaluate("document.querySelector('.pg-editor [name=navigation]').checked"), false);

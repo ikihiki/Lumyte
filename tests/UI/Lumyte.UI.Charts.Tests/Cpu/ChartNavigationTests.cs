@@ -277,26 +277,6 @@ public sealed class ChartNavigationTests
         Assert.NotEqual(50, controller.Offset);
     }
 
-    /// <summary>A constraint runs before storage, including when it returns the unchanged declaration.</summary>
-    /// <param name="scatter">Whether to exercise a scatter chart.</param>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ConstraintKeepsOwnedRangeAtUnchangedDeclaration(bool scatter)
-    {
-        int notifications = 0;
-        var navigation = new ChartNavigation(_ => _bounds, panAxes: ChartNavigationAxes.X, zoomAxes: ChartNavigationAxes.X);
-        using UiSurface surface = Create(scatter, navigation, _ => notifications++);
-        surface.Dispatch(new UiWheelInput(new(100, 50), new(0, 120)));
-        Assert.Equal(_bounds, Range(surface));
-        surface.Dispatch(new UiPointerInput(9, UiPointerPhase.Down, new(100, 50)));
-        surface.Dispatch(new UiPointerInput(9, UiPointerPhase.Move, new(160, 50)));
-        surface.Dispatch(new UiPointerInput(9, UiPointerPhase.Up, new(160, 50)));
-        surface.UpdateLayout();
-        Assert.Equal(_bounds, Range(surface));
-        Assert.Equal(0, notifications);
-    }
-
     private static IEnumerable<UiElement> Nodes(UiElement node)
     {
         yield return node;
