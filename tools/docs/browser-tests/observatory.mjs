@@ -10,6 +10,17 @@ export async function verifyObservatory({ origin, call, evaluate, wait, ready, c
     const frame = "document.querySelector('iframe')";
     const doc = frame + '.contentDocument';
     const current = frame + '.contentWindow.documentationState';
+    assert.equal((await state(0)).Playing, true, 'streaming starts automatically');
+    await seek(0);
+    assert.match((await state(0)).Caption, /Samples=1(?: |$)/u);
+    await evaluate(doc + ".querySelector('.timeline button:nth-child(2)').click()");
+    await wait(`${current}.Position >= 1 && /Samples=[2-9]/.test(${current}.Caption)`, 'streaming appends while playing');
+    await seek(10);
+    assert.match((await state(0)).Caption, /Samples=11(?: |$)/u);
+    await seek(0);
+    assert.match((await state(0)).Caption, /Samples=1(?: |$)/u);
+    await evaluate(doc + ".querySelector('.timeline input').value = '480'; " + doc + ".querySelector('.timeline input').dispatchEvent(new Event('input'))");
+    await wait(`${current}.Position === 480 && !${current}.Playing`, 'pause streaming for incident inspection');
     const initial = await state(0);
     assert.equal(initial.X, 480);
     assert.equal(initial.Y, 900);
@@ -44,7 +55,7 @@ export async function verifyObservatory({ origin, call, evaluate, wait, ready, c
     await wait(`${current}.Playing && ${current}.Position < 10`, 'observatory explicit restart from end');
     await evaluate(run + '.click()');
     await ready(0);
-    await wait(`${current}.X === 480 && ${current}.Y === 900 && !${current}.Playing`, 'observatory independent reset');
+    await wait(`${current}.Position < 5 && ${current}.Y === 900 && ${current}.Playing`, 'observatory independent reset');
     await evaluate("document.querySelector('#example-shop-observatory .example-stop').click()");
     await wait("!document.querySelector('#example-shop-observatory iframe')", 'observatory stop disposes session');
     console.log('PASS: observatory Wasm pixels, seek, speed, playback, common range, cursor, reset and stop');

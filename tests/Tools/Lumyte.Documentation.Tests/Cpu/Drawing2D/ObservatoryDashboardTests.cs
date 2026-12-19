@@ -29,12 +29,48 @@ public sealed class ObservatoryDashboardTests
         Assert.Throws<ArgumentOutOfRangeException>(() => example.SetViewport(new(float.NaN, 720)));
     }
 
+    /// <summary>Streaming emits only the reached prefix and removes future samples on rewind.</summary>
+    [Fact]
+    public void StreamingDataGrowsPausesAndRewinds()
+    {
+        var data = new ShopReplayData();
+        data.Update(0);
+        Assert.Single(data.Samples);
+        data.Update(10.9);
+        Assert.Equal(11, data.Samples.Count);
+        Assert.Equal(10, data.Samples[^1].Second);
+        data.Update(2);
+        Assert.Equal(3, data.Samples.Count);
+        data.Update(900);
+        Assert.Equal(901, data.Samples.Count);
+        Assert.Throws<ArgumentOutOfRangeException>(() => data.Update(double.NaN));
+        using DrawingExample2D example = ObservatoryDashboard.Create(streaming: true);
+        Assert.True(example.IsPlaying);
+        Assert.Equal(0, example.Snapshot.Position.X);
+        Assert.True(example.Record().Count > 0);
+        Assert.Contains("Samples=1", example.Caption);
+        for (int i = 0; i < 30; i++)
+        {
+            example.Advance(Vector2.Zero, 0.05f);
+        }
+
+        Assert.True(example.Record().Count > 0);
+        Assert.Contains("Samples=2", example.Caption);
+        example.Click();
+        float paused = example.Snapshot.Position.X;
+        example.Advance(Vector2.Zero, 0.05f);
+        Assert.Equal(paused, example.Snapshot.Position.X);
+        example.Timeline!.Seek(0);
+        Assert.True(example.Record().Count > 0);
+        Assert.Contains("Samples=1", example.Caption);
+    }
+
     /// <summary>Each catalog factory owns independent state and can be stopped repeatedly.</summary>
     [Fact]
     public void CatalogRecordsIndependentDashboardAndDisposes()
     {
         using DrawingExample2D first = DrawingExampleCatalog.Create("features/ui/charts/observatory.md#shop-observatory");
-        using DrawingExample2D second = ObservatoryDashboard.Create();
+        using DrawingExample2D second = ObservatoryDashboard.Create(streaming: true);
         Assert.InRange(first.Record().Count, 1, 10_000);
         Assert.Equal(first.Snapshot, second.Snapshot);
         Assert.Contains("DEMO", first.Caption);

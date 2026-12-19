@@ -17,6 +17,7 @@ public sealed class ObservatoryPanels : Widget
     private readonly double _maximum;
     private readonly float _width;
     private readonly bool _narrow;
+    private readonly double _availableThrough;
 
     /// <summary>Initializes a new instance of the <see cref="ObservatoryPanels"/> class.</summary>
     /// <param name="source">Independent synthetic source.</param>
@@ -26,7 +27,8 @@ public sealed class ObservatoryPanels : Widget
     /// <param name="cursor">Reads the shared cursor second.</param>
     /// <param name="width">Available logical width.</param>
     /// <param name="narrow">Stacks the two panels vertically.</param>
-    public ObservatoryPanels(ShopScenario source, ITextLayoutProvider font, double minimum, double maximum, Func<double> cursor, float width = 624, bool narrow = false)
+    /// <param name="availableThrough">Latest observed scenario second; future cells remain empty.</param>
+    public ObservatoryPanels(ShopScenario source, ITextLayoutProvider font, double minimum, double maximum, Func<double> cursor, float width = 624, bool narrow = false, double availableThrough = ShopScenario.Duration)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(font);
@@ -36,6 +38,12 @@ public sealed class ObservatoryPanels : Widget
             throw new ArgumentOutOfRangeException(nameof(maximum));
         }
 
+        if (!double.IsFinite(availableThrough) || availableThrough < 0 || availableThrough > ShopScenario.Duration)
+        {
+            throw new ArgumentOutOfRangeException(nameof(availableThrough));
+        }
+
+        _availableThrough = availableThrough;
         _cursor = cursor;
         _source = source;
         _font = font;
@@ -76,12 +84,13 @@ public sealed class ObservatoryPanels : Widget
             canvas.DrawText(Widget._font.CreateLayout("HTTP % | 2xx / 4xx / 5xx", bandWidth), new(6, 2));
             canvas.DrawText(Widget._font.CreateLayout("Instances 1-8 | healthy / slow / down / off", bandWidth), new(secondX + 6, secondY + 2));
             const int Columns = 120;
-            ShopSample[] points = Enumerable.Range(0, Columns).Select(column => Widget._source.Sample((int)Math.Round(
+            int visibleColumns = (int)Math.Clamp(Math.Floor(Columns * (Widget._availableThrough - Widget._minimum) / (Widget._maximum - Widget._minimum)), 0, Columns);
+            ShopSample[] points = Enumerable.Range(0, visibleColumns).Select(column => Widget._source.Sample((int)Math.Round(
                 Widget._minimum + ((Widget._maximum - Widget._minimum) * (column + 0.5) / Columns)))).ToArray();
-            for (int band = 0; band < 3; band++)
+            for (int band = 0; band < 3 && points.Length > 0; band++)
             {
                 var path = new PathBuilder2D();
-                for (int column = 0; column < Columns; column++)
+                for (int column = 0; column < points.Length; column++)
                 {
                     float lower = Boundary(points[column], band);
                     var left = new Vector2(6 + (column * bandWidth / Columns), 70 - (lower * 46));
@@ -97,7 +106,7 @@ public sealed class ObservatoryPanels : Widget
                     path.LineTo(new(6 + ((column + 1) * bandWidth / Columns), left.Y));
                 }
 
-                for (int column = Columns - 1; column >= 0; column--)
+                for (int column = points.Length - 1; column >= 0; column--)
                 {
                     float upper = Boundary(points[column], band + 1);
                     float y = 70 - (upper * 46);
@@ -112,11 +121,11 @@ public sealed class ObservatoryPanels : Widget
             for (int row = 0; row < 8; row++)
             {
                 int first = 0;
-                while (first < Columns)
+                while (first < points.Length)
                 {
                     SRgba<float> color = State(points[first], row);
                     int last = first + 1;
-                    while (last < Columns && State(points[last], row) == color)
+                    while (last < points.Length && State(points[last], row) == color)
                     {
                         last++;
                     }
@@ -127,7 +136,7 @@ public sealed class ObservatoryPanels : Widget
             }
 
             double cursor = Widget._cursor();
-            if (cursor >= Widget._minimum && cursor <= Widget._maximum)
+            if (cursor >= Widget._minimum && cursor <= Widget._maximum && cursor <= Widget._availableThrough)
             {
                 float position = (float)((cursor - Widget._minimum) / (Widget._maximum - Widget._minimum));
                 canvas.DrawLine(new(6 + (position * bandWidth), 24), new(6 + (position * bandWidth), 70), _warning, new StrokeStyle2D { Width = 1 });

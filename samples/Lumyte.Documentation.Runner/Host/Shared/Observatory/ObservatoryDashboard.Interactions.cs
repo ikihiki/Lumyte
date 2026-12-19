@@ -65,7 +65,7 @@ public sealed partial class ObservatoryDashboard
             canvas.DrawLine(new(plot.X, plot.Y + plot.Height), new(plot.X + plot.Width, plot.Y + plot.Height), _cyan, new StrokeStyle2D { Width = 1 });
             foreach (ShopEvent marker in _source.Events)
             {
-                if (marker.Second >= _minimum && marker.Second <= _maximum)
+                if (marker.Second >= _minimum && marker.Second <= _maximum && (!_streaming || marker.Second <= _clock.Position))
                 {
                     float markerX = plot.X + ((float)((marker.Second - _minimum) / (_maximum - _minimum)) * plot.Width);
                     canvas.DrawLine(new(markerX, plot.Y), new(markerX, plot.Y + plot.Height), _coral, new StrokeStyle2D { Width = 0.5f });
@@ -118,7 +118,7 @@ public sealed partial class ObservatoryDashboard
         {
             if (point.X >= plot.X && point.X <= plot.X + plot.Width && point.Y >= plot.Y && point.Y <= plot.Y + plot.Height && plot.Width > 0)
             {
-                _cursor = Math.Round(_minimum + (((point.X - plot.X) / plot.Width) * (_maximum - _minimum)));
+                _cursor = Math.Min(_streaming ? Math.Floor(_clock.Position) : ShopScenario.Duration, Math.Round(_minimum + (((point.X - plot.X) / plot.Width) * (_maximum - _minimum))));
                 _revision++;
                 return;
             }
@@ -145,6 +145,6 @@ public sealed partial class ObservatoryDashboard
     private string Describe()
     {
         ShopSample selected = _source.Sample((int)Math.Clamp(_cursor, 0, ShopScenario.Duration));
-        return string.Create(CultureInfo.InvariantCulture, $"DEMO DATA | Replay={_clock.Position:F2}s | Range={_minimum:F0}..{_maximum:F0}s | Cursor={selected.Second}s | req/s={selected.Requests:F0} | p95={selected.P95:F0}ms") + (_responsive ? string.Create(CultureInfo.InvariantCulture, $" | Viewport={_width:F0}x{_height:F0} | Columns={(_width < 600 ? 1 : 2)}") : string.Empty);
+        return string.Create(CultureInfo.InvariantCulture, $"DEMO DATA | Replay={_clock.Position:F2}s | Range={_minimum:F0}..{_maximum:F0}s | Cursor={selected.Second}s | req/s={selected.Requests:F0} | p95={selected.P95:F0}ms | Samples={_data.Samples.Count}") + (_responsive ? string.Create(CultureInfo.InvariantCulture, $" | Viewport={_width:F0}x{_height:F0} | Columns={(_width < 600 ? 1 : 2)}") : string.Empty);
     }
 }

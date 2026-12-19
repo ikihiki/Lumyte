@@ -23,7 +23,10 @@ public sealed partial class ObservatoryDashboard : IDisposable
     private readonly ITextLayoutProvider _chartFont;
     private readonly UiSurface _surface;
     private readonly ReplayClock _clock = new();
-    private readonly ChartSeries[] _series;
+    private readonly bool _streaming;
+    private readonly ShopReplayData _data = new();
+    private ChartSeries[] _series = [];
+    private int _seriesCount = -1;
     private double _minimum;
     private double _maximum = ShopScenario.Duration;
     private double _cursor = 480;
@@ -36,16 +39,22 @@ public sealed partial class ObservatoryDashboard : IDisposable
     private bool _responsive;
 
     /// <summary>Initializes a new instance of the <see cref="ObservatoryDashboard"/> class.</summary>
-    public ObservatoryDashboard()
+    /// <param name="streaming">Starts at zero and reveals observations as time advances.</param>
+    public ObservatoryDashboard(bool streaming = false)
     {
         try
         {
             _font = UiPreview.CreateLabelFont(_engine);
             _chartFont = new ChartLabels(_font);
-            ShopSample[] points = Enumerable.Range(0, ShopScenario.Duration + 1).Select(_source.Sample).ToArray();
-            ChartSeries Series(string key, Func<ShopSample, double> value, SRgba<float> color) =>
-                new(key, key, points.Select(point => new ChartPoint(point.Second, value(point))), color, virtualize: true);
-            _series = [Series("req/s", point => point.Requests, _cyan), Series("p50", point => point.P50, _cyan), Series("p95", point => point.P95, _amber), Series("p99", point => point.P99, _coral)];
+            _streaming = streaming;
+            if (streaming)
+            {
+                _clock.Seek(0);
+                _clock.Toggle();
+                _lastSecond = 0;
+                _cursor = 0;
+            }
+
             _surface = new UiSurface(Build());
             _surface.SetViewport(new(640, 360));
             _surface.UpdateLayout();
@@ -59,9 +68,10 @@ public sealed partial class ObservatoryDashboard : IDisposable
 
     /// <summary>Creates an isolated drawing example owned by the documentation host.</summary>
     /// <returns>A disposable executable example.</returns>
-    public static DrawingExample2D Create()
+    /// <param name="streaming">Generates data progressively and starts automatic playback from zero.</param>
+    public static DrawingExample2D Create(bool streaming = false)
     {
-        var dashboard = new ObservatoryDashboard();
+        var dashboard = new ObservatoryDashboard(streaming);
         return new DrawingExample2D(
             record: dashboard.Record,
             snapshot: () => new(new((float)dashboard._clock.Position, (float)(dashboard._maximum - dashboard._minimum)), _cyan, dashboard._revision),
@@ -108,6 +118,15 @@ public sealed partial class ObservatoryDashboard : IDisposable
 
     private Widget Build()
     {
+        _data.Update(_streaming ? Math.Floor(_clock.Position) : ShopScenario.Duration);
+        if (_seriesCount != _data.Samples.Count)
+        {
+            ChartSeries Series(string key, Func<ShopSample, double> value, SRgba<float> color) =>
+                new(key, key, _data.Samples.Select(point => new ChartPoint(point.Second, value(point))), color, virtualize: true);
+            _series = [Series("req/s", point => point.Requests, _cyan), Series("p50", point => point.P50, _cyan), Series("p95", point => point.P95, _amber), Series("p99", point => point.P99, _coral)];
+            _seriesCount = _data.Samples.Count;
+        }
+
         ShopSample current = _source.Sample((int)_clock.Position);
         bool narrow = _width < 600;
         float contentWidth = _width - 16;
@@ -146,6 +165,7 @@ public sealed partial class ObservatoryDashboard : IDisposable
             .OrderByDescending(item => item.Second).ThenBy(item => item.Service, StringComparer.Ordinal).ToArray();
         Widget list = Lumyte.UI.Collections.Compose.ListBox<ShopEvent>(
             items: events,
+            key: _streaming ? "stream-log-" + current.Second.ToString(CultureInfo.InvariantCulture) : null,
             keySelector: item => item.Second.ToString(CultureInfo.InvariantCulture) + item.Service,
             itemTemplate: item => narrow
                 ? Stack(spacing: 2)[Text(value: $"{Time(item.Second)}  {item.Severity}  {item.Service}"), Text(value: item.Message)]
@@ -159,7 +179,7 @@ public sealed partial class ObservatoryDashboard : IDisposable
             Text(value: "Lumyte Observatory | Shop operations | DEMO"),
             stats,
             charts,
-            new ObservatoryPanels(_source, _font, _minimum, _maximum, () => _cursor, contentWidth, narrow),
+            new ObservatoryPanels(_source, _font, _minimum, _maximum, () => _cursor, contentWidth, narrow, _streaming ? Math.Floor(_clock.Position) : ShopScenario.Duration),
             Card(contentWidth, narrow ? 106 : 76, log)];
         Widget root = Panel(width: _width, height: _height)[
             Rectangle(fill: new SRgba<float>(0.025f, 0.055f, 0.09f, 1)), content];

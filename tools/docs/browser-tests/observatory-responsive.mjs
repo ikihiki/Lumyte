@@ -14,6 +14,11 @@ export async function verifyObservatoryResponsive({origin, call, evaluate, wait,
         throw error;
     }
 
+    async function pause() {
+        await evaluate("(() => {const s=document.querySelector('.timeline input');s.value='10';s.dispatchEvent(new Event('input'));})()");
+        await wait("documentationState.Position === 10 && !documentationState.Playing", 'pause streaming while checking layout');
+    }
+    await pause();
     async function check(width, height, columns, name) {
         await call('Emulation.setDeviceMetricsOverride', {width,height,deviceScaleFactor:1,mobile:false});
         try {
@@ -36,7 +41,8 @@ export async function verifyObservatoryResponsive({origin, call, evaluate, wait,
     await check(1280,1100,2,'observatory-height-only');
     await check(390,844,1,'observatory-portrait');
     await evaluate("globalThis.resetDocumentationExample()");
-    await wait("documentationState.Position === 480 && documentationState.Caption.includes('Columns=1')", 'responsive reset keeps narrow layout');
+    await wait("documentationState.Position < 5 && documentationState.Playing && documentationState.Caption.includes('Columns=1')", 'responsive reset keeps narrow layout');
+    await pause();
     await check(900,700,2,'observatory-landscape');
     await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
     console.log('PASS: standalone Observatory fills viewport, height-only resize, portrait reflow and reset');

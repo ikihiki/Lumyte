@@ -18,6 +18,11 @@ export async function verifyObservatoryInput({ origin, call, evaluate, wait, rea
         await call('Input.dispatchMouseEvent', {type:'mouseWheel',...await point(x,y),deltaX:0,deltaY:delta});
         await wait(`${current}.Frames > ${frames}`, 'observatory raw wheel bridge');
     }
+    async function incident() {
+        await evaluate("(() => { const d = document.querySelector('iframe').contentDocument; const s = d.querySelector('.timeline input'); s.value='480'; s.dispatchEvent(new Event('input')); })()");
+        await wait(`${current}.Position === 480 && !${current}.Playing`, 'pause streaming for raw input');
+    }
+    await incident();
     const initialRevision = (await state(0)).Revision;
     await move(0,100,65);
     await wait(`${current}.Revision > ${initialRevision}`, 'observatory raw pointer settled');
@@ -41,6 +46,7 @@ export async function verifyObservatoryInput({ origin, call, evaluate, wait, rea
     await evaluate(run + '.click()');
     await ready(0);
     await wait(`${current}.Y === 900`, 'restore full log range');
+    await incident();
     const log = await capture(0,'observatory-log-before-scroll');
     const pageY = await evaluate('scrollY');
     await wheel(140,165,240);
