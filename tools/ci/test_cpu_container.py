@@ -149,7 +149,8 @@ class CpuContainerTests(unittest.TestCase):
         self.assertIn('resolve-ci-images', [needs] if isinstance(needs, str) else needs)
         for job, operation in [(producer, 'create'), (consumer, 'extract')]:
             commands = '\n'.join(step.get('run', '') for step in job['steps'])
-            self.assertIn('prebuilt.py ' + operation, commands)
+            self.assertIn('python3 tools/ci/prebuilt.py ' + operation, commands)
+            self.assertNotIn('python tools/ci/prebuilt.py', commands)
             self.assertIn('--nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"', commands)
 
     def test_image_jobs_use_one_container_and_no_nested_docker(self):
