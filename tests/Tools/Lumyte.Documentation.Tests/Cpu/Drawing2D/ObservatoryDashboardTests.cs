@@ -1,0 +1,43 @@
+using System.Numerics;
+using Lumyte.Documentation.Examples;
+using Lumyte.Documentation.Examples.Observatory;
+using Xunit;
+
+namespace Lumyte.Documentation.Tests.Drawing2D;
+
+/// <summary>Checks the real documentation catalog and sample resource ownership.</summary>
+public sealed class ObservatoryDashboardTests
+{
+    /// <summary>The dashboard consumes reached observations and pauses or rewinds without exposing future points.</summary>
+    [Fact]
+    public void StreamingDisplayConsumesOnlyReachedObservations()
+    {
+        using DrawingExample2D example = ObservatoryDashboard.Create(streaming: true);
+        Assert.True(example.IsPlaying);
+        Assert.Equal(0, example.Snapshot.Position.X);
+        Assert.True(example.Record().Count > 0);
+        Assert.Contains("Samples=1", example.Caption);
+        example.Advance(Vector2.Zero, 1.5f);
+        Assert.Equal(1.5f, example.Snapshot.Position.X);
+        Assert.True(example.Record().Count > 0);
+        Assert.Contains("Samples=2", example.Caption);
+        example.Click();
+        example.Advance(Vector2.Zero, 1);
+        Assert.Equal(1.5f, example.Snapshot.Position.X);
+    }
+
+    /// <summary>Each catalog factory owns independent state and can be stopped repeatedly.</summary>
+    [Fact]
+    public void CatalogRecordsIndependentDashboardAndDisposes()
+    {
+        using DrawingExample2D first = DrawingExampleCatalog.Create("features/ui/charts/observatory.md#shop-observatory");
+        using DrawingExample2D second = ObservatoryDashboard.Create(streaming: true);
+        Assert.InRange(first.Record().Count, 1, 10_000);
+        Assert.Equal(first.Snapshot, second.Snapshot);
+        Assert.Contains("DEMO", first.Caption);
+        first.Dispose();
+        first.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => first.Record());
+        Assert.True(second.Record().Count > 0);
+    }
+}

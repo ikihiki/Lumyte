@@ -253,6 +253,10 @@ dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/get
 - [大量の折れ線データ](features/ui/charts/virtual-data.md#example-virtual-line)：10万点から可視範囲を抽出し、共通の仮想ページキャッシュと間引きを使って描画します。
 - [多数のチャートの仮想スクロール](features/ui/charts/virtual-data.md#example-virtual-chart-list)：1,000行の仮想ListBox内で、行とチャートデータの二段階の仮想化を組み合わせます。
 
+## 監視ダッシュボード
+
+- [Lumyte Observatory](features/ui/charts/observatory.md#example-shop-observatory)：架空のショップの時系列・現在値・仮想イベントログを組み合わせます。
+
 ## 操作列と常設メッセージ
 
 - [Toolbar／StatusBar](features/ui/recipes/toolbar-status.md#example-toolbar-status)：操作と件数の更新を試す。
