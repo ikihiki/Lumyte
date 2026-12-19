@@ -1,4 +1,4 @@
-<Project>
+<Project DefaultTargets="Build">
   <PropertyGroup>
     <TestCategory>Integration</TestCategory>
   </PropertyGroup>

@@ -2,6 +2,7 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
+using Lumyte.Tests;
 using Lumyte.UI.Media;
 using Lumyte.Virtualization;
 using Xunit;
@@ -141,7 +142,7 @@ public sealed class ChartDataViewportTests
         scene.Update();
         using (DrawingSnapshot2D snapshot = scene.Scene.CaptureSnapshot())
         {
-            int commands = ((IDrawingSceneSource2D)snapshot).Entries.Sum(entry => entry.Content.Count);
+            int commands = snapshot.ObservedEntries().Sum(entry => entry.Content.Count);
             Assert.InRange(commands, 1, 2000);
         }
 
@@ -156,7 +157,7 @@ public sealed class ChartDataViewportTests
         surface.Rebuild(LineChart(viewport: range, series: Array.Empty<ChartSeries>()));
         scene.Update();
         using DrawingSnapshot2D cleared = scene.Scene.CaptureSnapshot();
-        Assert.Equal(0, ((IDrawingSceneSource2D)cleared).Entries.Sum(entry => entry.Content.Count));
+        Assert.Equal(0, cleared.ObservedEntries().Sum(entry => entry.Content.Count));
     }
 
     /// <summary>Inspection retains the original point index rather than a reduced drawing-series index.</summary>

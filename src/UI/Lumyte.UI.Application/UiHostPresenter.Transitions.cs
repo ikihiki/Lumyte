@@ -1,6 +1,5 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
-using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.UI.Application;
 
@@ -103,7 +102,7 @@ internal sealed partial class UiHostPresenter
         }
         catch
         {
-            if (frame.CompositionState == GraphicsSubmissionState.NotSubmitted)
+            if (frame.CompositionState == UiSubmissionState.NotSubmitted)
             {
                 frame.Dispose();
                 _frames.Remove(frame);

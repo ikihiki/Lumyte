@@ -1,7 +1,6 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.DependencyInjection;
-using Lumyte.Graphics.Pipelines;
 using Lumyte.Mathematics.Colors;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -668,10 +667,10 @@ internal sealed partial class UiHostPresenter : IDisposable
 
         internal bool RetainedRecorded { get; set; }
 
-        internal GraphicsSubmissionState PreviewState { get; private set; }
+        internal UiSubmissionState PreviewState { get; private set; }
 
-        internal GraphicsSubmissionState CompositionState => Submission is not null ? GraphicsSubmissionState.Accepted
-            : _compositionAttempted ? GraphicsSubmissionState.Unknown : GraphicsSubmissionState.NotSubmitted;
+        internal UiSubmissionState CompositionState => Submission is not null ? UiSubmissionState.Accepted
+            : _compositionAttempted ? UiSubmissionState.Unknown : UiSubmissionState.NotSubmitted;
 
         internal UiIntermediateTexturePool.Entry? Intermediate { get; set; }
 
@@ -680,7 +679,7 @@ internal sealed partial class UiHostPresenter : IDisposable
             using UiApplicationProfiling.Scope? profile = UiApplicationProfiling.Begin(16, ProfileKey);
             try
             {
-                bool uncertain = PreviewState == GraphicsSubmissionState.Unknown || CompositionState == GraphicsSubmissionState.Unknown;
+                bool uncertain = PreviewState == UiSubmissionState.Unknown || CompositionState == UiSubmissionState.Unknown;
                 if (PreviewCompletion is not null || (!_retired && (uncertain || (Submission is not null && !_submitted) || (Image is not null && !_released))))
                 {
                     throw new InvalidOperationException("Confirm submission and presentation completion before releasing frame resources.");
@@ -747,7 +746,7 @@ internal sealed partial class UiHostPresenter : IDisposable
 
         internal async ValueTask SubmitPreviewAsync(UiPreviewSubmit submit)
         {
-            var attempt = new GraphicsSubmissionAttempt();
+            var attempt = new UiSubmissionAttempt();
             try
             {
                 UiPreviewSubmission preview = await submit(attempt);
@@ -757,7 +756,7 @@ internal sealed partial class UiHostPresenter : IDisposable
             {
                 // Recording and compilation can fail before the queue sees this target.
                 // If the caller failed after acceptance, drain the actual receipt instead.
-                PreviewCompletion = attempt.Submission?.Completion;
+                PreviewCompletion = attempt.Completion;
                 throw;
             }
             finally

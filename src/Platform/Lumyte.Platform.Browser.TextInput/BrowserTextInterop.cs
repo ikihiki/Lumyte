@@ -16,7 +16,7 @@ internal static partial class BrowserTextInterop
     internal static partial JSObject Proxy(JSObject handle);
 
     [JSImport("begin", "Lumyte.Platform.Browser.TextInput")]
-    internal static partial bool Begin(JSObject handle, string session, string generation, string value, int anchor, int active);
+    internal static partial bool Begin(JSObject handle, string session, string generation, string value, int anchor, int active, bool allowsClipboardExport);
 
     [JSImport("drain", "Lumyte.Platform.Browser.TextInput")]
 

@@ -1,0 +1,62 @@
+# FormField
+
+ラベル、入力欄、任意の検証表示を名前付きスロットで組み合わせる。縦方向の配置に加え、採用済み要素の関係をAutomationスナップショットへ公開する。入力値の検証や送信はアプリケーションが担当する。
+
+## Playground
+
+ControlsのisInvalidで検証状態を変更し、ラベル・入力欄・検証表示の構成を確認できます。
+
+## Text と TextBox を組み合わせる
+
+以下は標準UIの宣言を返す関数である。アプリのホストがフォントと入力接続を提供し、部品は継承環境の文字サービスとテーマを利用する。
+
+```csharp
+using System;
+using Lumyte.UI;
+using Lumyte.UI.TextEditing;
+using static Lumyte.UI.Compose;
+
+static Widget CreateNameField(string name, bool invalid, Action<UiTextChange> saveEdit)
+{
+    return FormField(isInvalid: invalid)[
+        FormField.Label()[Text(value: "名前")],
+        FormField.Editor()[TextBox(text: name, automationName: "名前", onTextChanged: saveEdit)],
+        FormField.Validation()[ValidationMessage(isVisible: invalid)[
+            Text(value: "名前を入力してください")]]];
+}
+```
+
+`saveEdit` はアプリケーションの値を更新し、更新した `name` と検証結果で宣言を再構築する。FormFieldは検証規則もTextBoxの編集セッションも所有しない。低レベルのホストでは表示用に `UiTextContext.Provide`、入力用に `UiEditorTextContext.Provide` で借用サービスを提供する。
+
+## 引数とスロット
+
+- `isInvalid` の既定値は `false`。アプリケーションが検証結果を指定する。検証表示の有無からは推測しない。
+- `FormField.Label()` と `FormField.Editor()` はそれぞれ子を一つ要求する。省略や空の指定は宣言の採用時に `InvalidOperationException` となる。
+- `FormField.Validation()` は省略可能で、子は最大一つである。複数の説明を渡す場合は一つのコンテナー内にまとめる。
+- 通常の子スロットは空とし、内容は上記の名前付きスロットへ渡す。既定の `Role` は `Group`。
+
+ラベル、入力欄、検証表示の順に縦配置する。独自の余白、色、文字スタイルは渡す内容側で指定する。検証表示の非表示と `isInvalid` は独立している。
+
+## Automationで観測する関係
+
+`surface.CaptureAutomationSnapshot()` のフィールドノードにある `UiAutomationNode.FormField` は `UiFormFieldState` を返す。`Label` と `Editor` は採用済みの子の `UiAutomationId`、`Validation` は任意の検証コンテナーのIDである。検証スロットを省略した場合は `null` となる。非表示の検証コンテナーを宣言した場合はIDを持つ。
+
+`Widget.LabelAssociation` は直接子の添字を指定する宣言メタデータであり、このスナップショットのID関係とは異なる。FormFieldは借用したTextBoxの宣言や `AutomationName` を書き換えず、文字列から名前も推測しない。必要な名前は例のように明示する。
+
+更新準備が失敗した場合、採用済みのIDと `IsInvalid` を維持する。OSのアクセシビリティブリッジ、スクリーンリーダーの読み上げ、ラベルクリックによるフォーカス移動は保証しない。
+
+## 関連項目
+
+[ValidationMessage](validation-message.md) ／ [Text](text.md) ／ [TextBox](text-box.md)
+
+## テーマ・スタイルのリファレンス
+
+この部品自身に登録できる専用Styleプロパティはありません。
+
+| 項目 | 対応・適用先 |
+| --- | --- |
+| テーマ経由の設定 | 本体専用のThemeKeyなし。 |
+| 継承と適用範囲 | 同一Surface内の子が参照するTheme／Styleを継承します。 |
+| 個別指定・制限 | 本体は内容を配置します。ラベルや検証結果のText、入力欄のTextBoxは各部品のThemeと継承文字設定を使用します。 |
+
+[テーマとStyleの解決順序](../styling/theme.md) ／ [文字設定の詳細](../styling/typography.md)

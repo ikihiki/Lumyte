@@ -48,7 +48,7 @@ dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id feat
 
 ## 実行コード
 
-<!-- lumyte:example id=async-lifetime lane=integration -->
+<!-- lumyte:example id=async-lifetime lane=cpu -->
 ```csharp
 using Lumyte.Signals;
 

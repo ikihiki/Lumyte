@@ -1,14 +1,16 @@
 <Project>
   <PropertyGroup>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>false</IsPackable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="Shared/**/*.cs;$(LumyteTestCategory)/**/*.cs" />
     <ProjectReference Include="../../../src/Diagnostics/Lumyte.Diagnostics.Settings/Lumyte.Diagnostics.Settings.csproj" />
     <ProjectReference Include="../../../src/Diagnostics/Lumyte.Diagnostics.Server/Lumyte.Diagnostics.Server.csproj" />
     <ProjectReference Include="../../../src/Input/Lumyte.Input.Diagnostics/Lumyte.Input.Diagnostics.csproj" />
-    <ProjectReference Include="../../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj" />
+    <ProjectReference Condition="'$(LumyteTestCategory)' == 'Integration'" Include="../../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Microsoft.Extensions.Validation" />
     <PackageReference Include="xunit" />
@@ -24,4 +26,9 @@
              Targets="Publish" BuildInParallel="false"
              Properties="Configuration=$(Configuration);PublishDir=$(_DiagnosticTestPublishDir);NoBuild=true;NoRestore=true;BuildProjectReferences=false" />
   </Target>
+  <ItemGroup Condition="'$(LumyteTestCategory)' == 'Cpu'">
+    <AdditionalFiles Include="../../../docs/features/diagnostics/README.md" />
+    <ProjectReference Include="../../../src/Diagnostics/Lumyte.Diagnostics.Generators/Lumyte.Diagnostics.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Import Project="../../../tools/markdown/Documentation.Declarations.targets" Condition="'$(LumyteTestCategory)' == 'Cpu'" />
 </Project>

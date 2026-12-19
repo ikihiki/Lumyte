@@ -22,4 +22,4 @@
 
 ## 自分の画面に取り入れる
 
-[目的別のレシピ](recipes.md) ／ [44 部品の外観と Playground](components.md) ／ [入出力をテスト](headless.md)
+[目的別のレシピ](recipes.md) ／ [部品の外観と利用例](components.md) ／ [入出力をテスト](headless.md)

@@ -83,7 +83,7 @@ class GpuRuntimeTests(unittest.TestCase):
         workflow = (RUNTIME.ROOT / ".github/workflows/composition.yml").read_text()
         before, remaining = workflow.split("  gpu-linux-x64:\n", 1)
         gpu, after = remaining.split("  quality-linux-x64:\n", 1)
-        provision = gpu.index("exec-cpu.sh python3 tools/ci/gpu-runtime.py")
+        provision = gpu.index("python3 tools/ci/gpu-runtime.py")
         extract = gpu.index('tar -xzf "$archive"')
         self.assertGreater(provision, extract)
         self.assertEqual(gpu.count("source tools/ci/activate-gpu-runtime.sh"), 3)

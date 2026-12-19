@@ -2,6 +2,7 @@ using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
 using Lumyte.Signals;
+using Lumyte.Tests;
 using Lumyte.UI.Media;
 using Xunit;
 using static Lumyte.UI.Charts.Compose;
@@ -212,12 +213,12 @@ public sealed class ChartNavigationTests
         using UiDrawingScene2D scene = surface.CreateDrawingScene();
         scene.Update();
         using DrawingSnapshot2D before = scene.Scene.CaptureSnapshot();
-        DrawingSceneEntry2D entry = Assert.Single(((IDrawingSceneSource2D)before).Entries, node => node.ViewportBounds is not null && node.Content.Count > 0);
+        DrawingSceneObservation2D entry = Assert.Single(before.ObservedEntries(), node => node.ViewportBounds is not null && node.Content.Count > 0);
         surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, new(100, 50)));
         surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Move, new(140, 50)));
         scene.Update();
         using DrawingSnapshot2D after = scene.Scene.CaptureSnapshot();
-        DrawingSceneEntry2D retained = Assert.Single(((IDrawingSceneSource2D)after).Entries, node => node.Node == entry.Node);
+        DrawingSceneObservation2D retained = Assert.Single(after.ObservedEntries(), node => node.Node == entry.Node);
         Assert.Same(entry.Content, retained.Content);
         Assert.Equal(entry.ContentRevision, retained.ContentRevision);
     }

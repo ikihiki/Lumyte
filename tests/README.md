@@ -8,8 +8,8 @@
 
 | 入口 | 契約 | CI |
 | --- | --- | --- |
-| TestCpu | 単一スレッドのmanagedな値・所有権・記録。テスト対象のworker・競合・同期、外部tool、子process、native library、GPUを呼ばない | Linux x64のみ |
-| TestIntegration | 実thread・worker・scheduler・同期競合、FakeToolを起動するbuild検証、Slang、Parley、usvg、native Audio、native window、通信 | Linux / Windowsのx64 / arm64 |
+| TestCpu | Abstractionより上のmanagedな値・所有権・記録・入力・並行制御。外部機器やbackendはFakeを使い、native library・外部tool・子process・GPUを実行しない | Linux x64のみ |
+| TestIntegration | Abstractionと実backendの接続。実ファイル監視・tool起動・Slang・Parley・usvg・Audio・window・通信、および少数の代表正常系 | Linux / Windowsのx64 / arm64 |
 | TestGpu | 実backendのshader実行・readback・pixel・native device契約 | Linux x64のsoftware Vulkan、Windowsの既存opt-in条件 |
 | TestBrowserGraphics / TestBrowserAudio / TestBrowserUiApplication等 | Browser API境界のみ（WebGPU / WebAudio / DOM / input / history / WASM interop） | Browser platformの統合job |
 
@@ -40,7 +40,7 @@ Falloutでは`PublishTestCpu`／`PublishTestIntegration`／`PublishTestGpu`でpu
 TRXは`artifacts/test-results/{Cpu,Integration,Gpu}`へ、切り離したrunnerでは既定でpublish内`results`へ保存します。
 詳細・artifact境界は[publish手順](../docs/testing-category-publication.md)を参照してください。
 
-「CPU」はテスト本体とfixtureの条件です。テストメソッド同士の並列実行と、テスト対象自体の実workerや同期競合は区別します。
+「CPU」は実機・外部backendへの接続を実行しないテストです。Task、thread、worker、同期競合を使うこと自体はIntegrationの条件にしません。状態機械や寿命・並行制御の詳細はFakeを境界へ注入してCPUで検証し、実backendの接続試験と少数の全体正常系をIntegrationへ残します。
 混在projectのcompileや埋め込みshader生成には、producer上でnative build toolが必要な場合があります。
 Browser・AOT・sample・Rust等は専用targetを維持します。
 GPUを使わずに確認できるrectangle poolの所有権・8→10 allocation契約は既存CpuGraphicsDeviceへ移しました。

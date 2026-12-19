@@ -8,4 +8,7 @@ public enum UiPopupInputMode
 
     /// <summary>Passive.</summary>
     Passive,
+
+    /// <summary>Pointer-interactive suggestions that preserve the owner keyboard focus.</summary>
+    Suggestion,
 }

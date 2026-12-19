@@ -170,7 +170,7 @@ public sealed partial class UiPopupManager : IDisposable
 
         _commands.Enqueue(() =>
         {
-            foreach (Popup p in _popups.Values.Where(p => p.Owner == current && p.Mode == UiPopupInputMode.Menu).ToArray())
+            foreach (Popup p in _popups.Values.Where(p => p.Owner == current && p.Mode is UiPopupInputMode.Menu or UiPopupInputMode.Suggestion).ToArray())
             {
                 RequestDismiss(p, UiPopupCloseReason.OutsidePress);
             }
@@ -1077,6 +1077,16 @@ public sealed partial class UiPopupManager : IDisposable
             if (outsideHit is null || !Within(outsideHit.Value.Window, previousDialog))
             {
                 closeDialog(UiDialogCloseRequestReason.OutsidePress);
+            }
+        }
+
+        if (input is UiPointerInput { Phase: UiPointerPhase.Down } suggestionPress)
+        {
+            UiWindowHit? suggestionHit = _windows.HitTest(originRoot, suggestionPress.Position);
+            foreach (Popup suggestion in _popups.Values.Where(p => p.Mode == UiPopupInputMode.Suggestion
+                && !p.Closing && SameScopeRoot(p.Owner, rootState!) && p.Window != suggestionHit?.Window).ToArray())
+            {
+                Close(suggestion, UiPopupCloseReason.OutsidePress);
             }
         }
 

@@ -10,6 +10,42 @@ namespace Lumyte.UI.Windowing.Tests;
 /// <summary>Uses the actual hosted popup manager and ordinary routed input.</summary>
 public sealed class CollectionPopupTests
 {
+    /// <summary>Real suggestion windows retain editor focus and support pointer selection.</summary>
+    [Fact]
+    public void AutocompletePreservesOwnerKeyboardAndPointerSelection()
+    {
+        using var fixture = new Fixture();
+        string? selected = null;
+        var host = new CollectionPopupHost(fixture.Popups, fixture.Owner);
+        fixture.Surface.Rebuild(Autocomplete(candidates: new[] { "Alpha", "Beta" }, popupHost: host, itemTemplate: _ => SizedBox(height: 20), onSelected: value => selected = value, width: 160, height: 30));
+        fixture.Surface.UpdateLayout();
+        UiElement editor = fixture.Surface.RootElement;
+        Assert.True(fixture.Surface.TryFocus(editor));
+        fixture.Send(new UiKeyInput(Key.ArrowDown, true));
+        fixture.Send(new UiKeyInput(Key.ArrowDown, false));
+        fixture.Pump();
+        Assert.Equal(UiPopupInputMode.Suggestion, Assert.Single(fixture.Popups.CapturePopups()).InputMode);
+        Assert.Same(editor, fixture.Surface.FocusedElement);
+        Assert.Equal(fixture.Registration.Window, fixture.Windows.GetKeyboardTarget(fixture.Registration.Window));
+        fixture.Send(new UiKeyInput(Key.ArrowDown, true));
+        fixture.Send(new UiKeyInput(Key.ArrowDown, false));
+        fixture.Send(new UiKeyInput(Key.Enter, true));
+        fixture.Send(new UiKeyInput(Key.Enter, false));
+        fixture.Pump();
+        Assert.Equal("Beta", selected);
+        fixture.Send(new UiKeyInput(Key.ArrowDown, true));
+        fixture.Send(new UiKeyInput(Key.ArrowDown, false));
+        fixture.Pump();
+        UiWindowSnapshot popup = fixture.Windows.CaptureWindows().Single(window => window.Role == UiWindowRole.Popup);
+        var position = new System.Numerics.Vector2(popup.BoundsInPresentation.X + 5, popup.BoundsInPresentation.Y + 5);
+        fixture.Send(new UiPointerInput(7, UiPointerPhase.Down, position));
+        fixture.Send(new UiPointerInput(7, UiPointerPhase.Up, position));
+        fixture.Pump();
+        Assert.Equal("Beta", selected);
+        Assert.Empty(fixture.Popups.CapturePopups());
+        Assert.Same(editor, fixture.Surface.FocusedElement);
+    }
+
     /// <summary>Cancel does not select, commit occurs once, and reopening constructs fresh content.</summary>
     [Fact]
     public void ComboUsesPopupScopeAndRestoresFocus()

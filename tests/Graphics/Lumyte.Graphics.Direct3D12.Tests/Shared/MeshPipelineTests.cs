@@ -1,9 +1,6 @@
-using Xunit;
-
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Checks mesh admission without loading a Windows driver.</summary>
-[Trait("Execution", "Integration")]
 public sealed partial class MeshPipelineTests
 {
     private sealed class FakeQueueDriver : IDirect3D12QueueDriver
