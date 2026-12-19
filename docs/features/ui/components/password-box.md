@@ -68,8 +68,28 @@ static Compose.Definitions.PasswordBox CreateEditor(
 | `CaretColorToken` | `ThemeToken<SRgba<float>>?` | `null`（参照指定なし） | `CaretColor` を供給する参照。解決後は同じ制約を適用 |
 | `CompositionUnderlineColor` | `SRgba<float>?`、各成分0〜1 | `Colors.OnSurface` | IME変換中の下線色 |
 | `CompositionUnderlineColorToken` | `ThemeToken<SRgba<float>>?` | `null`（参照指定なし） | `CompositionUnderlineColor` を供給する参照。解決後は同じ制約を適用 |
+| `Background` | `SRgba<float>?`、各成分0〜1 | null：透明 | 文字領域の背面に描く通常背景 |
+| `BackgroundToken` | `ThemeToken<SRgba<float>>?` | `null`（参照指定なし） | `Background` を供給する参照。解決後は同じ制約を適用 |
+| `DisabledBackground` | `SRgba<float>?`、各成分0〜1 | null：Backgroundを使用 | 無効時の背景 |
+| `DisabledBackgroundToken` | `ThemeToken<SRgba<float>>?` | `null`（参照指定なし） | `DisabledBackground` を供給する参照。解決後は同じ制約を適用 |
+| `BorderColor` | `SRgba<float>?`、各成分0〜1 | null：枠なし | 通常時の内側枠の色 |
+| `BorderColorToken` | `ThemeToken<SRgba<float>>?` | `null`（参照指定なし） | `BorderColor` を供給する参照。解決後は同じ制約を適用 |
+| `FocusBorderColor` | `SRgba<float>?`、各成分0〜1 | null：BorderColorを使用 | フォーカス時の内側枠の色 |
+| `FocusBorderColorToken` | `ThemeToken<SRgba<float>>?` | `null`（参照指定なし） | `FocusBorderColor` を供給する参照。解決後は同じ制約を適用 |
+| `CornerRadius` | `float?`、有限・非負 | null：0 | 背景と内側枠の角丸 |
+| `CornerRadiusToken` | `ThemeToken<float>?` | `null`（参照指定なし） | `CornerRadius` を供給する参照。解決後は同じ制約を適用 |
+| `BorderWidth` | `float?`、有限・非負 | null：0 | 内側枠の太さ |
+| `BorderWidthToken` | `ThemeToken<float>?` | `null`（参照指定なし） | `BorderWidth` を供給する参照。解決後は同じ制約を適用 |
+| `ContentPaddingHorizontal` | `float?`、有限・非負 | null：0 | 外枠から文字領域までの左右余白 |
+| `ContentPaddingHorizontalToken` | `ThemeToken<float>?` | `null`（参照指定なし） | `ContentPaddingHorizontal` を供給する参照。解決後は同じ制約を適用 |
+| `ContentPaddingVertical` | `float?`、有限・非負 | null：0 | 外枠から文字領域までの上下余白。一行入力は高さに応じて縮小 |
+| `ContentPaddingVerticalToken` | `ThemeToken<float>?` | `null`（参照指定なし） | `ContentPaddingVertical` を供給する参照。解決後は同じ制約を適用 |
+| `CenterSingleLine` | `bool?`、true／false／継承 | null：false | 一行の上下中央揃え。TextAreaは上揃え |
+| `CenterSingleLineToken` | `ThemeToken<bool>?` | `null`（参照指定なし） | `CenterSingleLine` を供給する参照。解決後は同じ制約を適用 |
 
-NumericBoxも同じTextBoxStyle.ThemeKeyとstyle引数を使います。文字色・フォントはTypographyとUiStyle.Text、背景の構造はBackgroundスロットで指定します。
+入力欄系は同じTextBoxStyle.ThemeKeyとstyle引数を共有します。文字色・フォントはTypographyとUiStyle.Textを参照します。Backgroundスロットを明示すると標準の背景・枠を置き換えますが、文字領域の余白・揃えは維持されます。
+
+表は旧テーマの標準解決値です。ModernThemesは背景と枠、角丸4、左右10・上下6の余白、一行の上下中央揃えを登録します。TextAreaは複数行の上揃えを維持します。
 
 [テーマの定義と優先順位](../styling/theme.md) ／ [部品別対応一覧](../styling/reference.md)
 
