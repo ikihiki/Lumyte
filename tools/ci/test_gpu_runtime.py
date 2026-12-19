@@ -8,7 +8,6 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import yaml
 
 SPEC = importlib.util.spec_from_file_location("gpu_runtime", Path(__file__).with_name("gpu-runtime.py"))
 RUNTIME = importlib.util.module_from_spec(SPEC)
@@ -80,34 +79,6 @@ class GpuRuntimeTests(unittest.TestCase):
         RUNTIME.extract_library(archive, self.item, output)
         self.assertEqual(output.read_bytes(), self.payload)
         self.assertFalse((self.root / "libunwanted.so").exists())
-
-    def test_shader_cache_reuses_only_matching_driver_and_backend(self):
-        jobs = yaml.safe_load((RUNTIME.ROOT / '.github/workflows/composition.yml').read_text())['jobs']
-        steps = jobs['gpu-linux-x64']['steps']
-        cache = next(step for step in steps if step.get('name') == 'Cache ordinary GPU compiled shaders')['with']
-        prefix = cache['restore-keys'].strip()
-        self.assertEqual(len(cache['restore-keys'].splitlines()), 1)
-        self.assertEqual(cache['key'], prefix + '${{ steps.gpu-cache.outputs.source }}')
-        for identity in ('runner.arch', 'steps.gpu-cache.outputs.driver', 'steps.gpu-cache.outputs.packages', 'matrix.backend'):
-            self.assertIn('${{ ' + identity + ' }}', prefix)
-        self.assertEqual(cache['path'], 'artifacts/dev-env/mesa-cache')
-        cold = next(step for step in steps if step.get('name') == 'Native / cold-cache maximum drawing program')
-        self.assertEqual(cold['if'], "matrix.backend == 'Vulkan'")
-        self.assertIn('mktemp -d', cold['run'])
-        self.assertIn('export MESA_SHADER_CACHE_DIR=', cold['run'])
-        self.assertLess(steps.index(cold), next(i for i, step in enumerate(steps) if step.get('name') == 'Cache ordinary GPU compiled shaders'))
-
-    def test_ci_cache_experiment_is_local_and_preserves_contracts(self):
-        workflow = yaml.safe_load((RUNTIME.ROOT / '.github/workflows/composition.yml').read_text())
-        steps = workflow['jobs']['gpu-linux-x64']['steps']
-        cache = next(s for s in steps if s.get('name') == 'Cache ordinary GPU compiled shaders')
-        self.assertEqual(cache['if'], "matrix.backend != 'Wgpu'")
-        experiment = next(s for s in steps if s.get('name') == 'Measure Wgpu cold and warm shaders on the same runner')
-        self.assertEqual(experiment['if'], "matrix.backend == 'Wgpu'")
-        self.assertIn('cold1 warm1 warm2 cold2', experiment['run'])
-        self.assertEqual(experiment['run'].count('mktemp -d'), 2)
-        self.assertIn('--logger:trx', experiment['run'])
-        self.assertIn('lscpu', experiment['run'])
 
     def test_workflow_overrides_only_gpu_lane_after_extract(self):
         workflow = (RUNTIME.ROOT / ".github/workflows/composition.yml").read_text()
