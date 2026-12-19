@@ -65,15 +65,25 @@ public sealed class ObservatoryDashboardTests
         Assert.True(first.Record().Count > 0);
         first.Timeline.SetOption(false);
         Assert.Equal(900, first.Snapshot.Position.Y);
-        first.Dispatch(new UiWheelInput(new(100, 85), new(0, -120)));
+        first.Dispatch(new UiWheelInput(new(100, 65), new(0, -120)));
         Assert.True(first.Snapshot.Position.Y < 900);
         Assert.True(first.Record().Count > 0);
         first.Timeline.Seek(900);
         Assert.False(first.IsPlaying);
         Assert.Contains("Cursor=900s", first.Caption);
+        first.Timeline.SetOption!(true);
+        Assert.Equal(180, first.Snapshot.Position.Y);
         first.Click();
         Assert.True(first.IsPlaying);
         Assert.Equal(0, first.Snapshot.Position.X);
         Assert.True(first.Record().Count > 0);
+    }
+
+    /// <summary>Status columns batch into three fills and coalesced state intervals.</summary>
+    [Fact]
+    public void StatusPanelsUseBoundedBatchedGeometry()
+    {
+        using DrawingExample2D example = UiPreview.WithText(font => new ObservatoryPanels(new ShopScenario(), font, 0, 900, () => 480));
+        Assert.InRange(example.Record().Count, 1, 200);
     }
 }
