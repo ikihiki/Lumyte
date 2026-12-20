@@ -1,5 +1,5 @@
 import { snippet, parts, keys, readOnly } from './playground-values.js';
-import { bindPreviewInput } from './playground-input.js';
+import { bindPreviewInput, previewCoordinates } from './playground-input.js';
 import { applyPreviewState } from './playground-lifecycle.js';
 
 // Loaded only on component and drawing pages with a Playground heading.
@@ -570,9 +570,9 @@ export async function mount(heading) {
         await current?.stop();
     }
     function activate(event) {
-        const rect = event.currentTarget.getBoundingClientRect();
-        const point = event.detail === 0 && event.type === 'click' ? [160, 90] :
-            [(event.clientX - rect.left) * 320 / rect.width, (event.clientY - rect.top) * 180 / rect.height];
+        const position = event.detail === 0 && event.type === 'click' ? {x:160, y:90} : previewCoordinates(event.currentTarget, event);
+        if (!position) return;
+        const point = [position.x, position.y];
         if ('step' in values && 'value' in values) gestures.length = 0;
         gestures.push(point);
         draw();

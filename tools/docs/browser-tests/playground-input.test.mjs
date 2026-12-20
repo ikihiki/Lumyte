@@ -58,3 +58,39 @@ test('legacy drawing clicks remain available without raw UI input', () => {
     assert.equal(inputs.length,0);
     input.dispose();
 });
+
+test('zero-sized or coordinate-less pointer moves never serialize null numeric input', () => {
+    const canvas=new Canvas(), inputs=[];
+    const input=bindPreviewInput(canvas,{},v=>inputs.push(v),()=>{});
+    input.update({_acceptsInput:'true'});
+    canvas.getBoundingClientRect=()=>({left:0,top:0,width:0,height:0});
+    canvas.onpointermove(pointer(1));
+    canvas.getBoundingClientRect=()=>({left:0,top:0,width:320,height:180});
+    canvas.onpointermove({...pointer(1),clientX:undefined});
+    assert.deepEqual(inputs,[]);
+    input.dispose();
+});
+
+test('capture loss without coordinates cancels at the last finite touch position', () => {
+    const canvas=new Canvas(), inputs=[];
+    const input=bindPreviewInput(canvas,{},v=>inputs.push(v),()=>{});
+    input.update({_acceptsInput:'true'});
+    canvas.onpointerdown(pointer(9,80,60));
+    canvas.onpointermove(pointer(9,100,70));
+    canvas.onlostpointercapture({pointerId:9});
+    assert.deepEqual(inputs.at(-1),{kind:'pointer',phase:'Cancel',id:9,device:'Touch',x:100,y:70});
+    assert.ok(!JSON.stringify(inputs).includes('null'));
+    input.dispose();
+});
+
+test('an unlocatable release cancels rather than committing a click at a guessed position', () => {
+    const canvas=new Canvas(), inputs=[];
+    const input=bindPreviewInput(canvas,{},v=>inputs.push(v),()=>{});
+    input.update({_acceptsInput:'true'});
+    canvas.onpointerdown(pointer(3));
+    canvas.getBoundingClientRect=()=>({left:0,top:0,width:0,height:0});
+    canvas.onpointerup(pointer(3));
+    assert.equal(inputs.at(-1).phase,'Cancel');
+    assert.ok(!JSON.stringify(inputs).includes('null'));
+    input.dispose();
+});
