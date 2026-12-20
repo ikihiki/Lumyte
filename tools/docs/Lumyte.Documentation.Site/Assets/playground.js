@@ -1,5 +1,6 @@
 import { snippet, parts, keys, readOnly } from './playground-values.js';
 import { bindPreviewInput } from './playground-input.js';
+import { applyPreviewState } from './playground-lifecycle.js';
 
 // Loaded only on component and drawing pages with a Playground heading.
 // All labels are text, and the only inputs to .NET are data and pointer positions.
@@ -376,6 +377,9 @@ export async function mount(heading) {
     canvas.setAttribute('aria-label', drawing ? '編集した描画のプレビュー' : '編集した部品のプレビュー');
     const start = element('button', 'pg-start', 'プレビューを開始');
     start.type = 'button';
+    const startLabel = element('span', 'pg-start-label');
+    const live = element('span', 'pg-live', '操作中');
+    live.hidden = true;
     start.setAttribute('aria-label', story.Vector ? 'プレビューを開始' : 'WebGPU プレビューを開始');
     const events = element('output', 'pg-events');
     events.setAttribute('aria-live', 'polite');
@@ -385,7 +389,9 @@ export async function mount(heading) {
     const status = element('output', 'pg-status');
     status.setAttribute('aria-live', 'polite');
     stage.classList.toggle('pg-dark', !story.Light);
-    stage.append(start, canvas, status);
+    stage.append(start, canvas, live, status);
+    const previewUi = {stage, start, canvas, status, label:startLabel, live};
+    applyPreviewState(previewUi, 'idle');
     const panel = element('div', 'pg-panel');
     const bar = element('div', 'pg-bar');
     const reset = button('リセット', 'arrow-counterclockwise');
@@ -469,13 +475,11 @@ export async function mount(heading) {
         const poster = element('img', 'example-poster');
         poster.alt = story.Name + ' の初期表示';
         poster.src = story.Poster;
-        start.replaceChildren(poster);
+        start.replaceChildren(poster, startLabel);
     }
-    const unsupported = 'WebGPU 非対応のため、コードのみ更新します。';
+    if (!start.querySelector('img')) start.replaceChildren(startLabel);
     function useCodeOnly() {
-        start.disabled = true;
-        if (!start.querySelector('img')) start.textContent = '';
-        status.textContent = unsupported;
+        applyPreviewState(previewUi, 'unsupported');
     }
     if (!story.Vector && !navigator.gpu) useCodeOnly();
     sync();
@@ -513,7 +517,7 @@ export async function mount(heading) {
         stage.setAttribute('aria-busy', 'true');
         try {
             if (!session) {
-                status.textContent = 'プレビューを準備しています…';
+                applyPreviewState(previewUi, 'starting');
                 // Some browsers expose navigator.gpu without a usable adapter.
                 // Probe on first interaction, before downloading the Wasm runtime.
                 if (!story.Vector && !await navigator.gpu.requestAdapter()) return useCodeOnly();
@@ -541,9 +545,7 @@ export async function mount(heading) {
                 sync();
                 showCode();
                 const firstFrame = canvas.hidden;
-                start.hidden = true;
-                canvas.hidden = false;
-                status.textContent = '';
+                applyPreviewState(previewUi, 'running');
                 // On a cold tap, reveal the first frame before submitting the
                 // gesture. Numeric edits already render without a queued click.
                 if (firstFrame && gestures.length) {
@@ -554,10 +556,8 @@ export async function mount(heading) {
             console.error(error);
             dirty = true;
             gestures.length = 0;
-            canvas.hidden = true;
-            start.hidden = false;
-            status.textContent = '描画できませんでした。プレビューを押すと再試行します。';
-            await close();
+            applyPreviewState(previewUi, canvas.hidden ? 'failed-startup' : 'failed-operation', error);
+            try { await close(); } catch (cleanupError) { console.error(cleanupError); }
         } finally {
             busy = false;
             stage.removeAttribute('aria-busy');
