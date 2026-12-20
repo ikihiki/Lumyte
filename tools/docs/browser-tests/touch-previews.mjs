@@ -79,6 +79,34 @@ export async function verifyTouchPreviews({ origin, call, evaluate, wait }) {
             console.log('Tablet vector: ' + page);
         }
 
+        await open('ui/components/switch', '.pg-start');
+        await evaluate(`(() => {
+            const load=window.lumytePreviewRuntime;
+            window.playgroundSessionOpens=0;
+            window.lumytePreviewRuntime=async () => {
+                const runtime=await load();
+                return {...runtime,drawing:async (...args) => {
+                    window.playgroundSessionOpens++;
+                    return runtime.drawing(...args);
+                }};
+            };
+        })()`);
+        await wait("document.querySelector('.pg-start img')?.naturalWidth === 320", 'Tablet Switch poster');
+        assert.match(await evaluate("document.querySelector('.pg-start-label').textContent"), /静止画/u);
+        await tap("document.querySelector('.pg-start')");
+        const switchIdle="document.querySelector('.pg-stage')?.dataset.previewState === 'running' && !document.querySelector('.pg-stage').hasAttribute('aria-busy')";
+        await wait(switchIdle,'Tablet Switch running');
+        assert.equal(await evaluate("getComputedStyle(document.querySelector('.pg-start')).display"),'none');
+        assert.equal(await evaluate('window.playgroundSessionOpens'),1);
+        for(let index=0;index<3;index++) {
+            const before=await evaluate("document.querySelector('[name=isOn]').checked");
+            await tap("document.querySelector('.pg-stage canvas')");
+            await wait(switchIdle+" && document.querySelector('[name=isOn]').checked !== "+before,'Tablet Switch live tap '+index);
+            assert.equal(await evaluate('window.playgroundSessionOpens'),1,'Live taps reuse the original session');
+        }
+        assert.equal(await evaluate("document.querySelector('.pg-status').textContent"),'');
+        console.log('Tablet Switch: three live taps reuse one session');
+
         await open('animation/player', '#example-player .guide-source');
         await evaluate(`(() => {
             const load = window.lumytePreviewRuntime;
