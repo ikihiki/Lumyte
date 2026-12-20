@@ -104,6 +104,19 @@ export async function verifyTouchPreviews({ origin, call, evaluate, wait }) {
             await wait(switchIdle+" && document.querySelector('[name=isOn]').checked !== "+before,'Tablet Switch live tap '+index);
             assert.equal(await evaluate('window.playgroundSessionOpens'),1,'Live taps reuse the original session');
         }
+        await evaluate(`(() => {
+            const canvas=document.querySelector('.pg-stage canvas');
+            const bounds=canvas.getBoundingClientRect;
+            canvas.getBoundingClientRect=()=>({left:0,top:0,width:0,height:0});
+            try {
+                canvas.dispatchEvent(new PointerEvent('pointerleave',{pointerId:55,pointerType:'touch',clientX:100,clientY:90}));
+            } finally { canvas.getBoundingClientRect=bounds; }
+        })()`);
+        // A real touch after transient hidden geometry must still use the live session.
+        const afterLayout=await evaluate("document.querySelector('[name=isOn]').checked");
+        await tap("document.querySelector('.pg-stage canvas')");
+        await wait(switchIdle+" && document.querySelector('[name=isOn]').checked !== "+afterLayout,'Tablet Switch after hidden geometry');
+        assert.equal(await evaluate('window.playgroundSessionOpens'),1);
         assert.equal(await evaluate("document.querySelector('.pg-status').textContent"),'');
         console.log('Tablet Switch: three live taps reuse one session');
 
