@@ -21,13 +21,13 @@ export async function verifyTouchPreviews({ origin, call, evaluate, wait }) {
             }).observe(document.body, { childList: true, subtree: true });
         })()`);
     }
-    async function tap(target) {
+    async function tap(target, fractionX = 0.5, fractionY = 0.5) {
         const point = await evaluate(`(async () => {
             const el = ${target};
             el.scrollIntoView({block:'center', behavior:'instant'});
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             const r = el.getBoundingClientRect();
-            return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+            return { x: r.x + r.width * ${fractionX}, y: r.y + r.height * ${fractionY} };
         })()`);
         await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
         await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -119,6 +119,38 @@ export async function verifyTouchPreviews({ origin, call, evaluate, wait }) {
         assert.equal(await evaluate('window.playgroundSessionOpens'),1);
         assert.equal(await evaluate("document.querySelector('.pg-status').textContent"),'');
         console.log('Tablet Switch: three live taps reuse one session');
+
+        await open('ui/components/text-box', '.pg-start');
+        await evaluate(`(() => {
+            const load = window.lumytePreviewRuntime;
+            window.editorSessionOpens = 0;
+            window.lumytePreviewRuntime = async () => {
+                const runtime = await load();
+                return {...runtime, drawing: async (...args) => {
+                    window.editorSessionOpens++;
+                    const session = await runtime.drawing(...args);
+                    return {...session, interact: async (...input) => {
+                        const json = await session.interact(...input);
+                        window.editorTouchState = JSON.parse(json);
+                        return json;
+                    }};
+                }};
+            };
+        })()`);
+        await tap("document.querySelector('.pg-start')");
+        await wait(switchIdle, 'Tablet TextBox running');
+        const editorCanvas = "document.querySelector('.pg-stage canvas')";
+        // The preview centers a 208px editor in the 320px canvas. Tap
+        // either end of its text, not the outer canvas margins.
+        await tap(editorCanvas, 0.2);
+        await wait(switchIdle + " && window.editorTouchState?._editorSelectionActive === '0'", 'Tablet TextBox caret at start');
+        await tap(editorCanvas, 0.7);
+        await wait(switchIdle + " && Number(window.editorTouchState?._editorSelectionActive) > 0", 'Tablet TextBox caret moves right');
+        await tap(editorCanvas, 0.2);
+        await wait(switchIdle + " && window.editorTouchState?._editorSelectionActive === '0'", 'Tablet TextBox caret returns left');
+        assert.equal(await evaluate('window.editorSessionOpens'), 1, 'Caret taps reuse the live editor');
+        assert.equal(await evaluate("document.querySelector('.pg-status').textContent"), '');
+        console.log('Tablet TextBox: live taps move the caret left and right');
 
         await open('animation/player', '#example-player .guide-source');
         await evaluate(`(() => {
