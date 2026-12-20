@@ -324,6 +324,13 @@ public static class UiPreview
         pending.Push(surface.RootElement);
         while (pending.TryPop(out UiElement? element))
         {
+            if (element is TextBoxElement { IsPassword: false } focusedEditor && ReferenceEquals(surface.FocusedElement, element))
+            {
+                Lumyte.TextEditing.TextSelection selection = focusedEditor.Document.CaptureSnapshot().Selection;
+                result["_editorSelectionAnchor"] = selection.Anchor.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                result["_editorSelectionActive"] = selection.Active.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
             if (element.Widget.TestId == "gallery-target")
             {
                 Vector2 origin = Vector2.Zero;

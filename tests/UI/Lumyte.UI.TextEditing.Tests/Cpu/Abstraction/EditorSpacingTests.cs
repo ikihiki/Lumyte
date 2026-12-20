@@ -129,6 +129,32 @@ public sealed partial class ConnectionTests
         Assert.Equal(leases, fixture.Service.Acquisitions);
     }
 
+    /// <summary>A preview without a platform input host still places and extends its caret through touch.</summary>
+    /// <param name="readOnly">Whether text mutation is disabled.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HostlessTouchPlacesCaretAndExtendsSelection(bool readOnly)
+    {
+        var declaration = new Compose.Definitions.TextBox { Text = "abcdef", IsReadOnly = readOnly };
+        using var surface = new UiSurface(UiEditorTextContext.Provide(new LayoutProvider(), declaration));
+        surface.SetViewport(new(160, 40));
+        surface.UpdateLayout();
+        TextBoxElement editor = Assert.IsType<TextBoxElement>(surface.RootElement);
+        Vector2 from = editor.TextOrigin + new Vector2(17, 10);
+        Vector2 to = editor.TextOrigin + new Vector2(41, 10);
+        surface.Dispatch(new UiPointerInput(31, UiPointerPhase.Down, from) { Device = UiPointerDevice.Touch });
+        Assert.Same(editor, surface.FocusedElement);
+        Assert.Equal(2, editor.Document.CaptureSnapshot().Selection.Active);
+        surface.Dispatch(new UiPointerInput(31, UiPointerPhase.Move, to) { Device = UiPointerDevice.Touch });
+        surface.Dispatch(new UiPointerInput(31, UiPointerPhase.Up, to) { Device = UiPointerDevice.Touch });
+        Assert.Equal(2, editor.Document.CaptureSnapshot().Selection.Anchor);
+        Assert.Equal(5, editor.Document.CaptureSnapshot().Selection.Active);
+        Assert.Equal("abcdef", editor.Document.CaptureSnapshot().Text);
+        surface.Dispatch(new UiPointerInput(31, UiPointerPhase.Move, from) { Device = UiPointerDevice.Touch });
+        Assert.Equal(5, editor.Document.CaptureSnapshot().Selection.Active);
+    }
+
     private sealed class SpacingPopupHost : Collections.ICollectionPopupHost
     {
         public IDisposable Open(UiElement anchor, Vector2 size, Func<Widget> createContent, Action closed) =>

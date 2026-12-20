@@ -366,6 +366,15 @@ public partial class TextBoxElement : UiElement<Compose.Definitions.TextBox>, IT
             {
                 context.RequestFocus();
                 context.CapturePointer();
+                if (Document.CaptureSnapshot().Composition is null && context.PointerPosition is { } position)
+                {
+                    SetPointerSelection(position, false);
+                }
+            }
+            else if (pointer.Phase == UiPointerPhase.Move && context.IsCaptured
+                && Document.CaptureSnapshot().Composition is null && context.PointerPosition is { } position)
+            {
+                SetPointerSelection(position, true);
             }
 
             return UiInputResult.Handled;
