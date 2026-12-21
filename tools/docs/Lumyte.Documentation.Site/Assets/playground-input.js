@@ -12,6 +12,7 @@ export function previewCoordinates(canvas, event) {
 export function bindPreviewInput(canvas, values, queue, activate) {
     let acceptsInput = false;
     const contacts = new Map();
+    const nativeTouch = typeof window.TouchEvent === 'function';
     canvas.onclick = event => { if (!acceptsInput || !event.isTrusted || event.detail === 0) activate(event); };
     function pointer(event, phase) {
         if (!Number.isSafeInteger(event.pointerId) || event.pointerId < 0) return;
@@ -32,7 +33,7 @@ export function bindPreviewInput(canvas, values, queue, activate) {
         if (phase === 'Down') {
             if (event.button !== 0) return;
             canvas.focus({preventScroll:true});
-            canvas.setPointerCapture(event.pointerId);
+            if (!event.nativeTouch) canvas.setPointerCapture(event.pointerId);
             contacts.set(event.pointerId, {position:point, device});
         } else if (phase === 'Up' || phase === 'Cancel') {
             contacts.delete(event.pointerId);
@@ -42,12 +43,31 @@ export function bindPreviewInput(canvas, values, queue, activate) {
         }
         queue({kind:'pointer', phase, id:event.pointerId, device, ...point});
     }
-    canvas.onpointerdown = event => pointer(event, 'Down');
-    canvas.onpointermove = event => pointer(event, 'Move');
-    canvas.onpointerup = event => pointer(event, 'Up');
-    canvas.onpointercancel = event => pointer(event, 'Cancel');
-    canvas.onlostpointercapture = event => pointer(event, 'Cancel');
-    canvas.onpointerleave = event => { if (!contacts.has(event.pointerId)) pointer(event, 'Move'); };
+    const pointerEvent = (event, phase) => {
+        if (nativeTouch && event.pointerType === 'touch') return;
+        pointer(event, phase);
+    };
+    canvas.onpointerdown = event => pointerEvent(event, 'Down');
+    canvas.onpointermove = event => pointerEvent(event, 'Move');
+    canvas.onpointerup = event => pointerEvent(event, 'Up');
+    canvas.onpointercancel = event => pointerEvent(event, 'Cancel');
+    const touchListeners = [];
+    if (nativeTouch) {
+        for (const [type, phase] of [['touchstart','Down'], ['touchmove','Move'], ['touchend','Up'], ['touchcancel','Cancel']]) {
+            const listener = event => {
+                if (!acceptsInput) return;
+                event.preventDefault();
+                for (const touch of event.changedTouches) {
+                    pointer({pointerId:touch.identifier, pointerType:'touch', button:0,
+                        clientX:touch.clientX, clientY:touch.clientY, nativeTouch:true}, phase);
+                }
+            };
+            canvas.addEventListener(type, listener, {passive:false});
+            touchListeners.push([type, listener]);
+        }
+    }
+    canvas.onlostpointercapture = event => pointerEvent(event, 'Cancel');
+    canvas.onpointerleave = event => { if (!contacts.has(event.pointerId)) pointerEvent(event, 'Move'); };
     canvas.addEventListener('wheel', event => {
         if (!acceptsInput) return;
         const position = previewCoordinates(canvas, event);
@@ -84,10 +104,13 @@ export function bindPreviewInput(canvas, values, queue, activate) {
             canvas.tabIndex = acceptsInput ? 0 : -1;
             const navigation = values.navigation != null
                 && (values['navigation.panAxes'] !== 'None' || values['navigation.zoomAxes'] !== 'None');
-            canvas.style.touchAction = navigation || values.mapZoom != null || ('step' in values && 'value' in values) ? 'none' : 'auto';
+            canvas.style.touchAction = acceptsInput || navigation || values.mapZoom != null || ('step' in values && 'value' in values) ? 'none' : 'auto';
             return navigation;
         },
         cancel,
-        dispose() { window.removeEventListener('blur', blur); },
+        dispose() {
+            window.removeEventListener('blur', blur);
+            for (const [type, listener] of touchListeners) canvas.removeEventListener(type, listener);
+        },
     };
 }

@@ -39,7 +39,7 @@ test('wheel delivery is generic but page scrolling is prevented only for enabled
     const values = {navigation:null,'navigation.panAxes':'None','navigation.zoomAxes':'None'};
     const input = bindPreviewInput(canvas,values,v => inputs.push(v),() => {});
     input.update({_acceptsInput:'true'});
-    assert.equal(canvas.style.touchAction,'auto');
+    assert.equal(canvas.style.touchAction,'none');
     assert.equal(wheel(canvas).defaultPrevented,false);
     values.navigation = 'true'; values['navigation.zoomAxes'] = 'X';
     input.update({_acceptsInput:'true'});
@@ -93,4 +93,29 @@ test('an unlocatable release cancels rather than committing a click at a guessed
     assert.equal(inputs.at(-1).phase,'Cancel');
     assert.ok(!JSON.stringify(inputs).includes('null'));
     input.dispose();
+});
+
+
+test('native touch works without pointer events and compatibility pointers are not duplicated', () => {
+    window.TouchEvent = class {};
+    try {
+        const canvas = new Canvas(), inputs = [];
+        const input = bindPreviewInput(canvas, {}, v => inputs.push(v), () => {});
+        input.update({_acceptsInput:'true'});
+        for (const [type, phase] of [['touchstart','Down'], ['touchmove','Move'], ['touchend','Up']]) {
+            canvas['onpointer' + ({Down:'down',Move:'move',Up:'up'}[phase])](pointer(7));
+            const event = new Event(type, {cancelable:true});
+            Object.assign(event, {changedTouches:[{identifier:7,clientX:100,clientY:90}]});
+            canvas.dispatchEvent(event);
+            assert.ok(event.defaultPrevented);
+        }
+        assert.deepEqual(inputs.map(v => v.phase), ['Down','Move','Up']);
+        assert.ok(inputs.every(v => v.device === 'Touch'));
+        assert.equal(canvas.captures.size, 0);
+        input.dispose();
+        const event = new Event('touchstart', {cancelable:true});
+        Object.assign(event, {changedTouches:[{identifier:8,clientX:10,clientY:10}]});
+        canvas.dispatchEvent(event);
+        assert.equal(inputs.length, 3);
+    } finally { delete window.TouchEvent; }
 });
