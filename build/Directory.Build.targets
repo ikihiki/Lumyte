@@ -1,3 +1,5 @@
 <Project>
   <!-- Stop automatic imports from the application build. -->
+  <Import Project="$(MSBuildThisFileDirectory)../modules/build/src/Lumyte.Build/MSBuild/Lumyte.PlanGuard.targets"
+          Condition="Exists('$(MSBuildThisFileDirectory)../modules/build/src/Lumyte.Build/MSBuild/Lumyte.PlanGuard.targets')" />
 </Project>

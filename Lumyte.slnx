@@ -285,6 +285,11 @@
     <Project Path="tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.Integration.csproj" />
     <Project Path="tests/Tools/Lumyte.TestRunner.Tests/Lumyte.TestRunner.Tests.Integration.csproj" />
   </Folder>
+  <Folder Name="/modules/build/">
+    <Project Path="modules/build/src/Lumyte.Build/Lumyte.Build.csproj" />
+    <Project Path="modules/build/tests/Lumyte.Build.Tests/Lumyte.Build.Tests.csproj" />
+    <Project Path="modules/build/tests/Lumyte.Build.IntegrationTests/Lumyte.Build.IntegrationTests.csproj" />
+  </Folder>
   <Folder Name="/build/">
     <Project Path="build/_build.csproj">
       <Build Project="false" />

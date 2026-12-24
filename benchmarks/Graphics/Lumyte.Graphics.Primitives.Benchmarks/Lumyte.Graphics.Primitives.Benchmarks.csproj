@@ -17,6 +17,6 @@
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Wgpu/Lumyte.Graphics.Wgpu.csproj" />
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Vulkan/Lumyte.Graphics.Vulkan.csproj" />
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Drawing/Lumyte.Graphics.Drawing.csproj" />
-    <ProjectReference Include="../../../samples/Lumyte.Graphics.Shared/Lumyte.Graphics.Shared.csproj" />
+    <ProjectReference Include="../../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj" AdditionalProperties="LumyteSamplePlatform=Native" />
   </ItemGroup>
 </Project>

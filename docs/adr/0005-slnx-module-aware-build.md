@@ -1,6 +1,6 @@
 # ADR-0005: モジュールのソリューション定義を使うC#差分ビルド
 
-- 状態: 提案
+- 状態: 採用
 - 日付: 2026-12-24
 - 基準コミット: `bba85ae3f17b615c87f5b3ce130ceff3c6c13bea`
 - 変更関係: 一部変更
@@ -43,18 +43,18 @@ dotnet run --project build -c Release -- \
   --target PlanAffected --base origin/main
 
 dotnet run --project build -c Release -- \
-  --target CompileAffected --plan artifacts/plans/affected.json
+  --target CompileAffected --build-plan-file artifacts/plans/affected.json
 
 dotnet run --project build -c Release -- \
-  --target PublishTestCpu --plan artifacts/plans/affected.json --no-build --no-restore
+  --target PublishTestCpu --build-plan-file artifacts/plans/affected.json --no-build --no-restore
 
 dotnet run --project build -c Release -- \
-  --target TestCpu --plan artifacts/plans/affected.json --no-build --no-restore
+  --target TestCpu --build-plan-file artifacts/plans/affected.json --no-build --no-restore
 ```
 
 `PlanAffected`は製品をコンパイルしない。SDK、パッケージ、importの評価準備は必要になり得るが、生成物のないことを理由に製品ビルドへ進まない。計画の既定出力は`artifacts/plans/affected.json`とし、保存前に入力を検証する。
 
-計画用の引数と既定値は以下のとおりである。
+Falloutの`--plan`は既存の工程表示用として保持し、保存済み差分計画には`--build-plan-file`を使う。計画用の引数と既定値は以下のとおりである。
 
 - `--base`はPlanAffectedの必須引数とする。
 - `--head`は既定で`HEAD`とする。
@@ -211,7 +211,7 @@ Fixturesと生成物をモジュール・製品・全体ビューの探索から
 
 依存の単位はプロジェクトのパスとTFM、RID、Configuration、影響するglobal propertyの組合せとする。例えば同じDocumentation Runnerでも、BrowserとNativeのプロパティが異なれば別の節点になる。
 
-参照の解決は`Microsoft.Build.Graph.ProjectGraph`と評価済み項目を使う。ProjectReference、Analyzer、共有ソース、import、埋め込み資産、実行時資産を記録する。MSBuildのプロジェクトXMLだけを直接読む方法で条件評価を代用しない。
+参照の解決は選択したSDKのMSBuildで評価した項目とプロパティを使い、依存グラフをC#側で構築する。評価を別プロセスへ隔離し、SDKのアセンブリロード状態をrunnerへ共有しない。ProjectReference、Analyzer、共有ソース、import、埋め込み資産、実行時資産を記録する。MSBuildのプロジェクトXMLだけを直接読む方法で条件評価を代用しない。
 
 生成器、native、シェーダー、文書のコード取り込みは専用の入力収集処理で補う。製品側の入力はMSBuildの独自Itemかworkerの入力情報として宣言し、モジュールの`.slnx`へ依存一覧を複製しない。暗黙のダウンロードや未宣言の環境入力が残る成果物は再利用不可とする。
 
@@ -268,7 +268,8 @@ C++のソース、言語標準、コンパイルオプション、リンク先�
 <ItemGroup>
   <LumyteCMakeBuild Include="../../native/direct3d12">
     <Id>direct3d12</Id>
-    <Target>lumyte_graphics_d3d12</Target>
+    <CMakeTarget>lumyte_graphics_d3d12</CMakeTarget>
+    <SupportedRids>win-x64;win-arm64</SupportedRids>
     <ArtifactKind>SharedLibrary</ArtifactKind>
     <Generator>Ninja</Generator>
     <Configuration>$(Configuration)</Configuration>
@@ -277,7 +278,7 @@ C++のソース、言語標準、コンパイルオプション、リンク先�
 </ItemGroup>
 ```
 
-IncludeはCargoと同じパス規則を使い、`CMakeLists.txt`が存在するディレクトリを指定する。TargetとArtifactKindを必須とし、ArtifactKindは`SharedLibrary`か`StaticLibrary`を選ぶ。GeneratorとConfigurationは省略時に検証済みの共通設定とMSBuildのConfigurationから解決する。
+IncludeはCargoと同じパス規則を使い、`CMakeLists.txt`が存在するディレクトリを指定する。CMakeTargetとArtifactKindを必須とし、ArtifactKindは`SharedLibrary`か`StaticLibrary`を選ぶ。GeneratorとConfigurationは省略時に検証済みの共通設定とMSBuildのConfigurationから解決する。
 
 DefinitionsはMSBuildでescapeされたセミコロン区切りの`名前=値`とする。重複キー、空の名前、出力先などWorkerが管理するキーへの上書きは拒否する。ToolchainFileを指定する場合は解決したパスと内容も入力に含める。
 
@@ -294,7 +295,7 @@ cmake --build artifacts/native/direct3d12/win-x64/Release \
 
 Agility SDKの例示パスは解決済みパッケージの実際の場所に置き換える。CMake File APIの対象構成とtargetの成果物情報から出力を取得し、リンクに必要なimport libraryと実行用DLLを区別する。CMakeのbuildツリーを再利用成果物としてそのまま配布しない。
 
-ホスト、compiler、SDKとtargetの対応を検査する。例えばDirect3D 12のLinuxビルドや未対応のクロスコンパイルは計画時に拒否する。RIDから文字列を変えるだけでWindows ARM64などのtoolchainが準備できたとは見なさない。
+SupportedRidsを指定した定義は、セミコロン区切りで許可したRID以外を計画時に拒否する。省略時も検証済みホストとtargetの対応を要求し、クロスコンパイルを暗黙に許可しない。ホスト、compiler、SDKとtargetの対応を検査する。例えばDirect3D 12のLinuxビルドや未対応のクロスコンパイルは計画時に拒否する。RIDから文字列を変えるだけでWindows ARM64などのtoolchainが準備できたとは見なさない。
 
 #### 共通処理と通常のdotnet buildを接続する
 
@@ -376,7 +377,7 @@ staticlib・ヘッダー・import library → 利用側のリンク
 
 nativeの実装だけが変わりC#のコンパイル入力が同じなら、C# DLLは再利用し、配布物の再作成と利用側テストを行う。binding、埋め込み資産、リンク入力が変われば該当するコンパイルやリンクも対象にする。nativeソースビルド全体のキーをC# compileへ無条件に伝播させず、工程が消費する成果物の内容キーで判定する。
 
-生成bindingなどの内容が実行前に確定しない場合、最初の計画はnative準備までとする。完了した成果物から入力を確定して再計画し、その後のC# compileを許可する。保存済み計画へ無断でBuild工程を追加せず、変更があっても必ずC#再コンパイルを避けられるとは保証しない。
+生成bindingなどの内容が実行前に確定しない場合、最初の計画はnative準備までとし、RequiresReplanningをtrueとする。完了した成果物から入力を確定して再計画し、その後のC# compileを許可する。保存済み計画へ無断でBuild工程を追加せず、変更があっても必ずC#再コンパイルを避けられるとは保証しない。
 
 出力はライブラリだけでなく依存DLL、必要なライセンス、配布用資産もマニフェストで管理する。Runtimeのcopyとpackへの接続はC#側の公開窓口で行い、Runtime資産の参照でも公開境界を迂回しない。ヘッダーなどのcompile依存とRuntime依存を区別しながら、どちらも利用側テストへ影響を伝播する。
 
@@ -421,7 +422,7 @@ PRの差分は対象ブランチとのmerge-baseから指定したheadまでと�
 
 workerは許可されたプロジェクト構成だけをコンパイルする。`BuildProjectReferences=false`だけに依存せず、参照アセンブリの配置・解決とMSBuildのコンパイル許可検査を接続する。生成器やnativeへの入れ子呼出しも検査し、対象外のコンパイルを検出したら失敗させる。
 
-例えば計画がAudioを対象外としているのに、そのCscやnative compilerが起動した場合は成功としない。コンパイル開始のログとMSBuildのbinlogを計画の許可集合と照合する。既存の再コンパイル禁止検査は、移動後の`modules/`とプロジェクト構成にも対応させる。
+例えば計画がAudioを対象外としているのに、そのCscやnative compilerがコンパイルやリンクを開始した場合は成功としない。toolchainの版確認と入力評価はコンパイルとして扱わない。コンパイル開始のログとMSBuildのbinlogを計画の許可集合と照合する。既存の再コンパイル禁止検査は、移動後の`modules/`とプロジェクト構成にも対応させる。
 
 Falloutは計画に従ってworkerを起動する。共通依存は一度だけ実行し、構成別の出力先と排他で同じbinやobjへの競合を防ぐ。独立工程だけを資源上限内で並列実行し、失敗した工程の利用者は実行しない。
 
@@ -435,7 +436,7 @@ targetは計画全体を無条件に実行しない。CompileAffectedは必要�
 
 ### 検証とCIを同じ計画へ接続する
 
-CPU、GPU、Browserなどの既存の名前付きtargetは維持する。`--plan`指定時は計画内の該当検証だけを選び、必要なbuildとpublishが完了していることを確認する。検証workerからの暗黙のrestoreやコンパイルは禁止する。
+CPU、GPU、Browserなどの既存の名前付きtargetは維持する。`--build-plan-file`指定時は計画内の該当検証だけを選び、必要なbuildとpublishが完了していることを確認する。検証workerからの暗黙のrestoreやコンパイルは禁止する。
 
 既存テスト結果の存在だけで検証を省略しない。例えばDLLが再利用できても、変更した実装の利用側テストは実行する。BrowserとAOTのpublishはCompileと区別し、それぞれの入力キーで管理する。
 
@@ -465,7 +466,11 @@ CIはOS、architecture、GPU、権限、成果物の保存・転送を担当す�
 +    string BaseCommit,
 +    string HeadCommit,
 +    string InputFingerprint,
-+    ImmutableArray<PlannedAction> Actions);
++    ImmutableArray<PlannedAction> Actions)
++{
++    // native準備だけの計画では、実行後に管理対象入力を再評価する。
++    public bool RequiresReplanning { get; init; }
++}
 +
 +public enum ActionKind { Reuse, Build, Publish, Verify }
 +
@@ -496,7 +501,7 @@ CIはOS、architecture、GPU、権限、成果物の保存・転送を担当す�
 +}
 ```
 
-次は提案する公開窓口の利用例である。CLIアダプターが読み取り処理とworkerを構成する部分は省略している。
+次は公開窓口の利用例である。CLIアダプターが読み取り処理とworkerを構成する部分は省略している。
 
 ```csharp
 using System.Collections.Immutable;

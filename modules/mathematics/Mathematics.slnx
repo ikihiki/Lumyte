@@ -1,0 +1,27 @@
+<Solution>
+  <Properties Name="Lumyte.Module">
+    <Property Name="SchemaVersion" Value="1" />
+    <Property Name="Id" Value="mathematics" />
+  </Properties>
+  <Folder Name="/benchmarks/">
+    <Project Path="../../benchmarks/Core/Lumyte.Mathematics.Benchmark/Lumyte.Mathematics.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="../../src/Core/Lumyte.Mathematics/Lumyte.Mathematics.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="../../tests/Core/Lumyte.Mathematics.Tests/Lumyte.Mathematics.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+  </Folder>
+</Solution>

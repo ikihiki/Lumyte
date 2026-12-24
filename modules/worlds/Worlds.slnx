@@ -1,0 +1,23 @@
+<Solution>
+  <Properties Name="Lumyte.Module">
+    <Property Name="SchemaVersion" Value="1" />
+    <Property Name="Id" Value="worlds" />
+  </Properties>
+  <Folder Name="/benchmarks/">
+    <Project Path="../../benchmarks/Core/Lumyte.Worlds.Benchmark/Lumyte.Worlds.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="../../src/Core/Lumyte.Worlds/Lumyte.Worlds.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="../../tests/Core/Lumyte.Worlds.Tests/Lumyte.Worlds.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+  </Folder>
+</Solution>

@@ -53,12 +53,17 @@ internal sealed partial class Build : FalloutBuild
 
     private Target Compile => definition => definition.Executes(() => CompileAsync());
 
-    private Target PublishBrowser => definition => definition.Executes(PublishBrowserAsync);
+    private Target PublishBrowser => definition => definition.Executes(() => BuildPlanFile is null ? PublishBrowserAsync() : RunPlanPhaseAsync(Planning.ActionKind.Publish, "Browser"));
 
-    private Target PublishAot => definition => definition.Executes(PublishAotAsync);
+    private Target PublishAot => definition => definition.Executes(() => BuildPlanFile is null ? PublishAotAsync() : RunPlanPhaseAsync(Planning.ActionKind.Publish, "Aot"));
 
     private async Task RestoreAsync(string? buildInput = null)
     {
+        if (BuildPlanFile is not null)
+        {
+            throw new ArgumentException("Legacy restore cannot consume a saved plan. Use a plan-aware target.");
+        }
+
         if (NoRestore)
         {
             return;
@@ -92,6 +97,11 @@ internal sealed partial class Build : FalloutBuild
 
     private async Task CompileAsync()
     {
+        if (BuildPlanFile is not null)
+        {
+            throw new ArgumentException("Use CompileAffected to execute a saved build plan.");
+        }
+
         if (NoBuild)
         {
             return;
@@ -124,6 +134,12 @@ internal sealed partial class Build : FalloutBuild
     private Target Publish => definition => definition
         .Executes(async () =>
         {
+            if (BuildPlanFile is not null)
+            {
+                await RunPlanPhaseAsync(Planning.ActionKind.Publish).ConfigureAwait(false);
+                return;
+            }
+
             if (!NoBuild && (Project is null || Project.Contains("Browser", StringComparison.Ordinal)))
             {
                 await InstallWasmToolsAsync().ConfigureAwait(false);
@@ -158,7 +174,19 @@ internal sealed partial class Build : FalloutBuild
             await DotNetAsync(arguments.ToArray()).ConfigureAwait(false);
         });
 
-    public static int Main() => Execute<Build>(build => build.Compile);
+    public static int Main()
+    {
+        try
+        {
+            ValidatePlanCommandLine();
+            return Execute<Build>(build => build.Compile);
+        }
+        catch (ArgumentException error)
+        {
+            Console.Error.WriteLine(error.Message);
+            return 1;
+        }
+    }
 
     private bool _preinstalledWasmVerified;
     private bool _wasmToolsPrepared;

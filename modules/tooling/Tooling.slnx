@@ -1,0 +1,74 @@
+<Solution>
+  <Properties Name="Lumyte.Module">
+    <Property Name="SchemaVersion" Value="1" />
+    <Property Name="Id" Value="tooling" />
+  </Properties>
+  <Folder Name="/docs/">
+    <Project Path="../../docs/performance/data/fixed-records-cpu-profile-20261115/analyzer-TraceAnalysis.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="../../tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.Integration.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Tools/Lumyte.TestRunner.Tests/Lumyte.TestRunner.Tests.Integration.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="../../tools/benchmarks/ui-device/Lumyte.UI.DeviceBenchmarks.csproj" />
+    <Project Path="../../tools/benchmarks/ui-functions/Lumyte.UI.FunctionBenchmarks.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+        <Property Name="AllowInternalReference:../../tests/UI/Lumyte.UI.Tests/Lumyte.UI.Tests.csproj" Value="UIベンチマークでテスト用ホストを利用するため" />
+      </Properties>
+    </Project>
+    <Project Path="../../tools/benchmarks/ui-input/Lumyte.UI.InputBenchmarks.csproj" />
+    <Project Path="../../tools/benchmarks/ui-optimization/Lumyte.UI.OptimizationBenchmarks.csproj" />
+    <Project Path="../../tools/benchmarks/ui-retained/Lumyte.UI.RetainedBenchmarks.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+        <Property Name="AllowInternalReference:../../tests/UI/Lumyte.UI.TextEditing.Tests/Lumyte.UI.TextEditing.Tests.csproj" Value="保持型UIベンチマークでテスト用ホストを利用するため" />
+      </Properties>
+    </Project>
+    <Project Path="../../tools/benchmarks/ui-widgets/Lumyte.UI.WidgetBenchmarks.csproj" />
+    <Project Path="../../tools/colors/Lumyte.NamedColors.Generator/Lumyte.NamedColors.Generator.csproj" />
+    <Project Path="../../tools/docs/Lumyte.Documentation.Site/Lumyte.Documentation.Site.csproj" />
+    <Project Path="../../tools/markdown/Lumyte.Documentation.Compiler/Lumyte.Documentation.Compiler.csproj" />
+    <Project Path="../../tools/markdown/Lumyte.Documentation.Generators/Lumyte.Documentation.Generators.csproj" />
+    <Project Path="../../tools/setup/smoke/Managed/Managed.csproj" />
+    <Project Path="../../tools/setup/smoke/Native/Native.csproj" />
+    <Project Path="../../tools/shaders/Lumyte.ShaderCompiler/Lumyte.ShaderCompiler.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/tools/benchmarks/maps-scene-trace/">
+    <Project Path="../../tools/benchmarks/maps-scene-trace/TraceAnalysis.csproj" />
+  </Folder>
+  <Folder Name="/tools/benchmarks/maps-trace/">
+    <Project Path="../../tools/benchmarks/maps-trace/TraceAnalysis.csproj" />
+  </Folder>
+  <Folder Name="/tools/benchmarks/ui-device-trace/">
+    <Project Path="../../tools/benchmarks/ui-device-trace/TraceAnalysis.csproj" />
+  </Folder>
+</Solution>

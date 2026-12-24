@@ -1,0 +1,78 @@
+<Solution>
+  <Properties Name="Lumyte.Module">
+    <Property Name="SchemaVersion" Value="1" />
+    <Property Name="Id" Value="diagnostics" />
+  </Properties>
+  <Folder Name="/src/">
+    <Project Path="../../src/Diagnostics/Lumyte.Diagnostics.Animation/Lumyte.Diagnostics.Animation.csproj" />
+    <Project Path="../../src/Diagnostics/Lumyte.Diagnostics.Generators/Lumyte.Diagnostics.Generators.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/Diagnostics/Lumyte.Diagnostics.RenderGraph/Lumyte.Diagnostics.RenderGraph.csproj" />
+    <Project Path="../../src/Diagnostics/Lumyte.Diagnostics.Server/Lumyte.Diagnostics.Server.csproj" />
+    <Project Path="../../src/Diagnostics/Lumyte.Diagnostics.Settings/Lumyte.Diagnostics.Settings.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/Diagnostics/Lumyte.Diagnostics.Transport.Http/Lumyte.Diagnostics.Transport.Http.csproj" />
+    <Project Path="../../src/Diagnostics/Lumyte.Diagnostics.Transport.MagicOnion/Lumyte.Diagnostics.Transport.MagicOnion.csproj" />
+    <Project Path="../../src/Diagnostics/Lumyte.Diagnostics.Transport/Lumyte.Diagnostics.Transport.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/Diagnostics/Lumyte.Diagnostics.UI.Automation.Client/Lumyte.Diagnostics.UI.Automation.Client.csproj" />
+    <Project Path="../../src/Diagnostics/Lumyte.Diagnostics.UI.Automation.Contracts/Lumyte.Diagnostics.UI.Automation.Contracts.csproj" />
+    <Project Path="../../src/Diagnostics/Lumyte.Diagnostics.UI.Automation/Lumyte.Diagnostics.UI.Automation.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/Diagnostics/Lumyte.Diagnostics.Windowing/Lumyte.Diagnostics.Windowing.csproj" />
+    <Project Path="../../src/Diagnostics/Lumyte.Diagnostics/Lumyte.Diagnostics.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="../../tests/Diagnostics/Lumyte.Diagnostics.Animation.Tests/Lumyte.Diagnostics.Animation.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Diagnostics/Lumyte.Diagnostics.IntegrationTests/Lumyte.Diagnostics.EndToEnd.Tests.Integration.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Diagnostics/Lumyte.Diagnostics.IntegrationTests/Lumyte.Diagnostics.EndToEnd.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Diagnostics/Lumyte.Diagnostics.Tests/Lumyte.Diagnostics.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Diagnostics/Lumyte.Diagnostics.UI.Automation.Tests/Lumyte.Diagnostics.UI.Automation.Tests.Integration.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Diagnostics/Lumyte.Diagnostics.UI.Automation.Tests/Lumyte.Diagnostics.UI.Automation.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Diagnostics/Lumyte.Diagnostics.Windowing.Tests/Lumyte.Diagnostics.Windowing.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+  </Folder>
+</Solution>

@@ -11,8 +11,11 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../modules/build/src/Lumyte.Build/Lumyte.Build.csproj" />
     <Compile Remove="Bootstrap/**/*.cs" />
     <PackageReference Include="Fallout.Build" PrivateAssets="all" />
+    <!-- Pin the patched transitive YAML parser used by Fallout. -->
+    <PackageReference Include="YamlDotNet" PrivateAssets="all" />
     <!-- Keep patched cryptography packages while Fallout's transitive baseline is older. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" PrivateAssets="all" />
     <PackageReference Include="System.Security.Cryptography.Xml" PrivateAssets="all" />

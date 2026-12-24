@@ -50,6 +50,12 @@ internal sealed partial class Build
 
     private async Task PublishTestCategoryAsync(string category)
     {
+        if (BuildPlanFile is not null)
+        {
+            await RunPlanPhaseAsync(Lumyte.Build.Planning.ActionKind.Publish, category).ConfigureAwait(false);
+            return;
+        }
+
         var arguments = new List<string> { "publish", "tests/Categories/Test" + category + ".proj", "-c", Configuration };
         if (NoBuild)
         {
@@ -71,6 +77,12 @@ internal sealed partial class Build
 
     private async Task RunTestLaneAsync(string category)
     {
+        if (BuildPlanFile is not null)
+        {
+            await RunPlanPhaseAsync(Lumyte.Build.Planning.ActionKind.Verify, category).ConfigureAwait(false);
+            return;
+        }
+
         if (!NoBuild)
         {
             await PublishTestCategoryAsync(category).ConfigureAwait(false);

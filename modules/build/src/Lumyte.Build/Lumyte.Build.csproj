@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.VisualStudio.SolutionPersistence" Version="1.0.52" />
+    <InternalsVisibleTo Include="Lumyte.Build.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Build.IntegrationTests" />
+  </ItemGroup>
+</Project>

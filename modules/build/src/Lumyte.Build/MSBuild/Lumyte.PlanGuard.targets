@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <LumytePlanExecution Condition="'$(LumytePlanExecution)' == '' and '$(LUMYTE_PLAN_EXECUTION)' == '1'">true</LumytePlanExecution>
+    <LumytePlannedProject Condition="'$(LumytePlannedProject)' == ''">$(LUMYTE_PLAN_PROJECT)</LumytePlannedProject>
+  </PropertyGroup>
+  <Target Name="RejectUnplannedManagedCompilation" BeforeTargets="CoreCompile"
+          Condition="'$(LumytePlanExecution)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(MSBuildProjectFullPath)' != '$(LumytePlannedProject)'">
+    <Error Text="Build plan refused unplanned compilation: $(MSBuildProjectFullPath). Allowed project: $(LumytePlannedProject)." />
+  </Target>
+  <Target Name="RejectUnplannedNativeCompilation" BeforeTargets="BuildLumyteParleyNative;BuildLumyteParleyWasm;BuildLumyteWgpuNative;BuildLumyteUsvgNative;BuildLumyteDirect3D12Native;CompileSlangShaders"
+          Condition="'$(LumytePlanExecution)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(LumyteNativeActionAuthorized)' != 'true'">
+    <Error Text="Build plan refused implicit native compilation for $(MSBuildProjectFullPath). Prepare a declared native action first." />
+  </Target>
+</Project>

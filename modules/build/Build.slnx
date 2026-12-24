@@ -1,0 +1,29 @@
+<Solution>
+  <Properties Name="Lumyte.Module">
+    <Property Name="SchemaVersion" Value="1" />
+    <Property Name="Id" Value="build" />
+  </Properties>
+  <Folder Name="/build/">
+    <Project Path="../../build/_build.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Tool" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Project Path="src/Lumyte.Build/Lumyte.Build.csproj">
+    <Properties Name="Lumyte.Project">
+      <Property Name="Role" Value="Library" />
+      <Property Name="Visibility" Value="Public" />
+    </Properties>
+  </Project>
+  <Project Path="tests/Lumyte.Build.Tests/Lumyte.Build.Tests.csproj">
+    <Properties Name="Lumyte.Project">
+      <Property Name="Role" Value="Test" />
+    </Properties>
+  </Project>
+  <Project Path="tests/Lumyte.Build.IntegrationTests/Lumyte.Build.IntegrationTests.csproj">
+    <Properties Name="Lumyte.Project">
+      <Property Name="Role" Value="Test" />
+    </Properties>
+  </Project>
+</Solution>

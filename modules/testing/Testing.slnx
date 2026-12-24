@@ -1,0 +1,33 @@
+<Solution>
+  <Properties Name="Lumyte.Module">
+    <Property Name="SchemaVersion" Value="1" />
+    <Property Name="Id" Value="testing" />
+  </Properties>
+  <Folder Name="/tests/">
+    <Project Path="../../tests/Lumyte.Tests.Fake2D.Tests/Lumyte.Tests.Fake2D.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Lumyte.Tests.Fake2D/Lumyte.Tests.Fake2D.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Lumyte.Tests.Fake3D/Lumyte.Tests.Fake3D.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Lumyte.Tests.FakeInput.Tests/Lumyte.Tests.FakeInput.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Lumyte.Tests.FakeInput/Lumyte.Tests.FakeInput.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+  </Folder>
+</Solution>

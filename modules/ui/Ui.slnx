@@ -1,0 +1,242 @@
+<Solution>
+  <Properties Name="Lumyte.Module">
+    <Property Name="SchemaVersion" Value="1" />
+    <Property Name="Id" Value="ui" />
+  </Properties>
+  <Folder Name="/benchmarks/">
+    <Project Path="../../benchmarks/UI/Lumyte.UI.Application.Benchmark/Lumyte.UI.Application.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+        <Property Name="AllowInternalReference:../../benchmarks/Graphics/Shared/CpuGraphics/Lumyte.Graphics.BenchmarkDevice.csproj" Value="ベンチマークで実装を直接測定するため" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/UI/Lumyte.UI.Application.Browser.Benchmark/Lumyte.UI.Application.Browser.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+        <Property Name="AllowInternalReference:../../benchmarks/Graphics/Shared/CpuGraphics/Lumyte.Graphics.BenchmarkDevice.csproj" Value="ベンチマークで実装を直接測定するため" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/UI/Lumyte.UI.Application.Desktop.Benchmark/Lumyte.UI.Application.Desktop.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+        <Property Name="AllowInternalReference:../../benchmarks/Graphics/Shared/CpuGraphics/Lumyte.Graphics.BenchmarkDevice.csproj" Value="ベンチマークで実装を直接測定するため" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/UI/Lumyte.UI.Application.Navigation.Benchmark/Lumyte.UI.Application.Navigation.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+        <Property Name="AllowInternalReference:../../benchmarks/Graphics/Shared/CpuGraphics/Lumyte.Graphics.BenchmarkDevice.csproj" Value="ベンチマークで実装を直接測定するため" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/UI/Lumyte.UI.Automation.Benchmark/Lumyte.UI.Automation.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+        <Property Name="AllowInternalReference:../../benchmarks/Graphics/Shared/CpuGraphics/Lumyte.Graphics.BenchmarkDevice.csproj" Value="ベンチマークで実装を直接測定するため" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/UI/Lumyte.UI.Benchmark/Lumyte.UI.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+        <Property Name="AllowInternalReference:../../benchmarks/Graphics/Shared/CpuGraphics/Lumyte.Graphics.BenchmarkDevice.csproj" Value="ベンチマークで実装を直接測定するため" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/UI/Lumyte.UI.Navigation.Benchmark/Lumyte.UI.Navigation.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+        <Property Name="AllowInternalReference:../../benchmarks/Graphics/Shared/CpuGraphics/Lumyte.Graphics.BenchmarkDevice.csproj" Value="ベンチマークで実装を直接測定するため" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/UI/Lumyte.UI.TextEditing.Benchmark/Lumyte.UI.TextEditing.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+        <Property Name="AllowInternalReference:../../benchmarks/Graphics/Shared/CpuGraphics/Lumyte.Graphics.BenchmarkDevice.csproj" Value="ベンチマークで実装を直接測定するため" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/UI/Lumyte.UI.TextEditing.Parley.Benchmark/Lumyte.UI.TextEditing.Parley.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+        <Property Name="AllowInternalReference:../../benchmarks/Graphics/Shared/CpuGraphics/Lumyte.Graphics.BenchmarkDevice.csproj" Value="ベンチマークで実装を直接測定するため" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/UI/Lumyte.UI.Windowing.Benchmark/Lumyte.UI.Windowing.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+        <Property Name="AllowInternalReference:../../benchmarks/Graphics/Shared/CpuGraphics/Lumyte.Graphics.BenchmarkDevice.csproj" Value="ベンチマークで実装を直接測定するため" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/UI/Shared/BrowserHost/BrowserHost.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="../../src/UI/Lumyte.UI.Application.Browser/Lumyte.UI.Application.Browser.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Application.Desktop/Lumyte.UI.Application.Desktop.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/UI/Lumyte.UI.Application.Diagnostics/Lumyte.UI.Application.Diagnostics.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Application.Headless/Lumyte.UI.Application.Headless.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/UI/Lumyte.UI.Application.Navigation.Diagnostics/Lumyte.UI.Application.Navigation.Diagnostics.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Application.Navigation/Lumyte.UI.Application.Navigation.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Application.WebView.Cef/Lumyte.UI.Application.WebView.Cef.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Application/Lumyte.UI.Application.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/UI/Lumyte.UI.Automation/Lumyte.UI.Automation.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/UI/Lumyte.UI.Charts/Lumyte.UI.Charts.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Collections/Lumyte.UI.Collections.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.ControlPrimitives/Lumyte.UI.ControlPrimitives.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Controls.Windowing/Lumyte.UI.Controls.Windowing.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Controls/Lumyte.UI.Controls.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Core/Lumyte.UI.Core.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/UI/Lumyte.UI.Generators/Lumyte.UI.Generators.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Media.Parley/Lumyte.UI.Media.Parley.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Media/Lumyte.UI.Media.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Navigation/Lumyte.UI.Navigation.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Styling/Lumyte.UI.Styling.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.TextEditing.Automation/Lumyte.UI.TextEditing.Automation.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.TextEditing.Parley/Lumyte.UI.TextEditing.Parley.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.TextEditing/Lumyte.UI.TextEditing.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.WebView/Lumyte.UI.WebView.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Windowing.Automation/Lumyte.UI.Windowing.Automation.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Windowing.TextInput/Lumyte.UI.Windowing.TextInput.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Windowing.WindowSystem/Lumyte.UI.Windowing.WindowSystem.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI.Windowing/Lumyte.UI.Windowing.csproj" />
+    <Project Path="../../src/UI/Lumyte.UI/Lumyte.UI.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="../../tests/UI/Lumyte.UI.Application.Navigation.Tests/Lumyte.UI.Application.Navigation.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.Integration.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.Automation.Tests/Lumyte.UI.Automation.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.Benchmark.Tests/Lumyte.UI.Benchmark.Tests.Integration.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.Benchmark.Tests/Lumyte.UI.Benchmark.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.Charts.Tests/Lumyte.UI.Charts.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.Collections.Tests/Lumyte.UI.Collections.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.Controls.Tests/Lumyte.UI.Controls.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.IntegrationTests/Lumyte.UI.EndToEnd.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.Media.Parley.Tests/Lumyte.UI.Media.Parley.Tests.Integration.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.Media.Tests/Lumyte.UI.Media.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.Navigation.Tests/Lumyte.UI.Navigation.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.PublicApi.Tests/Lumyte.UI.PublicApi.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.Styling.Tests/Lumyte.UI.Styling.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.Tests/Lumyte.UI.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.TextEditing.Tests/Lumyte.UI.TextEditing.Tests.Gpu.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.TextEditing.Tests/Lumyte.UI.TextEditing.Tests.Integration.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.TextEditing.Tests/Lumyte.UI.TextEditing.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.WebView.Tests/Lumyte.UI.WebView.Tests.Integration.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.WebView.Tests/Lumyte.UI.WebView.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/UI/Lumyte.UI.Windowing.Tests/Lumyte.UI.Windowing.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+  </Folder>
+</Solution>
