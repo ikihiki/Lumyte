@@ -9,7 +9,7 @@
 ## 作業の順序
 
 1. **入力と参照の棚卸し**: プロジェクト、構成、共有入力、既存の検証を列挙する。所属不明と未宣言入力を解消するまで対象を省略しない。
-2. **定義の読込と境界検査**: 独立した機能からモジュール`.slnx`を導入する。移行中は現在のパスを明示登録し、全体ビューと所属定義を区別する。標準ツールのProperties往復保存を先に検証する。
+2. **定義の読込と境界検査**: ビルドモジュールと薄い起動用runnerを分離し、SDKによる準備と専用テストを確認する。独立した機能からモジュール`.slnx`を導入する。移行中は現在のパスを明示登録し、全体ビューと所属定義を区別する。標準ツールのProperties往復保存を先に検証する。
 3. **計画だけの比較**: C#のPlanAffectedを追加し、現在の全体CIと並べて対象の理由を確認する。この段階では製品ビルドを減らさない。
 4. **必要依存を含む選択ビルド**: Signalsなどの機能でBuildMissingを使う。出力と必要な検証を全体実行と比較する。
 5. **成果物再利用**: 構成別の成果物と参照解決を実装する。RequirePrebuiltで未変更依存のコンパイルを禁止し、MSBuildとnativeの実行ログを照合する。
@@ -19,38 +19,49 @@
 
 ## C#コードの責務
 
-初期配置は既存の`build/_build.csproj`内にまとめる。
+共通エンジンは`modules/build/`に置き、ルートの`build/`にはFalloutの薄い入口だけを残す。初期の公開窓口は`Lumyte.Build`一つとし、独立した拡張が必要になるまでAbstractionsやworker別DLLを追加しない。
 
 ```text
 build/
-  Build.Affected.cs             # Falloutのtargetと引数
-  Planning/
-    ModuleSolutionReader.cs     # slnxの所属と公開情報
-    GitChangeReader.cs          # base/headと作業ツリー差分
-    MSBuildGraphReader.cs       # 構成ごとの参照と入力
-    InputOwnershipResolver.cs   # 入力と利用者の対応
-    BoundaryValidator.cs        # 公開境界と例外
-    ImpactAnalyzer.cs           # 旧・新グラフでの影響伝播
-    BuildPlanner.cs             # 理由付きの工程選択
-  Execution/
-    PlanExecutor.cs             # 入力再検査、依存順、排他、キャンセル
-    MSBuildWorker.cs
-    NativeWorker.cs
-    TestWorker.cs
-    DocumentationWorker.cs
-  Artifacts/
-    ArtifactKeyBuilder.cs
-    ArtifactStore.cs
-    ArtifactMaterializer.cs
+  _build.csproj
+  Build.Affected.cs                   # 引数・targetを公開窓口へ接続
+modules/build/
+  Build.slnx
+  Directory.Build.props
+  Directory.Build.targets
+  src/Lumyte.Build/
+    Planning/                         # 所属、Git差分、入力と依存、計画
+    Execution/                        # 実行順、排他、キャンセル、worker
+    Artifacts/                        # キー、保存、配置
+    Cargo/                            # Item読込、入力収集、実行、出力
+    CMake/                            # Item読込、入力収集、実行、出力
+    MSBuild/Lumyte.Native.targets
+  tests/
+    Lumyte.Build.Tests/
+    Lumyte.Build.IntegrationTests/
+    Fixtures/
+  docs/
 ```
 
-Git、MSBuild評価、キャッシュの読込、プロセス起動を分離し、固定した入力情報で計画ロジックをテストする。ビルドrunner自体は計画の実行前に準備し、製品コンパイルの禁止と区別する。
+起動用プロジェクトもBuild.slnxにToolとして所属させる。エンジンは製品DLLを参照せず、起動側はエンジンの公開窓口だけを参照する。ビルドモジュールへの製品用hookの自動importを遮断し、通常のSDKで自身を準備できることを先に確認する。
+
+Git、MSBuild評価、キャッシュの読込、プロセス起動を分離し、固定した入力情報で計画ロジックをテストする。Fixturesと生成物は所属・製品探索から除外する。ビルドモジュールのテストは直接dotnet testで実行し、Falloutや差分計画の成功を前提にしない。
+
+## RustとC++の移行
+
+Cargo.tomlとCMakeLists.txtを各利用モジュールのnative配下へ移す。共有native資産を残す期間も利用者と入力を明示する。利用側csprojのLumyteCargoBuildとLumyteCMakeBuildから評価済み定義を読み取り、共通Workerで実行する。追加ファイルと環境はLumyteNativeInputとLumyteNativeEnvironment、成果物のcompile・link・配布用途はLumyteNativeOutputで明示する。
+
+既存のParley、usvg、Wgpu、Direct3D12などを一般化した名前で置き換えるだけにしない。各経路の固定toolchain、外部ソース、patch、Browser SDK、環境制約、配布ライセンスを棚卸しする。対応する宣言・入力・出力が揃うまで、既存経路の保証を外さない。
+
+CMakeではconfigureとbuild、Cargoでは通常のNativeとBrowser staticlibを分ける。MSBuildの共通targetsからnative単独工程へ接続し、直接buildと差分実行で実行ロジックを共有する。起動用runnerの準備とnative実行の排他を分け、製品ビルドへの再入を禁止する。
+
+nativeのソース変更をC# compileへ一律伝播させない。生成binding、リンク、Runtimeのcopy、pack、publishをそれぞれの入力で選択する。未変更のC# DLLを復元しても、新しいnativeライブラリが配布と利用側テストに届くことを確認する。
 
 ## 検証の分割
 
 計画ロジックには、ファイルの追加・削除・移動、参照の削除、条件付き参照、共有入力、設定変更を含むfixtureを用意する。対象の集合だけでなく選択理由も照合する。
 
-MSBuild連携は実際の小さなプロジェクト群で検証する。未変更依存を復元しても参照アセンブリや実行時資産が解決できること、許可していないコンパイルが失敗することを確認する。
+MSBuild、Cargo、CMake連携は実際の小さなプロジェクト群で検証する。未変更依存を復元しても参照アセンブリや実行時資産が解決できること、許可していないコンパイルが失敗することを確認する。
 
 実環境では既存の全体検証と比較する。共有Runnerが原因で対象範囲が広い場合はそのまま報告し、未分離の部分を差分計画から隠さない。
 
