@@ -1,0 +1,59 @@
+<Solution>
+  <Properties Name="Lumyte.Module">
+    <Property Name="SchemaVersion" Value="1" />
+    <Property Name="Id" Value="audio" />
+  </Properties>
+  <Folder Name="/benchmarks/">
+    <Project Path="../../benchmarks/Audio/Lumyte.Audio.Execution.Benchmark/Lumyte.Audio.Execution.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/Audio/Lumyte.Audio.OpenAL.Benchmark/Lumyte.Audio.OpenAL.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/Audio/Lumyte.Resources.Audio.Benchmark/Lumyte.Resources.Audio.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+        <Property Name="AllowInternalReference:../../src/Core/Lumyte.Memory.DependencyInjection/Lumyte.Memory.DependencyInjection.csproj" Value="ベンチマークで実装を直接測定するため" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="../../src/Audio/Lumyte.Audio.Abstractions/Lumyte.Audio.Abstractions.csproj" />
+    <Project Path="../../src/Audio/Lumyte.Audio.Browser/Lumyte.Audio.Browser.csproj" />
+    <Project Path="../../src/Audio/Lumyte.Audio.Execution/Lumyte.Audio.Execution.csproj" />
+    <Project Path="../../src/Audio/Lumyte.Audio.OpenAL/Lumyte.Audio.OpenAL.csproj" />
+    <Project Path="../../src/Audio/Lumyte.Resources.Audio.DependencyInjection/Lumyte.Resources.Audio.DependencyInjection.csproj" />
+    <Project Path="../../src/Audio/Lumyte.Resources.Audio/Lumyte.Resources.Audio.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="../../tests/Audio/Lumyte.Audio.Benchmark.Tests/Lumyte.Audio.Benchmark.Tests.Integration.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Audio/Lumyte.Audio.Benchmark.Tests/Lumyte.Audio.Benchmark.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Audio/Lumyte.Audio.OpenAL.Tests/Lumyte.Audio.OpenAL.Tests.Integration.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Audio/Lumyte.Resources.Audio.IntegrationTests/Lumyte.Resources.Audio.IntegrationTests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Audio/Lumyte.Resources.Audio.Tests/Lumyte.Resources.Audio.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+  </Folder>
+</Solution>

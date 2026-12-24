@@ -1,0 +1,13 @@
+<Solution>
+  <Properties Name="Lumyte.Module">
+    <Property Name="SchemaVersion" Value="1" />
+    <Property Name="Id" Value="integration" />
+  </Properties>
+  <Folder Name="/samples/">
+    <Project Path="../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Sample" />
+      </Properties>
+    </Project>
+  </Folder>
+</Solution>

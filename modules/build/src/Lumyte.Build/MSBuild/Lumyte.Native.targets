@@ -1,0 +1,67 @@
+<Project>
+  <PropertyGroup>
+    <LumyteRepositoryRoot Condition="'$(LumyteRepositoryRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', '..', '..'))</LumyteRepositoryRoot>
+    <LumyteNativeDotNetHost Condition="'$(LumyteNativeDotNetHost)' == '' and '$(DotNetHostPath)' != ''">$(DotNetHostPath)</LumyteNativeDotNetHost>
+    <LumyteNativeDotNetHost Condition="'$(LumyteNativeDotNetHost)' == '' and '$(DOTNET_HOST_PATH)' != ''">$(DOTNET_HOST_PATH)</LumyteNativeDotNetHost>
+    <LumyteNativeDotNetHost Condition="'$(LumyteNativeDotNetHost)' == ''">dotnet</LumyteNativeDotNetHost>
+  </PropertyGroup>
+  <!-- This hook never participates in graph evaluation and never calls an aggregate build target.
+       The host provisions the isolated, already-built runner; it is not a product dependency. -->
+  <Target Name="BuildLumyteDeclaredNative" BeforeTargets="PrepareForBuild;AssignTargetPaths;CoreCompile;GenerateNuspec"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(LumyteNativeSkip)' != 'true' and ('@(LumyteCargoBuild)' != '' or '@(LumyteCMakeBuild)' != '')">
+
+    <Error Condition="'$(LumytePlan)' != '' and '$(LumyteNativeActionId)' == ''" Text="A planned native hook requires the authorized action ID." />
+    <PropertyGroup>
+      <_LumyteNativeInvocationRoot>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)native-invocations/$([System.Guid]::NewGuid().ToString("N"))', '$(MSBuildProjectDirectory)'))</_LumyteNativeInvocationRoot>
+      <LumyteNativeItemsFile Condition="'$(LumyteNativeItemsFile)' == ''">$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)lumyte-native-outputs.proj', '$(MSBuildProjectDirectory)'))</LumyteNativeItemsFile>
+      <_LumyteNativePreparedArgs Condition="'$(LumytePlanExecution)' == 'true' or '$(NoBuild)' == 'true'">--native-prepared</_LumyteNativePreparedArgs>
+      <_LumyteNativeRepositoryArgs Condition="'$(LumyteRepositoryRoot)' != ''">--repository-root &quot;$(LumyteRepositoryRoot)&quot;</_LumyteNativeRepositoryArgs>
+      <_LumyteNativeDefinitionArgs Condition="'$(LumyteNativeDefinition)' != ''">--native-definition &quot;$(LumyteNativeDefinition)&quot;</_LumyteNativeDefinitionArgs>
+      <_LumyteNativePlanArgs Condition="'$(LumytePlan)' != ''">--build-plan-file &quot;$(LumytePlan)&quot; --action-id &quot;$(LumyteNativeActionId)&quot;</_LumyteNativePlanArgs>
+      <_LumyteNativeRuntimeArgs Condition="'$(RuntimeIdentifier)' != ''">--runtime &quot;$(RuntimeIdentifier)&quot;</_LumyteNativeRuntimeArgs>
+    </PropertyGroup>
+
+    <PropertyGroup>
+      <LumyteNativeRunner Condition="'$(LumyteNativeRunner)' == '' and '$(LUMYTE_BUILD_ASSEMBLY)' != '' and Exists('$(LUMYTE_BUILD_ASSEMBLY)')">$(LUMYTE_BUILD_ASSEMBLY)</LumyteNativeRunner>
+      <LumyteNativeRunner Condition="'$(LumyteNativeRunner)' == '' and Exists('$(LumyteRepositoryRoot)/build/bin/Release/net10.0/_build.dll')">$(LumyteRepositoryRoot)/build/bin/Release/net10.0/_build.dll</LumyteNativeRunner>
+      <_LumyteNativeBootstrap Condition="'$(LumyteNativeRunner)' == ''">true</_LumyteNativeBootstrap>
+    </PropertyGroup>
+    <Error Condition="'$(_LumyteNativeBootstrap)' == 'true' and ('$(_LumyteNativePreparedArgs)' != '')" Text="Prepared/no-build native consumption requires a prebuilt isolated runner; bootstrap is forbidden." />
+    <Error Condition="'$(_LumyteNativeBootstrap)' == 'true' and !Exists('$(LumyteRepositoryRoot)/build/_build.csproj')" Text="Native runner bootstrap project is missing; set LumyteNativeRunner or LumyteRepositoryRoot." />
+    <MakeDir Directories="$(_LumyteNativeInvocationRoot)/.fallout" />
+    <Exec Condition="'$(_LumyteNativeBootstrap)' == 'true'" Command="&quot;$(LumyteNativeDotNetHost)&quot; build &quot;$(LumyteRepositoryRoot)/build/_build.csproj&quot; --configuration Release --artifacts-path &quot;$(_LumyteNativeInvocationRoot)/runner/.&quot; -p:ArtifactsPivots=bootstrap -p:LumyteNativeSkip=true" />
+    <PropertyGroup>
+      <LumyteNativeRunner Condition="'$(_LumyteNativeBootstrap)' == 'true'">$(_LumyteNativeInvocationRoot)/runner/bin/_build/bootstrap/_build.dll</LumyteNativeRunner>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(LumyteNativeRunner)')" Text="The isolated native runner DLL does not exist: $(LumyteNativeRunner)" />
+    <Exec Command="&quot;$(LumyteNativeDotNetHost)&quot; &quot;$(LumyteNativeRunner)&quot; --root &quot;$(_LumyteNativeInvocationRoot)/.&quot; --target NativeDeclared --native-project &quot;$(MSBuildProjectFullPath)&quot; --configuration &quot;$(Configuration)&quot; --native-items-file &quot;$(LumyteNativeItemsFile)&quot; $(_LumyteNativePreparedArgs) $(_LumyteNativeRepositoryArgs) $(_LumyteNativeDefinitionArgs) $(_LumyteNativeRuntimeArgs) $(_LumyteNativePlanArgs)" />
+
+    <MSBuild Projects="$(LumyteNativeItemsFile)" Targets="GetNativeOutputs" BuildInParallel="false">
+      <Output TaskParameter="TargetOutputs" ItemName="_LumyteResolvedNativeOutput" />
+    </MSBuild>
+    <ItemGroup>
+      <Compile Include="@(_LumyteResolvedNativeOutput)" Condition="'%(_LumyteResolvedNativeOutput.Usage)' == 'Compile'" />
+      <NativeLibrary Include="@(_LumyteResolvedNativeOutput)" Condition="'%(_LumyteResolvedNativeOutput.Usage)' == 'Link'" />
+      <None Include="@(_LumyteResolvedNativeOutput)" Condition="'%(_LumyteResolvedNativeOutput.Usage)' == 'Runtime'">
+        <Link>%(_LumyteResolvedNativeOutput.Destination)</Link>
+        <TargetPath>%(_LumyteResolvedNativeOutput.Destination)</TargetPath>
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+        <Pack>false</Pack>
+      </None>
+      <None Include="@(_LumyteResolvedNativeOutput)" Condition="'%(_LumyteResolvedNativeOutput.Usage)' == 'Publish'">
+        <Link>%(_LumyteResolvedNativeOutput.Destination)</Link>
+        <TargetPath>%(_LumyteResolvedNativeOutput.Destination)</TargetPath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+        <Pack>false</Pack>
+      </None>
+      <None Include="@(_LumyteResolvedNativeOutput)" Condition="'%(_LumyteResolvedNativeOutput.Usage)' == 'Pack'">
+        <Pack>true</Pack>
+        <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+        <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+        <PackagePath>%(_LumyteResolvedNativeOutput.PackagePath)</PackagePath>
+      </None>
+    </ItemGroup>
+  </Target>
+</Project>

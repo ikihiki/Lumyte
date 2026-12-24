@@ -1,0 +1,57 @@
+name: Build engine
+on:
+  pull_request:
+    paths:
+      - 'modules/**'
+      - 'build/**'
+      - 'Directory.Build.*'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - '.github/workflows/build-engine.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-engine-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: 1.99.1
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: global.json
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.99.1 --profile minimal
+      - name: Verify integration toolchains
+        shell: bash
+        run: |
+          dotnet --version
+          cargo --version
+          rustc --version
+          cmake --version
+          c++ --version
+      - name: Build thin Fallout runner
+        run: |
+          mkdir -p artifacts/nuget
+          dotnet build build -c Release
+      - name: Build and run engine unit tests
+        run: dotnet test modules/build/tests/Lumyte.Build.Tests -c Release --logger 'trx;LogFileName=unit.trx'
+      - name: Build and run real Git, .NET, Cargo and CMake integration tests
+        env:
+          LUMYTE_TEST_NATIVE_RUNNER: ${{ github.workspace }}/build/bin/Release/net10.0/_build.dll
+        run: dotnet test modules/build/tests/Lumyte.Build.IntegrationTests -c Release --logger 'trx;LogFileName=integration.trx'
+      - name: Preserve test results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: build-engine-tests
+          path: modules/build/tests/**/TestResults/*.trx
+          if-no-files-found: ignore

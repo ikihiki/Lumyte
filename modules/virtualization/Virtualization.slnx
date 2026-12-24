@@ -1,0 +1,20 @@
+<Solution>
+  <Properties Name="Lumyte.Module">
+    <Property Name="SchemaVersion" Value="1" />
+    <Property Name="Id" Value="virtualization" />
+  </Properties>
+  <Folder Name="/src/">
+    <Project Path="../../src/Core/Lumyte.Virtualization/Lumyte.Virtualization.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="../../tests/Core/Lumyte.Virtualization.Tests/Lumyte.Virtualization.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+  </Folder>
+</Solution>

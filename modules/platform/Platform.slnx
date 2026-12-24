@@ -1,0 +1,74 @@
+<Solution>
+  <Properties Name="Lumyte.Module">
+    <Property Name="SchemaVersion" Value="1" />
+    <Property Name="Id" Value="platform" />
+  </Properties>
+  <Folder Name="/src/">
+    <Project Path="../../src/Platform/Lumyte.Platform.Abstractions/Lumyte.Platform.Abstractions.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+        <Property Name="Role" Value="Contract" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/Platform/Lumyte.Platform.Browser.TextInput/Lumyte.Platform.Browser.TextInput.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/Platform/Lumyte.Platform.Browser/Lumyte.Platform.Browser.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/Platform/Lumyte.Platform.Linux/Lumyte.Platform.Linux.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/Platform/Lumyte.Platform.TextInput.Abstractions/Lumyte.Platform.TextInput.Abstractions.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+        <Property Name="Role" Value="Contract" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/Platform/Lumyte.Platform.Windows.TextInput/Lumyte.Platform.Windows.TextInput.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/Platform/Lumyte.Platform.Windows/Lumyte.Platform.Windows.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/Platform/Lumyte.Resources.FileSystem/Lumyte.Resources.FileSystem.csproj" />
+    <Project Path="../../src/Platform/Lumyte.Windowing.Abstractions/Lumyte.Windowing.Abstractions.csproj" />
+    <Project Path="../../src/Platform/Lumyte.Windowing/Lumyte.Windowing.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="../../tests/Platform/Lumyte.Platform.Input.Tests/Lumyte.Platform.Input.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Platform/Lumyte.Platform.Tests/Lumyte.Platform.Tests.Integration.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Platform/Lumyte.Platform.Tests/Lumyte.Platform.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Platform/Lumyte.Platform.Windows.TextInput.Tests/Lumyte.Platform.Windows.TextInput.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+  </Folder>
+</Solution>

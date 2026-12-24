@@ -1,0 +1,20 @@
+<Solution>
+  <Properties Name="Lumyte.Module">
+    <Property Name="SchemaVersion" Value="1" />
+    <Property Name="Id" Value="textediting" />
+  </Properties>
+  <Folder Name="/benchmarks/">
+    <Project Path="../../benchmarks/Core/Lumyte.TextEditing.Benchmark/Lumyte.TextEditing.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="../../src/Core/Lumyte.TextEditing/Lumyte.TextEditing.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+  </Folder>
+</Solution>

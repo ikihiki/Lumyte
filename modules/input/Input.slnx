@@ -1,0 +1,72 @@
+<Solution>
+  <Properties Name="Lumyte.Module">
+    <Property Name="SchemaVersion" Value="1" />
+    <Property Name="Id" Value="input" />
+  </Properties>
+  <Folder Name="/benchmarks/">
+    <Project Path="../../benchmarks/Input/Lumyte.Input.Actions.Benchmark/Lumyte.Input.Actions.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/Input/Lumyte.Input.Benchmark/Lumyte.Input.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/Input/Lumyte.Input.Diagnostics.Benchmark/Lumyte.Input.Diagnostics.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/Input/Lumyte.Input.Processing.Benchmark/Lumyte.Input.Processing.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/Input/Lumyte.Input.Settings.Benchmark/Lumyte.Input.Settings.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="../../src/Input/Lumyte.Input.Abstractions/Lumyte.Input.Abstractions.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+        <Property Name="Role" Value="Contract" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/Input/Lumyte.Input.Actions/Lumyte.Input.Actions.csproj" />
+    <Project Path="../../src/Input/Lumyte.Input.Diagnostics/Lumyte.Input.Diagnostics.csproj" />
+    <Project Path="../../src/Input/Lumyte.Input.Processing/Lumyte.Input.Processing.csproj" />
+    <Project Path="../../src/Input/Lumyte.Input.Settings/Lumyte.Input.Settings.csproj" />
+    <Project Path="../../src/Input/Lumyte.Input/Lumyte.Input.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="../../tests/Input/Lumyte.Input.Advanced.Tests/Lumyte.Input.Advanced.Tests.Integration.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Input/Lumyte.Input.Advanced.Tests/Lumyte.Input.Advanced.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Input/Lumyte.Input.Benchmark.Tests/Lumyte.Input.Benchmark.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Input/Lumyte.Input.Tests/Lumyte.Input.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+  </Folder>
+</Solution>

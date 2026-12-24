@@ -1,0 +1,41 @@
+<Solution>
+  <Properties Name="Lumyte.Module">
+    <Property Name="SchemaVersion" Value="1" />
+    <Property Name="Id" Value="maps" />
+  </Properties>
+  <Folder Name="/src/">
+    <Project Path="../../src/Maps/Lumyte.Maps.Http/Lumyte.Maps.Http.csproj" />
+    <Project Path="../../src/Maps/Lumyte.Maps.Images.Stb/Lumyte.Maps.Images.Stb.csproj" />
+    <Project Path="../../src/Maps/Lumyte.Maps.Mvt/Lumyte.Maps.Mvt.csproj" />
+    <Project Path="../../src/Maps/Lumyte.Maps.Text.Parley/Lumyte.Maps.Text.Parley.csproj" />
+    <Project Path="../../src/Maps/Lumyte.Maps.UI/Lumyte.Maps.UI.csproj" />
+    <Project Path="../../src/Maps/Lumyte.Maps/Lumyte.Maps.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="../../tests/Maps/Lumyte.Maps.Http.Smoke/Lumyte.Maps.Http.Smoke.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Maps/Lumyte.Maps.Tests/Lumyte.Maps.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Maps/Lumyte.Maps.Text.Parley.Tests/Lumyte.Maps.Text.Parley.Tests.Integration.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Maps/Lumyte.Maps.UI.Tests/Lumyte.Maps.UI.Host.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+    <Project Path="../../tests/Maps/Lumyte.Maps.UI.Tests/Lumyte.Maps.UI.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+  </Folder>
+</Solution>

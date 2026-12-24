@@ -1,0 +1,38 @@
+<Solution>
+  <Properties Name="Lumyte.Module">
+    <Property Name="SchemaVersion" Value="1" />
+    <Property Name="Id" Value="execution" />
+  </Properties>
+  <Folder Name="/benchmarks/">
+    <Project Path="../../benchmarks/Core/Lumyte.Execution.Benchmark/Lumyte.Execution.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+        <Property Name="AllowInternalReference:../../src/Core/Lumyte.Pipelines.Execution/Lumyte.Pipelines.Execution.csproj" Value="ベンチマークで実装を直接測定するため" />
+      </Properties>
+    </Project>
+    <Project Path="../../benchmarks/Core/Lumyte.Execution.Generators.Benchmark/Lumyte.Execution.Generators.Benchmark.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Benchmark" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="../../src/Core/Lumyte.Execution.Generators/Lumyte.Execution.Generators.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+    <Project Path="../../src/Core/Lumyte.Execution/Lumyte.Execution.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Visibility" Value="Public" />
+      </Properties>
+    </Project>
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="../../tests/Core/Lumyte.Execution.Tests/Lumyte.Execution.Tests.csproj">
+      <Properties Name="Lumyte.Project">
+        <Property Name="Role" Value="Test" />
+      </Properties>
+    </Project>
+  </Folder>
+</Solution>
