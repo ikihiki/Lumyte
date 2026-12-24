@@ -315,11 +315,109 @@ jobs:
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
       LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
+  cpu-affected-linux-x64:
+    name: Affected CPU (linux-x64)
+    if: github.event_name == 'pull_request'
+    needs: resolve-ci-images
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ needs.resolve-ci-images.outputs.native }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init --shm-size=1g
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      mode: ${{ steps.route.outputs.mode }}
+    env:
+      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.native }}
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Prepare SDK only when dependency images are unavailable
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+    - name: Provision explicit host fallback tools
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      run: |
+        LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
+        bash tools/setup/install-ci-runtime.sh native
+    - name: Initialize job environment
+      uses: ./.github/actions/initialize-ci
+      with:
+        mode: build
+    - name: Bootstrap build runner
+      run: dotnet build build -c Release -p:UseSharedCompilation=false
+    - name: Restore PR-scoped engine artifact entries (never receipts)
+      id: engine-cache
+      uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809
+      with:
+        path: artifacts/build/cache/entries
+        key: cpu-engine-v1-${{ runner.os }}-${{ runner.arch }}-sdk-${{ hashFiles('global.json') }}-pr-${{ github.event.pull_request.number }}-${{ hashFiles('modules/build/src/**/*.cs', 'modules/build/src/**/*.csproj', 'modules/build/*.props', 'modules/build/*.targets', 'build/*.cs', 'build/*.csproj', 'tools/setup/**', 'mise.toml', 'mise.lock', 'Directory.Build.*', 'Directory.Packages.props', 'NuGet.config', '!**/bin/**', '!**/obj/**') }}-${{ github.sha }}
+        restore-keys: |
+          cpu-engine-v1-${{ runner.os }}-${{ runner.arch }}-sdk-${{ hashFiles('global.json') }}-pr-${{ github.event.pull_request.number }}-${{ hashFiles('modules/build/src/**/*.cs', 'modules/build/src/**/*.csproj', 'modules/build/*.props', 'modules/build/*.targets', 'build/*.cs', 'build/*.csproj', 'tools/setup/**', 'mise.toml', 'mise.lock', 'Directory.Build.*', 'Directory.Packages.props', 'NuGet.config', '!**/bin/**', '!**/obj/**') }}-
+    - name: Verify virtual drawing dependency boundaries
+      run: python3 -m unittest tools/ci/test_virtual_scroll_boundaries.py tools/ci/test_ui_test_boundaries.py tools/ci/test_fake_input_boundaries.py tools/ci/test_affected_cpu_workflow.py
+    - name: Plan and execute affected CPU closure
+      env:
+        CPU_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        mkdir -p artifacts/plans
+        set -o pipefail
+        dotnet run --project build -c Release --no-build --no-restore -- --target CiCpu --configuration Release --base "$CPU_BASE_SHA" --head HEAD --ci-route-file artifacts/plans/cpu-route.json 2>&1 | tee artifacts/plans/cpu-execution.log
+    - name: Validate completed CPU route
+      id: route
+      run: |
+        python3 - <<'PYTHON'
+        import json, os
+        with open('artifacts/plans/cpu-route.json', encoding='utf-8') as stream:
+            route = json.load(stream)
+        mode = route['mode']
+        if mode not in ('affected', 'legacy'):
+            raise ValueError('Invalid CPU route')
+        if mode == 'legacy' and not route.get('reason'):
+            raise ValueError('Legacy route requires an explicit unsupported/replanning reason')
+        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as stream:
+            stream.write(f'mode={mode}\n')
+        PYTHON
+    - name: Save successful PR-scoped engine artifact entries
+      if: steps.route.outputs.mode == 'affected' && steps.engine-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809
+      with:
+        path: artifacts/build/cache/entries
+        key: ${{ steps.engine-cache.outputs.cache-primary-key }}
+    - name: Upload affected CPU diagnostics
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: affected-cpu-linux-x64
+        path: |
+          artifacts/plans/
+          artifacts/test-results/
+        if-no-files-found: ignore
+        retention-days: 7
   cpu-linux-x64:
     name: Cpu (linux-x64)
+    if: >-
+      always() && needs.resolve-ci-images.result == 'success' &&
+      needs.native-build-linux-x64.result == 'success' &&
+      (github.event_name != 'pull_request' ||
+       (needs.cpu-affected-linux-x64.result == 'success' &&
+        needs.cpu-affected-linux-x64.outputs.mode == 'legacy'))
     needs:
     - resolve-ci-images
     - native-build-linux-x64
+    - cpu-affected-linux-x64
     runs-on: ubuntu-24.04
     container:
       image: ${{ needs.resolve-ci-images.outputs.native }}
@@ -1573,9 +1671,11 @@ jobs:
         overwrite: true
   ci-success:
     name: All build and test checks
+    if: always()
     needs:
     - integration-linux-x64
     - cpu-linux-x64
+    - cpu-affected-linux-x64
     - gpu-linux-x64
     - gpu-windows-x64
     - quality-linux-x64
@@ -1589,7 +1689,26 @@ jobs:
     - aot-all
     runs-on: ubuntu-24.04
     steps:
-    - run: echo 'All build and test jobs succeeded.'
+    - name: Require successful checks and exactly one valid CPU route
+      env:
+        CI_NEEDS: ${{ toJSON(needs) }}
+        CI_EVENT: ${{ github.event_name }}
+      run: |
+        python3 - <<'PYTHON'
+        import json, os
+        needs = json.loads(os.environ['CI_NEEDS'])
+        affected = needs.pop('cpu-affected-linux-x64')
+        legacy = needs.pop('cpu-linux-x64')
+        assert all(job['result'] == 'success' for job in needs.values()), 'A required check did not succeed'
+        if os.environ['CI_EVENT'] == 'pull_request':
+            assert affected['result'] == 'success', 'Affected CPU failed or did not run'
+            mode = affected['outputs'].get('mode')
+            assert ((mode == 'affected' and legacy['result'] == 'skipped') or
+                    (mode == 'legacy' and legacy['result'] == 'success')), 'No successful CPU route'
+        else:
+            assert affected['result'] == 'skipped' and legacy['result'] == 'success', 'Full CPU checks required'
+        print('All build and test jobs succeeded.')
+        PYTHON
 'on':
   push:
     branches:

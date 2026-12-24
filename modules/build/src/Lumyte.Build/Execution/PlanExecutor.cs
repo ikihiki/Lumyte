@@ -247,6 +247,7 @@ public sealed class MSBuildWorker(string root, string dotnetPath = "dotnet") : I
         var environment = new Dictionary<string, string> { ["LUMYTE_PLAN_EXECUTION"] = "1", ["LUMYTE_PLAN_PROJECT"] = project };
         var common = new List<string> { project, "-p:Configuration=" + EscapeProperty(Configuration(plan, action)), "-p:BuildProjectReferences=false", "-p:LumytePlanExecution=true", "-p:LumytePlannedProject=" + EscapeProperty(project), "-p:LumyteNativeSkip=true" };
         string? props = NativeConsumer.WriteProps(root, plan, action);
+        props = await PlannedReferences.WriteAsync(root, dotnetPath, plan, action, props, cancellationToken);
         if (props != null)
         {
             common.Add("-p:CustomBeforeMicrosoftCommonTargets=" + EscapeProperty(props));

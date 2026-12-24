@@ -68,3 +68,13 @@ MSBuild、Cargo、CMake連携は実際の小さなプロジェクト群で検証
 ## 完了の判定
 
 各工程は計画、成果物キー、実行ログを残す。設計の採用、選択ビルドの実装、成果物再利用、全環境の検証完了を別々に管理する。文書PRの取り込みだけで従来の全体CIを無効にしない。
+
+## CPU CI の初期切替
+
+PRでは`cpu-affected-linux-x64`が完全なGit履歴を取得し、PRのbase SHAと実際にcheckoutした`HEAD`（テスト対象のmerge commit）を`CiCpu`へ渡す。`dotnet build build -c Release`で起動用runnerを準備し、同じjobのエンジンArtifactStoreでCPU Verifyと必要依存のclosureをbuild/publish/testする。対応済みの変更とCPU対象が空の変更は、すべて成功した後だけ`affected`になる。
+
+CPU計画では構成別のbin/objを`artifacts/build/variants/`へ分離し、通常ビルドの出力先は変更しない。未対応adapter、なお構成違いによるbin/objの共有が検出された既存の出力配置、または`RequiresReplanning`だけが理由付き`legacy`を返し、既存`cpu-linux-x64`で全CPU suiteを実行する。評価、restore、build、publish、testなどの通常エラーはjob失敗であり、自動fallbackしない。route JSONがない場合も失敗する。aggregateはaffected成功または明示legacy成功の一方を必須とし、両方skipやcancelを成功扱いしない。push/mainと手動実行は従来の全CPU suiteを維持する。virtual drawing等のPython境界テストは両経路で実行する。
+
+キャッシュは`artifacts/build/cache/entries`だけをrestore/saveし、receiptsはjobローカルに残す。キーはversion、OS/architecture、SDK指定、engine/toolchain入力hash、PR番号、テスト対象SHAを含み、同じPRの過去SHAを安定prefixで復元する。PRは専用namespaceとGitHubのref isolation内だけに保存し、trusted main共有キャッシュへ昇格しない。mainのwarm処理は今回追加していない。キャッシュ内容の検証エラーを握り潰してfallbackしない。
+
+計画、route、実行ログ、生成されたTRX等は失敗時もartifactに残す。今回の対象はCPU経路だけであり、native build producerはGPU、package、従来consumer用に引き続き全体build/publishを行う。そのためリポジトリ全体のnative compilation削減や全環境の移行完了は意味しない。ホスト上の構造・routing検証と実際のCI実行結果は区別して記録する。

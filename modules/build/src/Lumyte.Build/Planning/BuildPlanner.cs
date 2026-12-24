@@ -211,8 +211,21 @@ public sealed class BuildPlanner(string root, string dotnetPath) : IBuildPlanner
             defaults = defaults.Add("RuntimeIdentifier", request.Runtime);
         }
 
-        ImmutableDictionary<string, string> IsolateBuildOutputs(string path, ImmutableDictionary<string, string> properties) => catalog.Projects[path].ModuleId == "build"
-            ? properties.SetItem("BaseOutputPath", "bin/planned/").SetItem("BaseIntermediateOutputPath", "obj/planned/") : properties;
+        ImmutableDictionary<string, string> IsolateBuildOutputs(string path, ImmutableDictionary<string, string> properties)
+        {
+            if (request.IsolateVariantOutputs)
+            {
+                // Generated paths must never become part of a child's variant identity.
+                properties = properties.Remove("BaseOutputPath").Remove("BaseIntermediateOutputPath");
+                string identity = Relative(path) + "\n" + PropertyKey(properties.Remove("TargetFramework"));
+                string directory = Path.Combine(evaluationRoot, "artifacts", "build", "variants", Fingerprint.Hash(identity));
+                string relative = Path.GetRelativePath(Path.GetDirectoryName(path)!, directory).Replace('\\', '/');
+                return properties.SetItem("BaseOutputPath", relative + "/bin/")
+                    .SetItem("BaseIntermediateOutputPath", relative + "/obj/");
+            }
+            return catalog.Projects[path].ModuleId == "build"
+                ? properties.SetItem("BaseOutputPath", "bin/planned/").SetItem("BaseIntermediateOutputPath", "obj/planned/") : properties;
+        }
         foreach (ModuleProject? project in catalog.Projects.Values.OrderBy(p => p.Path, StringComparer.Ordinal))
         {
             pending.Enqueue((project.Path, IsolateBuildOutputs(project.Path, defaults)));
@@ -259,6 +272,9 @@ public sealed class BuildPlanner(string root, string dotnetPath) : IBuildPlanner
                     var opaqueNativeInputs = new List<string>();
                     var imports = new HashSet<string>(StringComparer.Ordinal);
                     var explicitInputs = new HashSet<string>(StringComparer.Ordinal) { projectPath };
+                    string managedOutput = Prop(data, "TargetDir") is { Length: > 0 } targetDirectory
+                        && Prop(data, "TargetFileName") is { Length: > 0 } targetFile
+                        ? Relative(Path.GetFullPath(Path.Combine(targetDirectory, targetFile), Path.GetDirectoryName(project.Path)!)) : "";
                     var refs = new List<string>();
                     foreach (string itemType in _inputItems)
                     {
@@ -268,6 +284,7 @@ public sealed class BuildPlanner(string root, string dotnetPath) : IBuildPlanner
                             path ??= Path.GetFullPath(item.GetProperty("Identity").GetString()!, Path.GetDirectoryName(project.Path)!);
                             string itemRelative = Relative(path);
                             if (itemType is "None" or "Content" && itemRelative.StartsWith("artifacts/", StringComparison.Ordinal)
+                                && itemRelative != managedOutput
                                 && new[] { ".dll", ".so", ".a", ".dylib", ".lib" }.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
                             {
                                 opaqueNativeInputs.Add(itemRelative);
@@ -514,7 +531,7 @@ public sealed class BuildPlanner(string root, string dotnetPath) : IBuildPlanner
     /// <param name="token">The cancellation request for this operation.</param>
     public async Task<JsonElement> EvaluateProjectAsync(string evaluationRoot, string project, IReadOnlyDictionary<string, string> properties, CancellationToken token = default)
     {
-        var args = new List<string> { "msbuild", project, "-nologo", "-getProperty:Configuration,RuntimeIdentifier,PublishAot,TargetFramework,TargetFrameworks,MSBuildAllProjects,TargetDir,IntermediateOutputPath,IsTestProject,LumyteTestCategory", "-getItem:" + string.Join(',', _inputItems.Concat(new[] { "LumyteCargoBuild", "LumyteCMakeBuild", "LumyteNativeInput", "LumyteNativeOutput", "LumyteNativeEnvironment" })) };
+        var args = new List<string> { "msbuild", project, "-nologo", "-getProperty:Configuration,RuntimeIdentifier,PublishAot,TargetFramework,TargetFrameworks,MSBuildAllProjects,TargetDir,TargetFileName,IntermediateOutputPath,IsTestProject,LumyteTestCategory", "-getItem:" + string.Join(',', _inputItems.Concat(new[] { "LumyteCargoBuild", "LumyteCMakeBuild", "LumyteNativeInput", "LumyteNativeOutput", "LumyteNativeEnvironment" })) };
         args.AddRange(properties.Select(p => "-p:" + p.Key + "=" + EscapeProperty(p.Value)));
         string result = await RunAsync(dotnetPath, evaluationRoot, token, args.ToArray());
         using var document = JsonDocument.Parse(result); return document.RootElement.Clone();

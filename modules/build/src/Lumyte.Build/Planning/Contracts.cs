@@ -24,6 +24,8 @@ public enum ActionKind
 /// <param name="MissingArtifacts">The missing artifacts used by this operation.</param>
 public sealed record PlanningRequest(string BaseRef, string HeadRef, bool IncludeWorkingTree, MissingArtifactPolicy MissingArtifacts)
 {
+    /// <summary>Gets or initializes whether every managed project variant uses stable, repository-local isolated bin and obj directories. Disabled by default.</summary>
+    public bool IsolateVariantOutputs { get; init; }
     /// <summary>Gets or initializes the configuration.</summary>
     public string Configuration { get; init; } = "Release";
     /// <summary>Gets or initializes the runtime.</summary>

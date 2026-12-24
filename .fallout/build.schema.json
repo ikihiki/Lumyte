@@ -19,6 +19,7 @@
         "CheckManagedFormat",
         "CheckMarkdown",
         "CheckNativeFormat",
+        "CiCpu",
         "Clean",
         "Compile",
         "CompileAffected",
@@ -254,6 +255,10 @@
         "CiNativeBuild": {
           "type": "boolean",
           "description": "Build only the CI native producer roots and their dependencies"
+        },
+        "CiRouteFile": {
+          "type": "string",
+          "description": "CPU CI routing result, written only after successful orchestration"
         },
         "Configuration": {
           "type": "string",
