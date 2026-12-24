@@ -7,7 +7,12 @@ namespace Lumyte.UI.Collections;
 public sealed record ComboBoxStyle : IUiComponentStyle<ComboBoxStyle>
 {
     /// <summary>Gets the shared appearance identity.</summary>
-    public static ThemeKey<ComboBoxStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<ComboBoxStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        CornerRadiusToken = StandardAppearance.Radius,
+        BackgroundToken = StandardAppearance.Raised,
+        HoverBackgroundToken = StandardAppearance.Hover,
+    });
 
     /// <summary>Gets the optional token supplying Background when no fixed value is specified.</summary>
     public ThemeToken<SRgba<float>>? BackgroundToken { get; init; }

@@ -10,6 +10,7 @@ namespace Lumyte.Documentation.Examples;
 /// <summary>Displays one borrowed menu or collection popup on a preview canvas.</summary>
 public sealed class PreviewPopupHost : IMenuPopupHost, ICollectionPopupHost, IDisposable
 {
+    private readonly Lumyte.UI.Styling.UiTheme? _theme = UiPreview.BuildingTheme;
     private Request? _current;
     private UiSurface? _surface;
     private Vector2 _offset;
@@ -49,7 +50,8 @@ public sealed class PreviewPopupHost : IMenuPopupHost, ICollectionPopupHost, IDi
 
         if (_surface is null)
         {
-            _surface = new UiSurface(request.CreateContent());
+            Widget content = request.CreateContent();
+            _surface = new UiSurface(_theme is null ? content : Lumyte.UI.Compose.Theme(_theme)[content]);
             _surface.SetViewport(request.Size);
         }
 

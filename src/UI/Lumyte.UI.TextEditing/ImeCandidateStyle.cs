@@ -7,7 +7,15 @@ namespace Lumyte.UI.TextEditing;
 public sealed record ImeCandidateStyle : IUiComponentStyle<ImeCandidateStyle>
 {
     /// <summary>Gets the shared appearance identity.</summary>
-    public static ThemeKey<ImeCandidateStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<ImeCandidateStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        BackgroundToken = StandardAppearance.Raised,
+        ForegroundToken = ThemeTokens.Colors.OnSurface,
+        SelectedBackgroundToken = StandardAppearance.Selection,
+        SelectedForegroundToken = ThemeTokens.Colors.OnSurface,
+        PaddingToken = StandardAppearance.Gap,
+        RowSpacing = 4,
+    });
 
     /// <summary>Gets the optional token supplying Background when no fixed value is specified.</summary>
     public ThemeToken<SRgba<float>>? BackgroundToken { get; init; }

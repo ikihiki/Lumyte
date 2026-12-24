@@ -38,7 +38,7 @@ public sealed partial class TextHostTests
                 Assert.Equal(1, created);
                 Assert.Equal(23, service!.LastStyle!.FontSize);
                 Assert.Equal(550, service.LastStyle.FontWeight);
-                Assert.Equal(1.2f, service.LastStyle.LineHeight);
+                Assert.Equal(1.5f, service.LastStyle.LineHeight);
                 Assert.False(service.LastStyle.Italic);
                 Assert.Equal(0, disposed);
             });

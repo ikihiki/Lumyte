@@ -82,6 +82,14 @@ public sealed partial class ControlsGenerator : IIncrementalGenerator
                 registry.AppendLine($"        \"playground:{story.Key}\" => {story.Value}.Create(this),");
             }
 
+            registry.AppendLine("        _ => throw new global::System.ArgumentException(nameof(key)) };");
+            registry.AppendLine("    internal global::Lumyte.Documentation.Examples.DrawingExample2D CreateGallery(string key) => key switch {");
+            foreach (KeyValuePair<string, string> story in storiesBySlug)
+            {
+                string method = story.Key.StartsWith("drawing2d/", StringComparison.Ordinal) ? "Create" : "CreateGallery";
+                registry.AppendLine($"        \"playground:{story.Key}\" => {story.Value}.{method}(this),");
+            }
+
             registry.AppendLine("        _ => throw new global::System.ArgumentException(nameof(key)) };\n}");
             output.AddSource("Playground.g.cs", SourceText.From(registry.ToString(), Encoding.UTF8));
         });
@@ -335,6 +343,9 @@ public sealed partial class ControlsGenerator : IIncrementalGenerator
         file.AppendLine("            " + string.Join(",\n            ", controls) + "]);\n    }");
         file.AppendLine("    internal static DrawingExample2D Create(Playground args)\n    {");
         file.AppendLine(code);
+        file.AppendLine("    }");
+        file.AppendLine("    internal static DrawingExample2D CreateGallery(Playground args)\n    {");
+        file.AppendLine(new GalleryDefaultsRewriter(name, bindings.ContainsKey("testId")).Visit(CSharpSyntaxTree.ParseText(code).GetRoot())!.ToFullString());
         file.AppendLine("    }\n}");
         output.AddSource(name + "Story.g.cs", SourceText.From(file.ToString(), Encoding.UTF8));
     }

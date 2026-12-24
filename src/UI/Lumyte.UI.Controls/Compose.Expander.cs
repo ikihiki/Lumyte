@@ -40,6 +40,10 @@ public static partial class Compose
             [ComposeParameter]
             public Action<bool>? OnChanged { get; set; }
 
+            /// <summary>Gets or sets theme-relative background, border and corner overrides.</summary>
+            [ComposeParameter]
+            public ControlSurfaceStyle? Style { get; set; }
+
             /// <inheritdoc/>
             protected override UiElement CreateElement() => new ExpanderElement(this);
 

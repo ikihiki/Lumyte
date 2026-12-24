@@ -264,8 +264,19 @@ public sealed partial class ResourceStreamTests
     [Fact]
     public async Task FullBufferDisposalStopsWithoutConsumptionAsync()
     {
-        await using var harness = new StreamHarness(new StreamSettings());
-        ResourceStreamSession<int> session = await harness.OpenAsync();
+        var full = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var harness = new StreamHarness(new StreamSettings
+        {
+            OnElementsProduced = count =>
+            {
+                if (count == 8)
+                {
+                    full.TrySetResult();
+                }
+            },
+        });
+        await using ResourceStreamSession<int> session = await harness.OpenAsync();
+        await full.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(8, harness.Settings.ElementsRead);
         await session.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(1, harness.Settings.ReadersDisposed);

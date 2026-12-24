@@ -17,8 +17,67 @@ public static class UiPreview
 {
     private static readonly Lazy<IconSource> _plusIcon = new(CreatePlusIcon);
 
+    [ThreadStatic]
+    private static Lumyte.UI.Styling.UiTheme? _buildingTheme;
+
     /// <summary>Gets a white vector plus for the button playground.</summary>
     public static IconSource PlusIcon => _plusIcon.Value;
+
+    internal static Lumyte.UI.Styling.UiTheme? BuildingTheme => _buildingTheme;
+
+    /// <summary>Builds a preview with an explicit theme captured for its entire lifetime.</summary>
+    /// <param name="theme">The immutable theme snapshot.</param>
+    /// <param name="create">A synchronous preview factory.</param>
+    /// <returns>The independently themed preview.</returns>
+    public static DrawingExample2D WithTheme(Lumyte.UI.Styling.UiTheme theme, Func<DrawingExample2D> create)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        ArgumentNullException.ThrowIfNull(create);
+        Lumyte.UI.Styling.UiTheme? previous = _buildingTheme;
+        _buildingTheme = theme;
+        try
+        {
+            return create();
+        }
+        finally
+        {
+            _buildingTheme = previous;
+        }
+    }
+
+    /// <summary>Displays an actual Image after its texture upload, without a placeholder snapshot.</summary>
+    /// <param name="texture">The preview-owned texture.</param>
+    /// <param name="build">Builds the real UI from the borrowed prepared image.</param>
+    /// <returns>The image preview owning its surface and texture.</returns>
+    public static DrawingExample2D WithImage(PreviewTexture2D texture, Func<PreparedImage, Widget> build)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        ArgumentNullException.ThrowIfNull(build);
+        UiSurface? surface = null;
+        Lumyte.UI.Styling.UiTheme? theme = _buildingTheme;
+        return new DrawingExample2D(
+            record: canvas =>
+            {
+                if (surface is null)
+                {
+                    (uint width, uint height) = texture.View.Texture.GetMipSize(0);
+                    var image = new PreparedImage(new Image2D(texture.View, texture.Sampler, AlphaRepresentation2D.Straight), new(width, height), new(0, 0, width, height));
+                    surface = new UiSurface(() =>
+                    {
+                        Widget root = build(image);
+                        return theme is null ? root : Lumyte.UI.Compose.Theme(theme)[root];
+                    });
+                    surface.SetViewport(new(320, 180));
+                }
+
+                surface.UpdateTree();
+                surface.UpdateLayout();
+                surface.Record(canvas);
+            },
+            snapshot: () => new(default, default, 0),
+            texture: texture,
+            dispose: () => surface?.Dispose()).WithUiPreview().WithAudit(() => AuditSurface(surface));
+    }
 
     /// <summary>Creates an unconnected browser session for placement only. No navigation or native host.</summary>
     /// <returns>A new, isolated session.</returns>
@@ -31,8 +90,9 @@ public static class UiPreview
     /// <param name="padding">Inset in logical units.</param>
     /// <returns>The button's content.</returns>
     /// <remarks>The plus stays inside its view box; a fractional clip after centering would require the general shader.</remarks>
-    public static Widget ButtonLabel(ITextLayoutProvider font, string label, bool icon, float padding) =>
-        icon
+    public static Widget ButtonLabel(ITextLayoutProvider font, string label, bool icon, float padding)
+    {
+        Widget result = icon
             ? Lumyte.UI.CoreCompose.Flex(
                 orientation: UiOrientation.Horizontal,
                 spacing: 6,
@@ -42,6 +102,12 @@ public static class UiPreview
                 Lumyte.UI.Media.Compose.Icon(source: PlusIcon, size: 14, clipToBounds: false, with: [Lumyte.UI.CoreCompose.Align.Center()]),
                 Lumyte.UI.Media.UiTextContext.Provide(font, Lumyte.UI.Media.Compose.Text(value: label, with: [Lumyte.UI.CoreCompose.Align.Center()]))]
             : Lumyte.UI.Media.UiTextContext.Provide(font, Lumyte.UI.Media.Compose.Text(value: label, with: [Lumyte.UI.CoreCompose.Align.Center(), Lumyte.UI.CoreCompose.Padding.All(padding)]));
+        return font is LabelProvider { Theme: not null }
+            ? Lumyte.UI.Compose.Style(new Lumyte.UI.Styling.UiStyle
+            {
+                Text = new() { ForegroundToken = Lumyte.UI.Styling.ThemeTokens.Colors.OnPrimary },
+            })[result] : result;
+    }
 
     /// <summary>Provides a Japanese label font for one self-contained preview.</summary>
     /// <param name="build">Builds the widget tree with the borrowed text provider.</param>
@@ -156,7 +222,8 @@ public static class UiPreview
         int clicks = 0;
         try
         {
-            surface = new UiSurface(build);
+            Lumyte.UI.Styling.UiTheme? theme = _buildingTheme;
+            surface = new UiSurface(theme is null ? build : () => Lumyte.UI.Compose.Theme(theme)[build()]);
             surface.SetViewport(new(320, 180));
             surface.UpdateLayout();
             return new DrawingExample2D(
@@ -184,7 +251,7 @@ public static class UiPreview
                         clicks++;
                     }
                 },
-                dispose: Dispose).WithInput(popup is null || editorInput ? Dispatch : null);
+                dispose: Dispose).WithInput(popup is null || editorInput ? Dispatch : null).WithUiPreview().WithAudit(() => AuditSurface(surface));
         }
         catch
         {
@@ -245,6 +312,62 @@ public static class UiPreview
         }
     }
 
+    private static IReadOnlyDictionary<string, string?> AuditSurface(UiSurface? surface)
+    {
+        var result = new Dictionary<string, string?>();
+        if (surface is null)
+        {
+            return result;
+        }
+
+        var pending = new Stack<UiElement>();
+        pending.Push(surface.RootElement);
+        while (pending.TryPop(out UiElement? element))
+        {
+            if (element is TextBoxElement { IsPassword: false } focusedEditor && ReferenceEquals(surface.FocusedElement, element))
+            {
+                Lumyte.TextEditing.TextSelection selection = focusedEditor.Document.CaptureSnapshot().Selection;
+                result["_editorSelectionAnchor"] = selection.Anchor.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                result["_editorSelectionActive"] = selection.Active.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            if (element.Widget.TestId == "gallery-target")
+            {
+                Vector2 origin = Vector2.Zero;
+                for (UiElement? current = element; current is not null; current = current.Parent)
+                {
+                    origin += new Vector2(current.Bounds.X + current.ContentBounds.X, current.Bounds.Y + current.ContentBounds.Y);
+                }
+
+                if (element is TextBoxElement editor)
+                {
+                    Rect2D viewport = editor.TextViewport;
+                    result["_editorViewport"] = FormattableString.Invariant($"{viewport.X},{viewport.Y},{viewport.Width},{viewport.Height}");
+                    result["_editorOrigin"] = FormattableString.Invariant($"{editor.TextOrigin.X},{editor.TextOrigin.Y}");
+                    if (editor.CurrentLayout is { } layout)
+                    {
+                        result["_editorLayoutSize"] = FormattableString.Invariant($"{layout.Size.X},{layout.Size.Y}");
+                    }
+                }
+
+                result["_targetType"] = element.GetType().Name;
+                result["_targetRole"] = element.Widget.Role.ToString();
+                result["_targetEnabled"] = element.Widget.IsEnabled ? "true" : "false";
+                result["_targetVisible"] = element.Widget.IsVisible ? "true" : "false";
+                result["_targetFocused"] = ReferenceEquals(surface.FocusedElement, element) ? "true" : "false";
+                result["_targetRect"] = FormattableString.Invariant($"{origin.X},{origin.Y},{element.ContentSize.X},{element.ContentSize.Y}");
+                return result;
+            }
+
+            foreach (UiElement child in element.Children)
+            {
+                pending.Push(child);
+            }
+        }
+
+        return result;
+    }
+
     private static ITextLayoutProvider LightLabel(ParleyTextEngine2D engine, string family) =>
         new LabelProvider(engine, family, new(0.96f, 0.98f, 1, 1));
 
@@ -272,6 +395,8 @@ public static class UiPreview
     {
         private readonly PaintGraph2D _ink = PaintGraph2D.Solid(ink);
 
+        internal Lumyte.UI.Styling.UiTheme? Theme { get; } = _buildingTheme ?? Lumyte.UI.Styling.StandardThemes.Light;
+
         public TextLayout2D CreateLayout(string value, float maximumWidth, Lumyte.UI.Styling.TextStyle? style = null)
         {
             var options = new ParleyTextOptions2D
@@ -283,7 +408,7 @@ public static class UiPreview
                 WrappingLength = maximumWidth,
                 TextRuns = value.Length == 0 ? [] : [new() { Start = 0, End = value.Length, FontWeight = style?.FontWeight, Italic = style?.Italic }],
             };
-            return maximumWidth == 0 ? TextLayout2D.FromDrawings(value, default, default, 0, []) : engine.CreateLayout(value, options, _ink);
+            return maximumWidth == 0 ? TextLayout2D.FromDrawings(value, default, default, 0, []) : engine.CreateLayout(value, options, Theme is null ? _ink : PaintGraph2D.Solid(style?.Foreground ?? Theme.Colors.OnSurface));
         }
     }
 }

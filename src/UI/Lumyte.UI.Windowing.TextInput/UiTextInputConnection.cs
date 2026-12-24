@@ -470,7 +470,7 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
             return;
         }
 
-        Vector2 origin = new(window.BoundsInPresentation.X - _editor.HorizontalOffset + _editor.ContentBounds.X, window.BoundsInPresentation.Y - _editor.VerticalOffset + _editor.ContentBounds.Y);
+        Vector2 origin = new(window.BoundsInPresentation.X + _editor.ContentBounds.X + _editor.TextOrigin.X, window.BoundsInPresentation.Y + _editor.ContentBounds.Y + _editor.TextOrigin.Y);
         for (Lumyte.UI.UiElement? node = _editor; node is not null; node = node.Parent)
         {
             origin += new Vector2(node.Bounds.X, node.Bounds.Y) + (node.Parent is { } parent ? new Vector2(parent.ContentBounds.X, parent.ContentBounds.Y) : Vector2.Zero);
@@ -478,7 +478,8 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
 
         TextDocumentSnapshot snapshot = document.CaptureSnapshot();
         WindowRect clip = new(window.ClipInPresentation.X, window.ClipInPresentation.Y, window.ClipInPresentation.Width, window.ClipInPresentation.Height);
-        Vector2 nodeOrigin = origin + new Vector2(_editor.HorizontalOffset - _editor.ContentBounds.X, _editor.VerticalOffset - _editor.ContentBounds.Y);
+        Vector2 textViewportOrigin = origin - _editor.TextOrigin + new Vector2(_editor.TextViewport.X, _editor.TextViewport.Y);
+        Vector2 nodeOrigin = origin - _editor.TextOrigin - new Vector2(_editor.ContentBounds.X, _editor.ContentBounds.Y);
         for (Lumyte.UI.UiElement? node = _editor; node is not null; node = node.Parent)
         {
             if (node.Widget.ClipToBounds)
@@ -489,6 +490,10 @@ public sealed class UiTextInputConnection : IUiTextInputHandler, IDisposable, IT
 
             nodeOrigin -= new Vector2(node.Bounds.X, node.Bounds.Y) + (node.Parent is { } parent ? new Vector2(parent.ContentBounds.X, parent.ContentBounds.Y) : Vector2.Zero);
         }
+
+        Bounds2D<float> textClip = Bounds2D<float>.FromOriginSize(clip.X, clip.Y, clip.Width, clip.Height).Intersect(
+            Bounds2D<float>.FromOriginSize(textViewportOrigin.X, textViewportOrigin.Y, _editor.TextViewport.Width, _editor.TextViewport.Height));
+        clip = new(textClip.Left, textClip.Top, textClip.Width, textClip.Height);
 
         (Guid Session, UiTextLayout Layout, ulong Document, Vector2 Origin, WindowRect Clip, Vector2 Scale) key = (_session.Status.SessionId, layout, snapshot.Revision, origin, clip, window.Scale);
         if (_publishedGeometry == key)

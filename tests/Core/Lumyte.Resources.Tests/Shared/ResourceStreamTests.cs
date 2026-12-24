@@ -105,13 +105,19 @@ public sealed partial class ResourceStreamTests
 
         public Action? OnRead { get; init; }
 
+        public Action<int>? OnElementsProduced { get; init; }
+
         public void ReadStarted()
         {
             Interlocked.Increment(ref _readCalls);
             OnRead?.Invoke();
         }
 
-        public void ElementsProduced(int count) => Interlocked.Add(ref _elementsRead, count);
+        public void ElementsProduced(int count)
+        {
+            int total = Interlocked.Add(ref _elementsRead, count);
+            OnElementsProduced?.Invoke(total);
+        }
 
         public void ReaderOpened() => Interlocked.Increment(ref _readersOpened);
 

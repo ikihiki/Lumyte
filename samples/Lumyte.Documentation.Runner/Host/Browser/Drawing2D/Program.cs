@@ -23,6 +23,7 @@ internal sealed partial class Program : IDisposable
     private static IGraphicsPipeline? _presentPipeline;
     private static IGraphicsSampler? _sampler;
     private readonly string _key;
+    private readonly Lumyte.UI.Styling.UiTheme? _galleryTheme;
     private readonly Playground? _playground;
     private readonly IGraphicsSurface? _surface;
     private IGraphicsTexture? _target;
@@ -34,13 +35,25 @@ internal sealed partial class Program : IDisposable
 
     private Program(string key, JSObject? context)
     {
+        if (key.StartsWith("gallery:", StringComparison.Ordinal))
+        {
+            string[] parts = key.Split(':', 3);
+            if (parts.Length != 3 || parts[1] is not ("light" or "dark"))
+            {
+                throw new ArgumentException("Expected gallery:light|dark:component.", nameof(key));
+            }
+
+            _galleryTheme = parts[1] == "light" ? Lumyte.UI.ModernThemes.Light : Lumyte.UI.ModernThemes.Dark;
+            key = "playground:" + parts[2];
+        }
+
         _key = key;
         if (key.StartsWith("playground:", StringComparison.Ordinal))
         {
-            _playground = new Playground(key);
+            _playground = new Playground(key, _galleryTheme);
         }
 
-        _example = _playground?.Create(key) ?? DrawingExampleCatalog.Create(key);
+        _example = CreateExample();
         try
         {
             if (context is not null)
@@ -102,7 +115,7 @@ internal sealed partial class Program : IDisposable
     [JSExport]
     internal static void OpenVector(int id, string key)
     {
-        if (!key.StartsWith("features/animation/", StringComparison.Ordinal) && !VectorShape.Supports(key))
+        if (!key.StartsWith("features/animation/", StringComparison.Ordinal) && !VectorShape.Supports(key.StartsWith("gallery:", StringComparison.Ordinal) ? "playground:" + key.Split(':', 3)[2] : key))
         {
             throw new ArgumentException("Expected a vector lesson.", nameof(key));
         }
@@ -276,9 +289,11 @@ internal sealed partial class Program : IDisposable
             View = _targetView!,
             PixelScale = scale,
             LoadOp = AttachmentLoadOp.Clear,
-            ClearColor = (_playground?.Light ?? _key.Contains("#look-", StringComparison.Ordinal))
-                ? new SRgba<float>(1, 1, 1, 1)
-                : new SRgba<float>(0.05f, 0.07f, 0.1f, 1),
+            ClearColor = _galleryTheme?.Colors.Surface ?? (_example.IsUiPreview
+                ? Lumyte.UI.Styling.StandardThemes.Light.Colors.Surface
+                : ((_playground?.Light ?? _key.Contains("#look-", StringComparison.Ordinal))
+                    ? new SRgba<float>(1, 1, 1, 1)
+                    : new SRgba<float>(0.05f, 0.07f, 0.1f, 1))),
         });
         using IArgumentTable table = _device!.CreateArgumentTable(new() { TextureCapacity = 1, SamplerCapacity = 1 });
         var arguments = new PresentArguments(table.WriteTexture(0, _targetView!), table.WriteSampler(0, _sampler!), new(_target!.Width, _target.Height), 1);
@@ -332,4 +347,8 @@ internal sealed partial class Program : IDisposable
         _rendered = true;
         _frames++;
     }
+
+    private DrawingExample2D CreateExample() => _galleryTheme is null
+        ? _playground?.Create(_key) ?? DrawingExampleCatalog.Create(_key)
+        : UiPreview.WithTheme(_galleryTheme, () => _playground!.CreateGallery(_key));
 }

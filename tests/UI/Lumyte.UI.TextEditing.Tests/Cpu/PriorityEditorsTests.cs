@@ -60,7 +60,7 @@ public sealed class PriorityEditorsTests
         using var surface = new UiSurface(UiEditorTextContext.Provide(provider, new Compose.Definitions.TextArea { Text = "one\ntwo", WrapText = wrap }));
         surface.SetViewport(new(100, 100));
         Assert.Throws<InvalidOperationException>(() => surface.UpdateLayout());
-        Assert.Equal(wrap ? 100 : float.PositiveInfinity, provider.Width);
+        Assert.Equal(wrap ? 80 : float.PositiveInfinity, provider.Width);
         Assert.Equal("one\ntwo", provider.Snapshot!.Text);
     }
 

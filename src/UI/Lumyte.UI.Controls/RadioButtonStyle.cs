@@ -7,7 +7,15 @@ namespace Lumyte.UI.Controls;
 public sealed record RadioButtonStyle : IUiComponentStyle<RadioButtonStyle>
 {
     /// <summary>Gets the shared appearance identity.</summary>
-    public static ThemeKey<RadioButtonStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<RadioButtonStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        CornerRadius = 12,
+        MarkSizeToken = StandardAppearance.MarkSize,
+        GapToken = StandardAppearance.Gap,
+        TrackColorToken = ThemeTokens.Colors.DisabledSurface,
+        HoverTrackColorToken = StandardAppearance.AccentHover,
+        PressedTrackColorToken = StandardAppearance.AccentPressed,
+    });
 
     /// <summary>Gets the optional token supplying Foreground when no fixed value is specified.</summary>
     public ThemeToken<SRgba<float>>? ForegroundToken { get; init; }

@@ -19,8 +19,8 @@
 | [ComboBox](../components/combo-box.md) | `ComboBoxStyle.ThemeKey` | 閉じた選択表示の背景に適用します。selectedItemTemplate／emptyTemplateはその上に描画されます。候補の別Surfaceへはpopup hostがTheme／Styleを供給する必要があります。 全プロパティは部品ページを参照。 |
 | [DataGrid](../components/data-grid.md) | `DataGridStyle.ThemeKey` | ヘッダーとセルの標準背景へ適用します。利用者テンプレートはその上に描画され、独自の不透明背景があれば標準背景を覆います。列幅・行高・ソートはテーマとは独立です。 全プロパティは部品ページを参照。 |
 | [Dialog](../components/dialog.md) | ホスト環境と内容のTheme／Styleを継承。 | 本体専用の背景色・角丸ThemeKeyはありません。内容側のText・Buttonが設定を参照し、子の局所Styleを重ねられます。`presentation` やモーダル等の挙動はテーマとは独立です。開いている内容の動的更新は、通常の宣言更新経路で行います。 |
-| [DialogContent](../components/dialog-content.md) | 枠組み本体の専用ThemeKeyなし。 | Header・Content・Actions・Closeの宣言で外観を指定します。そこに配置した標準ButtonはButtonStyle、Textは文字設定をそれぞれ参照します。 |
-| [Expander](../components/expander.md) | 枠組み本体の専用ThemeKeyなし。 | Header・Contentの宣言で外観を指定します。そこに配置した標準ButtonはButtonStyle、Textは文字設定をそれぞれ参照します。 |
+| [DialogContent](../components/dialog-content.md) | `ControlSurfaceStyle.DialogContentKey` | 背景・枠・角丸をTheme／Style／直接のstyle引数で設定します。既存の内容スロットはその上に描画します。Expander／TabItemはヘッダー領域だけを描画し、子の入力と内容の配置は変更しません。 |
+| [Expander](../components/expander.md) | `ControlSurfaceStyle.ExpanderKey` | 背景・枠・角丸をTheme／Style／直接のstyle引数で設定します。既存の内容スロットはその上に描画します。Expander／TabItemはヘッダー領域だけを描画し、子の入力と内容の配置は変更しません。 |
 | [Flex](../components/flex.md) | 本体専用のThemeKeyなし。 | 余白・枠・配置は `with` とレイアウト引数、背景は子Rectangle等で明示します。Themeスコープを置いてもレイアウト値は自動変更されません。 |
 | [Grid](../components/grid.md) | 本体専用のThemeKeyなし。 | 余白・枠・配置は `with` とレイアウト引数、背景は子Rectangle等で明示します。Themeスコープを置いてもレイアウト値は自動変更されません。 |
 | [Icon](../components/icon.md) | 専用ThemeKeyなし。 | 色・形は `IconSource` 側で定義します。glyph sourceは準備済みの文字描画であり、`Typography.Body` や `Style.Text` による再整形は行いません。 |
@@ -30,9 +30,9 @@
 | [LineChart](../components/line-chart.md) | チャート専用のThemeKeyなし。 | 系列の `ChartSeries.Color`、`strokeWidth`、`axes`・`legend`・`inspection` の各設定を直接指定します。共通配色は、系列作成時などにテーマの色値を明示的に渡します。 |
 | [LinePlot](../components/line-plot.md) | チャート専用のThemeKeyなし。 | 系列の `ChartSeries.Color` と `strokeWidth`を直接指定します。共通配色は、系列作成時などにテーマの色値を明示的に渡します。 |
 | [ListBox](../components/list-box.md) | `CollectionItemStyle.ThemeKey` | 標準項目背景と展開記号。利用者テンプレートは別です。 |
-| [Menu](../components/menu.md) | 枠組み本体の専用ThemeKeyなし。 | 各MenuItemの宣言で外観を指定します。そこに配置した標準ButtonはButtonStyle、Textは文字設定をそれぞれ参照します。 |
+| [Menu](../components/menu.md) | `ControlSurfaceStyle.MenuKey` | 背景・枠・角丸をTheme／Style／直接のstyle引数で設定します。既存の内容スロットはその上に描画します。Expander／TabItemはヘッダー領域だけを描画し、子の入力と内容の配置は変更しません。 |
 | [MenuItem](../components/menu-item.md) | `MenuItemStyle.ThemeKey` | チェック・サブメニュー記号に適用します。ラベルのTextはTypographyとUiStyle.Textを継承します。 全プロパティは部品ページを参照。 |
-| [NumericBox](../components/numeric-box.md) | `TextBoxStyle.ThemeKey`と文字設定 | TextBoxと同じ選択背景・キャレット・変換下線。 |
+| [NumericBox](../components/numeric-box.md) | `TextBoxStyle.ThemeKey`と文字設定 | TextBoxと同じ通常・無効背景、通常・フォーカス枠、角丸、選択背景・キャレット・変換下線。 |
 | [Panel](../components/panel.md) | 本体専用のThemeKeyなし。 | 余白・枠・配置は `with` とレイアウト引数、背景は子Rectangle等で明示します。Themeスコープを置いてもレイアウト値は自動変更されません。 |
 | [Popup](../components/popup.md) | ホスト環境と内容のTheme／Styleを継承。 | 本体専用の背景色・角丸ThemeKeyはありません。内容側のText・Buttonが設定を参照し、子の局所Styleを重ねられます。`presentation` やモーダル等の挙動はテーマとは独立です。開いている内容の動的更新は、通常の宣言更新経路で行います。 |
 | [ProgressBar](../components/progress-bar.md) | `ProgressBarStyle.ThemeKey` | Track／Fillスロットを明示した部分は標準描画を置き換えます。Valueはテーマでは変更しません。 全プロパティは部品ページを参照。 |
@@ -49,17 +49,25 @@
 | [Slider](../components/slider.md) | `SliderStyle.ThemeKey` | Track／Thumbテンプレートを指定した部分は利用者の描画が優先されます。値の範囲・刻み・向きはテーマ対象ではありません。 全プロパティは部品ページを参照。 |
 | [Stack](../components/stack.md) | 本体専用のThemeKeyなし。 | 余白・枠・配置は `with` とレイアウト引数、背景は子Rectangle等で明示します。Themeスコープを置いてもレイアウト値は自動変更されません。 |
 | [Switch](../components/switch.md) | `SwitchStyle.ThemeKey` | IsOnでSelectedTrackColorを選びます。子Textの文字設定とは独立です。 全プロパティは部品ページを参照。 |
-| [TabItem](../components/tab-item.md) | 枠組み本体の専用ThemeKeyなし。 | Header・Contentの宣言で外観を指定します。そこに配置した標準ButtonはButtonStyle、Textは文字設定をそれぞれ参照します。 |
-| [TabView](../components/tab-view.md) | 枠組み本体の専用ThemeKeyなし。 | 各TabItemのHeader・Contentの宣言で外観を指定します。そこに配置した標準ButtonはButtonStyle、Textは文字設定をそれぞれ参照します。 |
+| [TabItem](../components/tab-item.md) | `ControlSurfaceStyle.TabItemKey` | 背景・枠・角丸をTheme／Style／直接のstyle引数で設定します。既存の内容スロットはその上に描画します。Expander／TabItemはヘッダー領域だけを描画し、子の入力と内容の配置は変更しません。 |
+| [TabView](../components/tab-view.md) | `ControlSurfaceStyle.TabViewKey` | 背景・枠・角丸をTheme／Style／直接のstyle引数で設定します。既存の内容スロットはその上に描画します。Expander／TabItemはヘッダー領域だけを描画し、子の入力と内容の配置は変更しません。 |
 | [Text](../components/text.md) | Typography.Body・UiStyle.Text | ForegroundはColors.OnSurfaceを基底値とします。独自providerはTextStyleを反映してください。 |
-| [TextBox](../components/text-box.md) | `TextBoxStyle.ThemeKey` | NumericBoxも同じTextBoxStyle.ThemeKeyとstyle引数を使います。文字色・フォントはTypographyとUiStyle.Text、背景の構造はBackgroundスロットで指定します。 全プロパティは部品ページを参照。 |
-| [Toast](../components/toast.md) | 枠組み本体の専用ThemeKeyなし。 | Header・Content・Actions・Dismissの宣言で外観を指定します。そこに配置した標準ButtonはButtonStyle、Textは文字設定をそれぞれ参照します。 |
+| [TextBox](../components/text-box.md) | `TextBoxStyle.ThemeKey` | 入力欄系で通常・無効背景、通常・フォーカス枠、角丸、選択・キャレットを共有します。文字色・フォントはTypographyとUiStyle.Text、独自背景はBackgroundスロットで置換します。全プロパティは部品ページを参照。 |
+| [Toast](../components/toast.md) | `ControlSurfaceStyle.ToastKey` | 背景・枠・角丸をTheme／Style／直接のstyle引数で設定します。既存の内容スロットはその上に描画します。Expander／TabItemはヘッダー領域だけを描画し、子の入力と内容の配置は変更しません。 |
 | [ToastHost](../components/toast-host.md) | 枠組み本体の専用ThemeKeyなし。 | 各Toastと通常の子の宣言で外観を指定します。そこに配置した標準ButtonはButtonStyle、Textは文字設定をそれぞれ参照します。 |
 | [ToggleButton](../components/toggle-button.md) | `ToggleButtonStyle.ThemeKey` | IsCheckedでSelectedTrackColorを選びます。子Textの文字設定とは独立です。 全プロパティは部品ページを参照。 |
 | [Tooltip](../components/tooltip.md) | 本体専用のThemeKeyなし。 | 別Surfaceの内容は `createPopup` と借用する `popupHost` が作成します。宣言的Popup／Dialogと異なる経路なので、独自hostではContext供給を明示的に実装します。吹き出しの背景・角丸のテーマキーはありません。 |
 | [TreeView](../components/tree-view.md) | `CollectionItemStyle.ThemeKey` | 標準項目背景と展開記号。利用者テンプレートは別です。 |
 | [WebView](../components/web-view.md) | Lumyte側の専用ThemeKeyなし。 | ページの配色はWeb側で定義します。アプリのテーマと同期する場合は、WebViewのメッセージ経路などで必要な値をページへ渡す設計にします。 |
 | [Wrap](../components/wrap.md) | 本体専用のThemeKeyなし。 | 余白・枠・配置は `with` とレイアウト引数、背景は子Rectangle等で明示します。Themeスコープを置いてもレイアウト値は自動変更されません。 |
+| [TextArea](../components/text-area.md) | `TextBoxStyle.ThemeKey` と文字設定 | 通常・無効背景、通常・フォーカス枠、角丸、選択・キャレットを共通設定します。独自のBackgroundスロットは標準描画を置き換えます。 |
+| [PasswordBox](../components/password-box.md) | `TextBoxStyle.ThemeKey` と文字設定 | 通常・無効背景、通常・フォーカス枠、角丸、選択・キャレットを共通設定します。独自のBackgroundスロットは標準描画を置き換えます。 |
+| [DatePicker](../components/date-picker.md) | `TextBoxStyle.ThemeKey` と文字設定 | 通常・無効背景、通常・フォーカス枠、角丸、選択・キャレットを共通設定します。独自のBackgroundスロットは標準描画を置き換えます。 |
+| [TimePicker](../components/time-picker.md) | `TextBoxStyle.ThemeKey` と文字設定 | 通常・無効背景、通常・フォーカス枠、角丸、選択・キャレットを共通設定します。独自のBackgroundスロットは標準描画を置き換えます。 |
+| [Autocomplete](../components/autocomplete.md) | `TextBoxStyle.ThemeKey` と文字設定 | 通常・無効背景、通常・フォーカス枠、角丸、選択・キャレットを共通設定します。独自のBackgroundスロットは標準描画を置き換えます。 |
+| [SplitView](../components/split-view.md) | 子のTheme／Styleを継承。専用ThemeKeyなし。 | 外観は内容スロットの標準部品・Text・明示的な装飾で指定します。配置や入力の意味をテーマで変更しません。 |
+| [FormField](../components/form-field.md) | 子のTheme／Styleを継承。専用ThemeKeyなし。 | 外観は内容スロットの標準部品・Text・明示的な装飾で指定します。配置や入力の意味をテーマで変更しません。 |
+| [ValidationMessage](../components/validation-message.md) | 子のTheme／Styleを継承。専用ThemeKeyなし。 | 外観は内容スロットの標準部品・Text・明示的な装飾で指定します。配置や入力の意味をテーマで変更しません。 |
 
 ## 組み合わせ部品とレシピ
 

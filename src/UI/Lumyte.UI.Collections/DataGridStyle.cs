@@ -7,7 +7,12 @@ namespace Lumyte.UI.Collections;
 public sealed record DataGridStyle : IUiComponentStyle<DataGridStyle>
 {
     /// <summary>Gets the shared appearance identity.</summary>
-    public static ThemeKey<DataGridStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local));
+    public static ThemeKey<DataGridStyle> ThemeKey { get; } = new(static (parent, local) => parent.Overlay(local), static _ => new()
+    {
+        HeaderBackgroundToken = ThemeTokens.Colors.DisabledSurface,
+        CellBackgroundToken = StandardAppearance.Raised,
+        SelectedBackgroundToken = StandardAppearance.Selection,
+    });
 
     /// <summary>Gets the optional token supplying HeaderBackground when no fixed value is specified.</summary>
     public ThemeToken<SRgba<float>>? HeaderBackgroundToken { get; init; }
