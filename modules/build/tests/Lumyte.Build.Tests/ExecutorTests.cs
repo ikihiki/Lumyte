@@ -1,7 +1,7 @@
-using Lumyte.Build.Hosting;
 using System.Collections.Immutable;
 using Lumyte.Build.Artifacts;
 using Lumyte.Build.Execution;
+using Lumyte.Build.Hosting;
 using Lumyte.Build.Planning;
 using Xunit;
 namespace Lumyte.Build.Tests;

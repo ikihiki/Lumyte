@@ -1,5 +1,5 @@
-using Lumyte.Build.Hosting;
 using System.Collections.Immutable;
+using Lumyte.Build.Hosting;
 using Lumyte.Build.Planning;
 using Xunit;
 
