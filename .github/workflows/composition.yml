@@ -333,8 +333,6 @@ jobs:
     permissions:
       contents: read
       packages: read
-    outputs:
-      mode: ${{ steps.route.outputs.mode }}
     env:
       LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.native }}
     steps:
@@ -374,24 +372,9 @@ jobs:
       run: |
         mkdir -p artifacts/plans
         set -o pipefail
-        dotnet run --project build -c Release --no-build --no-restore -- --target CiCpu --configuration Release --base "$CPU_BASE_SHA" --head HEAD --ci-route-file artifacts/plans/cpu-route.json 2>&1 | tee artifacts/plans/cpu-execution.log
-    - name: Validate completed CPU route
-      id: route
-      run: |
-        python3 - <<'PYTHON'
-        import json, os
-        with open('artifacts/plans/cpu-route.json', encoding='utf-8') as stream:
-            route = json.load(stream)
-        mode = route['mode']
-        if mode not in ('affected', 'legacy'):
-            raise ValueError('Invalid CPU route')
-        if mode == 'legacy' and not route.get('reason'):
-            raise ValueError('Legacy route requires an explicit unsupported/replanning reason')
-        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as stream:
-            stream.write(f'mode={mode}\n')
-        PYTHON
+        dotnet run --project build -c Release --no-build --no-restore -- --target CiCpu --configuration Release --base "$CPU_BASE_SHA" --head HEAD 2>&1 | tee artifacts/plans/cpu-execution.log
     - name: Save successful PR-scoped engine artifact entries
-      if: steps.route.outputs.mode == 'affected' && steps.engine-cache.outputs.cache-hit != 'true'
+      if: steps.engine-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809
       with:
         path: artifacts/build/cache/entries
@@ -408,16 +391,9 @@ jobs:
         retention-days: 7
   cpu-linux-x64:
     name: Cpu (linux-x64)
-    if: >-
-      always() && needs.resolve-ci-images.result == 'success' &&
-      needs.native-build-linux-x64.result == 'success' &&
-      (github.event_name != 'pull_request' ||
-       (needs.cpu-affected-linux-x64.result == 'success' &&
-        needs.cpu-affected-linux-x64.outputs.mode == 'legacy'))
     needs:
     - resolve-ci-images
     - native-build-linux-x64
-    - cpu-affected-linux-x64
     runs-on: ubuntu-24.04
     container:
       image: ${{ needs.resolve-ci-images.outputs.native }}
@@ -1689,7 +1665,7 @@ jobs:
     - aot-all
     runs-on: ubuntu-24.04
     steps:
-    - name: Require successful checks and exactly one valid CPU route
+    - name: Require successful checks
       env:
         CI_NEEDS: ${{ toJSON(needs) }}
         CI_EVENT: ${{ github.event_name }}
@@ -1698,15 +1674,11 @@ jobs:
         import json, os
         needs = json.loads(os.environ['CI_NEEDS'])
         affected = needs.pop('cpu-affected-linux-x64')
-        legacy = needs.pop('cpu-linux-x64')
         assert all(job['result'] == 'success' for job in needs.values()), 'A required check did not succeed'
         if os.environ['CI_EVENT'] == 'pull_request':
             assert affected['result'] == 'success', 'Affected CPU failed or did not run'
-            mode = affected['outputs'].get('mode')
-            assert ((mode == 'affected' and legacy['result'] == 'skipped') or
-                    (mode == 'legacy' and legacy['result'] == 'success')), 'No successful CPU route'
         else:
-            assert affected['result'] == 'skipped' and legacy['result'] == 'success', 'Full CPU checks required'
+            assert affected['result'] == 'skipped', 'Affected CPU must be skipped outside PRs'
         print('All build and test jobs succeeded.')
         PYTHON
 'on':

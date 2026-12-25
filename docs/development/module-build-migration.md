@@ -71,13 +71,15 @@ MSBuild、Cargo、CMake連携は実際の小さなプロジェクト群で検証
 
 ## CPU CI の初期切替
 
-PRでは`cpu-affected-linux-x64`が完全なGit履歴を取得し、PRのbase SHAと実際にcheckoutした`HEAD`（テスト対象のmerge commit）を`CiCpu`へ渡す。`dotnet build build -c Release`で起動用runnerを準備し、同じjobのエンジンArtifactStoreでCPU Verifyと必要依存のclosureをbuild/publish/testする。対応済みの変更とCPU対象が空の変更は、すべて成功した後だけ`affected`になる。
+PRでは`cpu-affected-linux-x64`が完全なGit履歴を取得し、PRのbase SHAと実際にcheckoutした`HEAD`（テスト対象のmerge commit）を`CiCpu`へ渡す。`dotnet build build -c Release`で起動用runnerを準備し、同じjobのエンジンArtifactStoreでCPU Verifyと必要依存のclosureをbuild/publish/testする。CPU対象が空の場合も含め、必要な処理がすべて成功した場合だけjobを成功とする。
 
-CPU計画では構成別のbin/objを`artifacts/build/variants/`へ分離し、通常ビルドの出力先は変更しない。未対応adapter、なお構成違いによるbin/objの共有が検出された既存の出力配置、または`RequiresReplanning`だけが理由付き`legacy`を返し、既存`cpu-linux-x64`で全CPU suiteを実行する。評価、restore、build、publish、testなどの通常エラーはjob失敗であり、自動fallbackしない。route JSONがない場合も失敗する。aggregateはaffected成功または明示legacy成功の一方を必須とし、両方skipやcancelを成功扱いしない。push/mainと手動実行は従来の全CPU suiteを維持する。virtual drawing等のPython境界テストは両経路で実行する。
+CPU計画では構成別のbin/objを`artifacts/build/variants/`へ分離し、通常ビルドの出力先は変更しない。未対応adapterの`Unsupported`、`RequiresReplanning`、評価、restore、build、publish、testのエラーはすべて新経路の可視の失敗とし、自動フォールバックや自動再計画は行わない。root native/shader adapterはまだ未実装であり、現在の新CIはこの制限により明示的に失敗し得る。jobの無効化や失敗の隠蔽で成功扱いにしない。route fileとaffected/legacy mode出力は廃止した。
+
+既存`cpu-linux-x64`は新jobとは独立して維持し、従来どおりresolve-ci-imagesとnative-build-linux-x64だけを前提として全CPU suiteを実行する。aggregateは既存CPUを含む他の全必須jobの成功を要求する。PRでは新CPU jobも成功が必須であり、push/mainと手動実行では新CPU jobのskipだけを許容する。failure、cancelled、必須jobのskipは成功扱いしない。virtual drawing等のPython境界テストは両jobで維持する。
 
 キャッシュは`artifacts/build/cache/entries`だけをrestore/saveし、receiptsはjobローカルに残す。キーはversion、OS/architecture、SDK指定、engine/toolchain入力hash、PR番号、テスト対象SHAを含み、同じPRの過去SHAを安定prefixで復元する。PRは専用namespaceとGitHubのref isolation内だけに保存し、trusted main共有キャッシュへ昇格しない。mainのwarm処理は今回追加していない。キャッシュ内容の検証エラーを握り潰してfallbackしない。
 
-計画、route、実行ログ、生成されたTRX等は失敗時もartifactに残す。今回の対象はCPU経路だけであり、native build producerはGPU、package、従来consumer用に引き続き全体build/publishを行う。そのためリポジトリ全体のnative compilation削減や全環境の移行完了は意味しない。ホスト上の構造・routing検証と実際のCI実行結果は区別して記録する。
+生成できた計画、実行ログ、TRX等は失敗時もartifactに残す。計画作成前に失敗した場合は計画ファイルを生成しない。今回の対象はCPU経路だけであり、native build producerはGPU、package、従来consumer用に引き続き全体build/publishを行う。そのためリポジトリ全体のnative compilation削減や全環境の移行完了は意味しない。ホスト上の構造・aggregate検証と実際のCI実行結果は区別して記録する。
 
 ## Git操作と計画器の分離
 

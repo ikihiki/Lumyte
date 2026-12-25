@@ -5,24 +5,14 @@ namespace Lumyte.Build.Planning;
 /// <summary>Selects and executes the prerequisite closure of affected CPU verification actions.</summary>
 public static class CpuCiPlan
 {
-    /// <summary>Recognizes only documented planner limitations eligible for temporary legacy routing.</summary>
-    /// <param name="error">The planner failure to classify.</param>
-    /// <param name="reason">The documented limitation, or an empty string for a hard failure.</param>
-    public static bool TryLegacyReason(Exception error, out string reason)
-    {
-        bool supported = error is NotSupportedException
-            && error.Message.StartsWith("Selected projects require unsupported legacy toolchain adapters:\n", StringComparison.Ordinal)
-            || error is InvalidDataException
-            && error.Message.StartsWith("Conflicting variant output ", StringComparison.Ordinal)
-            && error.Message.EndsWith("; isolate bin and obj by variant", StringComparison.Ordinal);
-        reason = supported ? error.Message : string.Empty;
-        return supported;
-    }
-
     /// <summary>Validates the action DAG and selects only affected CPU tests and their prerequisites.</summary>
     /// <param name="plan">The complete planner result.</param>
     public static ImmutableArray<PlannedAction> Select(BuildPlan plan)
     {
+        if (plan.RequiresReplanning)
+        {
+            throw new InvalidOperationException("Native preparation requires replanning before CPU verification.");
+        }
         var actions = new Dictionary<string, PlannedAction>(StringComparer.Ordinal);
         foreach (PlannedAction action in plan.Actions)
         {

@@ -4,12 +4,12 @@ using Xunit;
 
 namespace Lumyte.Build.IntegrationTests;
 
-/// <summary>Exercises CPU CI routing through the provisioned root CLI.</summary>
+/// <summary>Exercises strict CPU verification through the provisioned root CLI.</summary>
 public sealed class CiCpuIntegrationTests
 {
-    /// <summary>Verifies real CPU success, empty selection, failure invalidation, and adapter fallback.</summary>
+    /// <summary>Verifies real CPU success, empty selection, and explicit errors without routing.</summary>
     [NativeRunnerFact]
-    public async Task CliRoutesOnlyAfterSuccessfulCpuTestsAsync()
+    public async Task CliExecutesWithoutTemporaryRoutingAsync()
     {
         string runner = Path.GetFullPath(Environment.GetEnvironmentVariable("LUMYTE_TEST_NATIVE_RUNNER")!);
         string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
@@ -17,7 +17,7 @@ public sealed class CiCpuIntegrationTests
         string root = Path.Combine(Path.GetTempPath(), "lumyte-ci-cpu-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         Directory.CreateDirectory(Path.Combine(root, ".fallout"));
-        string route = Path.Combine(root, "artifacts", "new-parent", "route.json");
+        string planPath = Path.Combine(root, "artifacts", "plans", "cpu.json");
         try
         {
             File.WriteAllText(Path.Combine(root, ".gitignore"), "/bin/\n/obj/\n/artifacts/\n/.fallout/\n");
@@ -40,42 +40,36 @@ public sealed class CiCpuIntegrationTests
             File.AppendAllText(source, "\n// affected CPU\n");
             await CommitAsync("CPU edit");
             Assert.Equal(0, await RunCiAsync());
-            using (var success = JsonDocument.Parse(File.ReadAllText(route)))
+            using (var success = JsonDocument.Parse(File.ReadAllText(planPath)))
             {
-                Assert.Equal("affected", success.RootElement.GetProperty("mode").GetString());
-                Assert.Equal(1, success.RootElement.GetProperty("counts").GetProperty("verify").GetInt32());
+                Assert.Single(success.RootElement.GetProperty("Actions").EnumerateArray(), action => action.GetProperty("Kind").GetString() == "Verify");
             }
             Assert.NotEmpty(Directory.EnumerateFiles(Path.Combine(root, "artifacts", "test-results"), "*.trx", SearchOption.AllDirectories));
             Directory.Delete(Path.Combine(root, "artifacts", "test-results"), true);
             File.WriteAllText(Path.Combine(root, "README.md"), "Documentation only");
             await CommitAsync("documentation");
             Assert.Equal(0, await RunCiAsync());
-            using (var empty = JsonDocument.Parse(File.ReadAllText(route)))
+            using (var empty = JsonDocument.Parse(File.ReadAllText(planPath)))
             {
-                Assert.Equal(0, empty.RootElement.GetProperty("counts").GetProperty("build").GetInt32());
-                Assert.Equal(0, empty.RootElement.GetProperty("counts").GetProperty("verify").GetInt32());
+                Assert.Empty(empty.RootElement.GetProperty("Actions").EnumerateArray());
             }
             File.WriteAllText(source, File.ReadAllText(source).Replace("True(true)", "True(false)", StringComparison.Ordinal));
             await CommitAsync("failing CPU");
             Assert.NotEqual(0, await RunCiAsync());
-            Assert.False(File.Exists(route));
             Assert.NotEmpty(Directory.EnumerateFiles(Path.Combine(root, "artifacts", "test-results"), "*.trx", SearchOption.AllDirectories));
-            File.WriteAllText(route, "{\"mode\":\"affected\"}");
             Assert.NotEqual(0, await RunCiAsync("missing-revision"));
-            Assert.False(File.Exists(route));
+            Assert.False(File.Exists(planPath));
             File.WriteAllText(project, File.ReadAllText(project).Replace("</Project>", "<ItemGroup><SlangShader Include='shader.slang'/></ItemGroup></Project>", StringComparison.Ordinal));
             File.WriteAllText(Path.Combine(root, "shader.slang"), "// unsupported shader");
             await CommitAsync("unsupported adapter");
-            Assert.Equal(0, await RunCiAsync());
-            using var legacy = JsonDocument.Parse(File.ReadAllText(route));
-            Assert.Equal("legacy", legacy.RootElement.GetProperty("mode").GetString());
-            Assert.Contains("unsupported legacy toolchain adapters", legacy.RootElement.GetProperty("reason").GetString());
+            Assert.NotEqual(0, await RunCiAsync());
+            Assert.False(File.Exists(planPath));
 
             // Two references differ only in their global property, while sharing product outputs.
             File.Delete(Path.Combine(root, "shader.slang"));
             File.WriteAllText(project, """
                 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><EnableDefaultItems>false</EnableDefaultItems></PropertyGroup>
-                <Target Name="ForbidCompile" BeforeTargets="CoreCompile"><WriteLinesToFile File="compiled.marker" Lines="unexpected"/><Error Text="Variant fallback must not compile"/></Target></Project>
+                <Target Name="ForbidCompile" BeforeTargets="CoreCompile"><WriteLinesToFile File="compiled.marker" Lines="unexpected"/><Error Text="Empty CPU selection must not compile"/></Target></Project>
                 """);
             foreach (string name in new[] { "Default", "Native" })
             {
@@ -88,9 +82,8 @@ public sealed class CiCpuIntegrationTests
                 "<Solution><Properties Name='Lumyte.Module'><Property Name='Id' Value='fixture'/><Property Name='SchemaVersion' Value='1'/></Properties><Project Path='Cpu.csproj'/><Project Path='Dependency/Lib.csproj'/><Project Path='Default/Default.csproj'/><Project Path='Native/Native.csproj'/></Solution>");
             await CommitAsync("isolated variant output layout");
             Assert.Equal(0, await RunCiAsync());
-            using var variant = JsonDocument.Parse(File.ReadAllText(route));
-            Assert.Equal("affected", variant.RootElement.GetProperty("mode").GetString());
-            foreach (JsonProperty count in variant.RootElement.GetProperty("counts").EnumerateObject()) { Assert.Equal(0, count.Value.GetInt32()); }
+            using var variant = JsonDocument.Parse(File.ReadAllText(planPath));
+            Assert.DoesNotContain(variant.RootElement.GetProperty("Actions").EnumerateArray(), action => action.GetProperty("Kind").GetString() == "Verify");
             Assert.False(File.Exists(Path.Combine(root, "compiled.marker")));
         }
         finally { Directory.Delete(root, true); }
@@ -105,7 +98,7 @@ public sealed class CiCpuIntegrationTests
             await GitAsync("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", message);
         }
         Task<int> RunCiAsync(string baseline = "HEAD~1") => RunAsync(dotnet,
-            [runner, "--target", "CiCpu", "--repository-root", root, "--base", baseline, "--head", "HEAD", "--ci-route-file", route]);
+            [runner, "--target", "CiCpu", "--repository-root", root, "--base", baseline, "--head", "HEAD"]);
         async Task<int> RunAsync(string executable, string[] args)
         {
             var start = new ProcessStartInfo(executable) { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };

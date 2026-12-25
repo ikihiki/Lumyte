@@ -78,28 +78,14 @@ public sealed class CpuCiTests
             Plan(Action("cpu", ActionKind.Verify, "Cpu")), executor));
     }
 
-    /// <summary>Verifies the temporary fallback does not swallow other graph or input failures.</summary>
+    /// <summary>Verifies a native preparation plan cannot be reported as completed CPU verification.</summary>
     [Fact]
-    public void LegacyFallbackIsNarrow()
+    public async Task PreparationOnlyPlanFailsBeforeExecutionAsync()
     {
-        const string Collision = "Conflicting variant output src/Core/bin/Release/net10.0: default and Platform=Native; isolate bin and obj by variant";
-        Assert.True(CpuCiPlan.TryLegacyReason(new InvalidDataException(Collision), out string reason));
-        Assert.Equal(Collision, reason);
-        Assert.True(CpuCiPlan.TryLegacyReason(new NotSupportedException("Selected projects require unsupported legacy toolchain adapters:\nshader"), out _));
-        foreach (Exception error in new Exception[]
-        {
-            new InvalidOperationException(Collision),
-            new InvalidDataException("Conflicting variant output incomplete"),
-            new InvalidDataException("Other collision; isolate bin and obj by variant"),
-            new InvalidDataException("Missing prerequisite: a"),
-            new InvalidDataException("Action dependency cycle: a"),
-            new InvalidDataException("Stale inputs"),
-            new NotSupportedException("Other unsupported feature"),
-        })
-        {
-            Assert.False(CpuCiPlan.TryLegacyReason(error, out string rejected));
-            Assert.Empty(rejected);
-        }
+        var executor = new RecordingExecutor();
+        BuildPlan plan = Plan(Action("native", ActionKind.Build)) with { RequiresReplanning = true };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CpuCiPlan.ExecuteAsync(plan, executor));
+        Assert.Empty(executor.Calls);
     }
 
     private sealed class RecordingExecutor : IPlanExecutor
