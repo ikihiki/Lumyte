@@ -315,6 +315,54 @@ jobs:
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
       LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
+  architecture-linux-x64:
+    name: Architecture boundaries (linux-x64)
+    needs: resolve-ci-images
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ needs.resolve-ci-images.outputs.native }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init --shm-size=1g
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: read
+    env:
+      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.native }}
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        persist-credentials: false
+    - name: Prepare SDK only when dependency images are unavailable
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+    - name: Provision explicit host fallback tools
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      run: |
+        LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
+        bash tools/setup/install-ci-runtime.sh native
+    - name: Initialize job environment
+      uses: ./.github/actions/initialize-ci
+      with:
+        mode: build
+    - name: Verify project and test dependency boundaries with xUnit
+      run: dotnet test modules/build/tests/Lumyte.Build.ArchitectureTests/Lumyte.Build.ArchitectureTests.csproj -c Release --logger trx --results-directory artifacts/test-results/Architecture -p:UseSharedCompilation=false
+    - name: Verify CPU workflow contracts
+      run: python3 -m unittest tools/ci/test_affected_cpu_workflow.py
+    - name: Upload architecture results
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: test-results-architecture-linux-x64
+        path: artifacts/test-results/Architecture/
+        if-no-files-found: ignore
   cpu-affected-linux-x64:
     name: Affected CPU (linux-x64)
     if: github.event_name == 'pull_request'
@@ -364,8 +412,6 @@ jobs:
         key: cpu-engine-v1-${{ runner.os }}-${{ runner.arch }}-sdk-${{ hashFiles('global.json') }}-pr-${{ github.event.pull_request.number }}-${{ hashFiles('modules/build/src/**/*.cs', 'modules/build/src/**/*.csproj', 'modules/build/*.props', 'modules/build/*.targets', 'build/*.cs', 'build/*.csproj', 'tools/setup/**', 'mise.toml', 'mise.lock', 'Directory.Build.*', 'Directory.Packages.props', 'NuGet.config', '!**/bin/**', '!**/obj/**') }}-${{ github.sha }}
         restore-keys: |
           cpu-engine-v1-${{ runner.os }}-${{ runner.arch }}-sdk-${{ hashFiles('global.json') }}-pr-${{ github.event.pull_request.number }}-${{ hashFiles('modules/build/src/**/*.cs', 'modules/build/src/**/*.csproj', 'modules/build/*.props', 'modules/build/*.targets', 'build/*.cs', 'build/*.csproj', 'tools/setup/**', 'mise.toml', 'mise.lock', 'Directory.Build.*', 'Directory.Packages.props', 'NuGet.config', '!**/bin/**', '!**/obj/**') }}-
-    - name: Verify virtual drawing dependency boundaries
-      run: python3 -m unittest tools/ci/test_virtual_scroll_boundaries.py tools/ci/test_ui_test_boundaries.py tools/ci/test_fake_input_boundaries.py tools/ci/test_affected_cpu_workflow.py
     - name: Plan and execute affected CPU closure
       env:
         CPU_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -449,8 +495,6 @@ jobs:
           gzip -t "$RUNNER_TEMP/prebuilt/test-Cpu-linux-x64.tar.gz"
           tar -xzf "$RUNNER_TEMP/prebuilt/test-Cpu-linux-x64.tar.gz" -C artifacts/test-publish --no-same-owner
         '
-    - name: Verify virtual drawing dependency boundaries
-      run: python3 -m unittest tools/ci/test_virtual_scroll_boundaries.py tools/ci/test_ui_test_boundaries.py tools/ci/test_fake_input_boundaries.py
     - name: Run CPU tests
       shell: bash
       run: |
@@ -1652,6 +1696,7 @@ jobs:
     - integration-linux-x64
     - cpu-linux-x64
     - cpu-affected-linux-x64
+    - architecture-linux-x64
     - gpu-linux-x64
     - gpu-windows-x64
     - quality-linux-x64

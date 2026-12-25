@@ -15,7 +15,11 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
     private readonly string _root = Path.GetFullPath(root);
     /// <summary>Performs check boundaries asynchronously, observing cancellation.</summary>
     /// <param name="token">The cancellation request for this operation.</param>
-    public async Task CheckBoundariesAsync(CancellationToken token = default)
+    public async Task CheckBoundariesAsync(CancellationToken token = default) => _ = await ReadBoundaryGraphAsync(token);
+    /// <summary>Evaluates all owned project variants and checks module boundaries without building products or reading Git.</summary>
+    /// <param name="token">The cancellation request for this operation.</param>
+    /// <returns>The evaluated project variants, including test categories and resolved dependency identities.</returns>
+    public async Task<IReadOnlyList<BoundaryProject>> ReadBoundaryGraphAsync(CancellationToken token = default)
     {
         var catalog = ModuleCatalog.Load(_root);
         var diagnostics = new List<string>();
@@ -25,6 +29,8 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
         {
             throw new InvalidDataException("Boundary check failed:\n" + string.Join("\n", diagnostics.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)));
         }
+        return graph.Values.OrderBy(n => n.Id, StringComparer.Ordinal)
+            .Select(n => new BoundaryProject(n.Id, n.Project, n.IsTest, n.Category, n.Dependencies.ToImmutableArray())).ToArray();
     }
     /// <summary>Performs create asynchronously, observing cancellation.</summary>
     /// <param name="request">The request used by this operation.</param>

@@ -26,4 +26,9 @@
       <Property Name="Role" Value="Test" />
     </Properties>
   </Project>
+  <Project Path="tests/Lumyte.Build.ArchitectureTests/Lumyte.Build.ArchitectureTests.csproj">
+    <Properties Name="Lumyte.Project">
+      <Property Name="Role" Value="Test" />
+    </Properties>
+  </Project>
 </Solution>

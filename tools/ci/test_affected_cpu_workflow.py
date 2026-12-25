@@ -66,9 +66,18 @@ class AffectedCpuWorkflowTests(unittest.TestCase):
     def test_boundaries_and_failure_diagnostics(self):
         for name in ('cpu-linux-x64', 'cpu-affected-linux-x64'):
             body = block(name)
-            for test in ('test_virtual_scroll_boundaries.py', 'test_ui_test_boundaries.py', 'test_fake_input_boundaries.py'):
-                self.assertIn(test, body)
+            self.assertNotIn('boundaries.py', body)
+            self.assertNotIn('ArchitectureTests.csproj', body)
             self.assertIn('if: always()', body)
+        architecture = block('architecture-linux-x64')
+        self.assertIn('dotnet test modules/build/tests/Lumyte.Build.ArchitectureTests/Lumyte.Build.ArchitectureTests.csproj', architecture)
+        self.assertIn('--logger trx', architecture)
+        self.assertIn('if: always()', architecture)
+        self.assertIn('test_affected_cpu_workflow.py', architecture)
+        self.assertNotIn('native-build-linux-x64', architecture)
+        self.assertNotIn('continue-on-error', architecture)
+        self.assertNotIn('    if:', architecture.split('    steps:', 1)[0])
+        self.assertIn('    - architecture-linux-x64', block('ci-success'))
         self.assertIn('artifacts/plans/', block('cpu-affected-linux-x64'))
         self.assertIn('artifacts/test-results/', block('cpu-affected-linux-x64'))
 
@@ -77,15 +86,17 @@ class AffectedCpuWorkflowTests(unittest.TestCase):
         self.assertIn('if: always()', body)
         script = body.split("python3 - <<'PYTHON'\n", 1)[1].split('\n        PYTHON', 1)[0]
         script = textwrap.dedent(script)
-        for event, affected, old_cpu, other in itertools.product(
+        for event, affected, old_cpu, other, architecture in itertools.product(
                 ('pull_request', 'push', 'workflow_dispatch'),
+                ('success', 'failure', 'cancelled', 'skipped'),
                 ('success', 'failure', 'cancelled', 'skipped'),
                 ('success', 'failure', 'cancelled', 'skipped'),
                 ('success', 'failure', 'cancelled', 'skipped')):
             needs = {'other': {'result': other},
+                     'architecture-linux-x64': {'result': architecture},
                      'cpu-affected-linux-x64': {'result': affected},
                      'cpu-linux-x64': {'result': old_cpu}}
-            expected = (other == 'success' and old_cpu == 'success' and
+            expected = (architecture == 'success' and other == 'success' and old_cpu == 'success' and
                         affected == ('success' if event == 'pull_request' else 'skipped'))
             with patch.dict(os.environ, CI_NEEDS=json.dumps(needs), CI_EVENT=event):
                 try:
@@ -94,7 +105,7 @@ class AffectedCpuWorkflowTests(unittest.TestCase):
                     actual = True
                 except AssertionError:
                     actual = False
-            self.assertEqual(actual, expected, (event, affected, old_cpu, other))
+            self.assertEqual(actual, expected, (event, affected, old_cpu, other, architecture))
 
 
 if __name__ == '__main__':

@@ -63,3 +63,13 @@ Gitコマンド、refの解決、merge-base、差分・入力一覧の取得、�
 エンジンは`IRepositorySource`から基準・対象の評価ディレクトリ、解決済みコミット、変更パス、入力一覧を受け取る。Gitを直接起動しない。実行時のHEADと新規入力の検査も同じ入口から渡したsourceで行い、検証元のないGit由来計画は実行しない。
 
 テストではFallout側のアダプターを共有してGit連携を検証し、固定したsourceデータだけでも計画器を検証する。
+
+## 依存制約の専用検証
+
+`architecture-linux-x64`は両CPU jobとは独立して次を実行する。製品DLLやnativeをビルドせず、Release構成の各TFM・参照プロパティを評価する。Git差分による省略は行わない。テストカテゴリは`Architecture`とし、差分CPUのVerify対象には含めない。
+
+```sh
+dotnet test modules/build/tests/Lumyte.Build.ArchitectureTests/Lumyte.Build.ArchitectureTests.csproj -c Release
+```
+
+`.slnx`の所有者・公開境界・例外宣言と、CPUテストが他カテゴリのテストを参照しないこと、明示的にhost-freeとしたMaps/Inputの推移依存、fakeの参照先、既存ソース配置の回帰条件をxUnitで検証する。Test/Sampleによる製品内部への参照は従来どおり許可し、CPU以外のテストやnative全般を一律に禁止しない。集約ゲートはこのjobの成功を要求する。
