@@ -114,9 +114,14 @@ internal sealed class ShaderBuildAdapter(string canonicalRoot, string dotnetExec
         }).ToArray(), outputs)]);
     }
 
-    static string Resolve(string value)
+    internal static string Resolve(string value, string? searchPath = null, bool? windows = null)
     {
-        string? path = Path.IsPathRooted(value) ? value : (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Select(p => Path.Combine(p, value)).FirstOrDefault(File.Exists);
+        string[] names = (windows ?? OperatingSystem.IsWindows()) && !Path.HasExtension(value) ? [value + ".exe", value] : [value];
+        IEnumerable<string> candidates = Path.IsPathRooted(value)
+            ? names
+            : (searchPath ?? Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+                .SelectMany(directory => names.Select(name => Path.Combine(directory.Trim('"'), name)));
+        string? path = candidates.FirstOrDefault(File.Exists);
         if (path is null || !File.Exists(path))
         {
             throw new InvalidOperationException("Shader tool is unavailable: " + value);

@@ -9,6 +9,44 @@ namespace Lumyte.Build.Tests;
 /// <summary>Checks shader bundle cache behavior with a persistent fake compiler fixture.</summary>
 public sealed class ShaderCacheTests
 {
+    /// <summary>Windows PATH lookup resolves the actual executable rather than requiring an extensionless file.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WindowsToolLookupUsesExecutableExtension(bool absolute)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "shader-path-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string executable = Path.Combine(root, "dotnet.exe");
+            File.WriteAllText(executable, "fixture");
+            string requested = absolute ? Path.Combine(root, "dotnet") : "dotnet";
+            Assert.Equal(executable, ShaderBuildAdapter.Resolve(requested, root, windows: true));
+            Assert.Equal(executable, ShaderBuildAdapter.Resolve(executable, root, windows: true));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    /// <summary>Unix lookup and missing-tool rejection do not acquire a Windows-extension fallback.</summary>
+    [Fact]
+    public void ToolLookupRemainsStrictForUnixAndMissingExecutables()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "shader-unix-path-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string executable = Path.Combine(root, "dotnet.exe");
+            File.WriteAllText(executable, "fixture");
+            Assert.Throws<InvalidOperationException>(() => ShaderBuildAdapter.Resolve("dotnet", root, windows: false));
+            Assert.Throws<InvalidOperationException>(() => ShaderBuildAdapter.Resolve("missing", root, windows: true));
+            string unix = Path.Combine(root, "slangc");
+            File.WriteAllText(unix, "fixture");
+            Assert.Equal(unix, ShaderBuildAdapter.Resolve("slangc", root, windows: false));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     /// <summary>Rejects malformed output names and unsupported target combinations.</summary>
     [Theory]
     [InlineData("../escape", "compute", "spirv")]
