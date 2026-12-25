@@ -15,7 +15,7 @@ internal sealed class LegacyNativeAdapter(string canonicalRoot, string dotnetExe
         "_DocumentationSvgOutput", "LumyteDocumentationSvgWasmOutput", "LumyteDocumentationSvgWasmPath", "LumyteDocumentationSvgWasmRustNoticesPath",
         "LumyteBuildParleyWasm", "LumyteParleyWasmToolchain", "LumyteParleyWasmPath", "LumyteParleyWasmOutput", "LumyteParleyPythonPath",
         "LumyteBuildUsvgNative", "LumyteUsvgNativePath", "LumyteUsvgNativeOutput", "LumyteBuildWgpuNative", "LumyteWgpuNativePath", "LumyteWgpuNativeOutput", "LumyteWgpuNativeProvenance", "LumyteWgpuPython", "LumyteWgpuCargo", "LumyteWgpuRustc",
-        "LumyteDirect3D12Output", "LumyteAgilityChannel", "LumyteAgilityPackageVersion", "NuGetPackageRoot", "RestorePackagesPath", "PkgMicrosoft_Direct3D_D3D12", "PkgMicrosoft_Direct3D_WARP", "_LumyteCefSupervisorPath", "EmscriptenSdkToolsPath", "EmscriptenCacheSdkCacheDir", "EmscriptenNodeToolsPath", "NETCoreSdkRuntimeIdentifier", "DesignTimeBuild"
+        "LumyteDirect3D12Output", "LumyteAgilityChannel", "LumyteAgilityPackageVersion", "NuGetPackageRoot", "RestorePackagesPath", "PkgMicrosoft_Direct3D_D3D12", "PkgMicrosoft_Direct3D_WARP", "LumyteCefSupervisorPath", "EmscriptenSdkToolsPath", "EmscriptenCacheSdkCacheDir", "EmscriptenNodeToolsPath", "NETCoreSdkRuntimeIdentifier", "DesignTimeBuild"
     ];
 
     /// <summary>Declares evaluated legacy imports with no active native consumer or producer.</summary>
@@ -284,7 +284,7 @@ internal sealed class LegacyNativeAdapter(string canonicalRoot, string dotnetExe
 
         if (Imported("CefSupervisor") && OperatingSystem.IsLinux())
         {
-            await Add("cef-supervisor", "CefSupervisor", "src/UI/Lumyte.UI.WebView.Cef.Supervisor", "1.99.1", [("lumyte-cef-supervisor", "_LumyteCefSupervisorPath")], "");
+            await Add("cef-supervisor", "CefSupervisor", "src/UI/Lumyte.UI.WebView.Cef.Supervisor", "1.99.1", [("lumyte-cef-supervisor", "LumyteCefSupervisorPath")], "");
         }
 
         return result;
