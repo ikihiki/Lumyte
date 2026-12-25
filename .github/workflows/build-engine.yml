@@ -15,7 +15,12 @@ concurrency:
   group: build-engine-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  test:
+  suite:
+    name: Engine ${{ matrix.suite }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [unit, integration]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -43,15 +48,27 @@ jobs:
           mkdir -p artifacts/nuget
           dotnet build build -c Release
       - name: Build and run engine unit tests
-        run: dotnet test modules/build/tests/Lumyte.Build.Tests -c Release --logger 'trx;LogFileName=unit.trx'
+        if: matrix.suite == 'unit'
+        run: dotnet test modules/build/tests/Lumyte.Build.Tests -c Release --logger 'trx;LogFileName=unit.trx' --logger 'console;verbosity=normal'
       - name: Build and run real Git, .NET, Cargo and CMake integration tests
+        if: matrix.suite == 'integration'
         env:
           LUMYTE_TEST_NATIVE_RUNNER: ${{ github.workspace }}/build/bin/Release/net10.0/_build.dll
-        run: dotnet test modules/build/tests/Lumyte.Build.IntegrationTests -c Release --logger 'trx;LogFileName=integration.trx'
+        run: dotnet test modules/build/tests/Lumyte.Build.IntegrationTests -c Release --logger 'trx;LogFileName=integration.trx' --logger 'console;verbosity=normal'
       - name: Preserve test results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: build-engine-tests
+          name: build-engine-tests-${{ matrix.suite }}
           path: modules/build/tests/**/TestResults/*.trx
           if-no-files-found: ignore
+  test:
+    if: always()
+    needs: suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every engine suite
+        env:
+          SUITE_RESULT: ${{ needs.suite.result }}
+        run: test "$SUITE_RESULT" = success
