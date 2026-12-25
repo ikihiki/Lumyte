@@ -287,6 +287,10 @@ public sealed class PlanExecutor : IPlanExecutor
 public sealed class MSBuildWorker(string root, string dotnetPath = "dotnet", bool noRestore = false) : IBuildActionWorker, IBuildPreparationWorker
 {
     internal static string EscapeProperty(string value) => value.Replace("%", "%25", StringComparison.Ordinal).Replace(";", "%3B", StringComparison.Ordinal);
+    internal static string PropertyArgument(string name, string value) => "-p:" + name + "=" +
+        (name.Equals("DefaultItemExcludesInProjectFolder", StringComparison.OrdinalIgnoreCase)
+            ? "\"" + value.Replace("%", "%25", StringComparison.Ordinal).Replace("\"", "%22", StringComparison.Ordinal) + "\""
+            : EscapeProperty(value));
     internal static string Configuration(BuildPlan plan, PlannedAction action) => action.Properties.TryGetValue("Configuration", out string? value) ? value : plan.Configuration;
     internal static string? Runtime(BuildPlan plan, PlannedAction action) => action.Properties.TryGetValue("RuntimeIdentifier", out string? value) ? value : plan.Runtime;
     /// <summary>Performs execute asynchronously, observing cancellation.</summary>
@@ -355,7 +359,7 @@ public sealed class MSBuildWorker(string root, string dotnetPath = "dotnet", boo
                 continue;
             }
 
-            common.Add("-p:" + property.Key + "=" + EscapeProperty(property.Value));
+            common.Add(PropertyArgument(property.Key, property.Value));
         }
         if (Runtime(plan, action) is { } runtime)
         {

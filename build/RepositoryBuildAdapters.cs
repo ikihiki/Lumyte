@@ -13,6 +13,8 @@ internal sealed class RepositoryBuildAdapters(string canonicalRoot, string dotne
         new ShaderBuildAdapter(canonicalRoot, dotnetExecutable),
     ];
     public IReadOnlyCollection<string> InactiveHostImports => HostNativeImports.Inactive;
+    public IReadOnlyCollection<string> GetInactiveImports(JsonElement evaluation) => InactiveHostImports
+        .Concat(LegacyNativeInactiveImports.Get(evaluation)).Distinct(StringComparer.Ordinal).ToArray();
     public IReadOnlyCollection<string> EvaluationPropertyNames => LegacyNativeAdapter.PropertyNames.Concat(ShaderBuildAdapter.PropertyNames).Distinct(StringComparer.Ordinal).ToArray();
     public async Task<IReadOnlyList<NativeBuildDefinition>> ReadAsync(string evaluationRoot, string project,
         IReadOnlyDictionary<string, string> effectiveProperties, JsonElement evaluation, CancellationToken cancellationToken)

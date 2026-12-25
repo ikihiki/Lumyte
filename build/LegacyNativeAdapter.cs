@@ -17,6 +17,9 @@ internal sealed class LegacyNativeAdapter(string canonicalRoot, string dotnetExe
         "LumyteDirect3D12Output", "LumyteAgilityChannel", "LumyteAgilityPackageVersion", "NuGetPackageRoot", "RestorePackagesPath", "PkgMicrosoft_Direct3D_D3D12", "PkgMicrosoft_Direct3D_WARP", "_LumyteCefSupervisorPath", "EmscriptenSdkToolsPath", "EmscriptenCacheSdkCacheDir", "EmscriptenNodeToolsPath", "NETCoreSdkRuntimeIdentifier", "DesignTimeBuild"
     ];
 
+    /// <summary>Declares evaluated legacy imports with no active native consumer or producer.</summary>
+    public IReadOnlyCollection<string> GetInactiveImports(JsonElement evaluation) => LegacyNativeInactiveImports.Get(evaluation);
+
     private (RustToolchain Toolchain, string Sysroot) ResolvePreparedRust(string selected, bool wasm)
     {
         string executable(string name) => name + (OperatingSystem.IsWindows() ? ".exe" : "");
@@ -238,8 +241,8 @@ internal sealed class LegacyNativeAdapter(string canonicalRoot, string dotnetExe
         string rid = Get("RuntimeIdentifier", host);
         string configuration = Get("Configuration", "Release");
         var result = new List<NativeBuildDefinition>();
-        bool browser = rid == "browser-wasm" || Get("LumyteParleyBrowser") == "true";
-        if (Imported("ParleyNative") && !browser && Enabled("LumyteBuildParleyNative"))
+        bool browser = rid.Equals("browser-wasm", StringComparison.OrdinalIgnoreCase) || Get("LumyteParleyBrowser").Equals("true", StringComparison.OrdinalIgnoreCase);
+        if (Imported("ParleyNative") && !browser && Get("LumyteBuildParleyNative", "true").Equals("true", StringComparison.OrdinalIgnoreCase))
         {
             await Add("parley", "ParleyNative", "native/lumyte_text_parley", Get("LumyteParleyNativeToolchain", "1.99.1"),
                 [(Library("lumyte_text_parley"), "LumyteParleyNativePath"), ("RUST-STANDARD-LIBRARY-NOTICES.html", "LumyteParleyRustNoticesPath")], "LumyteParleyNativeOutput");

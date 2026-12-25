@@ -12,6 +12,10 @@ public interface IProjectBuildAdapter
     /// <summary>Gets repository-relative imports whose producers are inactive on this execution host. Active imports still require explicit producers.</summary>
     IReadOnlyCollection<string> InactiveHostImports => [];
 
+    /// <summary>Gets imports whose producers are inactive for the evaluated host and variant.</summary>
+    /// <param name="evaluation">The evaluated MSBuild properties and items.</param>
+    IReadOnlyCollection<string> GetInactiveImports(JsonElement evaluation) => InactiveHostImports;
+
     /// <summary>Reads evaluated project metadata without invoking the consuming project's build.</summary>
     /// <param name="evaluationRoot">The immutable source tree being evaluated.</param>
     /// <param name="project">The absolute project path within that tree.</param>

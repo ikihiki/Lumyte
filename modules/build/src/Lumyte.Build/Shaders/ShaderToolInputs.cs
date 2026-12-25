@@ -20,11 +20,16 @@ public static class ShaderToolInputs
         if (Path.GetFileName(binaryDirectory) == "bin" && !IsGlobal(prefix) && Directory.Exists(Path.Combine(prefix, "lib")))
         {
             string lib = Path.Combine(prefix, "lib");
-            if (Directory.EnumerateFiles(lib, "*", SearchOption.AllDirectories).Take(4097).Count() > 4096)
+            if (Directory.EnumerateFiles(lib, "*", SearchOption.AllDirectories)
+                .Concat(Directory.EnumerateFiles(binaryDirectory, "*", SearchOption.AllDirectories)).Take(4097).Count() > 4096)
             {
                 throw new InvalidDataException("Shader SDK closure is too large; provide explicit tool files.");
             }
             result.Add(lib);
+            // Windows Slang distributions place runtime and DXC DLLs beside slangc.exe.
+            // Bind the private bin inventory as well, including newly introduced plugins.
+            result.Add(binaryDirectory);
+
         }
         else if (declared.Length == 0)
         {

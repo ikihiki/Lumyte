@@ -81,6 +81,33 @@ public sealed class ShaderCacheTests
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Windows-style private SDK bin plugins and their membership participate in shader identity.</summary>
+    [Fact]
+    public void DiscoversPrivateBinDxcAndTracksAddedPlugins()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "shader-bin-dxc-" + Guid.NewGuid().ToString("N"));
+        string bin = Path.Combine(root, "sdk/bin");
+        Directory.CreateDirectory(bin);
+        Directory.CreateDirectory(Path.Combine(root, "sdk/lib"));
+        try
+        {
+            string compiler = Path.Combine(bin, "slangc.exe");
+            File.WriteAllText(compiler, "fixture");
+            File.WriteAllText(Path.Combine(bin, "dxcompiler.dll"), "fixture");
+            string[] inputs = ShaderToolInputs.Discover(compiler, compiler);
+            ShaderToolInputs.ValidateDxil(inputs);
+            Assert.Contains(bin, inputs);
+            string project = Path.Combine(root, "fixture.csproj");
+            File.WriteAllText(project, "<Project />");
+            var definition = new NativeBuildDefinition("shader-tool", "Command", root, project, root, "Release", "",
+                new Dictionary<string, string> { ["Executable"] = compiler, ["Arguments"] = "[]", ["ToolInputs"] = JsonSerializer.Serialize(inputs) }, [], [], []);
+            string key = NativeBuildWorker.GetInputKey(definition);
+            File.WriteAllText(Path.Combine(bin, "new-plugin.dll"), "new member");
+            Assert.NotEqual(key, NativeBuildWorker.GetInputKey(definition));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     /// <summary>SDK imports are external tool inputs while source roots remain portable across snapshot depth.</summary>
     [Fact]
     public async Task ShaderAdapterSeparatesSdkImportsFromRepositoryInputsAsync()

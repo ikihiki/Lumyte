@@ -7,33 +7,53 @@ namespace Lumyte.Build.Execution;
 internal static class PlannedReferences
 {
     public static Task<string?> WriteAsync(string root, string dotnet, BuildPlan plan, PlannedAction action, string? nativeProps, CancellationToken token) =>
-        WriteCoreAsync(root, dotnet, plan, action, nativeProps, token, new Dictionary<string, string?>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
+        WriteCoreAsync(root, dotnet, plan, action, nativeProps, token, new Dictionary<string, string?>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal),
+            new Dictionary<string, EvaluatedProjectReferences>(StringComparer.Ordinal));
+
+    private sealed record EvaluatedReference(string ActionId, bool IsAssemblyReference);
+    private sealed record EvaluatedProjectReferences(List<EvaluatedReference> Edges);
 
     private static async Task<string?> WriteCoreAsync(string root, string dotnet, BuildPlan plan, PlannedAction action, string? nativeProps, CancellationToken token,
-        Dictionary<string, string?> prepared, HashSet<string> active)
+        Dictionary<string, string?> prepared, HashSet<string> active, Dictionary<string, EvaluatedProjectReferences> references)
     {
-        if (!action.Properties.ContainsKey("BaseOutputPath") ||
-            !action.OutputDirectories.Any(p => p.StartsWith("artifacts/build/variants/", StringComparison.Ordinal)))
+        if (!action.Properties.ContainsKey("BaseOutputPath"))
         {
             return nativeProps;
         }
         // Phase-only properties and prerequisites do not describe reference identity.
-        PlannedAction build = plan.Actions.SingleOrDefault(candidate => candidate.Kind == ActionKind.Build
-            && candidate.Worker == "MSBuild" && candidate.ProjectPath == action.ProjectPath && candidate.VariantKey == action.VariantKey)
-            ?? throw new InvalidDataException("Missing unique owning build for planned references: " + action.Id);
+        PlannedAction build;
+        if (action.Kind == ActionKind.Build)
+        {
+            // Ordinary SDK plans may share a variant label across distinct consumers.
+            // A build action owns itself; only later phases need an owning-build lookup.
+            build = action;
+        }
+        else
+        {
+            PlannedAction[] candidates = plan.Actions.Where(candidate => candidate.Kind == ActionKind.Build
+                && candidate.Worker == "MSBuild" && candidate.ProjectPath == action.ProjectPath && candidate.VariantKey == action.VariantKey).ToArray();
+            if (candidates.Length > 0 && candidates.All(candidate => !candidate.OutputDirectories.Any(path => path.StartsWith("artifacts/build/variants/", StringComparison.Ordinal))))
+            { return nativeProps; }
+            build = candidates.SingleOrDefault()
+                ?? throw new InvalidDataException("Missing unique owning build for planned references: " + action.Id);
+        }
+        // Publish writes a distribution directory, but still consumes its owning build's isolated references.
+        if (!build.OutputDirectories.Any(p => p.StartsWith("artifacts/build/variants/", StringComparison.Ordinal))) { return nativeProps; }
         if (prepared.TryGetValue(build.Id, out string? existing)) { return existing; }
         if (!active.Add(build.Id)) { throw new InvalidDataException("Cyclic prepared reference: " + build.Id); }
+        var directReferences = new List<EvaluatedReference>();
         var arguments = new List<string> { "msbuild", Path.Combine(root, build.ProjectPath), "-nologo", "-getItem:ProjectReference",
-            "-p:Configuration=" + MSBuildWorker.EscapeProperty(MSBuildWorker.Configuration(plan, build)) };
+            MSBuildWorker.PropertyArgument("Configuration", MSBuildWorker.Configuration(plan, build)) };
         foreach (KeyValuePair<string, string> property in build.Properties)
         {
-            arguments.Add("-p:" + property.Key + "=" + MSBuildWorker.EscapeProperty(property.Value));
+            arguments.Add(MSBuildWorker.PropertyArgument(property.Key, property.Value));
         }
         if (MSBuildWorker.Runtime(plan, build) is { } runtime)
         {
-            arguments.Add("-p:RuntimeIdentifier=" + MSBuildWorker.EscapeProperty(runtime));
+            arguments.Add(MSBuildWorker.PropertyArgument("RuntimeIdentifier", runtime));
         }
         using var document = JsonDocument.Parse(await ProcessRunner.RunAsync(dotnet, arguments, root, token));
+        references.Add(build.Id, new(directReferences));
         var updates = new XElement("ItemGroup");
         var preparedTools = new XElement("PropertyGroup");
         foreach (JsonElement reference in document.RootElement.GetProperty("Items").GetProperty("ProjectReference").EnumerateArray())
@@ -70,6 +90,7 @@ internal static class PlannedReferences
             PlannedAction selected = candidates.SingleOrDefault(c => c.Properties.GetValueOrDefault("TargetFramework") == build.Properties.GetValueOrDefault("TargetFramework"))
                 ?? (candidates.Length == 1 ? candidates[0] : null)
                 ?? throw new InvalidDataException("Ambiguous planned reference: " + path);
+            directReferences.Add(new(selected.Id, !Metadata("ReferenceOutputAssembly").Trim().Equals("false", StringComparison.OrdinalIgnoreCase)));
             string? toolProperty = Path.GetFileName(path) switch
             {
                 "Lumyte.Documentation.Compiler.csproj" => "LumyteDocumentationCompilerAssembly",
@@ -86,7 +107,7 @@ internal static class PlannedReferences
             string properties = string.Join(";", selected.Properties.Select(p => p.Key + "=" + MSBuildWorker.EscapeProperty(p.Value)))
                 + ";Configuration=" + MSBuildWorker.EscapeProperty(MSBuildWorker.Configuration(plan, selected))
                 + ";RuntimeIdentifier=" + MSBuildWorker.EscapeProperty(MSBuildWorker.Runtime(plan, selected) ?? "");
-            string? childProps = await WriteCoreAsync(root, dotnet, plan, selected, NativeConsumer.WriteProps(root, plan, selected), token, prepared, active);
+            string? childProps = await WriteCoreAsync(root, dotnet, plan, selected, NativeConsumer.WriteProps(root, plan, selected), token, prepared, active, references);
             if (childProps is not null) { properties += ";CustomBeforeMicrosoftCommonTargets=" + MSBuildWorker.EscapeProperty(childProps); }
             string original = Metadata("AdditionalProperties");
             if (original.Contains("'", StringComparison.Ordinal)) { throw new InvalidDataException("Unsupported quote in reference properties"); }
@@ -110,6 +131,21 @@ internal static class PlannedReferences
             foreach (string dependency in actions[id].PrerequisiteIds) { Include(dependency); }
         }
         foreach (string id in build.PrerequisiteIds) { Include(id); }
+        // Action prerequisites also include host tools, analyzers and native producers.
+        // They remain build prerequisites, but cannot select an SDK compile reference.
+        // Only follow this owner's evaluated assembly-reference edges, retaining the
+        // exact child variants already resolved from each edge's MSBuild metadata.
+        var assemblyClosure = new HashSet<string>(StringComparer.Ordinal);
+        void IncludeAssemblyReferences(string owner)
+        {
+            if (!references.TryGetValue(owner, out EvaluatedProjectReferences? ownerReferences))
+            { throw new InvalidDataException("Missing evaluated reference routing for owner: " + owner); }
+            foreach (EvaluatedReference edge in ownerReferences.Edges.Where(reference => reference.IsAssemblyReference))
+            {
+                if (assemblyClosure.Add(edge.ActionId)) { IncludeAssemblyReferences(edge.ActionId); }
+            }
+        }
+        IncludeAssemblyReferences(build.Id);
         var transitive = new XElement("Target", new XAttribute("Name", "ResolveLumytePlannedTransitiveReferences"),
             new XAttribute("AfterTargets", "IncludeTransitiveProjectReferences"),
             new XAttribute("Condition", "'$(MSBuildProjectFullPath)' == '" + MSBuildWorker.EscapeProperty(Path.GetFullPath(build.ProjectPath, root)) + "'"));
@@ -118,11 +154,11 @@ internal static class PlannedReferences
         {
             string condition = "'%(ProjectReference.FullPath)' == '" + MSBuildWorker.EscapeProperty(Path.GetFullPath(group.Key, root))
                 + "' and '%(ProjectReference.LumytePreparedOutputDirectory)' == ''";
-            PlannedAction[] candidates = group.ToArray();
+            PlannedAction[] candidates = group.Where(candidate => assemblyClosure.Contains(candidate.Id)).ToArray();
             if (candidates.Length != 1)
             {
                 transitive.Add(new XElement("Error", new XAttribute("Condition", condition),
-                    new XAttribute("Text", "Ambiguous planned transitive reference: " + group.Key)));
+                    new XAttribute("Text", (candidates.Length == 0 ? "Missing planned assembly route for transitive reference: " : "Ambiguous planned transitive reference: ") + group.Key)));
                 continue;
             }
             PlannedAction selected = candidates[0];
