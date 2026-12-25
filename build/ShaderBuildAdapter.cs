@@ -88,7 +88,7 @@ internal sealed class ShaderBuildAdapter(string canonicalRoot, string dotnetExec
         string[] searchRoots = invocations.Select(i => Path.GetDirectoryName(Path.GetFullPath(i.Source, root))!)
             .Append(Path.Combine(root, "tools/shaders/include")).Distinct(StringComparer.Ordinal).ToArray();
         ShaderIncludeDiscovery.Validate(searchRoots);
-        string[] toolInputs = ShaderToolInputs.Discover(dotnet, compiler, Get("LumyteShaderToolInputs").Split(';', StringSplitOptions.RemoveEmptyEntries), Get("LumyteShaderCanonicalRoot", root))
+        string[] toolInputs = ShaderToolInputs.Discover(dotnet, compiler, Get("LumyteShaderToolInputs").Split(';', StringSplitOptions.RemoveEmptyEntries), Get("LumyteShaderCanonicalRoot", root), requireDxil: invocations.Any(invocation => invocation.Targets.Split(';').Contains("dxil")))
             .Concat(imports.Where(path => !RepositoryInput(path))).Distinct(StringComparer.Ordinal).ToArray();
         if (invocations.Any(i => i.Targets.Split(';').Contains("dxil"))) { ShaderToolInputs.ValidateDxil(toolInputs); }
         // Source is the project directory; shader search-root membership is bound by ToolInputs.
@@ -107,7 +107,7 @@ internal sealed class ShaderBuildAdapter(string canonicalRoot, string dotnetExec
             ["ToolInputs"] = JsonSerializer.Serialize(toolInputs.Concat(searchRoots.Select(path => "{root}/" + Path.GetRelativePath(root, path).Replace('\\', '/'))).ToArray()),
             ["OutputFiles"] = JsonSerializer.Serialize(invocations.SelectMany(s => new[] { s.ResourceName + ".lshader" }.Concat(s.Targets.Split(';').SelectMany(t => new[] { s.ResourceName + "." + (t == "spirv" ? "spv" : t), s.ResourceName + "." + (t == "spirv" ? "spv" : t) + ".reflection.json" }))).ToDictionary(n => n, n => n))
         };
-        return Task.FromResult<IReadOnlyList<NativeBuildDefinition>>([new("shader-bundle", "Command", root, project, Path.GetDirectoryName(project)!, Get("Configuration", "Release"), Get("RuntimeIdentifier"), options, inputs, new[] { "PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "SLANG_PATH", "DOTNET_ROOT", "DOTNET_STARTUP_HOOKS" }.Select(name =>
+        return Task.FromResult<IReadOnlyList<NativeBuildDefinition>>([new("shader-bundle", "Command", root, project, Path.GetDirectoryName(project)!, Get("Configuration", "Release"), Get("RuntimeIdentifier"), options, inputs, new[] { "PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "SLANG_PATH", "DOTNET_ROOT", "DOTNET_STARTUP_HOOKS", "WindowsSdkDir", "WindowsSDKVersion" }.Select(name =>
         {
             string? value = Environment.GetEnvironmentVariable(name);
             return new NativeEnvironment(name, value is not null, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value ?? ""))));

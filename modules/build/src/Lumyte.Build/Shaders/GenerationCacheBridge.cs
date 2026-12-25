@@ -42,7 +42,7 @@ public static class GenerationCacheBridge
         string[] sourceRoots = shaders.Select(s => Path.GetDirectoryName(s.Source)!)
             .Concat(Directory.Exists(includeRoot) ? new[] { includeRoot } : Array.Empty<string>()).Distinct(StringComparer.Ordinal).ToArray();
         ShaderIncludeDiscovery.Validate(sourceRoots);
-        string[] toolInputs = ShaderToolInputs.Discover(dotnet, compiler, explicitTools, root);
+        string[] toolInputs = ShaderToolInputs.Discover(dotnet, compiler, explicitTools, root, requireDxil: shaders.Any(shader => shader.Targets.Split(';').Contains("dxil")));
         if (shaders.Any(s => s.Targets.Split(';').Contains("dxil"))) { ShaderToolInputs.ValidateDxil(toolInputs); }
         string[] directories = toolInputs.Where(Directory.Exists)
             .Append(Path.GetDirectoryName(tool)!).Distinct(StringComparer.Ordinal).ToArray();
@@ -59,7 +59,7 @@ public static class GenerationCacheBridge
         {
             InputDirectories = sourceRoots,
             ToolDirectories = directories,
-            EnvironmentNames = ["PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "SLANG_PATH", "DOTNET_ROOT", "DOTNET_STARTUP_HOOKS"]
+            EnvironmentNames = ["PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "SLANG_PATH", "DOTNET_ROOT", "DOTNET_STARTUP_HOOKS", "WindowsSdkDir", "WindowsSDKVersion"]
         };
         new BuildStageCache(root).ExecuteAsync(stageDefinition, async token =>
         {
@@ -73,12 +73,14 @@ public static class GenerationCacheBridge
         }).GetAwaiter().GetResult();
     }
 
-    static string Resolve(string command)
+    internal static string Resolve(string command, string? searchPath = null, bool? windows = null)
     {
-        if (Path.IsPathRooted(command)) { return command; }
-        return (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
-            .Select(directory => Path.Combine(directory, command)).FirstOrDefault(File.Exists)
-            ?? throw new FileNotFoundException("Generation tool is missing.", command);
+        string[] names = (windows ?? OperatingSystem.IsWindows()) && !Path.HasExtension(command) ? [command + ".exe", command] : [command];
+        IEnumerable<string> candidates = Path.IsPathRooted(command) ? names
+            : (searchPath ?? Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+                .SelectMany(directory => names.Select(name => Path.Combine(directory.Trim('"'), name)));
+        string path = candidates.FirstOrDefault(File.Exists) ?? throw new FileNotFoundException("Generation tool is missing.", command);
+        return new FileInfo(path).ResolveLinkTarget(true)?.FullName ?? Path.GetFullPath(path);
     }
 
     static string Relative(string root, string path) => Path.GetRelativePath(root, Path.GetFullPath(path, root)).Replace('\\', '/');

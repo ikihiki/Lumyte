@@ -5,6 +5,10 @@ public static class ShaderToolInputs
 {
     /// <summary>Returns explicit runtime/tool inputs; global Slang installs require an explicit closure.</summary>
     public static string[] Discover(string dotnet, string compiler, IEnumerable<string>? explicitInputs = null, string? canonicalRoot = null)
+        => Discover(dotnet, compiler, explicitInputs, canonicalRoot, requireDxil: false);
+
+    /// <summary>Includes the selected Windows SDK plugin pair only for a DXIL-producing request.</summary>
+    public static string[] Discover(string dotnet, string compiler, IEnumerable<string>? explicitInputs, string? canonicalRoot, bool requireDxil)
     {
         var result = new HashSet<string>(StringComparer.Ordinal) { dotnet, compiler, Path.GetDirectoryName(typeof(object).Assembly.Location)! };
         string[] declared = explicitInputs?.Where(p => !string.IsNullOrWhiteSpace(p)).ToArray() ?? [];
@@ -50,6 +54,13 @@ public static class ShaderToolInputs
                 { result.Add(Path.GetFullPath(file)); }
             }
         }
+        if (OperatingSystem.IsWindows())
+        {
+            string architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+            foreach (string file in WindowsSdkPluginFiles(Environment.GetEnvironmentVariable("WindowsSdkDir"),
+                Environment.GetEnvironmentVariable("WindowsSDKVersion"), architecture, requireDxil))
+            { result.Add(file); }
+        }
         if (OperatingSystem.IsLinux())
         {
             var pending = new Queue<string>(result.Where(File.Exists).Concat(result.Where(d => Directory.Exists(d) && d != Path.GetDirectoryName(typeof(object).Assembly.Location)!).SelectMany(d => Directory.EnumerateFiles(d, "*.so*", SearchOption.AllDirectories))));
@@ -77,6 +88,21 @@ public static class ShaderToolInputs
             }
         }
         return result.Order(StringComparer.Ordinal).ToArray();
+    }
+
+    internal static string[] WindowsSdkPluginFiles(string? root, string? version, string architecture, bool requireDxil = true)
+    {
+        if (!requireDxil || string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(version)) { return []; }
+        string selected = version.Trim().TrimEnd('\\', '/');
+        if (!Version.TryParse(selected, out _) || architecture is not ("x64" or "arm64" or "x86"))
+        { throw new InvalidDataException("Invalid selected Windows SDK version or architecture."); }
+        string directory = Path.Combine(Path.GetFullPath(root), "bin", selected, architecture);
+        string compiler = Path.Combine(directory, "dxcompiler.dll");
+        if (!File.Exists(compiler)) { return []; }
+        // Bind only the selected SDK plugin pair, never the SDK tree or another version.
+        string validator = Path.Combine(directory, "dxil.dll");
+        if (!File.Exists(validator)) { throw new InvalidDataException("Selected Windows SDK DXC closure is incomplete: " + validator); }
+        return [compiler, validator];
     }
 
     /// <summary>Requires DXIL's dynamically loaded compiler plugin to be explicitly bound.</summary>

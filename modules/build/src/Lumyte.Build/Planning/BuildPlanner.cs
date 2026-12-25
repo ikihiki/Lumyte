@@ -231,7 +231,20 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
             string payload = JsonSerializer.Serialize(NativeBuildWorker.Rebase(native, _root));
             actions.Add(new(actionId, ActionKind.Build, Path.GetRelativePath(evaluationRoot, native.ProjectPath).Replace('\\', '/'), native.Configuration + "|" + native.RuntimeIdentifier, key, toolActions.ToImmutableArray(), ["Required native producer"]) { Worker = native.Kind, Payload = payload, Affected = preparationKeys.Contains(key) || unknown || !oldDefinitions || NativeBuildWorker.CollectInputFiles(native).Any(f => changed.Contains(Path.GetRelativePath(evaluationRoot, f).Replace('\\', '/'))), OutputDirectories = [Path.GetRelativePath(evaluationRoot, NativeBuildWorker.GetOutputDirectory(native)).Replace('\\', '/').TrimEnd('/')] });
         }
-        IEnumerable<string> managedSelection = requiresReplanning ? [] : selected;
+        var preparationTools = new HashSet<string>(StringComparer.Ordinal);
+        void IncludePreparationTool(string id)
+        {
+            if (!preparationTools.Add(id)) { return; }
+            if (graph[id].NeedsPreparation)
+            { throw new InvalidDataException("Native preparation tool requires unprepared generated inputs: " + graph[id].Project); }
+            foreach (string dependency in graph[id].Dependencies) { IncludePreparationTool(dependency); }
+        }
+        if (requiresReplanning)
+        {
+            foreach (string toolAction in actions.SelectMany(action => action.PrerequisiteIds).Distinct(StringComparer.Ordinal))
+            { IncludePreparationTool(toolAction["build:".Length..]); }
+        }
+        IEnumerable<string> managedSelection = requiresReplanning ? preparationTools : selected;
         foreach (string id in managedSelection.Order(StringComparer.Ordinal))
         {
             Node node = graph[id]; string buildId = "build:" + id;
@@ -249,7 +262,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
             string? consumerPayload = node.Native.Count == 0 ? null : JsonSerializer.Serialize(node.Native.Select(n => NativeBuildWorker.Rebase(BindNative(node, n), _root)).ToArray());
             actions.Add(new(buildId, ActionKind.Build, node.Project, node.Variant, Key(id), node.Dependencies.Order(StringComparer.Ordinal).Select(d => "build:" + d).Concat(node.Native.Select(n => nativeIds[NativeBuildWorker.GetInputKey(BindNative(node, n))])).Distinct().ToImmutableArray(), [affected.Contains(id) ? "Changed input or downstream consumer" : "Required upstream dependency"])
             { Affected = compileAffected.Contains(id), Properties = props, OutputDirectories = node.Outputs, Payload = consumerPayload });
-            if (node.IsTest && affected.Contains(id) || request.PublishProfile is not null && selectedRoots.Contains(id))
+            if (!requiresReplanning && (node.IsTest && affected.Contains(id) || request.PublishProfile is not null && selectedRoots.Contains(id)))
             {
                 string publishId = "publish:" + id;
                 actions.Add(new(publishId, ActionKind.Publish, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\npublish" + (request.PublishProfile is null ? "" : "\n" + request.PublishProfile + "\n" + PropertyKey(request.PublishProperties))), [buildId], ["Prepare selected test deployment without compilation"]) { Payload = consumerPayload, Category = node.Category, Properties = props.SetItems(request.PublishProperties).SetItem("NoBuild", "true").SetItem("NoRestore", "true"), OutputDirectories = node.Outputs.Select(p => p + "/publish").Take(1).ToImmutableArray() });
@@ -394,6 +407,9 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                     string managedOutput = Prop(data, "TargetDir") is { Length: > 0 } targetDirectory
                         && Prop(data, "TargetFileName") is { Length: > 0 } targetFile
                         ? Relative(Path.GetFullPath(Path.Combine(targetDirectory, targetFile), Path.GetDirectoryName(project.Path)!)) : "";
+                    string assetsFile = Prop(data, "ProjectAssetsFile");
+                    string? assetsPath = assetsFile.Length == 0 ? null : Path.GetFullPath(assetsFile, Path.GetDirectoryName(project.Path)!);
+                    RestoredPackageInputs? packageInputs = assetsPath is not null && File.Exists(assetsPath) ? RestoredPackageInputs.Read(assetsPath) : null;
                     var refs = new List<string>();
                     foreach (string itemType in _inputItems)
                     {
@@ -403,7 +419,8 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                             path ??= Path.GetFullPath(item.GetProperty("Identity").GetString()!, Path.GetDirectoryName(project.Path)!);
                             string itemRelative = Relative(path);
                             bool managedAsset = itemType is "None" or "Content" && IsManagedAssembly(path);
-                            if (!managedAsset && itemType is "None" or "Content" && itemRelative.StartsWith("artifacts/", StringComparison.Ordinal)
+                            bool restoredAsset = itemType is "None" or "Content" && packageInputs?.Contains(path) == true;
+                            if (!managedAsset && !restoredAsset && itemType is "None" or "Content" && itemRelative.StartsWith("artifacts/", StringComparison.Ordinal)
                                 && itemRelative != managedOutput
                                 && new[] { ".dll", ".so", ".a", ".dylib", ".lib" }.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
                             {
@@ -456,7 +473,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                                 referenceProperties.Add((path, inherited)); pending.Enqueue((path, inherited));
                                 refs.Add(path);
                             }
-                            else if (managedAsset || !ModuleCatalog.Excluded(Relative(path)))
+                            else if (managedAsset || restoredAsset || !ModuleCatalog.Excluded(Relative(path)))
                             {
                                 string relative = Relative(path); inputs.Add(relative);
                                 (itemType == "None" ? noneInputs : explicitInputs).Add(relative);
@@ -705,7 +722,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
     /// <param name="token">The cancellation request for this operation.</param>
     public async Task<JsonElement> EvaluateProjectAsync(string evaluationRoot, string project, IReadOnlyDictionary<string, string> properties, CancellationToken token = default)
     {
-        string[] baseProperties = ["Configuration", "RuntimeIdentifier", "PublishAot", "TargetFramework", "TargetFrameworks", "MSBuildAllProjects", "TargetDir", "TargetFileName", "IntermediateOutputPath", "IsTestProject", "LumyteTestCategory"];
+        string[] baseProperties = ["Configuration", "RuntimeIdentifier", "PublishAot", "TargetFramework", "TargetFrameworks", "MSBuildAllProjects", "TargetDir", "TargetFileName", "ProjectAssetsFile", "IntermediateOutputPath", "IsTestProject", "LumyteTestCategory"];
         string[] queryProperties = baseProperties.Concat(_compilerProperties).Concat(adapter?.EvaluationPropertyNames ?? [])
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         foreach (string name in queryProperties)

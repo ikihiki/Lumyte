@@ -32,7 +32,7 @@ public sealed class ShaderNativeWorker
             string[] libraries = JsonSerializer.Deserialize<string[]>(libraryJson) ?? [];
             if (libraries.Length > 0)
             {
-                string variable = OperatingSystem.IsMacOS() ? "DYLD_LIBRARY_PATH" : "LD_LIBRARY_PATH";
+                string variable = LibrarySearchVariable(OperatingSystem.IsWindows(), OperatingSystem.IsMacOS());
                 environment[variable] = string.Join(Path.PathSeparator, libraries.Append(Environment.GetEnvironmentVariable(variable) ?? ""));
             }
         }
@@ -75,6 +75,8 @@ public sealed class ShaderNativeWorker
             (shader.Stage is "mesh" or "task" && targets.Contains("wgsl")))
         { throw new InvalidDataException("Invalid shader target set."); }
     }
+
+    internal static string LibrarySearchVariable(bool windows, bool macos) => windows ? "PATH" : macos ? "DYLD_LIBRARY_PATH" : "LD_LIBRARY_PATH";
 
     static string Extension(string target) => target switch { "wgsl" => "wgsl", "spirv" => "spv", "dxil" => "dxil", _ => throw new InvalidDataException("Unknown shader target.") };
 }

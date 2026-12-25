@@ -24,6 +24,8 @@ public sealed class ShaderCacheTests
             string requested = absolute ? Path.Combine(root, "dotnet") : "dotnet";
             Assert.Equal(executable, ShaderBuildAdapter.Resolve(requested, root, windows: true));
             Assert.Equal(executable, ShaderBuildAdapter.Resolve(executable, root, windows: true));
+            Assert.Equal(executable, GenerationCacheBridge.Resolve(requested, root, windows: true));
+            Assert.Equal(executable, GenerationCacheBridge.Resolve(executable, root, windows: true));
         }
         finally { Directory.Delete(root, true); }
     }
@@ -107,6 +109,58 @@ public sealed class ShaderCacheTests
         }
         finally { Directory.Delete(root, true); }
     }
+
+    /// <summary>Only the selected Windows SDK version and compiler host architecture supply DXC inputs.</summary>
+    [Theory]
+    [InlineData("x64")]
+    [InlineData("arm64")]
+    public void WindowsSdkDxcSelectionIsExactAndFingerprinted(string architecture)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "shader-sdk-dxc-" + Guid.NewGuid().ToString("N"));
+        string sdk = Path.Combine(root, "windows-sdk");
+        string selected = Path.Combine(sdk, "bin/10.0.26100.0", architecture);
+        string other = Path.Combine(sdk, "bin/10.0.99999.0", architecture);
+        string projectDirectory = Path.Combine(root, "project");
+        Directory.CreateDirectory(selected);
+        Directory.CreateDirectory(other);
+        Directory.CreateDirectory(projectDirectory);
+        try
+        {
+            string compiler = Path.Combine(projectDirectory, "slangc.exe");
+            string project = Path.Combine(projectDirectory, "fixture.csproj");
+            File.WriteAllText(compiler, "fixture");
+            File.WriteAllText(project, "<Project />");
+            foreach (string directory in new[] { selected, other })
+            {
+                File.WriteAllText(Path.Combine(directory, "dxcompiler.dll"), "compiler");
+                File.WriteAllText(Path.Combine(directory, "dxil.dll"), "validator");
+            }
+            string[] inputs = ShaderToolInputs.WindowsSdkPluginFiles(sdk, "10.0.26100.0\\", architecture);
+            Assert.Equal(new[] { Path.Combine(selected, "dxcompiler.dll"), Path.Combine(selected, "dxil.dll") }, inputs);
+            ShaderToolInputs.ValidateDxil(inputs);
+            var definition = new NativeBuildDefinition("sdk-plugin", "Command", root, project, projectDirectory, "Release", "",
+                new Dictionary<string, string> { ["Executable"] = compiler, ["Arguments"] = "[]", ["ToolInputs"] = JsonSerializer.Serialize(inputs) }, [], [], []);
+            string key = NativeBuildWorker.GetInputKey(definition);
+            File.AppendAllText(Path.Combine(other, "dxcompiler.dll"), "unselected version");
+            Assert.Equal(key, NativeBuildWorker.GetInputKey(definition));
+            File.AppendAllText(Path.Combine(selected, "dxcompiler.dll"), "selected update");
+            Assert.NotEqual(key, NativeBuildWorker.GetInputKey(definition));
+            File.Delete(Path.Combine(selected, "dxil.dll"));
+            Assert.Throws<InvalidDataException>(() => ShaderToolInputs.WindowsSdkPluginFiles(sdk, "10.0.26100.0", architecture));
+            Assert.Empty(ShaderToolInputs.WindowsSdkPluginFiles(sdk, "10.0.26100.0", architecture, requireDxil: false));
+            File.Delete(Path.Combine(selected, "dxcompiler.dll"));
+            Assert.Empty(ShaderToolInputs.WindowsSdkPluginFiles(sdk, "10.0.26100.0", architecture));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    /// <summary>Windows DLL loading consumes the selected plugin directories through PATH, not an ELF-only variable.</summary>
+    [Theory]
+    [InlineData(true, false, "PATH")]
+    [InlineData(false, true, "DYLD_LIBRARY_PATH")]
+    [InlineData(false, false, "LD_LIBRARY_PATH")]
+    public void ShaderWorkerSelectsThePlatformLibrarySearchVariable(bool windows, bool macos, string expected)
+        => Assert.Equal(expected, ShaderNativeWorker.LibrarySearchVariable(windows, macos));
 
     /// <summary>SDK imports are external tool inputs while source roots remain portable across snapshot depth.</summary>
     [Fact]
