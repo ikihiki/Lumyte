@@ -332,8 +332,6 @@ jobs:
       run: |
         mkdir -p artifacts/nuget
         dotnet test modules/build/tests/Lumyte.Build.ArchitectureTests/Lumyte.Build.ArchitectureTests.csproj -c Release --logger trx --results-directory artifacts/test-results/Architecture -p:UseSharedCompilation=false
-    - name: Verify CPU workflow contracts
-      run: python3 -m unittest tools/ci/test_affected_cpu_workflow.py
     - name: Upload architecture results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

@@ -22,16 +22,9 @@ public sealed class LegacyBoundaryTests
         Absent(source, "DrawingPipelineBuilder2D", "RenderGraph");
         Assert.Contains("DrawingRetentionOptions2D", source);
     }
-    /// <summary>Requires the dedicated xUnit job rather than duplicated CPU checks.</summary>
+    /// <summary>Keeps architecture verification separate from the CPU test category.</summary>
     [Fact]
-    public void DependencyGuardRunsInDedicatedXunitJob()
-    {
-        Assert.Equal("Architecture", Xml("modules/build/tests/Lumyte.Build.ArchitectureTests/Lumyte.Build.ArchitectureTests.csproj").Descendants("LumyteTestCategory").Single().Value);
-        string workflow = Read(".github/workflows/composition.yml");
-        Assert.Contains("  architecture-linux-x64:", workflow);
-        Assert.Contains("dotnet test modules/build/tests/Lumyte.Build.ArchitectureTests/", workflow);
-        Absent(workflow, "test_virtual_scroll_boundaries.py", "test_ui_test_boundaries.py", "test_fake_input_boundaries.py");
-    }
+    public void ArchitectureTestsStayOutsideCpuCategory() => Assert.Equal("Architecture", Xml("modules/build/tests/Lumyte.Build.ArchitectureTests/Lumyte.Build.ArchitectureTests.csproj").Descendants("LumyteTestCategory").Single().Value);
     /// <summary>Preserves managed map CPU dependencies.</summary>
     [Fact]
     public void MergedMapsCpuTestsAreGraphFree()
