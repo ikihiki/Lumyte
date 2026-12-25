@@ -75,7 +75,7 @@ PRでは`cpu-affected-linux-x64`が完全なGit履歴を取得し、PRのbase SH
 
 CPU計画では構成別のbin/objを`artifacts/build/variants/`へ分離し、通常ビルドの出力先は変更しない。未対応adapterの`Unsupported`、`RequiresReplanning`、評価、restore、build、publish、testのエラーはすべて新経路の可視の失敗とし、自動フォールバックや自動再計画は行わない。root native/shader adapterはまだ未実装であり、現在の新CIはこの制限により明示的に失敗し得る。jobの無効化や失敗の隠蔽で成功扱いにしない。route fileとaffected/legacy mode出力は廃止した。
 
-既存`cpu-linux-x64`は新jobとは独立して維持し、従来どおりresolve-ci-imagesとnative-build-linux-x64だけを前提として全CPU suiteを実行する。aggregateは既存CPUを含む他の全必須jobの成功を要求する。PRでは新CPU jobも成功が必須であり、push/mainと手動実行では新CPU jobのskipだけを許容する。failure、cancelled、必須jobのskipは成功扱いしない。依存制約の検証は両CPU jobから外し、独立した`architecture-linux-x64` jobでxUnitを実行する。`.slnx`による所属・公開境界と、評価済みProjectReferenceによるCPUテストの依存先制約を検証する。このjobはGit差分や製品/nativeのビルド成功を前提にせず、PR・main・手動実行のすべてで集約ゲートの必須条件とする。
+既存`cpu-linux-x64`は新jobとは独立して維持し、従来どおりresolve-ci-imagesとnative-build-linux-x64だけを前提として全CPU suiteを実行する。aggregateは既存CPUを含む他の全必須jobの成功を要求する。PRでは新CPU jobも成功が必須であり、push/mainと手動実行では新CPU jobのskipだけを許容する。failure、cancelled、必須jobのskipは成功扱いしない。依存制約の検証は両CPU jobから外し、独立した`architecture-linux-x64` jobでxUnitを実行する。`.slnx`による所属・公開境界と、評価済みProjectReferenceによるCPUテストの依存先制約を検証する。このjobはcheckoutとsetup-dotnetだけで準備し、イメージ解決・コンテナ・native環境初期化を使わない。Git差分や製品/nativeのビルド成功を前提にせず、PR・main・手動実行のすべてで集約ゲートの必須条件とする。
 
 キャッシュは`artifacts/build/cache/entries`だけをrestore/saveし、receiptsはjobローカルに残す。キーはversion、OS/architecture、SDK指定、engine/toolchain入力hash、PR番号、テスト対象SHAを含み、同じPRの過去SHAを安定prefixで復元する。PRは専用namespaceとGitHubのref isolation内だけに保存し、trusted main共有キャッシュへ昇格しない。mainのwarm処理は今回追加していない。キャッシュ内容の検証エラーを握り潰してfallbackしない。
 

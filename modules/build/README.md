@@ -66,7 +66,7 @@ Gitコマンド、refの解決、merge-base、差分・入力一覧の取得、�
 
 ## 依存制約の専用検証
 
-`architecture-linux-x64`は両CPU jobとは独立して次を実行する。製品DLLやnativeをビルドせず、Release構成の各TFM・参照プロパティを評価する。Git差分による省略は行わない。テストカテゴリは`Architecture`とし、差分CPUのVerify対象には含めない。
+`architecture-linux-x64`は両CPU jobとは独立して、checkoutと`setup-dotnet`だけを前提に次を実行する。依存イメージの解決、コンテナ、環境初期化、native toolchainの準備は行わない。製品DLLやnativeをビルドせず、Release構成の各TFM・参照プロパティを評価する。Git差分による省略は行わない。テストカテゴリは`Architecture`とし、差分CPUのVerify対象には含めない。
 
 ```sh
 dotnet test modules/build/tests/Lumyte.Build.ArchitectureTests/Lumyte.Build.ArchitectureTests.csproj -c Release

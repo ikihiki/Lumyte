@@ -180,7 +180,7 @@ class CpuContainerTests(unittest.TestCase):
 
                     for forbidden in ('exec-image.sh', 'docker run', 'docker pull', 'docker login', '/var/run/docker.sock'):
                         self.assertNotIn(forbidden, commands)
-        self.assertEqual(17, count)
+        self.assertEqual(16, count)
         self.assertFalse((ROOT / 'tools/ci/container/exec-image.sh').exists())
         self.assertFalse((ROOT / 'tools/ci/container/workspace-ownership.sh').exists())
 

@@ -81,6 +81,17 @@ class AffectedCpuWorkflowTests(unittest.TestCase):
         self.assertIn('artifacts/plans/', block('cpu-affected-linux-x64'))
         self.assertIn('artifacts/test-results/', block('cpu-affected-linux-x64'))
 
+    def test_architecture_requires_only_the_dotnet_sdk(self):
+        architecture = block('architecture-linux-x64')
+        for forbidden in ('needs:', 'container:', 'resolve-ci-images', 'LUMYTE_CI_IMAGE',
+                          'initialize-ci', 'tools/setup/', 'packages: read'):
+            self.assertNotIn(forbidden, architecture)
+        self.assertIn('actions/setup-dotnet@', architecture)
+        self.assertIn('global-json-file: global.json', architecture)
+        self.assertIn('mkdir -p artifacts/nuget', architecture)
+        setup = architecture.split('actions/setup-dotnet@', 1)[1].split('    - name:', 1)[0]
+        self.assertNotIn('if:', setup)
+
     def test_aggregate_event_routing_truth_table(self):
         body = block('ci-success')
         self.assertIn('if: always()', body)
