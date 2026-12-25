@@ -48,11 +48,13 @@ internal sealed partial class Build
             throw new ArgumentException("--missing-artifacts must be BuildMissing or RequirePrebuilt.");
         }
 
-        var planner = new BuildPlanner(RepositoryDirectory, DotNetExecutable, new Hosting.GitBuildSource(RepositoryDirectory));
+        var planner = new BuildPlanner(RepositoryDirectory, DotNetExecutable, new Hosting.GitBuildSource(RepositoryDirectory), new RepositoryBuildAdapters(RepositoryDirectory, DotNetExecutable));
         var request = new PlanningRequest(Base, Head, IncludeWorkingTree, policy)
         {
             Configuration = Configuration,
             Runtime = Runtime,
+            NoRestore = NoRestore,
+            IsolateVariantOutputs = true,
         };
         BuildPlan plan = await planner.CreateAsync(request, token).ConfigureAwait(false);
         string path = Path.GetFullPath(BuildPlanFile ?? "artifacts/plans/affected.json", RepositoryDirectory);
@@ -84,7 +86,7 @@ internal sealed partial class Build
     {
         RejectAffectedSelectors();
         var catalog = ModuleCatalog.Load(RepositoryDirectory);
-        var planner = new BuildPlanner(RepositoryDirectory, DotNetExecutable, new Hosting.GitBuildSource(RepositoryDirectory));
+        var planner = new BuildPlanner(RepositoryDirectory, DotNetExecutable, new Hosting.GitBuildSource(RepositoryDirectory), new RepositoryBuildAdapters(RepositoryDirectory, DotNetExecutable));
         await planner.CheckBoundariesAsync(token).ConfigureAwait(false);
         Console.WriteLine($"Checked {catalog.Projects.Count} owned projects in {catalog.Definitions.Length} modules.");
     }));
@@ -145,7 +147,7 @@ internal sealed partial class Build
     });
 
     private PlanExecutor CreatePlanExecutor() => new(RepositoryDirectory,
-        ArtifactCache is null ? null : Path.GetFullPath(ArtifactCache, RepositoryDirectory), DotNetExecutable, nativeWorker: new NativeBuildWorker(), source: new Hosting.GitBuildSource(RepositoryDirectory));
+        ArtifactCache is null ? null : Path.GetFullPath(ArtifactCache, RepositoryDirectory), DotNetExecutable, worker: new MSBuildWorker(RepositoryDirectory, DotNetExecutable, noRestore: NoRestore), nativeWorker: new NativeBuildWorker(), source: new Hosting.GitBuildSource(RepositoryDirectory));
 
     private static void ValidatePlanCommandLine()
     {

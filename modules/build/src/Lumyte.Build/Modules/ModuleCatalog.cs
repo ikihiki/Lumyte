@@ -25,8 +25,8 @@ public sealed class ModuleCatalog
     public static bool Excluded(string path)
     {
         string normalized = "/" + path.Replace('\\', '/').Trim('/') + "/";
-        return normalized.Contains("/.fallout/temp/", StringComparison.OrdinalIgnoreCase)
-            || normalized.Split('/').Any(p => p.Equals("fixtures", StringComparison.OrdinalIgnoreCase) || p is "bin" or "obj" or "artifacts" or ".git" or "node_modules" or "target");
+        return path.EndsWith(".pyc", StringComparison.OrdinalIgnoreCase) || normalized.Contains("/.fallout/temp/", StringComparison.OrdinalIgnoreCase)
+            || normalized.Split('/').Any(p => p.Equals("fixtures", StringComparison.OrdinalIgnoreCase) || p is "bin" or "obj" or "artifacts" or ".git" or "node_modules" or "target" or "__pycache__" or ".pytest_cache" or ".mypy_cache" or ".ruff_cache");
     }
     /// <summary>Performs files for the build operation.</summary>
     /// <param name="root">The repository root used to resolve and validate paths.</param>
@@ -154,9 +154,10 @@ public static class BoundaryValidator
     /// <summary>Performs validate for the build operation.</summary>
     /// <param name="catalog">The catalog used by this operation.</param>
     /// <param name="references">The references used by this operation.</param>
-    public static void Validate(ModuleCatalog catalog, IReadOnlyDictionary<string, IReadOnlyCollection<string>> references)
+    /// <param name="requireCompleteGraph">Whether absent projects must also have their exception declarations validated.</param>
+    public static void Validate(ModuleCatalog catalog, IReadOnlyDictionary<string, IReadOnlyCollection<string>> references, bool requireCompleteGraph = true)
     {
-        IReadOnlyList<string> violations = GetViolations(catalog, references);
+        IReadOnlyList<string> violations = GetViolations(catalog, references, requireCompleteGraph);
         if (violations.Count > 0)
         {
             throw new InvalidDataException(string.Join("\n", violations));
@@ -165,12 +166,14 @@ public static class BoundaryValidator
     /// <summary>Performs get violations for the build operation.</summary>
     /// <param name="catalog">The catalog used by this operation.</param>
     /// <param name="references">The references used by this operation.</param>
-    public static IReadOnlyList<string> GetViolations(ModuleCatalog catalog, IReadOnlyDictionary<string, IReadOnlyCollection<string>> references)
+    /// <param name="requireCompleteGraph">Whether absent projects must also have their exception declarations validated.</param>
+    public static IReadOnlyList<string> GetViolations(ModuleCatalog catalog, IReadOnlyDictionary<string, IReadOnlyCollection<string>> references, bool requireCompleteGraph = true)
     {
         var violations = new List<string>();
         foreach (ModuleProject project in catalog.Projects.Values)
         {
-            IReadOnlyCollection<string> refs = references.TryGetValue(project.Path, out IReadOnlyCollection<string>? r) ? r : [];
+            if (!references.TryGetValue(project.Path, out IReadOnlyCollection<string>? r) && !requireCompleteGraph) { continue; }
+            IReadOnlyCollection<string> refs = r ?? [];
             foreach (string exception in project.InternalReferenceExceptions.Keys)
             {
                 if (!refs.Contains(exception) || !catalog.Projects.TryGetValue(exception, out ModuleProject? target) || target.ModuleId == project.ModuleId || IsPublic(target) || project.Role is "Test" or "Sample")

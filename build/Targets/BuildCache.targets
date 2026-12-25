@@ -1,0 +1,128 @@
+<Project>
+  <PropertyGroup>
+    <_LumyteBuildCacheImported>true</_LumyteBuildCacheImported>
+    <_LumyteCacheSourceRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..'))</_LumyteCacheSourceRoot>
+    <LumyteBuildRepositoryRoot Condition="'$(LumyteBuildRepositoryRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..'))</LumyteBuildRepositoryRoot>
+    <LumyteBuildCacheDotnet Condition="'$(LumyteBuildCacheDotnet)' == '' and Exists('$(MSBuildToolsPath)/../../dotnet')">$([MSBuild]::NormalizePath('$(MSBuildToolsPath)', '..', '..', 'dotnet'))</LumyteBuildCacheDotnet>
+    <LumyteBuildCacheDotnet Condition="'$(LumyteBuildCacheDotnet)' == '' and Exists('$(MSBuildToolsPath)/../../dotnet.exe')">$([MSBuild]::NormalizePath('$(MSBuildToolsPath)', '..', '..', 'dotnet.exe'))</LumyteBuildCacheDotnet>
+    <LumyteBuildCacheDotnet Condition="'$(LumyteBuildCacheDotnet)' == ''">dotnet</LumyteBuildCacheDotnet>
+  </PropertyGroup>
+  <UsingTask TaskName="PrepareLumyteCacheEngine" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Root ParameterType="System.String" Required="true" />
+      <Dotnet ParameterType="System.String" Required="true" />
+      <SdkIdentity ParameterType="System.String" Required="true" />
+      <AllowBuild ParameterType="System.Boolean" Required="true" />
+      <AssemblyPath ParameterType="System.String" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        string root = System.IO.Path.GetFullPath(Root);
+        string module = System.IO.Path.Combine(root, "modules", "build");
+        var files = new System.Collections.Generic.List<string>();
+        System.Action<string> visit = null;
+        visit = directory => {
+          foreach (string entry in System.IO.Directory.EnumerateFileSystemEntries(directory)) {
+            string name = System.IO.Path.GetFileName(entry);
+            if (name == "bin" || name == "obj" || name == ".git" || name == "artifacts") continue;
+            if ((System.IO.File.GetAttributes(entry) & System.IO.FileAttributes.ReparsePoint) != 0)
+              throw new System.IO.InvalidDataException("Cache engine source symlinks are unsupported.");
+            if (System.IO.Directory.Exists(entry)) visit(entry); else files.Add(entry);
+          }
+        };
+        visit(System.IO.Path.Combine(module, "src"));
+        foreach (string file in new[] {
+          System.IO.Path.Combine(module, "Directory.Build.props"),
+          System.IO.Path.Combine(module, "Directory.Build.targets"),
+          System.IO.Path.Combine(root, "global.json"),
+          System.IO.Path.Combine(root, "build", "Targets", "BuildCache.targets"),
+          System.IO.Path.Combine(root, "NuGet.Config"),
+          System.IO.Path.Combine(root, "nuget.config"),
+          System.IO.Path.Combine(root, ".editorconfig")
+        }) if (System.IO.File.Exists(file)) files.Add(file);
+        files.Sort(System.StringComparer.Ordinal);
+        string fingerprint;
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        using (var stream = new System.IO.MemoryStream())
+        using (var writer = new System.IO.BinaryWriter(stream)) {
+          writer.Write("cache-engine-bootstrap-v1"); writer.Write(SdkIdentity);
+          foreach (string file in files) {
+            writer.Write(file.Substring(root.Length));
+            byte[] content = System.IO.File.ReadAllBytes(file);
+            writer.Write(content.Length); writer.Write(content);
+          }
+          writer.Flush();
+          fingerprint = System.BitConverter.ToString(hash.ComputeHash(stream.ToArray())).Replace("-", "").ToLowerInvariant();
+        }
+        string output = System.IO.Path.Combine(root, "artifacts", "build", "cache-engine", fingerprint);
+        AssemblyPath = System.IO.Path.Combine(output, "bin", "Lumyte.Build.dll");
+        string complete = System.IO.Path.Combine(output, "complete");
+        if (!System.IO.File.Exists(AssemblyPath) || !System.IO.File.Exists(complete)) {
+          if (!AllowBuild) {
+            Log.LogError("The cache engine is missing; NoBuild/prebuilt consumers cannot bootstrap it.");
+            return false;
+          }
+          // NuGet.config declares this local feed even on a clean checkout.
+          // Create it only after AllowBuild has authorized a cold bootstrap.
+          System.IO.Directory.CreateDirectory(System.IO.Path.Combine(root, "artifacts", "nuget"));
+          System.IO.Directory.CreateDirectory(output);
+          System.IO.FileStream lease = null;
+          while (lease == null) {
+            try { lease = new System.IO.FileStream(output + ".lock", System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None); }
+            catch (System.IO.IOException) { System.Threading.Thread.Sleep(50); }
+          }
+          using (lease) {
+            if (!System.IO.File.Exists(AssemblyPath) || !System.IO.File.Exists(complete)) {
+              var start = new System.Diagnostics.ProcessStartInfo(Dotnet) {
+                WorkingDirectory = root, UseShellExecute = false,
+                RedirectStandardOutput = true, RedirectStandardError = true
+              };
+              var argumentList = start.GetType().GetProperty("ArgumentList").GetValue(start);
+              foreach (string argument in new[] {
+                "build", System.IO.Path.Combine(module, "src", "Lumyte.Build", "Lumyte.Build.csproj"),
+                "--configuration", "Release", "--nologo", "--verbosity", "quiet",
+                "-p:BaseIntermediateOutputPath=" + System.IO.Path.Combine(output, "obj") + System.IO.Path.DirectorySeparatorChar,
+                "-p:MSBuildProjectExtensionsPath=" + System.IO.Path.Combine(output, "obj") + System.IO.Path.DirectorySeparatorChar,
+                "-p:OutputPath=" + System.IO.Path.Combine(output, "bin") + System.IO.Path.DirectorySeparatorChar,
+                "-p:DefaultItemExcludes=**/obj/**",
+                "-p:DefaultItemExcludesInProjectFolder=**/bin/**",
+                "-p:AppendTargetFrameworkToOutputPath=false",
+                "-p:AppendRuntimeIdentifierToOutputPath=false"
+              }) argumentList.GetType().GetMethod("Add").Invoke(argumentList, new object[] { argument });
+              using (var process = System.Diagnostics.Process.Start(start)) {
+                var stdout = process.StandardOutput.ReadToEndAsync();
+                var stderr = process.StandardError.ReadToEndAsync();
+                process.WaitForExit();
+                string log = stdout.GetAwaiter().GetResult() + stderr.GetAwaiter().GetResult();
+                if (process.ExitCode != 0) {
+                  if (System.IO.File.Exists(AssemblyPath)) System.IO.File.Delete(AssemblyPath);
+                  Log.LogError("Cache engine bootstrap failed: " + log);
+                  return false;
+                }
+              }
+              if (!System.IO.File.Exists(AssemblyPath)) {
+                Log.LogError("Cache engine bootstrap did not produce its declared assembly.");
+                return false;
+              }
+              System.IO.File.WriteAllText(complete, fingerprint);
+            }
+          }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <!-- Target execution only: evaluation/property/item queries never bootstrap. -->
+  <Target Name="PrepareLumyteBuildCache" BeforeTargets="CacheSlangShaders;GenerateDocumentationDeclarations"
+          Condition="'$(LumyteBuildCacheAssembly)' == '' and '$(DesignTimeBuild)' != 'true' and '$(LumyteShaderPrepared)' != 'true' and '$(LumyteDocumentationPrepared)' != 'true'">
+    <PropertyGroup>
+      <_LumyteCacheAllowBuild>true</_LumyteCacheAllowBuild>
+      <_LumyteCacheAllowBuild Condition="'$(LUMYTE_PREBUILT_CONSUMER)' == '1' or '$(NoBuild)' == 'true'">false</_LumyteCacheAllowBuild>
+    </PropertyGroup>
+    <PrepareLumyteCacheEngine Root="$(_LumyteCacheSourceRoot)" Dotnet="$(LumyteBuildCacheDotnet)"
+      SdkIdentity="$(MSBuildToolsPath)|$(NETCoreSdkVersion)"
+      AllowBuild="$(_LumyteCacheAllowBuild)">
+      <Output TaskParameter="AssemblyPath" PropertyName="LumyteBuildCacheAssembly" />
+    </PrepareLumyteCacheEngine>
+  </Target>
+</Project>

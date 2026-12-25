@@ -39,9 +39,19 @@ internal sealed class GitBuildSource(string repositoryRoot) : IRepositorySource
             string inventory = request.IncludeWorkingTree
                 ? await GitAsync(cancellationToken, "ls-files", "--cached", "--others", "--exclude-standard", "-z").ConfigureAwait(false)
                 : await GitAsync(cancellationToken, "ls-tree", "-r", "--name-only", "-z", head, "--").ConfigureAwait(false);
+            ImmutableArray<string> paths = Paths(inventory);
+            if (request.IncludeWorkingTree)
+            {
+                // SDK globs can consume ignored source files too. Git's index is not a
+                // complete compilation-input inventory for a working-tree build.
+                ImmutableArray<string> workspace = WorkspacePaths();
+                var indexed = paths.ToHashSet(StringComparer.Ordinal);
+                changed.UnionWith(workspace.Where(path => !indexed.Contains(path)));
+                paths = paths.Concat(workspace).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToImmutableArray();
+            }
             cancellationToken.ThrowIfCancellationRequested();
             return new RepositorySnapshot(baseline, head, baseDirectory, headDirectory,
-                changed.Order(StringComparer.Ordinal).ToImmutableArray(), Paths(inventory), () =>
+                changed.Order(StringComparer.Ordinal).ToImmutableArray(), paths, () =>
                 {
                     Cleanup(owned);
                     return ValueTask.CompletedTask;
@@ -63,8 +73,12 @@ internal sealed class GitBuildSource(string repositoryRoot) : IRepositorySource
         }
         string head = await ResolveAsync("HEAD", cancellationToken).ConfigureAwait(false);
         string inventory = await GitAsync(cancellationToken, "ls-files", "--cached", "--others", "--exclude-standard", "-z").ConfigureAwait(false);
-        return new RepositoryState(head, Paths(inventory));
+        return new RepositoryState(head, Paths(inventory).Concat(WorkspacePaths()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToImmutableArray());
     }
+
+    private ImmutableArray<string> WorkspacePaths() => ModuleCatalog.Files(_root, "*")
+        .Select(path => Path.GetRelativePath(_root, path).Replace('\\', '/'))
+        .Where(path => !ModuleCatalog.Excluded(path) && path is not ".fallout/build.schema.json" and not ".fallout/parameters.json").Order(StringComparer.Ordinal).ToImmutableArray();
 
     private async Task<string> ResolveAsync(string reference, CancellationToken token) =>
         (await GitAsync(token, "rev-parse", "--verify", "--end-of-options", reference + "^{commit}").ConfigureAwait(false)).Trim();

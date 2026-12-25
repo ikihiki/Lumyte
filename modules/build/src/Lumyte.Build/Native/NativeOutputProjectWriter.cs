@@ -34,7 +34,7 @@ public static class NativeOutputProjectWriter
 
             foreach (string usage in output.Usage)
             {
-                if (!new[] { "Compile", "Link", "Runtime", "Pack", "Publish" }.Contains(usage))
+                if (!new[] { "Compile", "Link", "Resource", "Runtime", "Pack", "Publish" }.Contains(usage))
                 {
                     throw new InvalidOperationException("Unknown native output usage.");
                 }

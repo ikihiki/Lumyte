@@ -140,7 +140,7 @@ public static class NativeDeclarationReader
                 else if (extra.ItemType == "LumyteNativeOutput")
                 {
                     string origin = Get(extra, "Origin", "Artifact"); string[] usage = Get(extra, "Usage").Split(';', StringSplitOptions.RemoveEmptyEntries);
-                    if (usage.Length == 0 || usage.Any(u => !new[] { "Compile", "Link", "Runtime", "Pack", "Publish" }.Contains(u)) || (usage.Contains("Link") && !hasLinkConsumer))
+                    if (usage.Length == 0 || usage.Any(u => !new[] { "Compile", "Link", "Resource", "Runtime", "Pack", "Publish" }.Contains(u)) || (usage.Contains("Link") && !hasLinkConsumer))
                     {
                         throw new InvalidOperationException("Invalid native output Usage or missing Link consumer.");
                     }

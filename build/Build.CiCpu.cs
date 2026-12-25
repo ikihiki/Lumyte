@@ -18,8 +18,8 @@ internal sealed partial class Build
         {
             throw new ArgumentException("CiCpu requires committed inputs, Release configuration, and no runtime override.");
         }
-        BuildPlan plan = await new BuildPlanner(RepositoryDirectory, DotNetExecutable, new Hosting.GitBuildSource(RepositoryDirectory)).CreateAsync(
-            new PlanningRequest(Base, Head, false, MissingArtifactPolicy.BuildMissing) { Configuration = "Release", IsolateVariantOutputs = true }, token).ConfigureAwait(false);
+        BuildPlan plan = await new BuildPlanner(RepositoryDirectory, DotNetExecutable, new Hosting.GitBuildSource(RepositoryDirectory), new RepositoryBuildAdapters(RepositoryDirectory, DotNetExecutable)).CreateAsync(
+            new PlanningRequest(Base, Head, false, MissingArtifactPolicy.BuildMissing) { Configuration = "Release", IsolateVariantOutputs = true, RequestedCategory = "Cpu" }, token).ConfigureAwait(false);
         plan = plan with
         {
             Actions = plan.Actions.Select(action => action.Kind == ActionKind.Verify && string.Equals(action.Category, "Cpu", StringComparison.OrdinalIgnoreCase)

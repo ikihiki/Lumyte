@@ -226,6 +226,7 @@ internal sealed partial class Build
         environment["PYTHONHOME"] = null;
         environment["PYTHONPATH"] = null;
         environment["PYTHONNOUSERSITE"] = "1";
+        environment["PYTHONDONTWRITEBYTECODE"] = "1";
         environment["PATH"] = string.Join(Path.PathSeparator, Path.GetDirectoryName(python), emscripten, Path.Combine(sdk, "bin"), inheritedPath);
         string suffix = OperatingSystem.IsWindows() ? ".bat" : string.Empty;
         environment["CC_wasm32_unknown_emscripten"] = Path.Combine(emscripten, "emcc" + suffix);

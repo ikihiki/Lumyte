@@ -4,8 +4,9 @@ internal sealed partial class Build
 {
     private async Task PublishWindowSampleAsync()
     {
-        await DotNetAsync("publish", DocumentationRunnerProject, "-c", Configuration, "--no-build", "--no-restore",
-            "-o", Path.Combine(ArtifactRoot, "single-window-sample")).ConfigureAwait(false);
+        string output = Path.Combine(ArtifactRoot, "single-window-sample");
+        await CachedProjectDistributionAsync(DocumentationRunnerProject, "publish-window-sample",
+            ["publish", DocumentationRunnerProject, "-c", Configuration, "-o", output], output, invocationNoBuild: true).ConfigureAwait(false);
     }
 
     private async Task RunSamplesAsync()
@@ -124,12 +125,12 @@ internal sealed partial class Build
         => sample.Id is null ? arguments : ["--id", sample.Id, .. arguments];
 
     private Task<string> RunManagedSampleAsync(string sample, params string[] arguments)
-        => DotNetAsync(["run", "--project", sample.StartsWith("features/", StringComparison.Ordinal) ? DocumentationRunnerProject : sample,
-            "-c", Configuration, "--no-build", "--no-restore", "--", .. sample.StartsWith("features/", StringComparison.Ordinal) ? new[] { "--id", sample } : [], .. arguments]);
+        => RunPreparedManagedProjectAsync(sample.StartsWith("features/", StringComparison.Ordinal) ? DocumentationRunnerProject : sample,
+            [.. sample.StartsWith("features/", StringComparison.Ordinal) ? new[] { "--id", sample } : [], .. arguments]);
 
     private Task<string> RunOpenAlSampleAsync(string project, params string[] arguments)
-        => DotNetWithEnvironmentAsync(_openAlEnvironment, ["run", "--project", project.StartsWith("features/", StringComparison.Ordinal) ? DocumentationRunnerProject : project,
-            "-c", Configuration, "--no-build", "--no-restore", "--", .. project.StartsWith("features/", StringComparison.Ordinal) ? new[] { "--id", project } : [], .. arguments]);
+        => RunPreparedManagedProjectAsync(project.StartsWith("features/", StringComparison.Ordinal) ? DocumentationRunnerProject : project,
+            [.. project.StartsWith("features/", StringComparison.Ordinal) ? new[] { "--id", project } : [], .. arguments], _openAlEnvironment);
 
     private async Task<string> PublishAotSampleAsync(string project, string directory, string executable, bool strict)
     {
@@ -157,7 +158,11 @@ internal sealed partial class Build
             arguments.AddRange(["-p:ILLinkTreatWarningsAsErrors=true", "-p:IlcTreatWarningsAsErrors=true"]);
         }
 
-        await CaptureValidationLogAsync(directory + "-publish.log", () => DotNetAsync(arguments.ToArray())).ConfigureAwait(false);
+        await CaptureValidationLogAsync(directory + "-publish.log", async () =>
+        {
+            await CachedProjectDistributionAsync(project, "publish-aot", arguments, output,
+            new Dictionary<string, string> { ["PublishAot"] = "true", ["LumyteSamplePlatform"] = "Aot" }).ConfigureAwait(false); return string.Empty;
+        }).ConfigureAwait(false);
         return Path.Combine(output, executable + (OperatingSystem.IsWindows() ? ".exe" : string.Empty));
     }
 

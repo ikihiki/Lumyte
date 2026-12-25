@@ -50,11 +50,21 @@ Rustは利用側csprojの`LumyteCargoBuild`、C++は`LumyteCMakeBuild`で宣言�
 
 この変更ではビルドエンジン、専用CI、既存プロジェクトの所属定義を導入する。既存の製品CIを一括で置換せず、製品ファイルの物理的な移動も行わない。
 
-既存の専用native・shader hookは、その入力と出力を新しい宣言へ移すまで差分キャッシュの対象として暗黙に扱わない。対応していない入力経路を含む選択は診断付きで停止する。従来のBrowser・AOT・バックエンド専用targetを維持し、保存済み計画での実行には明示的な対応工程を要求する。未対応の経路を成功や対象なしとして扱わない。
+通常のFallout `Compile`も差分計画と同じエンジンを使う。指定したsolution/projectの依存closureをプロジェクト・構成・TFMごとに計画し、未変更の独立したDLLを別のプロジェクトの変更で作り直さない。出力は`artifacts/build/variants/`へ分離する。SDKを使った`tests/Categories/Test*.proj`のbuild/publishもカテゴリ定義から共通入口へ接続する。直接の製品`dotnet build <csproj>`を管理対象DLLキャッシュへ透過的に置き換えるものではない。
 
-保存済み計画を旧来のCompileや未対応targetへ渡すことは拒否する。生成bindingなどnative成果物をC#へ取り込む場合は、最初の計画でnativeを準備し、再計画してから管理対象のビルド・検証へ進む。
+Parley、usvg、wgpu、Direct3D12、CEFの既存native工程は、Fallout側のadapterがtoolchain・ソース・環境・配布ファイルを評価済みのproducerへ変換する。wgpuの固定script、provenanceとライセンス、Browser staticlib、実行ファイルのUnix modeを保持する。Slangはプロジェクトvariant単位のbundleとして保存し、準備済み成果物の埋め込みからcompilerを再起動しない。未宣言のnative資産やshaderの探索条件は、対応済みproducerが一つあるだけでは許可しない。
 
-検証済みの専用テストとは別に、製品全体のnative・GPU・Browser・AOT実行と既存CIへの全面切替は各モジュールの移行時に確認する。
+Publish、Browser/AOT publish、Packは管理対象ビルドと別のstage成果物として保存する。配布profile、引数、依存キー、実際の準備済みDLL、toolchainを入力に含める。文書宣言生成とNamedColors生成も入力・generatorの実装に基づく成果物を保存する。生成結果の検証とテスト成功そのものはキャッシュしない。
+
+`NoBuild`はキャッシュ不足時のコンパイル・tool bootstrapを許可しない。通常のno-build publish/packは準備済み依存を復元した後、必要ならコンパイルしない配布処理を実行する。Browser/AOTテスト用の既存NoBuild入口は、既存の公開成果物を検査する契約を維持する。`NoRestore`ではSDK restoreも実行しない。
+
+キーは入力内容・入力一覧・参照variant・構成・実ツール・宣言した環境を区別する。 復元したDLLは元の生成物そのものであり、その生成時のrevision/SourceLinkメタデータを保持する。現在のHEADへ版情報だけを書き換える処理は行わない。保存直前にも入力を再照合し、実行中に入力が変わった結果を古いキーへ保存しない。壊れたentryは隔離し、安全でないパスは即座に拒否する。cache-engine自身の版情報に製品のGit commitを埋め込まず、製品だけの変更で全entryを無効にしない。
+
+CIのbuild producerは`cache-build-artifacts`からentryだけを復元・保存する。workflow・job・OS/architecture・PR/ref・SDKで保存領域を分け、receiptを転送しない。テスト専用consumerへtool bootstrapやコンパイルを持ち込まない。
+
+テスト対象のジョブ間転送には`ExportTestCacheCpu`、`ExportTestCacheIntegration`、`ExportTestCacheGpu`を使う。カテゴリの`CollectProjects`を基準に準備済みDLL・依存DLL・runtimeconfig/deps・native実行時資産を配置し、必要なentry・manifest・復元clientだけを`artifacts/test-cache/<Category>/`へ出力する。この配置にSDK publishは使わない。GitHub Cacheは再利用用であり、そのrunに必須のbundleはrun artifactとして渡す。consumerはbundle内のclientで`RestoreTestCache --test-cache-bundle <bundle> --expected-cache-category <Category> --expected-cache-commit <SHA> --no-build --no-restore`を実行する。全entryの整合性・ホストRID・カテゴリ・commit・出力境界を検証してから従来のテスト実行layoutへ復元し、コンパイラやnative toolchainは起動しない。テストは復元後に毎回実行する。Browser/AOTの実際のpublish処理とは別である。
+
+対応工程の実装と全環境の実行検証は区別する。Windows/D3D12、Browser workload、各RIDのnative配布は、その環境のtoolchainと実行結果で検証する。Linux上のfixture成功を他環境の成功とは扱わない。
 
 ## Git処理の境界
 

@@ -5,6 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>false</IsPackable>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
     <FalloutRootDirectory>..</FalloutRootDirectory>
     <FalloutScriptDirectory>..</FalloutScriptDirectory>
     <Description>Repository build, verification, packaging and native tool orchestration.</Description>

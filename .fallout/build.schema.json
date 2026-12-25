@@ -23,12 +23,18 @@
         "Clean",
         "Compile",
         "CompileAffected",
+        "CompileTestCpu",
+        "CompileTestGpu",
+        "CompileTestIntegration",
         "ComponentScreeningNotify",
         "ComponentScreeningPlan",
         "ComponentScreeningRun",
         "DiagnosticGallery",
         "DiagnosticPreviews",
         "Distribution",
+        "ExportTestCacheCpu",
+        "ExportTestCacheGpu",
+        "ExportTestCacheIntegration",
         "Format",
         "FormatManaged",
         "FormatMarkdown",
@@ -47,9 +53,12 @@
         "PublishTestIntegration",
         "PublishWindowSample",
         "Quality",
+        "RestoreTestCache",
         "Samples",
         "Setup",
         "SetupWasm",
+        "ShaderCached",
+        "StageParleyManaged",
         "Test",
         "TestAot",
         "TestAotGroup1",
@@ -268,9 +277,21 @@
           "type": "string",
           "description": "Emscripten SDK tools directory from the .NET wasm-tools workload"
         },
+        "ExpectedCacheCategory": {
+          "type": "string",
+          "description": "Optional category required by RestoreTestCache"
+        },
+        "ExpectedCacheCommit": {
+          "type": "string",
+          "description": "Optional exact producer commit required by RestoreTestCache"
+        },
         "GalleryRepository": {
           "type": "string",
           "description": "Repository whose successful diagnostic gallery artifacts are collected"
+        },
+        "GpuBackend": {
+          "type": "string",
+          "description": "Optional GPU backend for authoritative category discovery and build variants"
         },
         "Head": {
           "type": "string",
@@ -308,6 +329,14 @@
           "type": "string",
           "description": "Project containing evaluated native build declarations"
         },
+        "NativeToolEnvironment": {
+          "type": "string",
+          "description": "Resolved private native tool environment, passed only to an uncached leaf invocation"
+        },
+        "NativeUncached": {
+          "type": "boolean",
+          "description": "Bypass only native artifact caching; retain all backend validation"
+        },
         "NoBuild": {
           "type": "boolean",
           "description": "Skip compilation and use existing outputs"
@@ -323,6 +352,10 @@
         "Output": {
           "type": "string",
           "description": "Output directory for native libraries and Cargo intermediates"
+        },
+        "PreparedOutputDirectory": {
+          "type": "string",
+          "description": "Explicit directory containing supplied managed package build outputs; defaults to the project's conventional TargetDir"
         },
         "Project": {
           "type": "string",
@@ -384,6 +417,10 @@
           "type": "string",
           "description": "Setup tool: wasm, parley, parley-wasm, dxc, lavapipe, wasm-python, or packages"
         },
+        "ShaderManifest": {
+          "type": "string",
+          "description": "Evaluated shader bundle NativeBuildDefinition JSON; never unevaluated project XML"
+        },
         "SkipParleyPackage": {
           "type": "boolean",
           "description": "Exclude Parley packaging until native assets from all supported RIDs have been collected"
@@ -395,6 +432,10 @@
         "Solution": {
           "type": "string",
           "description": "Solution to restore, compile and test"
+        },
+        "TestCacheBundle": {
+          "type": "string",
+          "description": "Test cache transport directory; required for RestoreTestCache"
         },
         "TestConcurrency": {
           "type": "integer",

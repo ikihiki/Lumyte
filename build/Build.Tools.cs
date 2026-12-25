@@ -13,8 +13,39 @@ internal sealed partial class Build
     [Parameter("Verification scope: environment, sdk, or native.")]
     public string VerifyScope { get; set; } = "environment";
 
+    [Parameter("Bypass only native artifact caching; retain all backend validation.")]
+    public bool NativeUncached { get; set; }
+
+    [Parameter("Resolved private native tool environment, passed only to an uncached leaf invocation.")]
+    public string? NativeToolEnvironment { get; set; }
+
     private Target Native => definition => definition.Executes(async () =>
     {
+        if (NativeUncached && NoBuild)
+        {
+            throw new ArgumentException("Native --no-build cannot be combined with --native-uncached.");
+        }
+
+        if (!NativeUncached)
+        {
+            await BuildNativeCachedAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (NativeToolEnvironment is not null)
+        {
+            Dictionary<string, string?> values = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string?>>(NativeToolEnvironment)
+                ?? throw new ArgumentException("Invalid native tool environment.");
+            foreach (KeyValuePair<string, string?> pair in values)
+            {
+                if (pair.Key is not ("PATH" or "CARGO_HOME" or "RUSTUP_HOME"))
+                {
+                    throw new ArgumentException("Unexpected resolved native environment key: " + pair.Key);
+                }
+                Environment.SetEnvironmentVariable(pair.Key, pair.Value);
+            }
+        }
+
         switch (NativeBackend)
         {
             case "parley": await BuildAsync(wasm: false).ConfigureAwait(false); break;

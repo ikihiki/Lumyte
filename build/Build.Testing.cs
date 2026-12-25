@@ -1,9 +1,13 @@
+using System.Collections.Immutable;
 using Fallout.Common;
 
 namespace Lumyte.Build;
 
 internal sealed partial class Build
 {
+    [Parameter("Optional GPU backend for authoritative category discovery and build variants.")]
+    public string? GpuBackend { get; set; }
+
     [Parameter("Maximum concurrent CPU test methods per assembly (1-64).")]
     public int TestConcurrency { get; set; } = 4;
 
@@ -42,6 +46,25 @@ internal sealed partial class Build
 
     private Target TestAotGroup2 => definition => definition.Executes(() => TestPublishedAotAsync("balanced-2"));
 
+    private Target CompileTestCpu => definition => definition.Executes(() => CompileTestCategoryAsync("Cpu"));
+    private Target CompileTestIntegration => definition => definition.Executes(() => CompileTestCategoryAsync("Integration"));
+    private Target CompileTestGpu => definition => definition.Executes(() => CompileTestCategoryAsync("Gpu"));
+
+    private async Task CompileTestCategoryAsync(string category)
+    {
+        if (NoBuild) { return; }
+        if (BuildPlanFile is not null) { throw new ArgumentException("Category compilation cannot ignore --build-plan-file."); }
+        var query = new List<string> { "msbuild", "tests/Categories/Test" + category + ".proj", "-nologo", "-target:CollectProjects", "-getItem:ProjectReference", "-p:Configuration=" + Configuration };
+        if (GpuBackend is not null) { query.Add("-p:GpuBackend=" + GpuBackend); }
+        if (Runtime is not null) { query.Add("-p:RuntimeIdentifier=" + Runtime); }
+        if (Project is not null) { query.Add("-p:TestProjectPattern=" + ResolveTestCategoryProject(category)); }
+        using var discovery = System.Text.Json.JsonDocument.Parse(await DotNetAsync(query.ToArray()).ConfigureAwait(false));
+        var roots = discovery.RootElement.GetProperty("Items").GetProperty("ProjectReference").EnumerateArray()
+            .Select(item => Path.GetRelativePath(RepositoryDirectory, item.GetProperty("FullPath").GetString()!).Replace('\\', '/'))
+            .Distinct(StringComparer.Ordinal).ToImmutableArray();
+        await CompileCachedRootsAsync(roots).ConfigureAwait(false);
+    }
+
     private Target PublishTestCpu => definition => definition.Executes(() => PublishTestCategoryAsync("Cpu"));
 
     private Target PublishTestIntegration => definition => definition.Executes(() => PublishTestCategoryAsync("Integration"));
@@ -56,23 +79,7 @@ internal sealed partial class Build
             return;
         }
 
-        var arguments = new List<string> { "publish", "tests/Categories/Test" + category + ".proj", "-c", Configuration };
-        if (NoBuild)
-        {
-            arguments.Add("--no-build");
-        }
-
-        if (NoRestore)
-        {
-            arguments.Add("--no-restore");
-        }
-
-        if (Project is not null)
-        {
-            arguments.Add("-p:TestProjectPattern=" + ResolveTestCategoryProject(category));
-        }
-
-        await DotNetAsync(arguments.ToArray()).ConfigureAwait(false);
+        await ExportTestCacheAsync(category).ConfigureAwait(false);
     }
 
     private async Task RunTestLaneAsync(string category)

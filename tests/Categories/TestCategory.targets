@@ -98,30 +98,12 @@
     <MSBuild Projects="@(ProjectReference)" Targets="Restore" BuildInParallel="false" Properties="Configuration=$(Configuration)" />
   </Target>
 
-  <Target Name="Build" DependsOnTargets="CollectProjects" Condition="'$(NoBuild)' != 'true'">
+  <Target Name="Build" DependsOnTargets="CollectProjects" Condition="'$(NoBuild)' != 'true' and '$(_LumyteCategoryCacheEnabled)' != 'true'">
     <MSBuild Projects="@(ProjectReference)" Targets="Build" BuildInParallel="false" Properties="Configuration=$(Configuration)" />
   </Target>
 
-  <Target Name="Publish" DependsOnTargets="CollectProjects;Build">
-    <Error Condition="'@(_TestProject)' == ''" Text="No test projects match $(TestProjectPattern)." />
-    <MakeDir Directories="$(_TestPublishRoot)" />
-    <!-- Each assembly has its own dependency/content directory. No flattening
-         or last-writer-wins copies between unrelated test projects. -->
-    <MSBuild Projects="@(ProjectReference)" Targets="Publish" BuildInParallel="false"
-             Properties="Configuration=$(Configuration);CreateHardLinksForPublishFilesIfPossible=$(CreateHardLinksForPublishFilesIfPossible);PublishDir=$(_TestPublishRoot)%(ProjectReference.Publication)/;$(_PrebuiltPublishProperties)" />
-    <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$(TestCategory)' != 'Cpu'">
-      <_DxcRuntime Include="$(MSBuildThisFileDirectory)../../artifacts/dev-env/dxc/lib/*" />
-      <_DxcNotice Include="$(MSBuildThisFileDirectory)../../artifacts/dev-env/dxc/LICENSE*" />
-    </ItemGroup>
-    <Copy SourceFiles="@(_DxcRuntime)" DestinationFolder="$(_TestPublishRoot)_runtime/dxc/lib" SkipUnchangedFiles="true" Condition="'@(_DxcRuntime)' != ''" />
-    <Copy SourceFiles="@(_DxcNotice)" DestinationFolder="$(_TestPublishRoot)_runtime/dxc" SkipUnchangedFiles="true" Condition="'@(_DxcNotice)' != ''" />
-    <!-- Generated publication inventory, never a manually registered catalog. -->
-    <MakeDir Directories="$(_TestPublishRoot)_runner" />
-    <Copy SourceFiles="$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath)" DestinationFolder="$(_TestPublishRoot)_runner" />
-    <ItemGroup>
-      <_PublishedAssemblyRoots Include="@(ProjectReference)" Condition="'%(ProjectReference.TestAssembly)' == 'true'" />
-    </ItemGroup>
-    <WriteLinesToFile File="$(_TestPublishRoot)projects.txt" Lines="@(_PublishedAssemblyRoots->'%(Filename)')" Overwrite="true" Encoding="UTF-8" />
+  <Target Name="Publish" DependsOnTargets="CollectProjects" Condition="'$(_LumyteCategoryCacheEnabled)' != 'true'">
+    <Error Text="Test category deployment requires the cached coordinator. Use ExportTestCache$(TestCategory), or RestoreTestCache for a transferred bundle; SDK Publish is not a test transport." />
   </Target>
 
   <Target Name="Test">
@@ -152,4 +134,5 @@
     <MakeDir Directories="$(_TestResultsRoot)" />
     <Exec Command="dotnet &quot;$(_TestPublishRoot)_support/DocumentationRunner/Lumyte.Documentation.Runner.dll&quot; --id features/graphics/native.md#workflow vulkan pipeline-benchmark &gt; &quot;$(_TestResultsRoot)/vulkan-pipeline-benchmark.jsonl&quot;" EnvironmentVariables="$(_TestEnvironment)" />
   </Target>
+  <Import Project="../../build/Targets/CategoryCache.targets" Condition="Exists('$(MSBuildThisFileDirectory)../../build/Targets/CategoryCache.targets')" />
 </Project>

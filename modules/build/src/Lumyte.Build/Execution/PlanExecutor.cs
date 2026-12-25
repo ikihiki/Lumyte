@@ -19,6 +19,16 @@ public interface IBuildActionWorker
     Task ExecuteAsync(BuildPlan plan, PlannedAction action, CancellationToken cancellationToken);
 }
 
+/// <summary>Prepares machine-local restore state without compiling a cached project.</summary>
+public interface IBuildPreparationWorker
+{
+    /// <summary>Restores SDK/NuGet state for an already verified managed artifact.</summary>
+    /// <param name="plan">The authorized build plan.</param>
+    /// <param name="action">The cached managed build action.</param>
+    /// <param name="cancellationToken">The cancellation request.</param>
+    Task RestoreAsync(BuildPlan plan, PlannedAction action, CancellationToken cancellationToken);
+}
+
 /// <summary>Validates immutable inputs and executes only the requested action identifiers.</summary>
 public sealed class PlanExecutor : IPlanExecutor
 {
@@ -151,47 +161,67 @@ public sealed class PlanExecutor : IPlanExecutor
             throw new InvalidDataException("Unknown or duplicate requested ID");
         }
 
-        foreach (InputFile input in plan.Inputs)
+        async Task ValidateCurrentInputsAsync()
         {
-            string path = ArtifactPaths.Resolve(_root, input.Path);
-            string? actual = File.Exists(path) ? ArtifactPaths.Hash(path) : null;
-            if (actual != input.ContentHash)
+            foreach (InputFile input in plan.Inputs)
             {
-                throw new InvalidDataException($"Stale plan input: {input.Path}; replan required");
-            }
-        }
-        if (plan.ToolchainFingerprint.Length != 0)
-        {
-            string version = (await ProcessRunner.RunAsync(_dotnet, ["--version"], _root, cancellationToken)).Trim();
-            if (version != plan.ToolchainFingerprint)
-            {
-                throw new InvalidDataException("Toolchain changed; replan required");
-            }
-        }
-        if (_source is not null)
-        {
-            RepositoryState state = await _source.ReadStateAsync(cancellationToken);
-            // Manual native plans may have no commit identity, but source-backed plans must have one.
-            if (state.HeadCommit != plan.HeadCommit || (plan.RequiresSourceValidation && string.IsNullOrWhiteSpace(state.HeadCommit)))
-            {
-                throw new InvalidDataException("Repository HEAD changed; replan required");
-            }
-            if (state.Inventory.IsDefault)
-            {
-                throw new InvalidDataException("Invalid repository source inventory");
-            }
-            var known = plan.Inputs.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
-            foreach (string path in state.Inventory)
-            {
-                BuildPlanner.ValidateSourcePath(path);
-                if (!Lumyte.Build.Modules.ModuleCatalog.Excluded(path) && !known.Contains(path) && !plan.Actions.Any(a => a.OutputDirectories.Any(d => path.StartsWith(d + "/", StringComparison.Ordinal))))
+                string path = ArtifactPaths.Resolve(_root, input.Path);
+                string? actual = File.Exists(path) ? ArtifactPaths.Hash(path) : null;
+                if (actual != input.ContentHash)
                 {
-                    throw new InvalidDataException("New or undeclared repository input; replan required: " + path);
+                    throw new InvalidDataException($"Stale plan input: {input.Path}; replan required");
                 }
             }
+            if (plan.ToolchainFingerprint.Length != 0)
+            {
+                string version = (await ProcessRunner.RunAsync(_dotnet, ["--version"], _root, cancellationToken)).Trim();
+                if (version != plan.ToolchainFingerprint)
+                {
+                    throw new InvalidDataException("Toolchain changed; replan required");
+                }
+            }
+            foreach (InputFile input in plan.ToolchainInputs)
+            {
+                if (!Path.IsPathFullyQualified(input.Path)) { throw new InvalidDataException("Toolchain inputs require absolute paths."); }
+                if (Fingerprint.Capture(_root, [input.Path])[0].ContentHash != input.ContentHash)
+                { throw new InvalidDataException("Toolchain input changed; replan required: " + input.Path); }
+            }
+            if (_source is not null)
+            {
+                RepositoryState state = await _source.ReadStateAsync(cancellationToken);
+                // Manual native plans may have no commit identity, but source-backed plans must have one.
+                if (state.HeadCommit != plan.HeadCommit || (plan.RequiresSourceValidation && string.IsNullOrWhiteSpace(state.HeadCommit)))
+                {
+                    throw new InvalidDataException("Repository HEAD changed; replan required");
+                }
+                if (state.Inventory.IsDefault)
+                {
+                    throw new InvalidDataException("Invalid repository source inventory");
+                }
+                var known = plan.Inputs.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
+                foreach (string path in state.Inventory)
+                {
+                    BuildPlanner.ValidateSourcePath(path);
+                    if (!Lumyte.Build.Modules.ModuleCatalog.Excluded(path) && !known.Contains(path) && !plan.Actions.Any(a => a.OutputDirectories.Any(d => path.StartsWith(d + "/", StringComparison.Ordinal))))
+                    {
+                        throw new InvalidDataException("New or undeclared repository input; replan required: " + path);
+                    }
+                }
+            }
+            // Native tool and environment identities must be revalidated even when artifacts are cached.
+            foreach (PlannedAction action in plan.Actions.Where(action => action.Worker is "Cargo" or "CMake" or "Command"))
+            {
+                if (action.Payload is null && _nativeWorker is null) { throw new NotSupportedException("No native worker registered for " + action.Worker); }
+                Native.NativeBuildDefinition definition = JsonSerializer.Deserialize<Native.NativeBuildDefinition>(action.Payload ?? throw new InvalidDataException("Native payload missing")) ?? throw new InvalidDataException("Invalid native payload");
+                definition = Native.NativeBuildWorker.Rebase(definition, _root);
+                _ = Native.NativeOutputResolver.Environment(definition, _root);
+                if (Native.NativeBuildWorker.GetInputKey(definition) != action.InputKey) { throw new InvalidDataException("Native tool/input changed; replan required"); }
+            }
         }
+        await ValidateCurrentInputsAsync();
         string planId = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(plan))));
         using IDisposable exclusion = await _store.AcquireAsync(cancellationToken);
+        await ValidateCurrentInputsAsync();
         // All external prerequisites are checked before any requested action runs.
         foreach (PlannedAction? a in order.Where(a => selected.Contains(a.Id)))
         {
@@ -210,7 +240,12 @@ public sealed class PlanExecutor : IPlanExecutor
             if (a.Kind != ActionKind.Verify && _store.TryRestore(a.InputKey, a.OutputDirectories, out ArtifactManifest? restored))
             {
                 Console.WriteLine($"Cache hit: {a.Id} {a.InputKey}");
+                if (a.Worker == "MSBuild" && a.Kind == ActionKind.Build && !plan.NoRestore && _worker is IBuildPreparationWorker preparation)
+                {
+                    await preparation.RestoreAsync(plan, a, cancellationToken);
+                }
                 await NativeConsumer.PlaceAsync(_root, _dotnet, plan, a, false, cancellationToken);
+                await ValidateCurrentInputsAsync();
                 _store.WriteReceipt(planId, a, _store.Capture(a.InputKey, a.OutputDirectories)); continue;
             }
             if ((a.Kind is ActionKind.Reuse or ActionKind.Build) && !a.Affected && plan.MissingArtifacts == MissingArtifactPolicy.RequirePrebuilt)
@@ -231,6 +266,9 @@ public sealed class PlanExecutor : IPlanExecutor
 
             await activeWorker.ExecuteAsync(plan, a, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+            // A successful compiler exit does not authorize publishing an artifact
+            // under stale inputs when files, tools, HEAD, or inventory changed mid-build.
+            await ValidateCurrentInputsAsync();
             if (a.Kind != ActionKind.Verify)
             {
                 await NativeConsumer.PlaceAsync(_root, _dotnet, plan, a, true, cancellationToken);
@@ -245,7 +283,8 @@ public sealed class PlanExecutor : IPlanExecutor
 /// <summary>Executes a single evaluated project variant without compiling project references.</summary>
 /// <param name="root">The repository root used to resolve and validate paths.</param>
 /// <param name="dotnetPath">The selected dotnet executable for the pinned SDK.</param>
-public sealed class MSBuildWorker(string root, string dotnetPath = "dotnet") : IBuildActionWorker
+/// <param name="noRestore">Forbids SDK restore for this invocation, including saved plans.</param>
+public sealed class MSBuildWorker(string root, string dotnetPath = "dotnet", bool noRestore = false) : IBuildActionWorker, IBuildPreparationWorker
 {
     internal static string EscapeProperty(string value) => value.Replace("%", "%25", StringComparison.Ordinal).Replace(";", "%3B", StringComparison.Ordinal);
     internal static string Configuration(BuildPlan plan, PlannedAction action) => action.Properties.TryGetValue("Configuration", out string? value) ? value : plan.Configuration;
@@ -256,9 +295,42 @@ public sealed class MSBuildWorker(string root, string dotnetPath = "dotnet") : I
     /// <param name="cancellationToken">The cancellation request for this operation.</param>
     public async Task ExecuteAsync(BuildPlan plan, PlannedAction action, CancellationToken cancellationToken)
     {
+        (IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> Environment) invocation = await PrepareInvocationAsync(plan, action, cancellationToken);
+        IReadOnlyList<string> common = invocation.Arguments;
+        IReadOnlyDictionary<string, string> environment = invocation.Environment;
+
+        if (action.Kind == ActionKind.Verify)
+        {
+            await ProcessRunner.RunAsync(dotnetPath, new[] { "test" }.Concat(common).Concat(["--no-build", "--no-restore"]), root, cancellationToken, environment); return;
+        }
+        if (action.Kind == ActionKind.Publish)
+        {
+            await ProcessRunner.RunAsync(dotnetPath, new[] { "publish" }.Concat(common).Concat(["-p:PublishDir=" + EscapeProperty(ArtifactPaths.Resolve(root, action.OutputDirectories[0]) + Path.DirectorySeparatorChar), "--no-build", "--no-restore"]), root, cancellationToken, environment); return;
+        }
+        if (!plan.NoRestore && !noRestore) { await ProcessRunner.RunAsync(dotnetPath, new[] { "restore", "--no-dependencies" }.Concat(common), root, cancellationToken, environment); }
+        await ProcessRunner.RunAsync(dotnetPath, new[] { action.Kind == ActionKind.Publish ? "publish" : "build" }.Concat(common).Concat(["--no-restore"]), root, cancellationToken, environment);
+    }
+    /// <summary>Restores only machine-local SDK assets; never compiles the project.</summary>
+    /// <param name="plan">The authorized plan.</param>
+    /// <param name="action">The cached managed action.</param>
+    /// <param name="cancellationToken">The cancellation request.</param>
+    public async Task RestoreAsync(BuildPlan plan, PlannedAction action, CancellationToken cancellationToken)
+    {
+        if (noRestore || plan.NoRestore) { return; }
+        (IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> Environment) invocation = await PrepareInvocationAsync(plan, action, cancellationToken);
+        await ProcessRunner.RunAsync(dotnetPath, new[] { "restore", "--no-dependencies" }.Concat(invocation.Arguments), root, cancellationToken, invocation.Environment);
+    }
+    /// <summary>Prepares an invocation with the same reference/native projection and guards as managed workers.</summary>
+    /// <param name="plan">The validated owning build plan.</param>
+    /// <param name="action">The already prepared managed root action.</param>
+    /// <param name="cancellationToken">The cancellation request.</param>
+    /// <returns>Escaped common arguments and the plan-guard environment.</returns>
+    public async Task<(IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> Environment)> PrepareInvocationAsync(
+        BuildPlan plan, PlannedAction action, CancellationToken cancellationToken = default)
+    {
         string project = ArtifactPaths.Resolve(root, action.ProjectPath);
         var environment = new Dictionary<string, string> { ["LUMYTE_PLAN_EXECUTION"] = "1", ["LUMYTE_PLAN_PROJECT"] = project };
-        var common = new List<string> { project, "-p:Configuration=" + EscapeProperty(Configuration(plan, action)), "-p:BuildProjectReferences=false", "-p:LumytePlanExecution=true", "-p:LumytePlannedProject=" + EscapeProperty(project), "-p:LumyteNativeSkip=true" };
+        var common = new List<string> { project, "-p:Configuration=" + EscapeProperty(Configuration(plan, action)), "-p:BuildProjectReferences=false", "-p:LumytePlanExecution=true", "-p:LumytePlannedProject=" + EscapeProperty(project), "-p:LumyteNativeSkip=true", "-p:LumyteBuildCacheAssembly=" + EscapeProperty(typeof(PlanExecutor).Assembly.Location), "-p:LumyteBuildRepositoryRoot=" + EscapeProperty(root) };
         string? props = NativeConsumer.WriteProps(root, plan, action);
         props = await PlannedReferences.WriteAsync(root, dotnetPath, plan, action, props, cancellationToken);
         if (props != null)
@@ -268,7 +340,7 @@ public sealed class MSBuildWorker(string root, string dotnetPath = "dotnet") : I
 
         foreach (KeyValuePair<string, string> property in action.Properties)
         {
-            if (new[] { "BuildProjectReferences", "LumytePlanExecution", "LumytePlannedProject", "LumyteNativeSkip", "CustomBeforeMicrosoftCommonTargets", "PublishDir" }.Contains(property.Key, StringComparer.OrdinalIgnoreCase))
+            if (new[] { "BuildProjectReferences", "LumytePlanExecution", "LumytePlannedProject", "LumyteNativeSkip", "CustomBeforeMicrosoftCommonTargets", "PublishDir", "LumyteBuildCacheAssembly", "LumyteBuildRepositoryRoot" }.Contains(property.Key, StringComparer.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException("Reserved worker property override");
             }
@@ -290,18 +362,9 @@ public sealed class MSBuildWorker(string root, string dotnetPath = "dotnet") : I
             common.Add("-p:RuntimeIdentifier=" + EscapeProperty(runtime));
         }
 
-        if (action.Kind == ActionKind.Verify)
-        {
-            await ProcessRunner.RunAsync(dotnetPath, new[] { "test" }.Concat(common).Concat(["--no-build", "--no-restore"]), root, cancellationToken, environment); return;
-        }
-        if (action.Kind == ActionKind.Publish)
-        {
-            common.Add("-p:PublishDir=" + EscapeProperty(ArtifactPaths.Resolve(root, action.OutputDirectories[0]) + Path.DirectorySeparatorChar));
-            await ProcessRunner.RunAsync(dotnetPath, new[] { "publish" }.Concat(common).Concat(["--no-build", "--no-restore"]), root, cancellationToken, environment); return;
-        }
-        await ProcessRunner.RunAsync(dotnetPath, new[] { "restore" }.Concat(common), root, cancellationToken, environment);
-        await ProcessRunner.RunAsync(dotnetPath, new[] { action.Kind == ActionKind.Publish ? "publish" : "build" }.Concat(common).Concat(["--no-restore"]), root, cancellationToken, environment);
+        return (common, environment);
     }
+
 }
 
 /// <summary>Runs argument-array processes and reaps the process tree on cancellation.</summary>
@@ -329,6 +392,11 @@ public static class ProcessRunner
                 info.Environment[pair.Key] = pair.Value;
             }
         }
+
+        // A detached MSBuild node can inherit these redirected pipes and prevent EOF
+        // long after the requested command exits. Workers must not outlive the command.
+        info.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        info.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
 
         using Process process = Process.Start(info) ?? throw new IOException("Worker failed to start");
         Task<string> stdout = process.StandardOutput.ReadToEndAsync(); Task<string> stderr = process.StandardError.ReadToEndAsync();

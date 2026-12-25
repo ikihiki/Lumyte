@@ -9,14 +9,21 @@ internal sealed partial class Build
 
     private async Task TestDiagnosticsProcessesAsync()
     {
+        string published = Path.Combine(ArtifactRoot, "diagnostics-communication", "published");
+        foreach ((string Project, string Folder) entry in new[] { ("src/Diagnostics/Lumyte.Diagnostics.Server", "DiagnosticsServer"), (DocumentationRunnerProject, "DocumentationRunner") })
+        {
+            string destination = Path.Combine(published, entry.Folder);
+            await CachedProjectDistributionAsync(entry.Project, "publish-diagnostics-process", ["publish", entry.Project, "-c", Configuration, "-o", destination], destination, invocationNoBuild: true).ConfigureAwait(false);
+        }
         await PythonAsync("tools/diagnostics/communication-smoke.py", "--dotnet", DotNetExecutable,
-            "--configuration", Configuration, "--output", Path.Combine(ArtifactRoot, "test-results", "diagnostics-communication", "processes")).ConfigureAwait(false);
+            "--configuration", Configuration, "--published-root", published, "--output", Path.Combine(ArtifactRoot, "test-results", "diagnostics-communication", "processes")).ConfigureAwait(false);
     }
 
     private async Task TestDiagnosticsUiAsync()
     {
-        await DotNetAsync("publish", "src/Diagnostics/Lumyte.Diagnostics.Server", "-c", Configuration, "--no-build", "--no-restore",
-            "-o", Path.Combine(ArtifactRoot, "diagnostics-ui-server")).ConfigureAwait(false);
+        string output = Path.Combine(ArtifactRoot, "diagnostics-ui-server");
+        await CachedProjectDistributionAsync("src/Diagnostics/Lumyte.Diagnostics.Server", "publish-diagnostics-ui",
+            ["publish", "src/Diagnostics/Lumyte.Diagnostics.Server", "-c", Configuration, "-o", output], output, invocationNoBuild: true).ConfigureAwait(false);
         await ToolWithEnvironmentAsync(NodeExecutable, new Dictionary<string, string?>
         {
             ["DOTNET"] = DotNetExecutable,

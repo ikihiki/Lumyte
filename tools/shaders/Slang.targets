@@ -1,4 +1,5 @@
 <Project>
+  <Import Project="$(MSBuildThisFileDirectory)../../build/Targets/BuildCache.targets" Condition="'$(_LumyteBuildCacheImported)' != 'true'" />
   <PropertyGroup>
     <SlangCompilerPath Condition="'$(SlangCompilerPath)' == ''">slangc</SlangCompilerPath>
     <_LumyteShaderToolProject>$([MSBuild]::NormalizePath($(MSBuildThisFileDirectory), Lumyte.ShaderCompiler, Lumyte.ShaderCompiler.csproj))</_LumyteShaderToolProject>
@@ -7,6 +8,36 @@
     <_LumyteShaderDotnet Condition="'$(DotNetHostPath)' != ''">$(DotNetHostPath)</_LumyteShaderDotnet>
     <_LumyteShaderDotnet Condition="'$(_LumyteShaderDotnet)' == ''">dotnet</_LumyteShaderDotnet>
   </PropertyGroup>
+  <UsingTask TaskName="CacheLumyteShaderBundle" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <CacheAssembly ParameterType="System.String" Required="true" />
+      <Root ParameterType="System.String" Required="true" />
+      <Dotnet ParameterType="System.String" Required="true" />
+      <Compiler ParameterType="System.String" Required="true" />
+      <OutputDirectory ParameterType="System.String" Required="true" />
+      <Items ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
+      <Tool ParameterType="System.String" Required="true" />
+      <Imports ParameterType="System.String[]" />
+      <ToolInputs ParameterType="System.String[]" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var assembly = System.Reflection.Assembly.LoadFrom(CacheAssembly);
+        var type = assembly.GetType("Lumyte.Build.Shaders.GenerationCacheBridge", true);
+        var records = new System.Collections.Generic.List<string>();
+        foreach (var item in Items ?? new Microsoft.Build.Framework.ITaskItem[0]) {
+          records.Add(item.GetMetadata("FullPath") + "|" + item.GetMetadata("ResourceName") + "|" + item.GetMetadata("EntryPoint") + "|" + item.GetMetadata("Stage") + "|" +
+            (item.CloneCustomMetadata().Contains("Targets") ? item.GetMetadata("Targets") : "<unspecified>") + "|" + item.GetMetadata("Defines") + "|v1");
+        }
+        try {
+          type.GetMethod("Shaders").Invoke(null, new object[] { Root, Dotnet, Tool, Compiler, OutputDirectory, records.ToArray(), Imports ?? new string[0], ToolInputs ?? new string[0] });
+        } catch (System.Reflection.TargetInvocationException e) {
+          Log.LogErrorFromException(e.InnerException ?? e, true);
+          return false;
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
   <ItemDefinitionGroup>
     <SlangShader>
       <EntryPoint>main</EntryPoint>
@@ -39,7 +70,7 @@
     </ProjectReference>
   </ItemGroup>
   <!-- Use the shared MSBuild graph, not recursive independent dotnet build processes. -->
-  <Target Name="PrepareLumyteShaderCompiler" Condition="'@(SlangShader)' != ''">
+  <Target Name="PrepareLumyteShaderCompiler" Condition="'@(SlangShader)' != '' and '$(LumyteShaderPrepared)' != 'true'">
     <!-- NoBuild and prebuilt CI consumers may resolve the canonical tool, never
          build it. A temporary fixture may still compile its own Slang inputs. -->
     <PropertyGroup>
@@ -47,31 +78,39 @@
       <_LumyteShaderToolTargetName Condition="'$(NoBuild)' == 'true' or '$(_LumyteUsePrebuiltShaderTool)' == 'true'">GetTargetPath</_LumyteShaderToolTargetName>
     </PropertyGroup>
     <MSBuild Projects="$(_LumyteShaderToolProject)" Targets="$(_LumyteShaderToolTargetName)" Properties="Configuration=Release"
-             RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained;PublishAot;PublishTrimmed" BuildInParallel="false">
+             RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained;PublishAot;PublishTrimmed" BuildInParallel="false" Condition="'$(LumyteShaderToolPath)' == ''">
       <Output TaskParameter="TargetOutputs" ItemName="_LumyteShaderToolTarget" />
     </MSBuild>
     <!-- Both targets return the evaluated TargetPath, including alternate output layouts. -->
     <PropertyGroup>
-      <_LumyteShaderTool>@(_LumyteShaderToolTarget->'%(FullPath)')</_LumyteShaderTool>
+      <_LumyteShaderTool Condition="'$(LumyteShaderToolPath)' != ''">$(LumyteShaderToolPath)</_LumyteShaderTool>
+      <_LumyteShaderTool Condition="'$(LumyteShaderToolPath)' == ''">@(_LumyteShaderToolTarget->'%(FullPath)')</_LumyteShaderTool>
       <_LumyteShaderToolDirectory>$([System.IO.Path]::GetDirectoryName('$(_LumyteShaderTool)'))</_LumyteShaderToolDirectory>
     </PropertyGroup>
     <ItemGroup>
       <_LumyteShaderToolInputs Include="$(_LumyteShaderTool);$(_LumyteShaderToolDirectory)/Lumyte.Graphics.Shaders.dll;$(_LumyteShaderToolDirectory)/Lumyte.Graphics.Abstractions.dll" />
     </ItemGroup>
   </Target>
-  <Target Name="CompileSlangShaders" DependsOnTargets="PrepareLumyteShaderCompiler"
+  <Target Name="CacheSlangShaders" DependsOnTargets="PrepareLumyteBuildCache;PrepareLumyteShaderCompiler"
+          Condition="'@(SlangShader)' != '' and '$(LumyteShaderPrepared)' != 'true' and '$(NoBuild)' != 'true' and '$(DesignTimeBuild)' != 'true'">
+    <CacheLumyteShaderBundle CacheAssembly="$(LumyteBuildCacheAssembly)" Root="$(LumyteBuildRepositoryRoot)"
+      Dotnet="$(_LumyteShaderDotnet)" Tool="$(_LumyteShaderTool)" Compiler="$(SlangCompilerPath)"
+      OutputDirectory="$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)Slang', '$(MSBuildProjectDirectory)'))"
+      Items="@(SlangShader)" Imports="$(MSBuildAllProjects)" ToolInputs="$(LumyteShaderToolInputs)" />
+  </Target>
+  <Target Name="CompileSlangShaders" DependsOnTargets="CacheSlangShaders;PrepareLumyteShaderCompiler"
           Inputs="%(SlangShader.FullPath);$(MSBuildThisFileDirectory)include/lumyte.slang;$(MSBuildThisFileFullPath);$(MSBuildAllProjects);$(SlangCompilerPath);@(_LumyteShaderToolInputs)"
           Outputs="$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).lshader"
-          Condition="'@(SlangShader)' != '' and '$(NoBuild)' != 'true' and '$(DesignTimeBuild)' != 'true'">
+          Condition="'@(SlangShader)' != '' and '$(NoBuild)' != 'true' and '$(DesignTimeBuild)' != 'true' and '$(LumyteShaderPrepared)' != 'true'">
     <Error Condition="'%(SlangShader.ResourceName)' == ''" Text="SlangShader requires a unique ResourceName." />
     <ResolveSlangTargets Shader="@(SlangShader)">
       <Output TaskParameter="Targets" PropertyName="_ResolvedSlangTargets" />
     </ResolveSlangTargets>
     <MakeDir Directories="$(IntermediateOutputPath)Slang" />
-    <Exec Command="&quot;$(_LumyteShaderDotnet)&quot; &quot;$(_LumyteShaderTool)&quot; &quot;%(SlangShader.FullPath)&quot; &quot;$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).lshader&quot; &quot;%(SlangShader.EntryPoint)&quot; &quot;%(SlangShader.Stage)&quot; &quot;$(_ResolvedSlangTargets)&quot; &quot;$(SlangCompilerPath)&quot; %(SlangShader.Defines)" />
+    <Exec Condition="'$(LumyteBuildCacheAssembly)' == ''" Command="&quot;$(_LumyteShaderDotnet)&quot; &quot;$(_LumyteShaderTool)&quot; &quot;%(SlangShader.FullPath)&quot; &quot;$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).lshader&quot; &quot;%(SlangShader.EntryPoint)&quot; &quot;%(SlangShader.Stage)&quot; &quot;$(_ResolvedSlangTargets)&quot; &quot;$(SlangCompilerPath)&quot; %(SlangShader.Defines)" />
   </Target>
   <Target Name="EmbedSlangShaders" BeforeTargets="AssignTargetPaths"
-          DependsOnTargets="CompileSlangShaders" Condition="'@(SlangShader)' != ''">
+          DependsOnTargets="CompileSlangShaders" Condition="'@(SlangShader)' != '' and '$(LumyteShaderPrepared)' != 'true'">
     <!-- NoBuild packaging consumes the already embedded assembly; stale or absent
          intermediates must not compile shaders or require the compiler to exist. -->
     <ItemGroup>

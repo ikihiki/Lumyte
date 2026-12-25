@@ -7,6 +7,9 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Restore validated per-stage build artifacts
+      if: inputs.mode == 'build' && github.job != 'cpu-affected-linux-x64'
+      uses: ./.github/actions/cache-build-artifacts
     - name: Initialize tools and persist shell activation
       shell: bash
       env:

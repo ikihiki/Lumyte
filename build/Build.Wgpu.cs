@@ -34,6 +34,7 @@ internal sealed partial class Build
         environment["PYTHONHOME"] = null;
         environment["PYTHONPATH"] = null;
         environment["PYTHONNOUSERSITE"] = "1";
+        environment["PYTHONDONTWRITEBYTECODE"] = "1";
         string python = await PythonRuntime.ResolveAsync(root, null, Python).ConfigureAwait(false);
         await ProcessRunner.RunAsync(python,
             [Path.Combine(root, "native", "wgpu_native", "build.py"), "--output", output, "--cargo", cargo],

@@ -11,7 +11,7 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
     /// <param name="definition">The evaluated native producer and consumer declarations.</param>
     public static IReadOnlyList<string> CollectInputFiles(NativeBuildDefinition definition)
     {
-        string source = definition.Kind == "Cargo" ? Path.GetDirectoryName(definition.Source)! : definition.Source;
+        string source = File.Exists(definition.Source) ? Path.GetDirectoryName(definition.Source)! : definition.Source;
         var sourceFiles = EnumerateSourceFiles(definition.RepositoryRoot, source).ToList();
         if (definition.Kind == "Cargo")
         {
@@ -52,12 +52,13 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
     {
         foreach (string? file in Directory.EnumerateFiles(directory).Order(StringComparer.Ordinal))
         {
+            if (file.EndsWith(".pyc", StringComparison.OrdinalIgnoreCase)) { continue; }
             yield return NativePaths.Resolve(root, root, file);
         }
 
         foreach (string? child in Directory.EnumerateDirectories(directory).Order(StringComparer.Ordinal))
         {
-            if (new[] { ".git", "bin", "obj", "artifacts", "target", "node_modules", "build", "cmake-build-debug", "cmake-build-release" }.Contains(Path.GetFileName(child)))
+            if (new[] { ".git", "bin", "obj", "artifacts", "target", "node_modules", "build", "cmake-build-debug", "cmake-build-release", "__pycache__", ".pytest_cache" }.Contains(Path.GetFileName(child)))
             {
                 continue;
             }
@@ -84,7 +85,7 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
             definition.Configuration,
             definition.RuntimeIdentifier,
             Toolchain = GetToolchainIdentity(definition),
-            Options = definition.Options.Where(p => p.Key is not "Id").OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new { p.Key, Value = NormalizeOption(definition, p.Key, p.Value) }),
+            Options = definition.Options.Where(p => p.Key is not ("Id" or "ResolvedTools" or "NativeProperties" or "ConstantProperties" or "CoveredImports" or "OriginalOutputs")).OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new { p.Key, Value = NormalizeOption(definition, p.Key, p.Value) }),
             Files = files,
             Inputs = definition.Inputs.Select(i => new { Pattern = NormalizePath(definition, i.Pattern), Present = i.Files.Count > 0 }),
             Environment = definition.Environment.OrderBy(e => e.Name, StringComparer.Ordinal)
@@ -132,6 +133,8 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
                 {
                     "Cargo" => await new CargoWorker(FindCargo(definition.RepositoryRoot)).ExecuteAsync(producer, work, cancellationToken),
                     "CMake" => await new CMakeWorker().ExecuteAsync(producer, work, cancellationToken),
+                    "Command" when definition.Options.GetValueOrDefault("Adapter") == "Shader" => await new Shaders.ShaderNativeWorker().ExecuteAsync(producer, work, cancellationToken),
+                    "Command" => await new CommandNativeWorker().ExecuteAsync(producer, work, cancellationToken),
                     _ => throw new InvalidOperationException("Unknown native worker.")
                 };
                 string Stage(string source, string relative)
@@ -140,10 +143,14 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
                     string destination = NativePaths.Resolve(directory, directory, relative);
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     File.Copy(source, destination, true);
+                    if (!OperatingSystem.IsWindows()) { File.SetUnixFileMode(destination, File.GetUnixFileMode(source)); }
                     return relative.Replace('\\', '/');
                 }
+                string commandOutput = Path.Combine(work, definition.Options.GetValueOrDefault("Adapter") == "Shader" ? "shader-bundle" : "output");
                 var artifacts = result.Artifacts.Where(p => File.Exists(p.Value)).ToDictionary(p => p.Key,
-                    p => Stage(NativePaths.Resolve(work, work, p.Value), "artifacts/" + p.Key + "/" + Path.GetFileName(p.Value)));
+                    p => Stage(NativePaths.Resolve(work, work, p.Value), definition.Kind == "Command"
+                        ? "artifacts/bundle/" + Path.GetRelativePath(commandOutput, NativePaths.Resolve(commandOutput, commandOutput, p.Value)).Replace('\\', '/')
+                        : "artifacts/" + p.Key + "/" + Path.GetFileName(p.Value)));
                 var generatedFiles = new List<string>();
                 void StageGenerated(string folder)
                 {
@@ -218,6 +225,7 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
             throw new InvalidOperationException("Native output directory differs from authorized plan.");
         }
 
+        if (definition.Kind == "Command") { definition = CommandNativeWorker.ResolvePrerequisites(definition, plan, action); }
         await RunAsync(definition, cancellationToken);
     }
     /// <summary>Performs rebase for the build operation.</summary>
@@ -240,6 +248,7 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
     }
     static IReadOnlyList<string> GetToolchainIdentity(NativeBuildDefinition definition)
     {
+        if (definition.Kind == "Command") { return CommandNativeWorker.ToolchainIdentity(definition); }
         string[] commands = definition.Kind == "Cargo" ? new[] { FindCargo(definition.RepositoryRoot), "rustc" } : new[] { "cmake", System.Environment.GetEnvironmentVariable("CXX") ?? (OperatingSystem.IsWindows() ? "cl" : "c++") };
         var result = new List<string>();
         foreach (string? command in commands)
@@ -305,8 +314,10 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
     }
     static string NormalizePath(NativeBuildDefinition definition, string path) =>
         (Path.IsPathRooted(path) && IsUnderRoot(definition.RepositoryRoot, path) ? Path.GetRelativePath(definition.RepositoryRoot, path) : path).Replace('\\', '/');
+    // Command options distinguish explicit host paths from portable {root} tokens.
+    // Rebasing source must not relabel a fixed host tool as a repository input.
     static string NormalizeOption(NativeBuildDefinition definition, string key, string value) =>
-        key == "Definitions" ? string.Join(';', value.Split(';').Select(v => { string[] pair = v.Split('=', 2); return pair.Length == 2 ? pair[0] + "=" + NormalizePath(definition, pair[1]) : v; })) : NormalizePath(definition, value);
+        definition.Kind == "Command" ? value.Replace('\\', '/') : key == "Definitions" ? string.Join(';', value.Split(';').Select(v => { string[] pair = v.Split('=', 2); return pair.Length == 2 ? pair[0] + "=" + NormalizePath(definition, pair[1]) : v; })) : NormalizePath(definition, value);
 
     /// <summary>Performs read result for the build operation.</summary>
     /// <param name="definition">The evaluated native producer and consumer declarations.</param>

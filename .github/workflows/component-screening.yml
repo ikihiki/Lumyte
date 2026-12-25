@@ -38,10 +38,17 @@ jobs:
           key: component-nuget-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', '**/*.csproj', '**/packages.lock.json') }}
           restore-keys: component-nuget-v2-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Validate screening tooling
+      - uses: ./.github/actions/cache-build-artifacts
+
+      - name: Prepare cached screening test publications
         run: |
-          dotnet test tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.csproj -c Release --filter FullyQualifiedName~ComponentScreening
-          dotnet test tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.Integration.csproj -c Release --filter FullyQualifiedName~ComponentScreening
+          dotnet run --project build -c Release -- --target ExportTestCacheCpu --project tests/Tools/Lumyte.Build.Tests
+          dotnet run --project build -c Release --no-build --no-restore -- --target ExportTestCacheIntegration --project tests/Tools/Lumyte.Build.Tests
+
+      - name: Validate screening tooling without compilation
+        run: |
+          dotnet msbuild artifacts/test-publish/Cpu/_runner/TestCpu.proj -target:Test -p:TestProjectName=Lumyte.Build.Tests -p:TestFilter=FullyQualifiedName~ComponentScreening
+          dotnet msbuild artifacts/test-publish/Integration/_runner/TestIntegration.proj -target:Test -p:TestProjectName=Lumyte.Build.Tests.Integration -p:TestFilter=FullyQualifiedName~ComponentScreening
 
       - name: Select bounded component cases
         id: plan

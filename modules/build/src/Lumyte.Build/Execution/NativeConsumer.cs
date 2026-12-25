@@ -27,16 +27,77 @@ internal static class NativeConsumer
         }
 
         string path = ArtifactPaths.Resolve(root, "artifacts/build/native-consumers/" + Fingerprint.Hash(action.Id + action.InputKey) + ".props");
-        NativeOutputProjectWriter.Write(path, results.Select(r => new NativeBuildResult(r.Outputs.Select(o => o with { Usage = o.Usage.Where(u => u is "Compile" or "Link").ToArray() }).ToArray())), MSBuildWorker.Runtime(plan, action) is { Length: > 0 } runtime ? runtime : "any");
+        NativeOutputProjectWriter.Write(path, results.Select(r => new NativeBuildResult(r.Outputs.Select(o => o with { Usage = o.Usage.Where(u => u is "Compile" or "Link" or "Resource").ToArray() }).ToArray())), MSBuildWorker.Runtime(plan, action) is { Length: > 0 } runtime ? runtime : "any");
         var document = XDocument.Load(path);
         var group = new XElement("ItemGroup");
         foreach (XElement output in document.Descendants("LumyteResolvedNativeOutput"))
         {
-            group.Add(new XElement(output.Element("Usage")!.Value == "Compile" ? "Compile" : "NativeLibrary", new XAttribute("Include", output.Attribute("Include")!.Value)));
+            string usage = output.Element("Usage")!.Value;
+            string item = usage switch
+            {
+                "Compile" => "Compile",
+                "Resource" => "EmbeddedResource",
+                _ => MSBuildWorker.Runtime(plan, action) == "browser-wasm" ? "NativeFileReference" : "NativeLibrary",
+            };
+            var element = new XElement(item, new XAttribute("Include", output.Attribute("Include")!.Value));
+            if (usage == "Resource")
+            {
+                element.Add(new XElement("LogicalName", output.Element("Destination")!.Value), new XElement("WithCulture", "false"));
+            }
+            group.Add(element);
         }
 
-        document.Root!.Add(group); document.Save(path);
+        var properties = new XElement("PropertyGroup");
+        NativeBuildDefinition[] definitions = JsonSerializer.Deserialize<NativeBuildDefinition[]>(action.Payload!) ?? [];
+        for (int index = 0; index < definitions.Length; index++)
+        {
+            NativeBuildDefinition definition = definitions[index];
+            NativeBuildResult result = results[index];
+            foreach ((string property, string selector) in ReadMap(definition, "NativeProperties"))
+            {
+                string? artifact;
+                if (selector == ".")
+                {
+                    NativeBuildDefinition rebased = NativeBuildWorker.Rebase(definition, root);
+                    artifact = Path.Combine(NativeBuildWorker.GetOutputDirectory(rebased), "artifacts/bundle");
+                    if (!Directory.Exists(artifact)) { throw new InvalidDataException("Prepared native bundle directory is missing"); }
+                }
+                else if (!result.Artifacts.TryGetValue(selector, out artifact)) { throw new InvalidDataException("Prepared native property artifact is missing: " + selector); }
+                AddProperty(property, artifact);
+            }
+            foreach ((string property, string value) in ReadMap(definition, "ConstantProperties")) { AddProperty(property, value); }
+            if (definition.Options.TryGetValue("OriginalOutputs", out string? original))
+            {
+                foreach (string relative in JsonSerializer.Deserialize<string[]>(original) ?? throw new InvalidDataException("Invalid original output inventory"))
+                {
+                    string file = ArtifactPaths.Resolve(root, relative);
+                    foreach (string item in new[] { "None", "Content", "NativeFileReference" })
+                    {
+                        group.AddFirst(new XElement(item, new XAttribute("Remove", Escape(file))));
+                    }
+                }
+            }
+        }
+        void AddProperty(string name, string value)
+        {
+            if (!name.StartsWith("Lumyte", StringComparison.Ordinal) || name.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_') || name is "LumytePlanExecution" or "LumytePlannedProject" or "LumyteNativeSkip")
+            {
+                throw new InvalidDataException("Reserved or invalid native consumer property: " + name);
+            }
+            XElement? existing = properties.Element(name);
+            string escaped = Escape(value);
+            if (existing is not null && existing.Value != escaped) { throw new InvalidDataException("Conflicting native consumer property: " + name); }
+            if (existing is null) { properties.Add(new XElement(name, escaped)); }
+        }
+        document.Root!.AddFirst(properties); document.Root.Add(group); document.Save(path);
         return path;
+    }
+    private static Dictionary<string, string> ReadMap(NativeBuildDefinition definition, string name) => definition.Options.TryGetValue(name, out string? value)
+        ? JsonSerializer.Deserialize<Dictionary<string, string>>(value) ?? throw new InvalidDataException("Invalid native consumer property map") : [];
+    private static string Escape(string value)
+    {
+        foreach (char character in new[] { '%', '$', '@', '(', ')', ';', '?', '*' }) { value = value.Replace(character.ToString(), "%" + ((int)character).ToString("X2"), StringComparison.Ordinal); }
+        return value;
     }
     public static async Task<string> DeploymentRootAsync(string root, string dotnet, BuildPlan plan, PlannedAction action, CancellationToken token)
     {
@@ -99,7 +160,12 @@ internal static class NativeConsumer
             if (remove) { if (File.Exists(destination)) { File.Delete(destination); } continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             string temporary = destination + ".native-" + Guid.NewGuid().ToString("N");
-            try { File.Copy(source, temporary); File.Move(temporary, destination, true); }
+            try
+            {
+                File.Copy(source, temporary);
+                if (!OperatingSystem.IsWindows()) { File.SetUnixFileMode(temporary, File.GetUnixFileMode(source)); }
+                File.Move(temporary, destination, true);
+            }
             finally
             {
                 if (File.Exists(temporary))

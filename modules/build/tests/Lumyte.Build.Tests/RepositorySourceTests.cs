@@ -78,6 +78,42 @@ public sealed class RepositorySourceTests
         }
     }
 
+    /// <summary>Does not miss Git-ignored source files included by SDK compile globs.</summary>
+    [Fact]
+    public async Task RootAdapterIncludesIgnoredCompilationInputsAsync()
+    {
+        using var fixture = new ModuleTests.ModuleFixture();
+        File.WriteAllText(Path.Combine(fixture.Root, ".gitignore"), "ignored.cs\nartifacts/\nbin/\nobj/\n");
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "init", "-q");
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "add", ".");
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "-c", "user.name=Fixture", "-c", "user.email=f@example.invalid", "commit", "-qm", "fixture");
+        File.WriteAllText(Path.Combine(fixture.Root, "ignored.cs"), "public class Ignored {} ");
+        var source = new GitBuildSource(fixture.Root);
+        await using RepositorySnapshot snapshot = await source.PrepareAsync(new("HEAD", "HEAD", true, MissingArtifactPolicy.BuildMissing), default);
+        Assert.Contains("ignored.cs", snapshot.Inventory);
+        Assert.Contains("ignored.cs", snapshot.ChangedPaths);
+        Assert.Contains("ignored.cs", (await source.ReadStateAsync(default)).Inventory);
+    }
+
+    /// <summary>Does not invent a source input for ignored runtime schema metadata, but retains tracked metadata.</summary>
+    [Theory]
+    [InlineData(".fallout/build.schema.json")]
+    [InlineData(".fallout/parameters.json")]
+    public async Task IgnoredRuntimeMetadataIsNotAnImplicitCompilationInputAsync(string metadata)
+    {
+        using var fixture = new ModuleTests.ModuleFixture();
+        File.WriteAllText(Path.Combine(fixture.Root, ".gitignore"), ".fallout/\n");
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "init", "-q");
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "add", ".");
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "-c", "user.name=Fixture", "-c", "user.email=f@example.invalid", "commit", "-qm", "fixture");
+        Directory.CreateDirectory(Path.Combine(fixture.Root, ".fallout"));
+        File.WriteAllText(Path.Combine(fixture.Root, metadata), "{}");
+        var source = new GitBuildSource(fixture.Root);
+        Assert.DoesNotContain(metadata, (await source.ReadStateAsync(default)).Inventory);
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "add", "-f", metadata);
+        Assert.Contains(metadata, (await source.ReadStateAsync(default)).Inventory);
+    }
+
     /// <summary>Verifies Git process invocation remains outside the reusable engine.</summary>
     [Fact]
     public void EngineDoesNotInvokeGit()

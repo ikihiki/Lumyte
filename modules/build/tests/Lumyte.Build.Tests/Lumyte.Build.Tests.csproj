@@ -4,6 +4,9 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
+    <Compile Include="../../../../build/HostNativeImports.cs" Link="Hosting/HostNativeImports.cs" />
+    <Compile Include="../../../../build/ShaderBuildAdapter.cs" Link="Hosting/ShaderBuildAdapter.cs" />
+    <Compile Include="../../../../build/DistributionToolchain.cs" Link="Hosting/DistributionToolchain.cs" />
     <Compile Include="../../../../build/GitBuildSource.cs" Link="Hosting/GitBuildSource.cs" />
     <ProjectReference Include="../../src/Lumyte.Build/Lumyte.Build.csproj" />
   </ItemGroup>

@@ -10,7 +10,8 @@ namespace Lumyte.Build.Planning;
 /// <param name="root">The repository root used to resolve and validate paths.</param>
 /// <param name="dotnetPath">The selected dotnet executable for the pinned SDK.</param>
 /// <param name="source">The repository source required when creating a plan.</param>
-public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySource? source = null) : IBuildPlanner
+/// <param name="adapter">Optional repository-owned producer declaration adapter.</param>
+public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySource? source = null, IProjectBuildAdapter? adapter = null) : IBuildPlanner
 {
     private readonly string _root = Path.GetFullPath(root);
     /// <summary>Performs check boundaries asynchronously, observing cancellation.</summary>
@@ -68,11 +69,27 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
         Dictionary<string, Node> oldGraph;
         // Initial adoption may introduce module definitions. In that case all head nodes are affected.
         bool oldDefinitions = ModuleCatalog.Files(baseSnapshot, "*.slnx").Any(p => File.ReadAllText(p).Contains("Lumyte.Module", StringComparison.Ordinal));
-        if (oldDefinitions) { var oldCatalog = ModuleCatalog.Load(baseSnapshot); oldGraph = await EvaluateAsync(baseSnapshot, oldCatalog, request, cancellationToken, inspectPreparedOutputs: false); Validate(oldCatalog, oldGraph); }
+        if (oldDefinitions && !request.BuildAll) { var oldCatalog = ModuleCatalog.Load(baseSnapshot); oldGraph = await EvaluateAsync(baseSnapshot, oldCatalog, request, cancellationToken, inspectPreparedOutputs: false, purpose: EvaluationPurpose.Historical); Validate(oldCatalog, oldGraph); }
         else
         {
             oldGraph = [];
         }
+
+        string sdkListing = await RunAsync(dotnetPath, _root, cancellationToken, "--list-sdks");
+        string? sdkEntry = sdkListing.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault(line => line.StartsWith(toolchain + " [", StringComparison.Ordinal) && line.EndsWith(']'));
+        if (sdkEntry is null) { throw new InvalidDataException("The active SDK directory could not be resolved for toolchain fingerprinting."); }
+        string sdkRoot = Path.Combine(sdkEntry[(toolchain.Length + 2)..^1], toolchain);
+        string[] sdkTools = ["MSBuild.dll", "Microsoft.Build.dll", "Microsoft.Build.Tasks.Core.dll", "NuGet.Build.Tasks.dll",
+            "MSBuild.deps.json", "MSBuild.runtimeconfig.json", "Microsoft.Build.Framework.dll", "Microsoft.Build.Utilities.Core.dll",
+            "Roslyn/bincore/csc.dll", "Roslyn/bincore/csc.deps.json", "Roslyn/bincore/csc.runtimeconfig.json",
+            "Roslyn/bincore/Microsoft.CodeAnalysis.dll", "Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll",
+            OperatingSystem.IsWindows() ? "../../dotnet.exe" : "../../dotnet"];
+        IEnumerable<string> externalInputs = graph.Values.SelectMany(node => node.Inputs)
+            .Where(path => Path.IsPathRooted(path) || path.StartsWith("../", StringComparison.Ordinal)).Select(path => Path.GetFullPath(path, evaluationRoot));
+        var toolchainInputs = Fingerprint.Capture(_root, sdkTools.Select(path => Path.Combine(sdkRoot, path)).Concat(externalInputs))
+            .Select(input => input with { Path = Path.GetFullPath(input.Path, _root).Replace('\\', '/') }).ToImmutableArray();
+        string sdkBinaryFingerprint = Fingerprint.Compute(toolchainInputs.Where(input => sdkTools.Any(tool => input.Path == Path.GetFullPath(Path.Combine(sdkRoot, tool)).Replace('\\', '/'))));
 
         var changed = snapshot.ChangedPaths.ToHashSet(StringComparer.Ordinal);
         var affected = new HashSet<string>(StringComparer.Ordinal); var recognized = new HashSet<string>(StringComparer.Ordinal);
@@ -110,7 +127,19 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
         do { added = false; foreach (Node node in graph.Values.Concat(oldGraph.Values)) { if (node.Dependencies.Any(compileAffected.Contains)) { added |= compileAffected.Add(node.Id); } } } while (added);
         affected.UnionWith(nativeAffected);
         do { added = false; foreach (Node? node in graph.Values.Concat(oldGraph.Values)) { if (node.Dependencies.Any(affected.Contains)) { added |= affected.Add(node.Id); } } } while (added);
-        var selected = affected.Where(graph.ContainsKey).ToHashSet(StringComparer.Ordinal);
+        foreach (string requestedRoot in request.Roots)
+        {
+            ValidateSourcePath(requestedRoot);
+            if (!graph.Values.Any(node => node.Project == requestedRoot))
+            {
+                throw new ArgumentException("Unknown planning root: " + requestedRoot);
+            }
+        }
+        bool IsRequestedRoot(Node node) => (request.Roots.IsDefaultOrEmpty || request.Roots.Contains(node.Project, StringComparer.Ordinal))
+            && (request.RequestedCategory is null || node.IsTest && string.Equals(node.Category, request.RequestedCategory, StringComparison.OrdinalIgnoreCase));
+        var selected = graph.Values.Where(node => IsRequestedRoot(node) && (request.BuildAll || affected.Contains(node.Id)))
+            .Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
+        var selectedRoots = selected.ToHashSet(StringComparer.Ordinal);
         void Select(string id) { foreach (string dep in graph[id].Dependencies) { if (selected.Add(dep)) { Select(dep); } } }
         foreach (string? id in selected.ToArray())
         {
@@ -125,6 +154,32 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
         bool requiresReplanning = selected.Any(id => graph[id].NeedsPreparation);
         var preparationKeys = selected.SelectMany(id => graph[id].PreparationKeys).ToHashSet(StringComparer.Ordinal);
         ImmutableArray<PlannedAction>.Builder actions = ImmutableArray.CreateBuilder<PlannedAction>(); var keys = new Dictionary<string, string>(StringComparer.Ordinal); var visiting = new HashSet<string>();
+        Node ResolveNativeTool(Node owner, string project)
+        {
+            Node[] candidates = owner.Dependencies.Select(id => graph[id]).Where(node => node.Project == project).ToArray();
+            if (candidates.Length != 1)
+            { throw new InvalidDataException("Ambiguous or missing evaluated native tool reference: " + project + " for owner " + owner.Id); }
+            return candidates[0];
+        }
+        NativeBuildDefinition BindNative(Node owner, NativeBuildDefinition native)
+        {
+            if (!native.Options.TryGetValue("PrerequisiteProjects", out string? json)) { return native; }
+            string[] projects = JsonSerializer.Deserialize<string[]>(json) ?? [];
+            var prerequisiteKeys = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            var prerequisiteActions = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (string project in projects)
+            {
+                Node tool = ResolveNativeTool(owner, project);
+                prerequisiteKeys.Add(project, Key(tool.Id));
+                prerequisiteActions.Add(project, "build:" + tool.Id);
+            }
+            var options = new Dictionary<string, string>(native.Options)
+            {
+                ["PrerequisiteKeys"] = JsonSerializer.Serialize(prerequisiteKeys),
+                ["PrerequisiteActionIds"] = JsonSerializer.Serialize(prerequisiteActions),
+            };
+            return native with { Options = options };
+        }
         string Key(string id)
         {
             if (keys.TryGetValue(id, out string? key))
@@ -143,16 +198,25 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                 .Select(file => file.Path == ".." || file.Path.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(file.Path)
                     ? file with { Path = Path.GetFullPath(file.Path, evaluationRoot).Replace('\\', '/') } : file)
                 .ToImmutableArray();
-            key = Fingerprint.Hash("planner-v1\n" + Fingerprint.Capture(_root, [typeof(BuildPlanner).Assembly.Location])[0].ContentHash + "\n" + toolchain + "\n" + node.Id + "\n" + Fingerprint.Compute(inputs) + "\n" + string.Join("\n", node.Dependencies.Order(StringComparer.Ordinal).Select(Key)) + "\n" + string.Join("\n", node.NativeCompilationKeys.Order(StringComparer.Ordinal)) + "\n" + unknownFingerprint);
+            key = Fingerprint.Hash("planner-v1\n" + Fingerprint.Capture(_root, [typeof(BuildPlanner).Assembly.Location])[0].ContentHash + "\n" + toolchain + "\n" + sdkBinaryFingerprint + "\n" + node.Id + "\n" + System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier + "\n" + node.CompilerIdentity + "\n" + Fingerprint.Compute(inputs) + "\n" + string.Join("\n", node.Dependencies.Order(StringComparer.Ordinal).Select(Key)) + "\n" + string.Join("\n", node.Native.Where(n => n.Outputs.Any(o => o.Usage.Any(u => u is "Compile" or "Link" or "Resource"))).Select(n => NativeBuildWorker.GetInputKey(BindNative(node, n))).Order(StringComparer.Ordinal)) + "\n" + unknownFingerprint);
             visiting.Remove(id); return keys[id] = key;
         }
-        foreach (string nodeId in graph.Keys)
+        var checkedNodes = new HashSet<string>(StringComparer.Ordinal);
+        var checkingNodes = new HashSet<string>(StringComparer.Ordinal);
+        void CheckCycle(string id)
         {
-            Key(nodeId); // Validate every cycle, including currently unaffected components.
+            if (checkedNodes.Contains(id)) { return; }
+            if (!checkingNodes.Add(id)) { throw new InvalidDataException("Dependency cycle: " + id); }
+            foreach (string dependency in graph[id].Dependencies) { CheckCycle(dependency); }
+            checkingNodes.Remove(id);
+            checkedNodes.Add(id);
         }
+        foreach (string nodeId in graph.Keys) { CheckCycle(nodeId); }
+        foreach (string nodeId in selected) { Key(nodeId); }
 
         var nativeIds = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (NativeBuildDefinition? native in selected.SelectMany(id => graph[id].Native))
+        foreach (NativeBuildDefinition native in selected.Order(StringComparer.Ordinal)
+            .SelectMany(id => graph[id].Native.Select(definition => BindNative(graph[id], definition))))
         {
             string key = NativeBuildWorker.GetInputKey(native); if (nativeIds.ContainsKey(key))
             {
@@ -160,8 +224,12 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
             }
 
             string actionId = "native:" + key; nativeIds.Add(key, actionId);
+            string[] toolActions = native.Options.TryGetValue("PrerequisiteActionIds", out string? prerequisiteActionsJson)
+                ? (JsonSerializer.Deserialize<SortedDictionary<string, string>>(prerequisiteActionsJson) ?? throw new InvalidDataException("Invalid native prerequisite bindings.")).Values.ToArray() : [];
+            if (toolActions.Any(action => !selected.Contains(action["build:".Length..])))
+            { throw new InvalidDataException("Native tool must be an evaluated project-reference prerequisite."); }
             string payload = JsonSerializer.Serialize(NativeBuildWorker.Rebase(native, _root));
-            actions.Add(new(actionId, ActionKind.Build, Path.GetRelativePath(evaluationRoot, native.ProjectPath).Replace('\\', '/'), native.Configuration + "|" + native.RuntimeIdentifier, key, [], ["Required native producer"]) { Worker = native.Kind, Payload = payload, Affected = preparationKeys.Contains(key) || unknown || !oldDefinitions || NativeBuildWorker.CollectInputFiles(native).Any(f => changed.Contains(Path.GetRelativePath(evaluationRoot, f).Replace('\\', '/'))), OutputDirectories = [Path.GetRelativePath(evaluationRoot, NativeBuildWorker.GetOutputDirectory(native)).Replace('\\', '/').TrimEnd('/')] });
+            actions.Add(new(actionId, ActionKind.Build, Path.GetRelativePath(evaluationRoot, native.ProjectPath).Replace('\\', '/'), native.Configuration + "|" + native.RuntimeIdentifier, key, toolActions.ToImmutableArray(), ["Required native producer"]) { Worker = native.Kind, Payload = payload, Affected = preparationKeys.Contains(key) || unknown || !oldDefinitions || NativeBuildWorker.CollectInputFiles(native).Any(f => changed.Contains(Path.GetRelativePath(evaluationRoot, f).Replace('\\', '/'))), OutputDirectories = [Path.GetRelativePath(evaluationRoot, NativeBuildWorker.GetOutputDirectory(native)).Replace('\\', '/').TrimEnd('/')] });
         }
         IEnumerable<string> managedSelection = requiresReplanning ? [] : selected;
         foreach (string id in managedSelection.Order(StringComparer.Ordinal))
@@ -178,21 +246,24 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                 props = props.Remove("RuntimeIdentifier");
             }
 
-            string? consumerPayload = node.Native.Count == 0 ? null : JsonSerializer.Serialize(node.Native.Select(n => NativeBuildWorker.Rebase(n, _root)).ToArray());
-            actions.Add(new(buildId, ActionKind.Build, node.Project, node.Variant, Key(id), node.Dependencies.Order(StringComparer.Ordinal).Select(d => "build:" + d).Concat(node.Native.Select(n => nativeIds[NativeBuildWorker.GetInputKey(n)])).Distinct().ToImmutableArray(), [affected.Contains(id) ? "Changed input or downstream consumer" : "Required upstream dependency"])
+            string? consumerPayload = node.Native.Count == 0 ? null : JsonSerializer.Serialize(node.Native.Select(n => NativeBuildWorker.Rebase(BindNative(node, n), _root)).ToArray());
+            actions.Add(new(buildId, ActionKind.Build, node.Project, node.Variant, Key(id), node.Dependencies.Order(StringComparer.Ordinal).Select(d => "build:" + d).Concat(node.Native.Select(n => nativeIds[NativeBuildWorker.GetInputKey(BindNative(node, n))])).Distinct().ToImmutableArray(), [affected.Contains(id) ? "Changed input or downstream consumer" : "Required upstream dependency"])
             { Affected = compileAffected.Contains(id), Properties = props, OutputDirectories = node.Outputs, Payload = consumerPayload });
-            if (node.IsTest && affected.Contains(id))
+            if (node.IsTest && affected.Contains(id) || request.PublishProfile is not null && selectedRoots.Contains(id))
             {
                 string publishId = "publish:" + id;
-                actions.Add(new(publishId, ActionKind.Publish, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\npublish"), [buildId], ["Prepare selected test deployment without compilation"]) { Payload = consumerPayload, Category = node.Category, Properties = props.SetItem("NoBuild", "true").SetItem("NoRestore", "true"), OutputDirectories = node.Outputs.Select(p => p + "/publish").Take(1).ToImmutableArray() });
-                actions.Add(new("verify:" + id, ActionKind.Verify, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\nverify"), [publishId], ["Affected test must execute"]) { Payload = consumerPayload, Category = node.Category, Properties = props });
+                actions.Add(new(publishId, ActionKind.Publish, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\npublish" + (request.PublishProfile is null ? "" : "\n" + request.PublishProfile + "\n" + PropertyKey(request.PublishProperties))), [buildId], ["Prepare selected test deployment without compilation"]) { Payload = consumerPayload, Category = node.Category, Properties = props.SetItems(request.PublishProperties).SetItem("NoBuild", "true").SetItem("NoRestore", "true"), OutputDirectories = node.Outputs.Select(p => p + "/publish").Take(1).ToImmutableArray() });
+                if (node.IsTest && affected.Contains(id))
+                {
+                    actions.Add(new("verify:" + id, ActionKind.Verify, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\nverify"), [publishId], ["Affected test must execute"]) { Payload = consumerPayload, Category = node.Category, Properties = props });
+                }
             }
         }
         // Capture every tracked and untracked non-generated file, not only known graph inputs:
         // unknown/new inputs must invalidate execution as well as evaluated project inputs.
         IEnumerable<string> paths = snapshot.Inventory.Where(p => !ModuleCatalog.Excluded(p)).Concat(graph.Values.SelectMany(n => n.Inputs));
         ImmutableArray<InputFile> captured = Fingerprint.Capture(evaluationRoot, paths.Where(p => !p.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(p)));
-        return new(1, @base, head, Fingerprint.Compute(captured), actions.ToImmutable()) { RepositoryRoot = _root, Configuration = request.Configuration, Runtime = request.Runtime, MissingArtifacts = request.MissingArtifacts, Inputs = captured, ToolchainFingerprint = toolchain, RequiresReplanning = requiresReplanning, RequiresSourceValidation = true };
+        return new(1, @base, head, Fingerprint.Compute(captured), actions.ToImmutable()) { RepositoryRoot = _root, Configuration = request.Configuration, Runtime = request.Runtime, NoRestore = request.NoRestore, MissingArtifacts = request.MissingArtifacts, Inputs = captured, ToolchainFingerprint = toolchain, ToolchainInputs = toolchainInputs, RequiresReplanning = requiresReplanning, RequiresSourceValidation = true };
     }
     // Provider data must not escape the evaluation root or smuggle metadata into inputs.
     internal static void ValidateSourcePath(string path)
@@ -205,16 +276,16 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
     }
     private static bool IsDocumentation(string path) => path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || path.StartsWith("docs/", StringComparison.Ordinal);
     private static IReadOnlyDictionary<string, IReadOnlyCollection<string>> References(Dictionary<string, Node> graph) => graph.Values.GroupBy(n => n.AbsoluteProject).ToDictionary(g => g.Key, g => (IReadOnlyCollection<string>)g.SelectMany(n => n.AbsoluteReferences).Distinct(StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
-    private static void Validate(ModuleCatalog catalog, Dictionary<string, Node> graph) => BoundaryValidator.Validate(catalog, References(graph));
-    private async Task<Dictionary<string, Node>> EvaluateAsync(string evaluationRoot, ModuleCatalog catalog, PlanningRequest request, CancellationToken token, bool boundariesOnly = false, List<string>? diagnostics = null, bool inspectPreparedOutputs = true)
+    private static void Validate(ModuleCatalog catalog, Dictionary<string, Node> graph) => BoundaryValidator.Validate(catalog, References(graph), requireCompleteGraph: false);
+    private async Task<Dictionary<string, Node>> EvaluateAsync(string evaluationRoot, ModuleCatalog catalog, PlanningRequest request, CancellationToken token, bool boundariesOnly = false, List<string>? diagnostics = null, bool inspectPreparedOutputs = true, EvaluationPurpose purpose = EvaluationPurpose.Current)
     {
         var graph = new Dictionary<string, Node>(StringComparer.Ordinal);
         var pending = new Queue<(string Path, ImmutableDictionary<string, string> Properties)>();
         var evaluated = new HashSet<string>(StringComparer.Ordinal);
-        ImmutableDictionary<string, string> defaults = ImmutableDictionary<string, string>.Empty.WithComparers(StringComparer.OrdinalIgnoreCase).Add("Configuration", request.Configuration);
+        ImmutableDictionary<string, string> defaults = request.Properties.WithComparers(StringComparer.OrdinalIgnoreCase).SetItem("Configuration", request.Configuration);
         if (request.Runtime is not null)
         {
-            defaults = defaults.Add("RuntimeIdentifier", request.Runtime);
+            defaults = defaults.SetItem("RuntimeIdentifier", request.Runtime);
         }
 
         ImmutableDictionary<string, string> IsolateBuildOutputs(string path, ImmutableDictionary<string, string> properties)
@@ -222,7 +293,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
             if (request.IsolateVariantOutputs)
             {
                 // Generated paths must never become part of a child's variant identity.
-                properties = properties.Remove("BaseOutputPath").Remove("BaseIntermediateOutputPath");
+                properties = properties.Remove("BaseOutputPath").Remove("BaseIntermediateOutputPath").Remove("OutputPath").Remove("IntermediateOutputPath");
                 string identity = Relative(path) + "\n" + PropertyKey(properties.Remove("TargetFramework"));
                 string directory = Path.Combine(evaluationRoot, "artifacts", "build", "variants", Fingerprint.Hash(identity));
                 string relative = Path.GetRelativePath(Path.GetDirectoryName(path)!, directory).Replace('\\', '/');
@@ -232,11 +303,19 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
             return catalog.Projects[path].ModuleId == "build"
                 ? properties.SetItem("BaseOutputPath", "bin/planned/").SetItem("BaseIntermediateOutputPath", "obj/planned/") : properties;
         }
-        foreach (ModuleProject? project in catalog.Projects.Values.OrderBy(p => p.Path, StringComparer.Ordinal))
+        foreach (ModuleProject? project in catalog.Projects.Values
+            .Where(project => !request.BuildAll || request.Roots.IsDefaultOrEmpty || request.Roots.Contains(Relative(project.Path), StringComparer.Ordinal))
+            .OrderBy(p => p.Path, StringComparer.Ordinal))
         {
             pending.Enqueue((project.Path, IsolateBuildOutputs(project.Path, defaults)));
         }
 
+        ImmutableDictionary<string, string> ReferenceProperties(ImmutableDictionary<string, string> properties)
+        {
+            properties = properties.Remove("TargetFramework");
+            return request.IsolateVariantOutputs ? properties.Remove("OutputPath").Remove("IntermediateOutputPath")
+                .Remove("AppendTargetFrameworkToOutputPath").Remove("AppendRuntimeIdentifierToOutputPath") : properties;
+        }
         var referenceVariants = new Dictionary<string, List<(string Path, ImmutableDictionary<string, string> Properties)>>();
         while (pending.TryDequeue(out (string Path, ImmutableDictionary<string, string> Properties) work))
         {
@@ -254,6 +333,13 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
 
             try
             {
+                if (request.BuildAll && !request.NoRestore && !boundariesOnly)
+                {
+                    // Resolve package-provided imports before measuring the variant. Each
+                    // queued project gets its own isolated SDK metadata, never compilation.
+                    await RunAsync(dotnetPath, evaluationRoot, token, new[] { "restore", project.Path, "--no-dependencies", "-p:NoBuild=true", "-p:BuildProjectReferences=false", "-p:LumyteNativeSkip=true" }
+                        .Concat(properties.Select(property => "-p:" + property.Key + "=" + EscapeProperty(property.Value))).ToArray());
+                }
                 JsonElement outer = await EvaluateProjectAsync(evaluationRoot, project.Path, properties, token);
                 string frameworks = properties.GetValueOrDefault("TargetFramework") ?? Prop(outer, "TargetFrameworks"); if (frameworks.Length == 0)
                 {
@@ -268,6 +354,15 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                 foreach (string tfm in frameworks.Split(';', StringSplitOptions.RemoveEmptyEntries))
                 {
                     ImmutableDictionary<string, string> effective = properties.SetItem("TargetFramework", tfm);
+                    if (request.IsolateVariantOutputs)
+                    {
+                        string configuration = effective.GetValueOrDefault("Configuration", request.Configuration);
+                        string runtime = effective.GetValueOrDefault("RuntimeIdentifier", Prop(outer, "RuntimeIdentifier"));
+                        string suffix = configuration + "/" + tfm + (runtime.Length == 0 ? "" : "/" + runtime) + "/";
+                        effective = effective.SetItem("OutputPath", effective["BaseOutputPath"] + suffix)
+                            .SetItem("IntermediateOutputPath", effective["BaseIntermediateOutputPath"] + suffix)
+                            .SetItem("AppendTargetFrameworkToOutputPath", "false").SetItem("AppendRuntimeIdentifierToOutputPath", "false");
+                    }
                     JsonElement data;
                     try { data = await EvaluateProjectAsync(evaluationRoot, project.Path, effective, token); }
                     catch (Exception error) when (diagnostics is not null && error is not OperationCanceledException) { diagnostics.Add($"Evaluation failed: {project.Path} [{PropertyKey(effective)}]: {error.Message}"); continue; }
@@ -350,7 +445,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                         }
                     }
 
-                    foreach (string import in Prop(data, "MSBuildAllProjects").Split(';', StringSplitOptions.RemoveEmptyEntries)) { string relative = Relative(Path.GetFullPath(import, Path.GetDirectoryName(project.Path)!)); inputs.Add(relative); explicitInputs.Add(relative); imports.Add(relative); }
+                    foreach (string import in Prop(data, "MSBuildAllProjects").Split(';', StringSplitOptions.RemoveEmptyEntries)) { string relative = Relative(Path.GetFullPath(import, Path.GetDirectoryName(project.Path)!)); if (!IsGeneratedImport(relative)) { inputs.Add(relative); explicitInputs.Add(relative); } imports.Add(relative); }
                     // Preprocessing enumerates all actual imports, including SDK imports absent from MSBuildAllProjects.
                     string pp = Path.GetTempFileName();
                     try
@@ -359,7 +454,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                         {
                             await RunAsync(dotnetPath, evaluationRoot, token, new[] { "msbuild", project.Path, "-nologo", "-preprocess:" + pp }.Concat(effective.Select(p => "-p:" + p.Key + "=" + EscapeProperty(p.Value))).ToArray());
                             string[] lines = File.ReadAllLines(pp);
-                            foreach (string line in lines) { string path = line.Trim(); if (Path.IsPathFullyQualified(path) && File.Exists(path)) { inputs.Add(Relative(path)); explicitInputs.Add(Relative(path)); imports.Add(Relative(path)); } }
+                            foreach (string line in lines) { string path = line.Trim(); if (Path.IsPathFullyQualified(path) && File.Exists(path)) { if (!IsGeneratedImport(Relative(path))) { inputs.Add(Relative(path)); explicitInputs.Add(Relative(path)); } imports.Add(Relative(path)); } }
                         }
                     }
                     finally { File.Delete(pp); }
@@ -377,6 +472,36 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                     }
                     IEnumerable<EvaluatedNativeItem> nativeItems = _nativeItems.SelectMany(kind => Items(data, kind).Select(item => new EvaluatedNativeItem(kind, item.GetProperty("Identity").GetString()!, item.EnumerateObject().Where(p => !_builtinMetadata.Contains(p.Name)).ToDictionary(p => p.Name, p => p.Value.GetString() ?? "", StringComparer.Ordinal))));
                     IReadOnlyList<NativeBuildDefinition> natives = boundariesOnly ? [] : NativeDeclarationReader.Read(evaluationRoot, project.Path, Prop(data, "Configuration"), Prop(data, "RuntimeIdentifier") is { Length: > 0 } nativeRuntime ? nativeRuntime : null, nativeItems, hasLinkConsumer: Prop(data, "PublishAot").Equals("true", StringComparison.OrdinalIgnoreCase));
+                    var coveredImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    if (purpose == EvaluationPurpose.Current && adapter is not null)
+                    {
+                        foreach (string import in adapter.InactiveHostImports)
+                        {
+                            ValidateSourcePath(import);
+                            if (imports.Contains(import)) { coveredImports.Add(import); }
+                        }
+                    }
+                    // Old revisions contribute structural items/imports/reference edges, not
+                    // executable adapter discovery. Calling current adapters on snapshots can
+                    // provision tools or reject a declaration that the current change removes.
+                    // Current native definitions still supply precise content/compilation keys;
+                    // removed adapter-only inputs retain conservative unknown-input handling.
+                    if (!boundariesOnly && purpose == EvaluationPurpose.Current && adapter is not null)
+                    {
+                        System.Text.Json.Nodes.JsonNode enriched = System.Text.Json.Nodes.JsonNode.Parse(data.GetRawText())!;
+                        enriched["Properties"]!["MSBuildAllProjects"] = string.Join(";", imports.Select(import => Path.GetFullPath(import, evaluationRoot)));
+                        JsonElement adapterEvaluation = JsonSerializer.SerializeToElement(enriched);
+                        IReadOnlyList<NativeBuildDefinition> adapted = await adapter.ReadAsync(evaluationRoot, project.Path, effective, adapterEvaluation, token);
+                        foreach (NativeBuildDefinition definition in adapted)
+                        {
+                            if (definition.Options.TryGetValue("CoveredImports", out string? covered))
+                            {
+                                foreach (string import in JsonSerializer.Deserialize<string[]>(covered) ?? [])
+                                { coveredImports.Add(Relative(Path.GetFullPath(import, evaluationRoot))); }
+                            }
+                        }
+                        natives = natives.Concat(adapted).ToArray();
+                    }
                     // SDK None globs describe content ownership, not compilation. Runtime-only
                     // native sources affect deployment and validation, not managed compilation.
                     // Explicit compiler/generator/resource/additional inputs always win.
@@ -385,20 +510,47 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                     inputs.ExceptWith(runtimeOnlyInputs.Where(p => noneInputs.Contains(p) && !explicitInputs.Contains(p) && !compilationNativeInputs.Contains(p)));
                     var outputs = new[] { Prop(data, "TargetDir"), Prop(data, "IntermediateOutputPath") }.Where(p => p.Length > 0).Select(p => Relative(Path.GetFullPath(p, Path.GetDirectoryName(project.Path)!)).TrimEnd('/')).Distinct().ToImmutableArray();
                     var node = new Node(projectPath + "|" + variant, projectPath, project.Path, variant, tfm, inputs, refs, [], outputs, Prop(data, "IsTestProject").Equals("true", StringComparison.OrdinalIgnoreCase), Prop(data, "LumyteTestCategory") is { Length: > 0 } category ? category : "Cpu");
-                    if (natives.Count == 0)
+                    var coveredNativePaths = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (NativeBuildDefinition native in natives)
                     {
-                        node.UnsupportedReasons.AddRange(opaqueNativeInputs.Select(path => "Opaque native asset has no declared producer: " + path));
+                        if (native.Options.TryGetValue("OriginalOutputs", out string? originalOutputs))
+                        {
+                            foreach (string path in JsonSerializer.Deserialize<string[]>(originalOutputs) ?? throw new InvalidDataException("Invalid original native outputs."))
+                            {
+                                ValidateSourcePath(path);
+                                coveredNativePaths.Add(path);
+                            }
+                        }
+                        NativeBuildDefinition prepared = NativeBuildWorker.Rebase(native, _root);
+                        if (File.Exists(Path.Combine(NativeBuildWorker.GetOutputDirectory(prepared), "native-outputs.json")))
+                        {
+                            try
+                            {
+                                NativeBuildResult result = NativeBuildWorker.ReadResult(prepared);
+                                foreach (string path in result.Artifacts.Values.Concat(result.Outputs.Where(output => output.Path is not null).Select(output => output.Path!)))
+                                { coveredNativePaths.Add(Path.GetRelativePath(_root, path).Replace('\\', '/')); }
+                            }
+                            catch (InvalidOperationException error) when (error.Message.StartsWith("Staged native inventory file is missing:", StringComparison.Ordinal))
+                            {
+                                // Readiness below will schedule the missing declared producer.
+                                // An incomplete inventory does not authorize opaque assets.
+                            }
+                        }
                     }
-                    node.UnsupportedReasons.AddRange(imports.Where(path => _legacyNativeTargets.Contains(path, StringComparer.OrdinalIgnoreCase)).Select(path => "Legacy native import requires a declared toolchain adapter: " + path));
-                    if (Items(data, "SlangShader").Any())
+                    node.UnsupportedReasons.AddRange(opaqueNativeInputs.Where(path => !coveredNativePaths.Contains(path))
+                        .Select(path => "Opaque native asset has no declared producer: " + path));
+                    node.UnsupportedReasons.AddRange(imports.Where(path => !coveredImports.Contains(path) && _legacyNativeTargets.Contains(path, StringComparer.OrdinalIgnoreCase)).Select(path => "Legacy native import requires a declared toolchain adapter: " + path));
+                    if (!coveredImports.Contains("tools/shaders/Slang.targets") && Items(data, "SlangShader").Any())
                     {
                         node.UnsupportedReasons.Add("SlangShader requires a declared shader toolchain adapter");
                     }
+                    node.CompilerIdentity = string.Join("\n", _compilerProperties.Select(name => name + "=" + Prop(data, name)));
                     node.EvaluationItems = data.GetProperty("Items").GetRawText(); node.Properties = effective; node.WorkerProperties = effective.SetItem("Configuration", Prop(data, "Configuration")).SetItem("RuntimeIdentifier", Prop(data, "RuntimeIdentifier")); node.Native.AddRange(natives);
-                    foreach (NativeBuildDefinition native in natives.Where(definition => definition.Outputs.Any(output => output.Usage.Contains("Compile") || output.Usage.Contains("Link"))))
+                    foreach (NativeBuildDefinition native in natives.Where(definition => definition.Outputs.Any(output => output.Usage.Any(usage => usage is "Compile" or "Link" or "Resource"))))
                     {
                         string nativeKey = NativeBuildWorker.GetInputKey(native);
                         node.NativeCompilationKeys.Add(nativeKey);
+                        if (!native.Outputs.Any(output => output.Usage.Any(usage => usage is "Compile" or "Link"))) { continue; }
                         if (!inspectPreparedOutputs)
                         {
                             continue;
@@ -431,7 +583,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
         {
             foreach ((string Path, ImmutableDictionary<string, string> Properties) reference in referenceVariants[node.Id])
             {
-                Node[] candidates = graph.Values.Where(n => n.AbsoluteProject == reference.Path && PropertyKey(n.Properties.Remove("TargetFramework")) == PropertyKey(reference.Properties.Remove("TargetFramework")) && (!reference.Properties.TryGetValue("TargetFramework", out string? explicitTfm) || n.Tfm == explicitTfm)).ToArray();
+                Node[] candidates = graph.Values.Where(n => n.AbsoluteProject == reference.Path && PropertyKey(ReferenceProperties(n.Properties)) == PropertyKey(ReferenceProperties(reference.Properties)) && (!reference.Properties.TryGetValue("TargetFramework", out string? explicitTfm) || n.Tfm == explicitTfm)).ToArray();
                 Node? match = candidates.SingleOrDefault(n => n.Tfm == node.Tfm) ?? (candidates.Length == 1 ? candidates[0] : null);
                 if (match is null)
                 {
@@ -478,7 +630,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                     bool equivalent = collisions.Length == 1 && owner.AbsoluteProject == node.AbsoluteProject && owner.Tfm == node.Tfm
                         && owner.Outputs.SequenceEqual(node.Outputs) && owner.Inputs.SetEquals(node.Inputs)
                         && owner.Dependencies.SequenceEqual(node.Dependencies) && owner.IsTest == node.IsTest && owner.Category == node.Category
-                        && owner.EvaluationItems == node.EvaluationItems && JsonSerializer.Serialize(owner.Native) == JsonSerializer.Serialize(node.Native);
+                        && owner.CompilerIdentity == node.CompilerIdentity && owner.EvaluationItems == node.EvaluationItems && JsonSerializer.Serialize(owner.Native) == JsonSerializer.Serialize(node.Native);
                     string[] differing = node.Properties.Keys.Union(owner.Properties.Keys, StringComparer.OrdinalIgnoreCase)
                         .Where(p => node.Properties.GetValueOrDefault(p) != owner.Properties.GetValueOrDefault(p)).Order(StringComparer.OrdinalIgnoreCase).ToArray();
                     if (equivalent && differing.Length > 0)
@@ -537,17 +689,29 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
     /// <param name="token">The cancellation request for this operation.</param>
     public async Task<JsonElement> EvaluateProjectAsync(string evaluationRoot, string project, IReadOnlyDictionary<string, string> properties, CancellationToken token = default)
     {
-        var args = new List<string> { "msbuild", project, "-nologo", "-getProperty:Configuration,RuntimeIdentifier,PublishAot,TargetFramework,TargetFrameworks,MSBuildAllProjects,TargetDir,TargetFileName,IntermediateOutputPath,IsTestProject,LumyteTestCategory", "-getItem:" + string.Join(',', _inputItems.Concat(new[] { "LumyteCargoBuild", "LumyteCMakeBuild", "LumyteNativeInput", "LumyteNativeOutput", "LumyteNativeEnvironment" })) };
+        string[] baseProperties = ["Configuration", "RuntimeIdentifier", "PublishAot", "TargetFramework", "TargetFrameworks", "MSBuildAllProjects", "TargetDir", "TargetFileName", "IntermediateOutputPath", "IsTestProject", "LumyteTestCategory"];
+        string[] queryProperties = baseProperties.Concat(_compilerProperties).Concat(adapter?.EvaluationPropertyNames ?? [])
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        foreach (string name in queryProperties)
+        {
+            if (string.IsNullOrEmpty(name) || name.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not '_' and not '.'))
+            { throw new ArgumentException("Invalid adapter evaluation property name."); }
+        }
+        var args = new List<string> { "msbuild", project, "-nologo", "-getProperty:" + string.Join(',', queryProperties), "-getItem:" + string.Join(',', _inputItems.Concat(_nativeItems)) };
         args.AddRange(properties.Select(p => "-p:" + p.Key + "=" + EscapeProperty(p.Value)));
         string result = await RunAsync(dotnetPath, evaluationRoot, token, args.ToArray());
         using var document = JsonDocument.Parse(result); return document.RootElement.Clone();
     }
+    private static bool IsGeneratedImport(string path) => !Path.IsPathRooted(path) && !path.StartsWith("../", StringComparison.Ordinal)
+        && path.Split('/').Any(segment => segment is "bin" or "obj" or "artifacts");
+    private static readonly string[] _compilerProperties = ["DefineConstants", "LangVersion", "Nullable", "Optimize", "AllowUnsafeBlocks", "CheckForOverflowUnderflow", "WarningLevel", "TreatWarningsAsErrors", "WarningsAsErrors", "WarningsNotAsErrors", "NoWarn", "DebugType", "DebugSymbols", "Deterministic", "PlatformTarget", "Prefer32Bit", "Features", "AnalysisLevel", "AnalysisMode", "EnableNETAnalyzers", "EnforceCodeStyleInBuild", "GenerateDocumentationFile"];
     private static readonly string[] _legacyNativeTargets = ["build/Targets/ParleyNative.targets", "build/Targets/ParleyBrowser.targets", "build/Targets/Direct3D12Native.targets", "build/Targets/WgpuNative.targets", "build/Targets/UsvgNative.targets", "build/Targets/CefSupervisor.targets"];
     private static readonly string[] _nativeItems = ["LumyteCargoBuild", "LumyteCMakeBuild", "LumyteNativeInput", "LumyteNativeOutput", "LumyteNativeEnvironment"];
     private static readonly HashSet<string> _builtinMetadata = new(["Identity", "FullPath", "RootDir", "Filename", "Extension", "RelativeDir", "Directory", "RecursiveDir", "ModifiedTime", "CreatedTime", "AccessedTime", "DefiningProjectFullPath", "DefiningProjectDirectory", "DefiningProjectName", "DefiningProjectExtension"], StringComparer.Ordinal);
     private static readonly string[] _inputItems = ["ProjectReference", "Compile", "AdditionalFiles", "Analyzer", "EmbeddedResource", "Content", "None", "Reference", "LumyteBuildInput", "SlangShader"];
     private static string Prop(JsonElement data, string name) => data.GetProperty("Properties").TryGetProperty(name, out JsonElement value) ? value.GetString() ?? "" : "";
     private static IEnumerable<JsonElement> Items(JsonElement data, string name) => data.GetProperty("Items").TryGetProperty(name, out JsonElement items) ? items.EnumerateArray() : [];
+    private enum EvaluationPurpose { Current, Historical }
     private sealed record Node(string Id, string Project, string AbsoluteProject, string Variant, string Tfm, HashSet<string> Inputs, List<string> AbsoluteReferences, List<string> Dependencies, ImmutableArray<string> Outputs, bool IsTest, string Category)
     {
         public List<string> UnsupportedReasons { get; } = [];
@@ -555,6 +719,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
         public HashSet<string> PreparationKeys { get; } = new(StringComparer.Ordinal);
         public HashSet<string> NativeCompilationKeys { get; } = new(StringComparer.Ordinal);
         public string EvaluationItems { get; set; } = "";
+        public string CompilerIdentity { get; set; } = "";
         public ImmutableDictionary<string, string> WorkerProperties { get; set; } = ImmutableDictionary<string, string>.Empty;
         public ImmutableDictionary<string, string> Properties { get; set; } = ImmutableDictionary<string, string>.Empty;
         public List<NativeBuildDefinition> Native { get; } = [];

@@ -1,30 +1,73 @@
 <Project>
+  <Import Project="$(MSBuildThisFileDirectory)../../build/Targets/BuildCache.targets" Condition="'$(_LumyteBuildCacheImported)' != 'true'" />
   <PropertyGroup>
+    <_LumyteDocumentationDotnet Condition="'$(DotNetHostPath)' != ''">$(DotNetHostPath)</_LumyteDocumentationDotnet>
+    <_LumyteDocumentationDotnet Condition="'$(_LumyteDocumentationDotnet)' == ''">dotnet</_LumyteDocumentationDotnet>
     <LumyteDocumentationDeclarationsPrecompiled>true</LumyteDocumentationDeclarationsPrecompiled>
     <LumyteDocumentationCompilerProject>$(MSBuildThisFileDirectory)Lumyte.Documentation.Compiler/Lumyte.Documentation.Compiler.csproj</LumyteDocumentationCompilerProject>
-    <LumyteDocumentationCompilerAssembly>$(MSBuildThisFileDirectory)Lumyte.Documentation.Compiler/bin/$(Configuration)/net10.0/Lumyte.Documentation.Compiler.dll</LumyteDocumentationCompilerAssembly>
   </PropertyGroup>
   <ItemGroup>
     <CompilerVisibleProperty Include="LumyteDocumentationDeclarationsPrecompiled" />
     <ProjectReference Include="$(LumyteDocumentationCompilerProject)" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot;PublishTrimmed" />
   </ItemGroup>
+  <UsingTask TaskName="CacheLumyteDocumentation" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <CacheAssembly ParameterType="System.String" Required="true" />
+      <Root ParameterType="System.String" Required="true" />
+      <Dotnet ParameterType="System.String" Required="true" />
+      <Compiler ParameterType="System.String" Required="true" />
+      <OutputDirectory ParameterType="System.String" Required="true" />
+      <Items ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var assembly = System.Reflection.Assembly.LoadFrom(CacheAssembly);
+        var type = assembly.GetType("Lumyte.Build.Shaders.GenerationCacheBridge", true);
+        var records = new System.Collections.Generic.List<string>();
+        foreach (var item in Items ?? new Microsoft.Build.Framework.ITaskItem[0]) {
+          records.Add(item.GetMetadata("FullPath") + "|" + item.GetMetadata("LumyteDocumentationCatalogOnly"));
+        }
+        try {
+          type.GetMethod("Documentation").Invoke(null, new object[] { Root, Dotnet, Compiler, OutputDirectory, records.ToArray() });
+        } catch (System.Reflection.TargetInvocationException e) {
+          Log.LogErrorFromException(e.InnerException ?? e, true);
+          return false;
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="ResolveDocumentationCompilerPath" Condition="'$(LumyteDocumentationCompilerAssembly)' == '' and '$(LumyteDocumentationPrepared)' != 'true' and '$(NoBuild)' != 'true' and '$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="$(LumyteDocumentationCompilerProject)" Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration)"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained;PublishAot;PublishTrimmed">
+      <Output TaskParameter="TargetOutputs" ItemName="_DocumentationCompilerTarget" />
+    </MSBuild>
+    <PropertyGroup>
+      <LumyteDocumentationCompilerAssembly>@(_DocumentationCompilerTarget->'%(FullPath)')</LumyteDocumentationCompilerAssembly>
+    </PropertyGroup>
+    <Error Condition="'$(LumyteDocumentationCompilerAssembly)' == '' or !Exists('$(LumyteDocumentationCompilerAssembly)')" Text="Documentation compiler prerequisite output is missing." />
+  </Target>
   <!-- Source Generator declaration output must be an ordinary compiler input
        before Composition/Execution/Diagnostics and SDK interop generators run.
        Design-time consumers include producer outputs but never regenerate them. -->
   <Target Name="GenerateDocumentationDeclarations" BeforeTargets="CoreCompile"
-          DependsOnTargets="ResolveProjectReferences">
+          DependsOnTargets="ResolveProjectReferences;ResolveDocumentationCompilerPath">
     <PropertyGroup>
-      <_DocumentationDeclarationsDirectory>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)DocumentationDeclarations</_DocumentationDeclarationsDirectory>
+      <_DocumentationDeclarationsDirectory Condition="'$(LumyteDocumentationDeclarationsDirectory)' == ''">$(MSBuildProjectDirectory)/$(IntermediateOutputPath)DocumentationDeclarations</_DocumentationDeclarationsDirectory>
+      <_DocumentationDeclarationsDirectory Condition="'$(LumyteDocumentationDeclarationsDirectory)' != ''">$(LumyteDocumentationDeclarationsDirectory)</_DocumentationDeclarationsDirectory>
       <_DocumentationDeclarationsList>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)DocumentationDeclarations.inputs</_DocumentationDeclarationsList>
     </PropertyGroup>
     <ItemGroup>
       <_DocumentationDeclarationInput Include="@(AdditionalFiles)" Condition="'%(Extension)' == '.md' and '%(AdditionalFiles.LumyteDocumentationPreviewsOnly)' != 'true'" />
     </ItemGroup>
-    <WriteLinesToFile Condition="'$(DesignTimeBuild)' != 'true'" File="$(_DocumentationDeclarationsList)" Lines="@(_DocumentationDeclarationInput->'%(FullPath)|%(LumyteDocumentationCatalogOnly)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
-    <Exec Condition="'$(DesignTimeBuild)' != 'true'" Command="dotnet &quot;$(LumyteDocumentationCompilerAssembly)&quot; &quot;$(_DocumentationDeclarationsList)&quot; &quot;$(_DocumentationDeclarationsDirectory)&quot;" />
+    <WriteLinesToFile Condition="'$(DesignTimeBuild)' != 'true' and '$(NoBuild)' != 'true' and '$(LumyteDocumentationPrepared)' != 'true'" File="$(_DocumentationDeclarationsList)" Lines="@(_DocumentationDeclarationInput->'%(FullPath)|%(LumyteDocumentationCatalogOnly)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <CacheLumyteDocumentation Condition="'$(LumyteBuildCacheAssembly)' != '' and '$(DesignTimeBuild)' != 'true' and '$(NoBuild)' != 'true' and '$(LumyteDocumentationPrepared)' != 'true'"
+      CacheAssembly="$(LumyteBuildCacheAssembly)" Root="$(LumyteBuildRepositoryRoot)" Dotnet="$(_LumyteDocumentationDotnet)"
+      Compiler="$(LumyteDocumentationCompilerAssembly)" OutputDirectory="$(_DocumentationDeclarationsDirectory)" Items="@(_DocumentationDeclarationInput)" />
+    <Exec Condition="'$(LumyteBuildCacheAssembly)' == '' and '$(DesignTimeBuild)' != 'true' and '$(NoBuild)' != 'true' and '$(LumyteDocumentationPrepared)' != 'true'" Command="dotnet &quot;$(LumyteDocumentationCompilerAssembly)&quot; &quot;$(_DocumentationDeclarationsList)&quot; &quot;$(_DocumentationDeclarationsDirectory)&quot;" />
     <ItemGroup>
       <Compile Include="$(_DocumentationDeclarationsDirectory)/*.Declarations.g.cs" />
-      <FileWrites Condition="'$(DesignTimeBuild)' != 'true'" Include="$(_DocumentationDeclarationsDirectory)/*.Declarations.g.cs;$(_DocumentationDeclarationsList)" />
+      <FileWrites Condition="'$(DesignTimeBuild)' != 'true' and '$(NoBuild)' != 'true' and '$(LumyteDocumentationPrepared)' != 'true'" Include="$(_DocumentationDeclarationsDirectory)/*.Declarations.g.cs;$(_DocumentationDeclarationsList)" />
     </ItemGroup>
   </Target>
 </Project>
