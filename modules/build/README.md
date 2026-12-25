@@ -55,3 +55,11 @@ Rustは利用側csprojの`LumyteCargoBuild`、C++は`LumyteCMakeBuild`で宣言�
 保存済み計画を旧来のCompileや未対応targetへ渡すことは拒否する。生成bindingなどnative成果物をC#へ取り込む場合は、最初の計画でnativeを準備し、再計画してから管理対象のビルド・検証へ進む。
 
 検証済みの専用テストとは別に、製品全体のnative・GPU・Browser・AOT実行と既存CIへの全面切替は各モジュールの移行時に確認する。
+
+## Git処理の境界
+
+Gitコマンド、refの解決、merge-base、差分・入力一覧の取得、評価用スナップショットの作成と解放は、Fallout側の`build/GitBuildSource.cs`へ置く。PlanAffected・CiCpu・native単独工程の入口がこのアダプターを構成する。
+
+エンジンは`IRepositorySource`から基準・対象の評価ディレクトリ、解決済みコミット、変更パス、入力一覧を受け取る。Gitを直接起動しない。実行時のHEADと新規入力の検査も同じ入口から渡したsourceで行い、検証元のないGit由来計画は実行しない。
+
+テストではFallout側のアダプターを共有してGit連携を検証し、固定したsourceデータだけでも計画器を検証する。

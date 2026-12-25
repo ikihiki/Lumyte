@@ -24,7 +24,7 @@ internal sealed partial class Build
         BuildPlan plan;
         try
         {
-            plan = await new BuildPlanner(RepositoryDirectory, DotNetExecutable).CreateAsync(
+            plan = await new BuildPlanner(RepositoryDirectory, DotNetExecutable, new Hosting.GitBuildSource(RepositoryDirectory)).CreateAsync(
                 new PlanningRequest(Base, Head, false, MissingArtifactPolicy.BuildMissing) { Configuration = "Release", IsolateVariantOutputs = true }, token).ConfigureAwait(false);
         }
         catch (Exception error) when (CpuCiPlan.TryLegacyReason(error, out _))

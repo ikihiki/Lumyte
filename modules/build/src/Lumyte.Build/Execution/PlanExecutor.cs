@@ -27,16 +27,18 @@ public sealed class PlanExecutor : IPlanExecutor
     readonly IBuildActionWorker _worker;
     readonly IBuildActionWorker? _nativeWorker;
     readonly string _dotnet;
+    readonly IRepositorySource? _source;
     /// <summary>Performs plan executor for the build operation.</summary>
     /// <param name="root">The repository root used to resolve and validate paths.</param>
     /// <param name="cacheRoot">The cache root used by this operation.</param>
     /// <param name="dotnetPath">The selected dotnet executable for the pinned SDK.</param>
     /// <param name="worker">The worker used by this operation.</param>
     /// <param name="nativeWorker">The native worker used by this operation.</param>
-    public PlanExecutor(string root, string? cacheRoot = null, string dotnetPath = "dotnet", IBuildActionWorker? worker = null, IBuildActionWorker? nativeWorker = null)
+    /// <param name="source">The repository source used for pre-execution validation.</param>
+    public PlanExecutor(string root, string? cacheRoot = null, string dotnetPath = "dotnet", IBuildActionWorker? worker = null, IBuildActionWorker? nativeWorker = null, IRepositorySource? source = null)
     {
         _root = Path.GetFullPath(root); _store = new(_root, cacheRoot); _dotnet = dotnetPath;
-        _worker = worker ?? new MSBuildWorker(_root, dotnetPath); _nativeWorker = nativeWorker;
+        _worker = worker ?? new MSBuildWorker(_root, dotnetPath); _nativeWorker = nativeWorker; _source = source;
     }
     /// <summary>Performs execute asynchronously, observing cancellation.</summary>
     /// <param name="plan">The validated immutable build plan.</param>
@@ -44,6 +46,13 @@ public sealed class PlanExecutor : IPlanExecutor
     /// <param name="cancellationToken">The cancellation request for this operation.</param>
     public async Task ExecuteAsync(BuildPlan plan, ImmutableArray<string> requestedActionIds, CancellationToken cancellationToken)
     {
+        // Legacy serialized plans with real commit identities also require source validation.
+        bool commitIdentity = plan.HeadCommit.Length is 40 or 64 && plan.HeadCommit.All(Uri.IsHexDigit);
+        if (_source is null && (plan.RequiresSourceValidation || commitIdentity))
+        {
+            throw new InvalidOperationException("A repository source is required to validate this plan");
+        }
+
         if (Fingerprint.Compute(plan.Inputs) != plan.InputFingerprint)
         {
             throw new InvalidDataException("Plan fingerprint mismatch");
@@ -159,18 +168,22 @@ public sealed class PlanExecutor : IPlanExecutor
                 throw new InvalidDataException("Toolchain changed; replan required");
             }
         }
-        if (Directory.Exists(Path.Combine(_root, ".git")) || File.Exists(Path.Combine(_root, ".git")))
+        if (_source is not null)
         {
-            string head = (await ProcessRunner.RunAsync("git", ["rev-parse", "HEAD"], _root, cancellationToken)).Trim();
-            if (head != plan.HeadCommit)
+            RepositoryState state = await _source.ReadStateAsync(cancellationToken);
+            // Manual native plans may have no commit identity, but source-backed plans must have one.
+            if (state.HeadCommit != plan.HeadCommit || (plan.RequiresSourceValidation && string.IsNullOrWhiteSpace(state.HeadCommit)))
             {
                 throw new InvalidDataException("Repository HEAD changed; replan required");
             }
-
-            string inventory = await ProcessRunner.RunAsync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], _root, cancellationToken);
-            var known = plan.Inputs.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
-            foreach (string path in inventory.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+            if (state.Inventory.IsDefault)
             {
+                throw new InvalidDataException("Invalid repository source inventory");
+            }
+            var known = plan.Inputs.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
+            foreach (string path in state.Inventory)
+            {
+                BuildPlanner.ValidateSourcePath(path);
                 if (!Lumyte.Build.Modules.ModuleCatalog.Excluded(path) && !known.Contains(path) && !plan.Actions.Any(a => a.OutputDirectories.Any(d => path.StartsWith(d + "/", StringComparison.Ordinal))))
                 {
                     throw new InvalidDataException("New or undeclared repository input; replan required: " + path);

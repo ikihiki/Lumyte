@@ -9,7 +9,8 @@ namespace Lumyte.Build.Planning;
 /// <summary>Evaluates modules and project variants to select affected work and required dependencies.</summary>
 /// <param name="root">The repository root used to resolve and validate paths.</param>
 /// <param name="dotnetPath">The selected dotnet executable for the pinned SDK.</param>
-public sealed class BuildPlanner(string root, string dotnetPath) : IBuildPlanner
+/// <param name="source">The repository source required when creating a plan.</param>
+public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySource? source = null) : IBuildPlanner
 {
     private readonly string _root = Path.GetFullPath(root);
     /// <summary>Performs check boundaries asynchronously, observing cancellation.</summary>
@@ -35,166 +36,165 @@ public sealed class BuildPlanner(string root, string dotnetPath) : IBuildPlanner
             throw new ArgumentException("Base and configuration are required");
         }
 
-        string head = (await Git(_root, cancellationToken, "rev-parse", "--verify", request.HeadRef + "^{commit}")).Trim();
-        string current = (await Git(_root, cancellationToken, "rev-parse", "HEAD")).Trim();
-        if (request.IncludeWorkingTree && head != current)
+        // Require a source before invoking tools or creating evaluation outputs.
+        if (source is null)
         {
-            throw new InvalidOperationException("Working tree can only be included for current HEAD");
+            throw new InvalidOperationException("A repository source is required to create a plan");
         }
-
-        string @base = (await Git(_root, cancellationToken, "merge-base", request.BaseRef, head)).Trim();
+        await using RepositorySnapshot snapshot = await source.PrepareAsync(request, cancellationToken);
+        if (string.IsNullOrWhiteSpace(snapshot.BaseCommit) || string.IsNullOrWhiteSpace(snapshot.HeadCommit)
+            || !Path.IsPathFullyQualified(snapshot.BaseDirectory) || !Directory.Exists(snapshot.BaseDirectory)
+            || !Path.IsPathFullyQualified(snapshot.HeadDirectory) || !Directory.Exists(snapshot.HeadDirectory)
+            || snapshot.ChangedPaths.IsDefault || snapshot.Inventory.IsDefault)
+        {
+            throw new InvalidDataException("Invalid repository source snapshot");
+        }
+        foreach (string path in snapshot.ChangedPaths.Concat(snapshot.Inventory))
+        {
+            ValidateSourcePath(path);
+        }
+        string head = snapshot.HeadCommit, @base = snapshot.BaseCommit;
         string toolchain = (await RunAsync(dotnetPath, _root, cancellationToken, "--version")).Trim();
-        string? baseSnapshot = null, headSnapshot = null;
-        try
+        string evaluationRoot = snapshot.HeadDirectory;
+        string baseSnapshot = snapshot.BaseDirectory;
+        var catalog = ModuleCatalog.Load(evaluationRoot);
+        Dictionary<string, Node> graph = await EvaluateAsync(evaluationRoot, catalog, request, cancellationToken); Validate(catalog, graph);
+        Dictionary<string, Node> oldGraph;
+        // Initial adoption may introduce module definitions. In that case all head nodes are affected.
+        bool oldDefinitions = ModuleCatalog.Files(baseSnapshot, "*.slnx").Any(p => File.ReadAllText(p).Contains("Lumyte.Module", StringComparison.Ordinal));
+        if (oldDefinitions) { var oldCatalog = ModuleCatalog.Load(baseSnapshot); oldGraph = await EvaluateAsync(baseSnapshot, oldCatalog, request, cancellationToken, inspectPreparedOutputs: false); Validate(oldCatalog, oldGraph); }
+        else
         {
-            string evaluationRoot = _root;
-            if (!request.IncludeWorkingTree) { headSnapshot = await SnapshotAsync(head, cancellationToken); evaluationRoot = headSnapshot; }
-            var catalog = ModuleCatalog.Load(evaluationRoot);
-            Dictionary<string, Node> graph = await EvaluateAsync(evaluationRoot, catalog, request, cancellationToken); Validate(catalog, graph);
-            baseSnapshot = await SnapshotAsync(@base, cancellationToken);
-            Dictionary<string, Node> oldGraph;
-            // Initial adoption may introduce module definitions. In that case all head nodes are affected.
-            bool oldDefinitions = ModuleCatalog.Files(baseSnapshot, "*.slnx").Any(p => File.ReadAllText(p).Contains("Lumyte.Module", StringComparison.Ordinal));
-            if (oldDefinitions) { var oldCatalog = ModuleCatalog.Load(baseSnapshot); oldGraph = await EvaluateAsync(baseSnapshot, oldCatalog, request, cancellationToken, inspectPreparedOutputs: false); Validate(oldCatalog, oldGraph); }
-            else
-            {
-                oldGraph = [];
-            }
-
-            HashSet<string> changed = (await Git(_root, cancellationToken, "diff", "--name-only", "--no-renames", "-z", @base, head)).Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
-            if (request.IncludeWorkingTree)
-            {
-                changed.UnionWith((await Git(_root, cancellationToken, "diff", "--name-only", "--no-renames", "-z", head)).Split('\0', StringSplitOptions.RemoveEmptyEntries));
-                changed.UnionWith((await Git(_root, cancellationToken, "ls-files", "--others", "--exclude-standard", "-z")).Split('\0', StringSplitOptions.RemoveEmptyEntries));
-            }
-            var affected = new HashSet<string>(StringComparer.Ordinal); var recognized = new HashSet<string>(StringComparer.Ordinal);
-            foreach (Node? node in graph.Values.Concat(oldGraph.Values))
-            {
-                foreach (string path in node.Inputs)
-                {
-                    if (changed.Contains(path)) { affected.Add(node.Id); recognized.Add(path); }
-                }
-            }
-
-            var nativeAffected = new HashSet<string>(StringComparer.Ordinal);
-            foreach (Node? node in graph.Values.Concat(oldGraph.Values))
-            {
-                foreach (NativeBuildDefinition native in node.Native)
-                {
-                    foreach (string file in NativeBuildWorker.CollectInputFiles(native))
-                    { string relative = Path.GetRelativePath(native.RepositoryRoot, file).Replace('\\', '/'); if (changed.Contains(relative)) { nativeAffected.Add(node.Id); recognized.Add(relative); } }
-                }
-            }
-
-            string[] unknownPaths = changed.Except(recognized).Where(path => !ModuleCatalog.Excluded(path) && !IsDocumentation(path)).Order(StringComparer.Ordinal).ToArray();
-            bool unknown = unknownPaths.Length > 0;
-            string unknownFingerprint = unknown ? Fingerprint.Compute(Fingerprint.Capture(evaluationRoot, unknownPaths)) : "";
-            if (unknown || !oldDefinitions)
-            {
-                affected.UnionWith(graph.Keys);
-            }
-
-            bool added;
-            do { added = false; foreach (Node? node in graph.Values.Concat(oldGraph.Values)) { if (node.Dependencies.Any(affected.Contains)) { added |= affected.Add(node.Id); } } } while (added);
-            var compileAffected = affected.ToHashSet(StringComparer.Ordinal);
-            compileAffected.UnionWith(nativeAffected.Where(id => (graph.TryGetValue(id, out Node? currentNode) && currentNode.NativeCompilationKeys.Count > 0)
-                || (oldGraph.TryGetValue(id, out Node? previousNode) && previousNode.NativeCompilationKeys.Count > 0)));
-            do { added = false; foreach (Node node in graph.Values.Concat(oldGraph.Values)) { if (node.Dependencies.Any(compileAffected.Contains)) { added |= compileAffected.Add(node.Id); } } } while (added);
-            affected.UnionWith(nativeAffected);
-            do { added = false; foreach (Node? node in graph.Values.Concat(oldGraph.Values)) { if (node.Dependencies.Any(affected.Contains)) { added |= affected.Add(node.Id); } } } while (added);
-            var selected = affected.Where(graph.ContainsKey).ToHashSet(StringComparer.Ordinal);
-            void Select(string id) { foreach (string dep in graph[id].Dependencies) { if (selected.Add(dep)) { Select(dep); } } }
-            foreach (string? id in selected.ToArray())
-            {
-                Select(id);
-            }
-
-            string[] unsupported = selected.SelectMany(id => graph[id].UnsupportedReasons.Select(reason => graph[id].Project + ": " + reason)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-            if (unsupported.Length > 0)
-            {
-                throw new NotSupportedException("Selected projects require unsupported legacy toolchain adapters:\n" + string.Join("\n", unsupported));
-            }
-            bool requiresReplanning = selected.Any(id => graph[id].NeedsPreparation);
-            var preparationKeys = selected.SelectMany(id => graph[id].PreparationKeys).ToHashSet(StringComparer.Ordinal);
-            ImmutableArray<PlannedAction>.Builder actions = ImmutableArray.CreateBuilder<PlannedAction>(); var keys = new Dictionary<string, string>(StringComparer.Ordinal); var visiting = new HashSet<string>();
-            string Key(string id)
-            {
-                if (keys.TryGetValue(id, out string? key))
-                {
-                    return key;
-                }
-
-                if (!visiting.Add(id))
-                {
-                    throw new InvalidDataException($"Dependency cycle: {id}");
-                }
-
-                Node node = graph[id]; ImmutableArray<InputFile> inputs = Fingerprint.Capture(evaluationRoot, node.Inputs);
-                key = Fingerprint.Hash("planner-v1\n" + Fingerprint.Capture(_root, [typeof(BuildPlanner).Assembly.Location])[0].ContentHash + "\n" + toolchain + "\n" + node.Id + "\n" + Fingerprint.Compute(inputs) + "\n" + string.Join("\n", node.Dependencies.Order(StringComparer.Ordinal).Select(Key)) + "\n" + string.Join("\n", node.NativeCompilationKeys.Order(StringComparer.Ordinal)) + "\n" + unknownFingerprint);
-                visiting.Remove(id); return keys[id] = key;
-            }
-            foreach (string nodeId in graph.Keys)
-            {
-                Key(nodeId); // Validate every cycle, including currently unaffected components.
-            }
-
-            var nativeIds = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (NativeBuildDefinition? native in selected.SelectMany(id => graph[id].Native))
-            {
-                string key = NativeBuildWorker.GetInputKey(native); if (nativeIds.ContainsKey(key))
-                {
-                    continue;
-                }
-
-                string actionId = "native:" + key; nativeIds.Add(key, actionId);
-                string payload = JsonSerializer.Serialize(NativeBuildWorker.Rebase(native, _root));
-                actions.Add(new(actionId, ActionKind.Build, Path.GetRelativePath(evaluationRoot, native.ProjectPath).Replace('\\', '/'), native.Configuration + "|" + native.RuntimeIdentifier, key, [], ["Required native producer"]) { Worker = native.Kind, Payload = payload, Affected = preparationKeys.Contains(key) || unknown || !oldDefinitions || NativeBuildWorker.CollectInputFiles(native).Any(f => changed.Contains(Path.GetRelativePath(evaluationRoot, f).Replace('\\', '/'))), OutputDirectories = [Path.GetRelativePath(evaluationRoot, NativeBuildWorker.GetOutputDirectory(native)).Replace('\\', '/').TrimEnd('/')] });
-            }
-            IEnumerable<string> managedSelection = requiresReplanning ? [] : selected;
-            foreach (string id in managedSelection.Order(StringComparer.Ordinal))
-            {
-                Node node = graph[id]; string buildId = "build:" + id;
-                ImmutableDictionary<string, string> props = node.WorkerProperties.SetItem("TargetFramework", node.Tfm);
-                if (props.GetValueOrDefault("Configuration") == request.Configuration)
-                {
-                    props = props.Remove("Configuration");
-                }
-
-                if (props.GetValueOrDefault("RuntimeIdentifier") == request.Runtime || (request.Runtime is null && props.GetValueOrDefault("RuntimeIdentifier") == ""))
-                {
-                    props = props.Remove("RuntimeIdentifier");
-                }
-
-                string? consumerPayload = node.Native.Count == 0 ? null : JsonSerializer.Serialize(node.Native.Select(n => NativeBuildWorker.Rebase(n, _root)).ToArray());
-                actions.Add(new(buildId, ActionKind.Build, node.Project, node.Variant, Key(id), node.Dependencies.Order(StringComparer.Ordinal).Select(d => "build:" + d).Concat(node.Native.Select(n => nativeIds[NativeBuildWorker.GetInputKey(n)])).Distinct().ToImmutableArray(), [affected.Contains(id) ? "Changed input or downstream consumer" : "Required upstream dependency"])
-                { Affected = compileAffected.Contains(id), Properties = props, OutputDirectories = node.Outputs, Payload = consumerPayload });
-                if (node.IsTest && affected.Contains(id))
-                {
-                    string publishId = "publish:" + id;
-                    actions.Add(new(publishId, ActionKind.Publish, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\npublish"), [buildId], ["Prepare selected test deployment without compilation"]) { Payload = consumerPayload, Category = node.Category, Properties = props.SetItem("NoBuild", "true").SetItem("NoRestore", "true"), OutputDirectories = node.Outputs.Select(p => p + "/publish").Take(1).ToImmutableArray() });
-                    actions.Add(new("verify:" + id, ActionKind.Verify, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\nverify"), [publishId], ["Affected test must execute"]) { Payload = consumerPayload, Category = node.Category, Properties = props });
-                }
-            }
-            // Capture every tracked and untracked non-generated file, not only known graph inputs:
-            // unknown/new inputs must invalidate execution as well as evaluated project inputs.
-            string inventory = request.IncludeWorkingTree
-                ? await Git(_root, cancellationToken, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
-                : await Git(_root, cancellationToken, "ls-tree", "-r", "--name-only", "-z", head);
-            IEnumerable<string> paths = inventory.Split('\0', StringSplitOptions.RemoveEmptyEntries).Where(p => !ModuleCatalog.Excluded(p)).Concat(graph.Values.SelectMany(n => n.Inputs));
-            ImmutableArray<InputFile> captured = Fingerprint.Capture(evaluationRoot, paths.Where(p => !p.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(p)));
-            return new(1, @base, head, Fingerprint.Compute(captured), actions.ToImmutable()) { RepositoryRoot = _root, Configuration = request.Configuration, Runtime = request.Runtime, MissingArtifacts = request.MissingArtifacts, Inputs = captured, ToolchainFingerprint = toolchain, RequiresReplanning = requiresReplanning };
+            oldGraph = [];
         }
-        finally
+
+        var changed = snapshot.ChangedPaths.ToHashSet(StringComparer.Ordinal);
+        var affected = new HashSet<string>(StringComparer.Ordinal); var recognized = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Node? node in graph.Values.Concat(oldGraph.Values))
         {
-            if (baseSnapshot is not null)
+            foreach (string path in node.Inputs)
             {
-                Directory.Delete(baseSnapshot, true);
+                if (changed.Contains(path)) { affected.Add(node.Id); recognized.Add(path); }
+            }
+        }
+
+        var nativeAffected = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Node? node in graph.Values.Concat(oldGraph.Values))
+        {
+            foreach (NativeBuildDefinition native in node.Native)
+            {
+                foreach (string file in NativeBuildWorker.CollectInputFiles(native))
+                { string relative = Path.GetRelativePath(native.RepositoryRoot, file).Replace('\\', '/'); if (changed.Contains(relative)) { nativeAffected.Add(node.Id); recognized.Add(relative); } }
+            }
+        }
+
+        string[] unknownPaths = changed.Except(recognized).Where(path => !ModuleCatalog.Excluded(path) && !IsDocumentation(path)).Order(StringComparer.Ordinal).ToArray();
+        bool unknown = unknownPaths.Length > 0;
+        string unknownFingerprint = unknown ? Fingerprint.Compute(Fingerprint.Capture(evaluationRoot, unknownPaths)) : "";
+        if (unknown || !oldDefinitions)
+        {
+            affected.UnionWith(graph.Keys);
+        }
+
+        bool added;
+        do { added = false; foreach (Node? node in graph.Values.Concat(oldGraph.Values)) { if (node.Dependencies.Any(affected.Contains)) { added |= affected.Add(node.Id); } } } while (added);
+        var compileAffected = affected.ToHashSet(StringComparer.Ordinal);
+        compileAffected.UnionWith(nativeAffected.Where(id => (graph.TryGetValue(id, out Node? currentNode) && currentNode.NativeCompilationKeys.Count > 0)
+            || (oldGraph.TryGetValue(id, out Node? previousNode) && previousNode.NativeCompilationKeys.Count > 0)));
+        do { added = false; foreach (Node node in graph.Values.Concat(oldGraph.Values)) { if (node.Dependencies.Any(compileAffected.Contains)) { added |= compileAffected.Add(node.Id); } } } while (added);
+        affected.UnionWith(nativeAffected);
+        do { added = false; foreach (Node? node in graph.Values.Concat(oldGraph.Values)) { if (node.Dependencies.Any(affected.Contains)) { added |= affected.Add(node.Id); } } } while (added);
+        var selected = affected.Where(graph.ContainsKey).ToHashSet(StringComparer.Ordinal);
+        void Select(string id) { foreach (string dep in graph[id].Dependencies) { if (selected.Add(dep)) { Select(dep); } } }
+        foreach (string? id in selected.ToArray())
+        {
+            Select(id);
+        }
+
+        string[] unsupported = selected.SelectMany(id => graph[id].UnsupportedReasons.Select(reason => graph[id].Project + ": " + reason)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        if (unsupported.Length > 0)
+        {
+            throw new NotSupportedException("Selected projects require unsupported legacy toolchain adapters:\n" + string.Join("\n", unsupported));
+        }
+        bool requiresReplanning = selected.Any(id => graph[id].NeedsPreparation);
+        var preparationKeys = selected.SelectMany(id => graph[id].PreparationKeys).ToHashSet(StringComparer.Ordinal);
+        ImmutableArray<PlannedAction>.Builder actions = ImmutableArray.CreateBuilder<PlannedAction>(); var keys = new Dictionary<string, string>(StringComparer.Ordinal); var visiting = new HashSet<string>();
+        string Key(string id)
+        {
+            if (keys.TryGetValue(id, out string? key))
+            {
+                return key;
             }
 
-            if (headSnapshot is not null)
+            if (!visiting.Add(id))
             {
-                Directory.Delete(headSnapshot, true);
+                throw new InvalidDataException($"Dependency cycle: {id}");
             }
+
+            Node node = graph[id];
+            // External imports must not encode the provider's temporary snapshot directory depth.
+            var inputs = Fingerprint.Capture(evaluationRoot, node.Inputs)
+                .Select(file => file.Path == ".." || file.Path.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(file.Path)
+                    ? file with { Path = Path.GetFullPath(file.Path, evaluationRoot).Replace('\\', '/') } : file)
+                .ToImmutableArray();
+            key = Fingerprint.Hash("planner-v1\n" + Fingerprint.Capture(_root, [typeof(BuildPlanner).Assembly.Location])[0].ContentHash + "\n" + toolchain + "\n" + node.Id + "\n" + Fingerprint.Compute(inputs) + "\n" + string.Join("\n", node.Dependencies.Order(StringComparer.Ordinal).Select(Key)) + "\n" + string.Join("\n", node.NativeCompilationKeys.Order(StringComparer.Ordinal)) + "\n" + unknownFingerprint);
+            visiting.Remove(id); return keys[id] = key;
+        }
+        foreach (string nodeId in graph.Keys)
+        {
+            Key(nodeId); // Validate every cycle, including currently unaffected components.
+        }
+
+        var nativeIds = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (NativeBuildDefinition? native in selected.SelectMany(id => graph[id].Native))
+        {
+            string key = NativeBuildWorker.GetInputKey(native); if (nativeIds.ContainsKey(key))
+            {
+                continue;
+            }
+
+            string actionId = "native:" + key; nativeIds.Add(key, actionId);
+            string payload = JsonSerializer.Serialize(NativeBuildWorker.Rebase(native, _root));
+            actions.Add(new(actionId, ActionKind.Build, Path.GetRelativePath(evaluationRoot, native.ProjectPath).Replace('\\', '/'), native.Configuration + "|" + native.RuntimeIdentifier, key, [], ["Required native producer"]) { Worker = native.Kind, Payload = payload, Affected = preparationKeys.Contains(key) || unknown || !oldDefinitions || NativeBuildWorker.CollectInputFiles(native).Any(f => changed.Contains(Path.GetRelativePath(evaluationRoot, f).Replace('\\', '/'))), OutputDirectories = [Path.GetRelativePath(evaluationRoot, NativeBuildWorker.GetOutputDirectory(native)).Replace('\\', '/').TrimEnd('/')] });
+        }
+        IEnumerable<string> managedSelection = requiresReplanning ? [] : selected;
+        foreach (string id in managedSelection.Order(StringComparer.Ordinal))
+        {
+            Node node = graph[id]; string buildId = "build:" + id;
+            ImmutableDictionary<string, string> props = node.WorkerProperties.SetItem("TargetFramework", node.Tfm);
+            if (props.GetValueOrDefault("Configuration") == request.Configuration)
+            {
+                props = props.Remove("Configuration");
+            }
+
+            if (props.GetValueOrDefault("RuntimeIdentifier") == request.Runtime || (request.Runtime is null && props.GetValueOrDefault("RuntimeIdentifier") == ""))
+            {
+                props = props.Remove("RuntimeIdentifier");
+            }
+
+            string? consumerPayload = node.Native.Count == 0 ? null : JsonSerializer.Serialize(node.Native.Select(n => NativeBuildWorker.Rebase(n, _root)).ToArray());
+            actions.Add(new(buildId, ActionKind.Build, node.Project, node.Variant, Key(id), node.Dependencies.Order(StringComparer.Ordinal).Select(d => "build:" + d).Concat(node.Native.Select(n => nativeIds[NativeBuildWorker.GetInputKey(n)])).Distinct().ToImmutableArray(), [affected.Contains(id) ? "Changed input or downstream consumer" : "Required upstream dependency"])
+            { Affected = compileAffected.Contains(id), Properties = props, OutputDirectories = node.Outputs, Payload = consumerPayload });
+            if (node.IsTest && affected.Contains(id))
+            {
+                string publishId = "publish:" + id;
+                actions.Add(new(publishId, ActionKind.Publish, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\npublish"), [buildId], ["Prepare selected test deployment without compilation"]) { Payload = consumerPayload, Category = node.Category, Properties = props.SetItem("NoBuild", "true").SetItem("NoRestore", "true"), OutputDirectories = node.Outputs.Select(p => p + "/publish").Take(1).ToImmutableArray() });
+                actions.Add(new("verify:" + id, ActionKind.Verify, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\nverify"), [publishId], ["Affected test must execute"]) { Payload = consumerPayload, Category = node.Category, Properties = props });
+            }
+        }
+        // Capture every tracked and untracked non-generated file, not only known graph inputs:
+        // unknown/new inputs must invalidate execution as well as evaluated project inputs.
+        IEnumerable<string> paths = snapshot.Inventory.Where(p => !ModuleCatalog.Excluded(p)).Concat(graph.Values.SelectMany(n => n.Inputs));
+        ImmutableArray<InputFile> captured = Fingerprint.Capture(evaluationRoot, paths.Where(p => !p.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(p)));
+        return new(1, @base, head, Fingerprint.Compute(captured), actions.ToImmutable()) { RepositoryRoot = _root, Configuration = request.Configuration, Runtime = request.Runtime, MissingArtifacts = request.MissingArtifacts, Inputs = captured, ToolchainFingerprint = toolchain, RequiresReplanning = requiresReplanning, RequiresSourceValidation = true };
+    }
+    // Provider data must not escape the evaluation root or smuggle metadata into inputs.
+    internal static void ValidateSourcePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || Path.IsPathRooted(path) || path.Contains('\\')
+            || path.Split('/').Any(part => part is "" or "." or ".." or ".git"))
+        {
+            throw new InvalidDataException("Invalid repository-relative source path: " + path);
         }
     }
     private static bool IsDocumentation(string path) => path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || path.StartsWith("docs/", StringComparison.Ordinal);
@@ -552,13 +552,6 @@ public sealed class BuildPlanner(string root, string dotnetPath) : IBuildPlanner
         public ImmutableDictionary<string, string> WorkerProperties { get; set; } = ImmutableDictionary<string, string>.Empty;
         public ImmutableDictionary<string, string> Properties { get; set; } = ImmutableDictionary<string, string>.Empty;
         public List<NativeBuildDefinition> Native { get; } = [];
-    }
-    private Task<string> Git(string directory, CancellationToken token, params string[] args) => RunAsync("git", directory, token, args);
-    private async Task<string> SnapshotAsync(string commit, CancellationToken token)
-    {
-        string dir = Path.Combine(Path.GetTempPath(), "lumyte-plan-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
-        try { string archive = Path.Combine(dir, "snapshot.tar"); await Git(_root, token, "archive", "--format=tar", "--output=" + archive, commit); await RunAsync("tar", dir, token, "-xf", archive); File.Delete(archive); return dir; }
-        catch { Directory.Delete(dir, true); throw; }
     }
     internal static async Task<string> RunAsync(string executable, string directory, CancellationToken token, params string[] args)
     {

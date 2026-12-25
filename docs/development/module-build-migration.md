@@ -78,3 +78,9 @@ CPU計画では構成別のbin/objを`artifacts/build/variants/`へ分離し、�
 キャッシュは`artifacts/build/cache/entries`だけをrestore/saveし、receiptsはjobローカルに残す。キーはversion、OS/architecture、SDK指定、engine/toolchain入力hash、PR番号、テスト対象SHAを含み、同じPRの過去SHAを安定prefixで復元する。PRは専用namespaceとGitHubのref isolation内だけに保存し、trusted main共有キャッシュへ昇格しない。mainのwarm処理は今回追加していない。キャッシュ内容の検証エラーを握り潰してfallbackしない。
 
 計画、route、実行ログ、生成されたTRX等は失敗時もartifactに残す。今回の対象はCPU経路だけであり、native build producerはGPU、package、従来consumer用に引き続き全体build/publishを行う。そのためリポジトリ全体のnative compilation削減や全環境の移行完了は意味しない。ホスト上の構造・routing検証と実際のCI実行結果は区別して記録する。
+
+## Git操作と計画器の分離
+
+Git操作はFallout側の`build/GitBuildSource.cs`に集約する。refの解決、merge-base、base/headのスナップショット、削除・移動・作業ツリーを含む差分、入力一覧の取得とスナップショット解放を担当する。
+
+`modules/build`の計画器は`IRepositorySource`経由の評価用ディレクトリと固定入力だけを使用する。実行器は同じsourceから現在のHEADと入力一覧を取得して再照合する。呼出し側がGit検証を渡し忘れた場合は、Git由来計画を実行する前に失敗させる。

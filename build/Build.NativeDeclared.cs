@@ -93,11 +93,8 @@ internal sealed partial class Build
             }
 
             ImmutableArray<InputFile> inputs = Fingerprint.Capture(RepositoryDirectory, ModuleCatalog.Files(RepositoryDirectory, "*"));
-            string head = string.Empty;
-            if (Directory.Exists(Path.Combine(RepositoryDirectory, ".git")) || File.Exists(Path.Combine(RepositoryDirectory, ".git")))
-            {
-                head = (await EngineProcess.RunAsync("git", ["rev-parse", "HEAD"], RepositoryDirectory, token).ConfigureAwait(false)).Trim();
-            }
+            RepositoryState state = await new Hosting.GitBuildSource(RepositoryDirectory).ReadStateAsync(token).ConfigureAwait(false);
+            string head = state.HeadCommit;
 
             var directPlan = new BuildPlan(1, head, head, Fingerprint.Compute(inputs), actions.DistinctBy(action => action.Id).ToImmutableArray())
             {

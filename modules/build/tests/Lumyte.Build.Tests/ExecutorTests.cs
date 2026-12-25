@@ -1,3 +1,4 @@
+using Lumyte.Build.Hosting;
 using System.Collections.Immutable;
 using Lumyte.Build.Artifacts;
 using Lumyte.Build.Execution;
@@ -78,6 +79,24 @@ public sealed class ExecutorTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => new PlanExecutor(_root, worker: w).ExecuteAsync(Plan(Action()) with { InputFingerprint = Fingerprint.Hash("tampered") }, ["a"], default));
         Assert.Equal(0, w.Count);
     }
+    /// <summary>Verifies a Git-identified plan cannot execute without a repository reader.</summary>
+    [Fact]
+    public async Task GitPlanWithoutReaderFailsBeforeEffectsAsync()
+    {
+        BuildPlan plan = await GitPlanAsync(); var worker = new Worker(_root);
+        await Assert.ThrowsAnyAsync<Exception>(() => new PlanExecutor(_root, worker: worker).ExecuteAsync(plan, ["a"], default));
+        Assert.Equal(0, worker.Count);
+        Assert.False(Directory.Exists(Path.Combine(_root, "artifacts")));
+    }
+    /// <summary>Verifies a non-Git manual plan remains executable with the root source adapter.</summary>
+    [Fact]
+    public async Task NonGitManualPlanWithRootSourceExecutesAsync()
+    {
+        var worker = new Worker(_root);
+        BuildPlan plan = Plan(Action()) with { HeadCommit = "" };
+        await new PlanExecutor(_root, worker: worker, source: new GitBuildSource(_root)).ExecuteAsync(plan, ["a"], default);
+        Assert.Equal(1, worker.Count);
+    }
     async Task<BuildPlan> GitPlanAsync()
     {
         await ProcessRunner.RunAsync("git", ["init", "--quiet"], _root, default);
@@ -93,7 +112,7 @@ public sealed class ExecutorTests : IDisposable
     public async Task NewUntrackedInputFailsBeforeEffectsAsync()
     {
         BuildPlan plan = await GitPlanAsync(); File.WriteAllText(Path.Combine(_root, "new-source.cs"), "new"); var w = new Worker(_root);
-        await Assert.ThrowsAsync<InvalidDataException>(() => new PlanExecutor(_root, worker: w).ExecuteAsync(plan, ["a"], default)); Assert.Equal(0, w.Count);
+        await Assert.ThrowsAsync<InvalidDataException>(() => new PlanExecutor(_root, worker: w, source: new GitBuildSource(_root)).ExecuteAsync(plan, ["a"], default)); Assert.Equal(0, w.Count);
         Assert.False(Directory.Exists(Path.Combine(_root, "artifacts")));
     }
     /// <summary>Verifies changed head fails before effects.</summary>
@@ -102,7 +121,7 @@ public sealed class ExecutorTests : IDisposable
     {
         BuildPlan plan = await GitPlanAsync();
         await ProcessRunner.RunAsync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--quiet", "--allow-empty", "-m", "changed"], _root, default);
-        var w = new Worker(_root); await Assert.ThrowsAsync<InvalidDataException>(() => new PlanExecutor(_root, worker: w).ExecuteAsync(plan, ["a"], default)); Assert.Equal(0, w.Count);
+        var w = new Worker(_root); await Assert.ThrowsAsync<InvalidDataException>(() => new PlanExecutor(_root, worker: w, source: new GitBuildSource(_root)).ExecuteAsync(plan, ["a"], default)); Assert.Equal(0, w.Count);
         Assert.False(Directory.Exists(Path.Combine(_root, "artifacts")));
     }
     /// <summary>Verifies native action cannot fall back to managed worker.</summary>
@@ -141,11 +160,11 @@ public sealed class ExecutorTests : IDisposable
         await ProcessRunner.RunAsync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "initial"], fixture.Root, default);
         string dotnet = Environment.GetEnvironmentVariable("DOTNET_ROOT") is { } sdk ? Path.Combine(sdk, "dotnet") : "dotnet";
         File.AppendAllText(Path.Combine(fixture.Root, "consumer.csproj"), "\n");
-        BuildPlan plan = await new BuildPlanner(fixture.Root, dotnet).CreateAsync(new("HEAD", "HEAD", true, MissingArtifactPolicy.BuildMissing), default);
+        BuildPlan plan = await new BuildPlanner(fixture.Root, dotnet, new GitBuildSource(fixture.Root)).CreateAsync(new("HEAD", "HEAD", true, MissingArtifactPolicy.BuildMissing), default);
         PlannedAction dependency = Assert.Single(plan.Actions.Where(a => a.ProjectPath == "a.csproj" && a.Properties.ContainsKey("Flavor")));
         Assert.Equal("Debug", dependency.Properties["Configuration"]);
         PlannedAction consumer = Assert.Single(plan.Actions.Where(a => a.ProjectPath == "consumer.csproj"));
-        await new PlanExecutor(fixture.Root, dotnetPath: dotnet).ExecuteAsync(plan, [dependency.Id, consumer.Id], default);
+        await new PlanExecutor(fixture.Root, dotnetPath: dotnet, source: new GitBuildSource(fixture.Root)).ExecuteAsync(plan, [dependency.Id, consumer.Id], default);
         Assert.True(File.Exists(Path.Combine(fixture.Root, "bin/Chosen/Debug/net10.0/a.dll")));
         Assert.True(File.Exists(Path.Combine(fixture.Root, "bin/consumer/Release/net10.0/consumer.dll")));
     }

@@ -47,6 +47,8 @@ public sealed record BuildPlan(int SchemaVersion, string BaseCommit, string Head
 {
     /// <summary>Gets whether only native preparation was planned and managed work requires a new plan.</summary>
     public bool RequiresReplanning { get; init; }
+    /// <summary>Gets whether execution requires validation by a repository source; defaults to false for synthetic plans.</summary>
+    public bool RequiresSourceValidation { get; init; }
     /// <summary>Gets or initializes the repository root.</summary>
     public string RepositoryRoot { get; init; } = "";
     /// <summary>Gets or initializes the configuration.</summary>
