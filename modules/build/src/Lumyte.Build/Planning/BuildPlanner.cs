@@ -449,9 +449,20 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                                 && item.TryGetProperty("Pack", out JsonElement pack)
                                 && string.Equals(pack.GetString(), "true", StringComparison.OrdinalIgnoreCase))
                             { continue; }
+                            // Packaging inventories are consumed by Pack, not deployed by Build.
+                            // Keep them in inputs so their bytes still invalidate the plan key.
+                            bool packOnly = itemType == "None"
+                                && item.TryGetProperty("Pack", out JsonElement packMetadata)
+                                && string.Equals(packMetadata.GetString(), "true", StringComparison.OrdinalIgnoreCase)
+                                && item.TryGetProperty("PackagePath", out JsonElement packagePath)
+                                && !string.IsNullOrWhiteSpace(packagePath.GetString())
+                                && new[] { "CopyToOutputDirectory", "CopyToPublishDirectory" }.All(name =>
+                                    !item.TryGetProperty(name, out JsonElement copy)
+                                    || string.IsNullOrEmpty(copy.GetString())
+                                    || string.Equals(copy.GetString(), "Never", StringComparison.OrdinalIgnoreCase));
                             bool managedAsset = itemType is "None" or "Content" && IsManagedAssembly(path);
                             bool restoredAsset = itemType is "None" or "Content" && packageInputs?.Contains(path) == true;
-                            if (!managedAsset && !restoredAsset && itemType is "None" or "Content" && itemRelative.StartsWith("artifacts/", StringComparison.Ordinal)
+                            if (!managedAsset && !restoredAsset && !packOnly && itemType is "None" or "Content" && itemRelative.StartsWith("artifacts/", StringComparison.Ordinal)
                                 && itemRelative != managedOutput
                                 && new[] { ".dll", ".so", ".a", ".dylib", ".lib" }.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
                             {
@@ -504,7 +515,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                                 referenceProperties.Add((path, inherited)); pending.Enqueue((path, inherited));
                                 refs.Add(path);
                             }
-                            else if (managedAsset || restoredAsset || !ModuleCatalog.Excluded(Relative(path)))
+                            else if (managedAsset || restoredAsset || packOnly || !ModuleCatalog.Excluded(Relative(path)))
                             {
                                 string relative = Relative(path); inputs.Add(relative);
                                 (itemType == "None" ? noneInputs : explicitInputs).Add(relative);
