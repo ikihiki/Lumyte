@@ -362,6 +362,8 @@ jobs:
         mode: build
     - name: Bootstrap build runner
       run: dotnet build build -c Release -p:UseSharedCompilation=false
+    - name: Prepare verified DXC for selected shader producers
+      run: dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool dxc
     - name: Restore PR-scoped engine artifact entries (never receipts)
       id: engine-cache
       uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809

@@ -59,7 +59,7 @@ Native テストは `dotnet build tools/docs/Documentation.Tests.slnx -c Release
 PR では固定された Browser 環境の digest と、エンジン・フォント・生成器・実行コードなどの入力が一致したときだけ、公開用 Wasm ホストとガイドごとの `controls.json`／`previews.json` をまとめて再利用する。
 コードフェンス・マーカー・その行位置はキーに含むため、本文の修正でもコードの行が移動すれば再ビルドになる。
 部分一致の復元はしない。欠落や破損を検出した場合はビルドし直し、対象ページの構成や実行時の部品定義・例 ID と一致しない画像は公開しない。
-HTML・リンク・目次・検索・SHA は毎回生成する。キャッシュ検査は `python3 -m unittest discover -s tools/ci -p test_documentation_workflow.py` で実行する。
+HTML・リンク・目次・検索・SHA は毎回生成する。キャッシュ検査は `python3 -m unittest discover -s tools/ci -p test_documentation_cache.py` で実行する。
 
 Nodeはここではブラウザー検証とCloudflare配信のために使い、サイトを生成しない。
 Browser検証はChromeと既存のsoftware WebGPU設定を使い、CSPを有効にした状態で、

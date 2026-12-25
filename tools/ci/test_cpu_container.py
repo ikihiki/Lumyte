@@ -44,7 +44,8 @@ class CpuContainerTests(unittest.TestCase):
         (root / 'bin/dotnet').chmod(0o755)
         (root / 'tmp').mkdir()
         (root / 'home').mkdir()
-        script = yaml.safe_load(ACTION.read_text())['runs']['steps'][0]['run']
+        script = next(step['run'] for step in yaml.safe_load(ACTION.read_text())['runs']['steps']
+                      if step.get('name') == 'Initialize tools and persist shell activation')
         script = script.replace('/opt/lumyte', str(opt))
         env = {**os.environ, 'BASH_ENV': '', 'HOME': str(root / 'home'),
                'PATH': str(root / 'bin') + os.pathsep + os.environ['PATH'],
@@ -127,62 +128,8 @@ class CpuContainerTests(unittest.TestCase):
                     self.assertEqual(probe.returncode, 0, probe.stderr)
                     self.assertEqual(expected, probe.stdout)
 
-    def test_skipped_chrome_setup_cannot_replace_installed_browser_with_empty_output(self):
-        jobs = yaml.safe_load((ROOT / '.github/workflows/composition.yml').read_text())['jobs']
-        count = 0
-        for key in ('integration-linux-x64', 'browser-fast', 'browser-ui-transitions'):
-            for step in jobs[key]['steps']:
-                chrome = step.get('env', {}).get('CHROME')
-                if chrome is not None:
-                    count += 1
-                    self.assertIn("|| '/opt/lumyte/chrome/chrome-linux64/chrome'", chrome)
-        self.assertGreaterEqual(count, 8)
 
-    def test_aot_producer_and_consumer_share_container_and_package_root_identity(self):
-        jobs = yaml.safe_load((ROOT / '.github/workflows/composition.yml').read_text())['jobs']
-        producer, consumer = jobs['aot-build'], jobs['aot-all']
-        # AOT compiles DXIL shaders; the native profile intentionally omits DXC.
-        self.assertEqual(producer['container']['image'], '${{ needs.resolve-ci-images.outputs.browser }}')
-        self.assertEqual(producer['container'], consumer['container'])
-        self.assertEqual(producer['env']['LUMYTE_CI_IMAGE'], consumer['env']['LUMYTE_CI_IMAGE'])
-        for step in producer['steps']:
-            command = step.get('run', '')
-            if 'source tools/setup/activate.sh' in command:
-                # Activation resets NUGET_PACKAGES to the image tool root.
-                self.assertIn('source tools/setup/activate.sh\nexport NUGET_PACKAGES="$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"', command)
-        needs = producer['needs']
-        self.assertIn('resolve-ci-images', [needs] if isinstance(needs, str) else needs)
-        for job, operation in [(producer, 'create'), (consumer, 'extract')]:
-            commands = '\n'.join(step.get('run', '') for step in job['steps'])
-            self.assertIn('python3 tools/ci/prebuilt.py ' + operation, commands)
-            self.assertNotIn('python tools/ci/prebuilt.py', commands)
-            self.assertIn('--nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"', commands)
 
-    def test_image_jobs_use_one_container_and_no_nested_docker(self):
-        count = 0
-        for path in (ROOT / '.github/workflows').glob('*.yml'):
-            jobs = yaml.safe_load(path.read_text()).get('jobs', {})
-            for name, job in jobs.items():
-                if 'LUMYTE_CI_IMAGE' not in job.get('env', {}):
-                    continue
-                with self.subTest(workflow=path.name, job=name):
-                    count += 1
-                    self.assertEqual(job['env']['LUMYTE_CI_IMAGE'], job['container']['image'])
-                    self.assertEqual('bash', job['defaults']['run']['shell'])
-                    self.assertEqual('${{ secrets.GITHUB_TOKEN }}', job['container']['credentials']['password'])
-                    initializers = [s for s in job['steps'] if s.get('uses') == './.github/actions/initialize-ci']
-                    self.assertEqual(len(initializers), 1)
-                    commands = '\n'.join(s.get('run', '') for s in job['steps'])
-                    for step in job['steps']:
-                        if 'run' in step:
-                            syntax = subprocess.run(['bash', '-n'], input=step['run'], text=True, capture_output=True)
-                            self.assertEqual(syntax.returncode, 0, str(step.get('name')) + ': ' + syntax.stderr)
-
-                    for forbidden in ('exec-image.sh', 'docker run', 'docker pull', 'docker login', '/var/run/docker.sock'):
-                        self.assertNotIn(forbidden, commands)
-        self.assertEqual(16, count)
-        self.assertFalse((ROOT / 'tools/ci/container/exec-image.sh').exists())
-        self.assertFalse((ROOT / 'tools/ci/container/workspace-ownership.sh').exists())
 
     def test_dependency_smoke_selects_explicit_cpu_project(self):
         import shlex

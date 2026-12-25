@@ -1,10 +1,10 @@
 name: Documentation site
 on:
   pull_request:
-    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'Directory.Packages.props', 'native/**', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_workflow.py', 'tools/ci/documentation_cache.py', '.github/workflows/documentation-checks.yml', 'tools/graphics/browser-gpu.mjs', 'tools/ci/container/chrome.json']
+    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'Directory.Packages.props', 'native/**', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_cache.py', 'tools/ci/documentation_cache.py', '.github/workflows/documentation-checks.yml', 'tools/graphics/browser-gpu.mjs', 'tools/ci/container/chrome.json']
   push:
     branches: [main]
-    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'Directory.Packages.props', 'native/**', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_workflow.py', 'tools/ci/documentation_cache.py', '.github/workflows/documentation-checks.yml', 'tools/graphics/browser-gpu.mjs', 'tools/ci/container/chrome.json']
+    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'Directory.Packages.props', 'native/**', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_cache.py', 'tools/ci/documentation_cache.py', '.github/workflows/documentation-checks.yml', 'tools/graphics/browser-gpu.mjs', 'tools/ci/container/chrome.json']
 permissions:
   contents: read
 concurrency:
@@ -25,8 +25,8 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Check documentation workflow invariants
-        run: python3 -m unittest discover -s tools/ci -p test_documentation_workflow.py
+      - name: Test documentation runtime cache
+        run: python3 -m unittest discover -s tools/ci -p test_documentation_cache.py
       - name: Resolve the existing pinned Browser toolchain image
         id: images
         env:

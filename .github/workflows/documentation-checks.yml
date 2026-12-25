@@ -1,7 +1,7 @@
 name: Documentation checks
 on:
   pull_request:
-    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'Directory.Packages.props', 'native/**', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_workflow.py', 'tools/ci/documentation_cache.py', '.github/workflows/documentation-checks.yml', 'tools/graphics/browser-gpu.mjs', 'tools/ci/container/chrome.json']
+    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'Directory.Packages.props', 'native/**', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_cache.py', 'tools/ci/documentation_cache.py', '.github/workflows/documentation-checks.yml', 'tools/graphics/browser-gpu.mjs', 'tools/ci/container/chrome.json']
   workflow_call:
 permissions:
   contents: read
