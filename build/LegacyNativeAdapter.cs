@@ -12,6 +12,7 @@ internal sealed class LegacyNativeAdapter(string canonicalRoot, string dotnetExe
     internal static readonly string[] PropertyNames =
     [
         "LumyteBuildParleyNative", "LumyteParleyBrowser", "LumyteParleyNativeToolchain", "LumyteParleyNativePath", "LumyteParleyNativeOutput", "LumyteParleyRustNoticesPath",
+        "_DocumentationSvgOutput", "LumyteDocumentationSvgWasmOutput", "LumyteDocumentationSvgWasmPath", "LumyteDocumentationSvgWasmRustNoticesPath",
         "LumyteBuildParleyWasm", "LumyteParleyWasmToolchain", "LumyteParleyWasmPath", "LumyteParleyWasmOutput", "LumyteParleyPythonPath",
         "LumyteBuildUsvgNative", "LumyteUsvgNativePath", "LumyteUsvgNativeOutput", "LumyteBuildWgpuNative", "LumyteWgpuNativePath", "LumyteWgpuNativeOutput", "LumyteWgpuNativeProvenance", "LumyteWgpuPython", "LumyteWgpuCargo", "LumyteWgpuRustc",
         "LumyteDirect3D12Output", "LumyteAgilityChannel", "LumyteAgilityPackageVersion", "NuGetPackageRoot", "RestorePackagesPath", "PkgMicrosoft_Direct3D_D3D12", "PkgMicrosoft_Direct3D_WARP", "_LumyteCefSupervisorPath", "EmscriptenSdkToolsPath", "EmscriptenCacheSdkCacheDir", "EmscriptenNodeToolsPath", "NETCoreSdkRuntimeIdentifier", "DesignTimeBuild"
@@ -248,10 +249,14 @@ internal sealed class LegacyNativeAdapter(string canonicalRoot, string dotnetExe
                 [(Library("lumyte_text_parley"), "LumyteParleyNativePath"), ("RUST-STANDARD-LIBRARY-NOTICES.html", "LumyteParleyRustNoticesPath")], "LumyteParleyNativeOutput");
         }
 
-        if (Get("LumyteNativeCliBackend") == "usvg-wasm")
+        const string DocumentationBrowserImport = "samples/Lumyte.Documentation.Runner/Browser.targets";
+        bool documentationSvg = imports.Contains(Path.Combine(root, DocumentationBrowserImport));
+        if (Get("LumyteNativeCliBackend") == "usvg-wasm" || documentationSvg)
         {
             await Add("usvg-wasm", "", "native/lumyte_svg_usvg", Get("LumyteParleyWasmToolchain", "nightly-2026-10-20"),
-                [("lumyte_svg_usvg.a", ""), ("RUST-STANDARD-LIBRARY-NOTICES.html", "")], "");
+                [("lumyte_svg_usvg.a", documentationSvg ? "LumyteDocumentationSvgWasmPath" : ""),
+                 ("RUST-STANDARD-LIBRARY-NOTICES.html", documentationSvg ? "LumyteDocumentationSvgWasmRustNoticesPath" : "")],
+                documentationSvg ? "LumyteDocumentationSvgWasmOutput" : "", documentationSvg ? DocumentationBrowserImport : null);
         }
 
         if (Imported("ParleyBrowser") && Enabled("LumyteBuildParleyWasm"))
@@ -291,7 +296,7 @@ internal sealed class LegacyNativeAdapter(string canonicalRoot, string dotnetExe
                 "parley" => "artifacts/text-parley/native",
                 "parley-wasm" => "artifacts/text-parley/wasm",
                 "usvg" => "artifacts/svg-usvg/native",
-                "usvg-wasm" => "artifacts/svg-usvg/wasm",
+                "usvg-wasm" => Get("_DocumentationSvgOutput", "artifacts/svg-usvg/wasm"),
                 "wgpu" => "artifacts/wgpu-native",
                 "cef-supervisor" => "artifacts/cef-supervisor/native",
                 _ => "artifacts/direct3d12",
@@ -342,7 +347,7 @@ internal sealed class LegacyNativeAdapter(string canonicalRoot, string dotnetExe
         }
 
         string Library(string stem) => host.StartsWith("win-", StringComparison.Ordinal) ? stem + ".dll" : "lib" + stem + (host.StartsWith("osx-", StringComparison.Ordinal) ? ".dylib" : ".so");
-        async Task Add(string backend, string import, string source, string toolchain, (string File, string Property)[] artifacts, string directoryProperty)
+        async Task Add(string backend, string import, string source, string toolchain, (string File, string Property)[] artifacts, string directoryProperty, string? coveredImport = null)
         {
             token.ThrowIfCancellationRequested();
             bool wasm = backend.EndsWith("-wasm", StringComparison.Ordinal);
@@ -361,6 +366,10 @@ internal sealed class LegacyNativeAdapter(string canonicalRoot, string dotnetExe
             var toolInputs = new List<string>();
             void Tool(string path) { if (!File.Exists(path) && !Directory.Exists(path)) { throw new FileNotFoundException("Native tool input is missing: " + path); } toolInputs.Add(Path.GetFullPath(path)); }
             var environment = new Dictionary<string, string?>();
+            var consumerProperties = new Dictionary<string, string>
+            {
+                ["LumyteNativeAdapterPrepared_" + backend.Replace('-', '_')] = "true",
+            };
             void Input(string path, bool required = true)
             {
                 path = Path.GetFullPath(path, root);
@@ -378,6 +387,7 @@ internal sealed class LegacyNativeAdapter(string canonicalRoot, string dotnetExe
             Input(source); Input("native"); Input("build"); Input("modules/build/src");
             Input(".cargo", required: false); Input("Cargo.toml", required: false); Input("Cargo.lock", required: false);
             Input("Directory.Packages.props"); Input("global.json");
+            if (toolchain.Length > 0) { arguments.AddRange(["--toolchain", toolchain]); }
             if (backend is "wgpu" or "parley" or "parley-wasm" or "usvg-wasm" && (Get("LumyteWgpuCargo").Length > 0 || Get("LumyteWgpuRustc").Length > 0))
             {
                 string cargo = Get("LumyteWgpuCargo"), rustc = Get("LumyteWgpuRustc");
@@ -392,7 +402,6 @@ internal sealed class LegacyNativeAdapter(string canonicalRoot, string dotnetExe
             }
             else if (toolchain.Length > 0)
             {
-                arguments.AddRange(["--toolchain", toolchain]);
                 (RustToolchain Toolchain, string Sysroot)? prepared = cacheOnly ? ResolvePreparedRust(toolchain, wasm) : null;
                 RustToolchain rust = prepared?.Toolchain ?? await RustToolchain.ResolveAsync(canonicalRoot, toolchain, wasm).ConfigureAwait(false);
                 foreach (KeyValuePair<string, string> pair in rust.EnvironmentOverrides)
@@ -414,8 +423,15 @@ internal sealed class LegacyNativeAdapter(string canonicalRoot, string dotnetExe
                 string? explicitPython = Get(wasm ? "LumyteParleyPythonPath" : "LumyteWgpuPython") is { Length: > 0 } selectedPython ? selectedPython : null;
                 string python = cacheOnly ? ResolvePreparedPython(wasm ? sdk : null, explicitPython) : await PythonRuntime.ResolveAsync(canonicalRoot, wasm ? sdk : null, explicitPython).ConfigureAwait(false);
                 arguments.AddRange(["--python", python]); Tool(Path.GetDirectoryName(python)!);
+                if (backend == "wgpu")
+                {
+                    // Validation uses this same identity-bound interpreter. Do not re-enter Setup
+                    // after the native producer has already prepared and verified its toolchain.
+                    consumerProperties["LumyteWgpuPython"] = python;
+                }
                 if (wasm)
                 {
+                    consumerProperties["LumyteParleyPythonPath"] = python;
                     string cache = Get("EmscriptenCacheSdkCacheDir");
                     string node = Path.Combine(Get("EmscriptenNodeToolsPath"), "bin", OperatingSystem.IsWindows() ? "node.exe" : "node");
                     if (sdk.Length == 0 || cache.Length == 0)
@@ -458,8 +474,8 @@ internal sealed class LegacyNativeAdapter(string canonicalRoot, string dotnetExe
                 ["ToolInputs"] = JsonSerializer.Serialize(toolInputs),
                 ["ToolVersions"] = JsonSerializer.Serialize(new Dictionary<string, string> { ["Rust"] = toolchain }),
                 ["Arguments"] = JsonSerializer.Serialize(arguments),
-                ["ConstantProperties"] = JsonSerializer.Serialize(new Dictionary<string, string> { ["LumyteNativeAdapterPrepared_" + backend.Replace('-', '_')] = "true" }),
-                ["CoveredImports"] = JsonSerializer.Serialize(import.Length == 0 ? Array.Empty<string>() : ["build/Targets/" + import + ".targets"]),
+                ["ConstantProperties"] = JsonSerializer.Serialize(consumerProperties),
+                ["CoveredImports"] = JsonSerializer.Serialize(coveredImport is not null ? [coveredImport] : import.Length == 0 ? Array.Empty<string>() : ["build/Targets/" + import + ".targets"]),
                 ["OriginalOutputs"] = JsonSerializer.Serialize(OriginalOutputs(backend, artifacts, directoryProperty)),
                 ["NativeProperties"] = JsonSerializer.Serialize(nativeProperties),
                 ["OutputFiles"] = JsonSerializer.Serialize(artifacts.ToDictionary(a => a.File, a => a.File)),
@@ -484,8 +500,8 @@ internal sealed class LegacyNativeAdapter(string canonicalRoot, string dotnetExe
             options["ToolInputs"] = JsonSerializer.Serialize(toolInputs);
             string[] envNames = ["PATH", "CC", "CXX", "AR", "CFLAGS", "CXXFLAGS", "LDFLAGS", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_HOME", "RUSTUP_HOME", "LIBCLANG_PATH", "BINDGEN_EXTRA_CLANG_ARGS", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET", "INCLUDE", "LIB", "LIBPATH", "WindowsSdkDir", "VCToolsInstallDir"];
             NativeEnvironment[] env = envNames.Select(name => { string? value = Environment.GetEnvironmentVariable(name); return new NativeEnvironment(name, value is not null, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value ?? ""))).ToLowerInvariant()); }).ToArray();
-            NativeOutput[] outputs = artifacts.Select(a => new NativeOutput(a.File, "Artifact", wasm && a.File.EndsWith(".a", StringComparison.Ordinal) ? ["Link"] : ["Runtime", "Publish"], true,
-                backend == "wgpu" && a.File.EndsWith("NOTICES.txt", StringComparison.Ordinal) || backend == "wgpu" && a.File.EndsWith("NOTICES.html", StringComparison.Ordinal) ? "licenses/wgpu-native/" + a.File : wasm ? "wwwroot/" + a.File : a.File)).ToArray();
+            NativeOutput[] outputs = artifacts.Select(a => new NativeOutput(a.File, "Artifact", wasm && a.File.EndsWith(".a", StringComparison.Ordinal) ? ["Link"] : backend == "usvg-wasm" ? ["Publish"] : ["Runtime", "Publish"], true,
+                backend == "wgpu" && a.File.EndsWith("NOTICES.txt", StringComparison.Ordinal) || backend == "wgpu" && a.File.EndsWith("NOTICES.html", StringComparison.Ordinal) ? "licenses/wgpu-native/" + a.File : backend == "usvg-wasm" && a.File.EndsWith(".html", StringComparison.Ordinal) ? "wwwroot/SVG-RUST-STANDARD-LIBRARY-NOTICES.html" : wasm ? "wwwroot/" + a.File : a.File)).ToArray();
             result.Add(new NativeBuildDefinition("legacy:" + backend, "Command", root, Path.GetFullPath(project, root), Path.Combine(root, source), configuration, wasm ? "browser-wasm" : host, options, inputs, env, outputs));
         }
     }

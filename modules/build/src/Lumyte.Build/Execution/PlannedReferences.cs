@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Lumyte.Build.Planning;
 
@@ -12,6 +13,49 @@ internal static class PlannedReferences
 
     private sealed record EvaluatedReference(string ActionId, bool IsAssemblyReference);
     private sealed record EvaluatedProjectReferences(List<EvaluatedReference> Edges);
+
+    // Worker properties include evaluated SDK defaults; only original global
+    // properties propagate to references. Recover them by exact canonical identity,
+    // never by parsing the unescaped VariantKey or guessing a child variant.
+    private static Dictionary<string, string> ReferenceGlobals(BuildPlan plan, PlannedAction build)
+    {
+        foreach (string? configuration in new[] { MSBuildWorker.Configuration(plan, build), plan.Configuration, null }.Distinct())
+        {
+            foreach (string? runtime in new[] { MSBuildWorker.Runtime(plan, build), plan.Runtime, null, "" }.Distinct())
+            {
+                var globals = build.Properties.ToDictionary(property => property.Key, property => property.Value, StringComparer.OrdinalIgnoreCase);
+                if (configuration is null) { globals.Remove("Configuration"); } else { globals["Configuration"] = configuration; }
+                if (runtime is null) { globals.Remove("RuntimeIdentifier"); } else { globals["RuntimeIdentifier"] = runtime; }
+                string identity = string.Join(";", globals.OrderBy(property => property.Key, StringComparer.OrdinalIgnoreCase).Select(property => property.Key + "=" + property.Value));
+                if (identity == build.VariantKey) { return globals; }
+            }
+        }
+        throw new InvalidDataException("Cannot reconstruct evaluated reference globals for planned owner: " + build.ProjectPath);
+    }
+
+    private static string CompatibleTransitiveMetadata(BuildPlan plan, PlannedAction selected)
+    {
+        Dictionary<string, string> globals = ReferenceGlobals(plan, selected);
+        string Matches(string metadata, string pattern) => "$([System.Text.RegularExpressions.Regex]::IsMatch('%(ProjectReference." + metadata + ")', '" + MSBuildWorker.EscapeProperty(pattern) + "'))";
+        string Assignments(string metadata, IEnumerable<KeyValuePair<string, string>> properties)
+        {
+            string pairs = string.Join("|", properties.Where(property => !property.Value.Contains('\''))
+                .Select(property => "(?i:" + Regex.Escape(property.Key) + ")=" + Regex.Escape(property.Value)));
+            return Matches(metadata, pairs.Length == 0 ? @"^(?:\s*;)*\s*$" : @"^(?:\s*;|\s*(?:" + pairs + @")\s*(?:;|$))*$");
+        }
+        // Removing an absent global (for example the SDK's WebPublishProfileFile)
+        // changes nothing. Removing any selected global changes its planned identity.
+        string names = string.Join("|", globals.Keys.Select(Regex.Escape));
+        return string.Join(" and ", new[]
+        {
+            Matches("GlobalPropertiesToRemove", @"^(?:\s*(?:[A-Za-z_][A-Za-z0-9_.]*)?\s*;)*\s*(?:[A-Za-z_][A-Za-z0-9_.]*)?\s*$"),
+            "!(" + Matches("GlobalPropertiesToRemove", @"(?i)(^|;)\s*(?:" + names + @")\s*(;|$)") + ")",
+            Assignments("AdditionalProperties", globals),
+            Assignments("SetConfiguration", globals.Where(property => property.Key.Equals("Configuration", StringComparison.OrdinalIgnoreCase))),
+            Assignments("SetPlatform", globals.Where(property => property.Key.Equals("Platform", StringComparison.OrdinalIgnoreCase))),
+            Assignments("SetTargetFramework", globals.Where(property => property.Key.Equals("TargetFramework", StringComparison.OrdinalIgnoreCase)))
+        });
+    }
 
     private static async Task<string?> WriteCoreAsync(string root, string dotnet, BuildPlan plan, PlannedAction action, string? nativeProps, CancellationToken token,
         Dictionary<string, string?> prepared, HashSet<string> active, Dictionary<string, EvaluatedProjectReferences> references)
@@ -60,9 +104,7 @@ internal static class PlannedReferences
         {
             string Metadata(string name) => reference.TryGetProperty(name, out JsonElement value) ? value.GetString() ?? "" : "";
             string path = Path.GetRelativePath(root, Metadata("FullPath")).Replace('\\', '/');
-            var inherited = build.Properties.ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
-            inherited["Configuration"] = MSBuildWorker.Configuration(plan, build);
-            inherited["RuntimeIdentifier"] = MSBuildWorker.Runtime(plan, build) ?? "";
+            Dictionary<string, string> inherited = ReferenceGlobals(plan, build);
             inherited.Remove("TargetFramework");
             inherited.Remove("BaseOutputPath"); inherited.Remove("BaseIntermediateOutputPath");
             inherited.Remove("OutputPath"); inherited.Remove("IntermediateOutputPath");
@@ -81,15 +123,16 @@ internal static class PlannedReferences
             }
             PlannedAction[] candidates = plan.Actions.Where(a => a.Kind == ActionKind.Build && a.Worker == "MSBuild" &&
                 a.ProjectPath == path && build.PrerequisiteIds.Contains(a.Id)).Where(candidate =>
-                inherited.All(p => p.Key switch
                 {
-                    "Configuration" => MSBuildWorker.Configuration(plan, candidate) == p.Value,
-                    "RuntimeIdentifier" => (MSBuildWorker.Runtime(plan, candidate) ?? "") == p.Value,
-                    _ => candidate.Properties.GetValueOrDefault(p.Key) == p.Value
-                })).ToArray();
-            PlannedAction selected = candidates.SingleOrDefault(c => c.Properties.GetValueOrDefault("TargetFramework") == build.Properties.GetValueOrDefault("TargetFramework"))
-                ?? (candidates.Length == 1 ? candidates[0] : null)
-                ?? throw new InvalidDataException("Ambiguous planned reference: " + path);
+                    Dictionary<string, string> globals = ReferenceGlobals(plan, candidate);
+                    foreach (string name in new[] { "BaseOutputPath", "BaseIntermediateOutputPath", "OutputPath", "IntermediateOutputPath", "AppendTargetFrameworkToOutputPath", "AppendRuntimeIdentifierToOutputPath" }) { globals.Remove(name); }
+                    if (!inherited.ContainsKey("TargetFramework")) { globals.Remove("TargetFramework"); }
+                    return inherited.Count == globals.Count && inherited.All(property => globals.TryGetValue(property.Key, out string? value) && value == property.Value);
+                }).ToArray();
+            PlannedAction[] sameFramework = candidates.Where(candidate => candidate.Properties.GetValueOrDefault("TargetFramework") == build.Properties.GetValueOrDefault("TargetFramework")).ToArray();
+            PlannedAction selected = sameFramework.Length == 1 ? sameFramework[0]
+                : candidates.Length == 1 ? candidates[0]
+                : throw new InvalidDataException((candidates.Length == 0 ? "Missing" : "Ambiguous") + " planned reference: " + path + " for owner " + build.ProjectPath);
             directReferences.Add(new(selected.Id, !Metadata("ReferenceOutputAssembly").Trim().Equals("false", StringComparison.OrdinalIgnoreCase)));
             string? toolProperty = Path.GetFileName(path) switch
             {
@@ -155,6 +198,23 @@ internal static class PlannedReferences
             string condition = "'%(ProjectReference.FullPath)' == '" + MSBuildWorker.EscapeProperty(Path.GetFullPath(group.Key, root))
                 + "' and '%(ProjectReference.LumytePreparedOutputDirectory)' == ''";
             PlannedAction[] candidates = group.Where(candidate => assemblyClosure.Contains(candidate.Id)).ToArray();
+            if (candidates.Length > 1)
+            {
+                // SDK-added references have no branch provenance: like ordinary
+                // ProjectReference items they inherit the current owner's globals.
+                // Match that evaluated identity, not the nearest/first branch variant.
+                string[] outputProperties = ["BaseOutputPath", "BaseIntermediateOutputPath", "OutputPath", "IntermediateOutputPath", "AppendTargetFrameworkToOutputPath", "AppendRuntimeIdentifierToOutputPath", "TargetFramework"];
+                Dictionary<string, string> inherited = ReferenceGlobals(plan, build);
+                foreach (string name in outputProperties) { inherited.Remove(name); }
+                PlannedAction[] inheritedCandidates = candidates.Where(candidate =>
+                {
+                    Dictionary<string, string> globals = ReferenceGlobals(plan, candidate);
+                    foreach (string name in outputProperties) { globals.Remove(name); }
+                    return inherited.Count == globals.Count && inherited.All(property => globals.TryGetValue(property.Key, out string? value) && value == property.Value)
+                        && candidate.Properties.GetValueOrDefault("TargetFramework") == build.Properties.GetValueOrDefault("TargetFramework");
+                }).ToArray();
+                if (inheritedCandidates.Length == 1) { candidates = inheritedCandidates; }
+            }
             if (candidates.Length != 1)
             {
                 transitive.Add(new XElement("Error", new XAttribute("Condition", condition),
@@ -162,6 +222,10 @@ internal static class PlannedReferences
                 continue;
             }
             PlannedAction selected = candidates[0];
+            string compatibleMetadata = CompatibleTransitiveMetadata(plan, selected);
+            transitive.Add(new XElement("Error", new XAttribute("Condition", condition + " and !(" + compatibleMetadata + ")"),
+                new XAttribute("Text", "Transitive reference overrides require an explicit evaluated route: " + group.Key)));
+            condition += " and " + compatibleMetadata;
             string properties = string.Join(";", selected.Properties.Select(property => property.Key + "=" + MSBuildWorker.EscapeProperty(property.Value)))
                 + ";Configuration=" + MSBuildWorker.EscapeProperty(MSBuildWorker.Configuration(plan, selected))
                 + ";RuntimeIdentifier=" + MSBuildWorker.EscapeProperty(MSBuildWorker.Runtime(plan, selected) ?? "");

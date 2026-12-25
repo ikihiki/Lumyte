@@ -117,7 +117,7 @@ public sealed class PlanExecutor : IPlanExecutor
 
                 if (plan.Inputs.Any(i => i.Path == d || i.Path.StartsWith(d + "/", StringComparison.Ordinal)))
                 {
-                    throw new InvalidDataException("Output directory contains plan inputs");
+                    throw new InvalidDataException("Output directory contains plan inputs: " + a.Id + " -> " + d + "; input: " + plan.Inputs.First(i => i.Path == d || i.Path.StartsWith(d + "/", StringComparison.Ordinal)).Path);
                 }
             }
             if (a.Kind != ActionKind.Verify && a.OutputDirectories.IsEmpty)

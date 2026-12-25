@@ -28,6 +28,12 @@
           Condition="'$(LumytePlanExecution)' == 'true' and '$(LumyteWgpuPython)' == ''">
     <CallTarget Targets="RejectUnplannedNativeCompilation" />
   </Target>
+  <!-- Check before the target's invocation-directory prerequisite or raw Setup can run.
+       NoBuild/NativeSkip are consumption modes, not authorization to provision Python. -->
+  <Target Name="RejectUnplannedEmscriptenPythonPreparation" BeforeTargets="PrepareLumyteEmscriptenPython"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(_IsToolchainMissing)' != 'true' and ('$(LumytePlanExecution)' == 'true' or '$(LumyteNativeSkip)' == 'true' or '$(NoBuild)' == 'true') and (('$(LumyteNativeAdapterPrepared_parley_wasm)' != 'true' and '$(LumyteNativeAdapterPrepared_usvg_wasm)' != 'true') or '$(LumyteParleyPythonPath)' == '' or !Exists('$(LumyteParleyPythonPath)'))">
+    <Error Text="Build plan refused implicit Emscripten Python setup for $(MSBuildProjectFullPath). A prepared bound interpreter and its Wasm producer marker are required." />
+  </Target>
   <Target Name="RejectUnplannedUsvgNativeCompilation" BeforeTargets="BuildLumyteUsvgNative"
           Condition="'$(LumytePlanExecution)' == 'true' and ('$(LumyteBuildUsvgNative)' == '' or '$(LumyteBuildUsvgNative)' == 'true') and '$(LumyteNativeAdapterPrepared_usvg)' != 'true'">
     <CallTarget Targets="RejectUnplannedNativeCompilation" />

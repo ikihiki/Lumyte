@@ -1,4 +1,6 @@
+using System.Collections.Immutable;
 using System.Text.Json;
+using Lumyte.Build.Execution;
 using Lumyte.Build.Hosting;
 using Lumyte.Build.Native;
 using Lumyte.Build.Planning;
@@ -32,6 +34,37 @@ public sealed class PreparationToolClosureTests
         Assert.DoesNotContain(plan.Actions, action => action.ProjectPath == "Owner.csproj" && action.Worker == "MSBuild");
     }
 
+    /// <summary>Readiness uses the same bound tool identity as execution and converges after the producer runs.</summary>
+    [Fact]
+    public async Task BoundGeneratorExecutionConvergesAsync()
+    {
+        using var fixture = new ModuleTests.ModuleFixture();
+        await SetupAsync(fixture.Root);
+        string tool = Path.Combine(fixture.Root, "Tool.csproj");
+        File.WriteAllText(tool, File.ReadAllText(tool).Replace("</Project>", "<PropertyGroup><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><Compile Include='ToolProgram.cs'/></ItemGroup></Project>", StringComparison.Ordinal));
+        File.WriteAllText(Path.Combine(fixture.Root, "ToolProgram.cs"), "System.IO.File.WriteAllText(args[0], \"public class GeneratedBinding {}\");");
+        var source = new GitBuildSource(fixture.Root);
+        var planner = new BuildPlanner(fixture.Root, Dotnet, source, new ResourceAdapter());
+        var request = new PlanningRequest("HEAD", "HEAD", true, MissingArtifactPolicy.BuildMissing)
+        {
+            BuildAll = true,
+            Roots = ["Root.csproj"],
+            IsolateVariantOutputs = true,
+            Properties = ImmutableDictionary<string, string>.Empty.Add("LumyteSamplePlatform", "Browser")
+        };
+        var executor = new PlanExecutor(fixture.Root, dotnetPath: Dotnet, source: source, nativeWorker: new NativeBuildWorker());
+        BuildPlan preparation = await planner.CreateAsync(request, default);
+        Assert.True(preparation.RequiresReplanning);
+        await executor.ExecuteAsync(preparation, preparation.Actions.Select(action => action.Id).ToImmutableArray(), default);
+        BuildPlan ready = await planner.CreateAsync(request, default);
+        Assert.False(ready.RequiresReplanning);
+        Assert.All(ready.Actions.Where(action => action.Worker == "MSBuild"), action => Assert.Equal("Browser", action.Properties["LumyteSamplePlatform"]));
+        await executor.ExecuteAsync(ready, ready.Actions.Select(action => action.Id).ToImmutableArray(), default);
+        BuildPlan warm = await planner.CreateAsync(request, default);
+        Assert.False(warm.RequiresReplanning);
+        Assert.Equal(Assert.Single(ready.Actions, action => action.Worker == "Command").InputKey, Assert.Single(warm.Actions, action => action.Worker == "Command").InputKey);
+    }
+
     private static async Task SetupAsync(string root)
     {
         File.Delete(Path.Combine(root, "a.csproj"));
@@ -61,7 +94,7 @@ public sealed class PreparationToolClosureTests
             if (Path.GetFileName(project) != "Owner.csproj") { return Task.FromResult<IReadOnlyList<NativeBuildDefinition>>([]); }
             string source = Path.Combine(evaluationRoot, "native");
             var definition = new NativeBuildDefinition("resource", "Command", evaluationRoot, project, source, "Release", "any",
-                new Dictionary<string, string> { ["Executable"] = Dotnet, ["PrerequisiteProjects"] = "[\"Tool.csproj\"]" },
+                new Dictionary<string, string> { ["Executable"] = Dotnet, ["PrerequisiteProjects"] = "[\"Tool.csproj\"]", ["Arguments"] = "[\"{tool:Tool.csproj}\",\"{output}/Generated.cs\"]", ["OutputFiles"] = "{\"resource\":\"Generated.cs\"}" },
                 [new("input", source, true, Directory.GetFiles(source))], [], [new("resource", "Artifact", ["Compile"], true, "Generated.cs")]);
             return Task.FromResult<IReadOnlyList<NativeBuildDefinition>>([definition]);
         }

@@ -151,8 +151,6 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
         {
             throw new NotSupportedException("Selected projects require unsupported legacy toolchain adapters:\n" + string.Join("\n", unsupported));
         }
-        bool requiresReplanning = selected.Any(id => graph[id].NeedsPreparation);
-        var preparationKeys = selected.SelectMany(id => graph[id].PreparationKeys).ToHashSet(StringComparer.Ordinal);
         ImmutableArray<PlannedAction>.Builder actions = ImmutableArray.CreateBuilder<PlannedAction>(); var keys = new Dictionary<string, string>(StringComparer.Ordinal); var visiting = new HashSet<string>();
         Node ResolveNativeTool(Node owner, string project)
         {
@@ -213,6 +211,32 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
         }
         foreach (string nodeId in graph.Keys) { CheckCycle(nodeId); }
         foreach (string nodeId in selected) { Key(nodeId); }
+        // Tool prerequisites participate in producer identity. Readiness must use the
+        // same bound definition as execution, never the earlier declaration-only key.
+        foreach (string nodeId in selected)
+        {
+            Node node = graph[nodeId];
+            node.PreparationKeys.Clear();
+            node.PreparationFailures.Clear();
+            foreach (NativeBuildDefinition declaration in node.Native.Where(native => native.Outputs.Any(output => output.Usage.Any(usage => usage is "Compile" or "Link"))))
+            {
+                NativeBuildDefinition bound = BindNative(node, declaration);
+                string key = NativeBuildWorker.GetInputKey(bound);
+                NativeBuildDefinition prepared = NativeBuildWorker.Rebase(bound, _root);
+                try
+                {
+                    if (NativeBuildWorker.GetInputKey(prepared) != key) { node.PreparationKeys.Add(key); node.PreparationFailures[key] = "Producer identity differs between evaluation and execution roots."; continue; }
+                    NativeBuildWorker.ReadResult(prepared);
+                }
+                catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
+                { node.PreparationKeys.Add(key); node.PreparationFailures[key] = error.Message; }
+                catch (InvalidOperationException error) when (error.Message.StartsWith("Staged native inventory file is missing:", StringComparison.Ordinal))
+                { node.PreparationKeys.Add(key); node.PreparationFailures[key] = error.Message; }
+            }
+        }
+        bool requiresReplanning = selected.Any(id => graph[id].NeedsPreparation);
+        var preparationKeys = selected.SelectMany(id => graph[id].PreparationKeys).ToHashSet(StringComparer.Ordinal);
+
 
         var nativeIds = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (NativeBuildDefinition native in selected.Order(StringComparer.Ordinal)
@@ -229,7 +253,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
             if (toolActions.Any(action => !selected.Contains(action["build:".Length..])))
             { throw new InvalidDataException("Native tool must be an evaluated project-reference prerequisite."); }
             string payload = JsonSerializer.Serialize(NativeBuildWorker.Rebase(native, _root));
-            actions.Add(new(actionId, ActionKind.Build, Path.GetRelativePath(evaluationRoot, native.ProjectPath).Replace('\\', '/'), native.Configuration + "|" + native.RuntimeIdentifier, key, toolActions.ToImmutableArray(), ["Required native producer"]) { Worker = native.Kind, Payload = payload, Affected = preparationKeys.Contains(key) || unknown || !oldDefinitions || NativeBuildWorker.CollectInputFiles(native).Any(f => changed.Contains(Path.GetRelativePath(evaluationRoot, f).Replace('\\', '/'))), OutputDirectories = [Path.GetRelativePath(evaluationRoot, NativeBuildWorker.GetOutputDirectory(native)).Replace('\\', '/').TrimEnd('/')] });
+            actions.Add(new(actionId, ActionKind.Build, Path.GetRelativePath(evaluationRoot, native.ProjectPath).Replace('\\', '/'), native.Configuration + "|" + native.RuntimeIdentifier, key, toolActions.ToImmutableArray(), [preparationKeys.Contains(key) ? "Required native preparation: " + string.Join("; ", selected.SelectMany(id => graph[id].PreparationFailures).Where(failure => failure.Key == key).Select(failure => failure.Value).Distinct(StringComparer.Ordinal)) : "Required native producer"]) { Worker = native.Kind, Payload = payload, Affected = preparationKeys.Contains(key) || unknown || !oldDefinitions || NativeBuildWorker.CollectInputFiles(native).Any(f => changed.Contains(Path.GetRelativePath(evaluationRoot, f).Replace('\\', '/'))), OutputDirectories = [Path.GetRelativePath(evaluationRoot, NativeBuildWorker.GetOutputDirectory(native)).Replace('\\', '/').TrimEnd('/')] });
         }
         var preparationTools = new HashSet<string>(StringComparer.Ordinal);
         void IncludePreparationTool(string id)
@@ -418,6 +442,13 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                             string? path = item.TryGetProperty("FullPath", out JsonElement full) ? full.GetString() : null;
                             path ??= Path.GetFullPath(item.GetProperty("Identity").GetString()!, Path.GetDirectoryName(project.Path)!);
                             string itemRelative = Relative(path);
+                            // Analyzer packages commonly expose their own TargetPath as None.
+                            // That is a distribution projection of this producer's output,
+                            // not a source input that appears only after a previous build.
+                            if (itemType == "None" && itemRelative == managedOutput
+                                && item.TryGetProperty("Pack", out JsonElement pack)
+                                && string.Equals(pack.GetString(), "true", StringComparison.OrdinalIgnoreCase))
+                            { continue; }
                             bool managedAsset = itemType is "None" or "Content" && IsManagedAssembly(path);
                             bool restoredAsset = itemType is "None" or "Content" && packageInputs?.Contains(path) == true;
                             if (!managedAsset && !restoredAsset && itemType is "None" or "Content" && itemRelative.StartsWith("artifacts/", StringComparison.Ordinal)
@@ -750,6 +781,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
         public List<string> UnsupportedReasons { get; } = [];
         public bool NeedsPreparation => PreparationKeys.Count > 0;
         public HashSet<string> PreparationKeys { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> PreparationFailures { get; } = new(StringComparer.Ordinal);
         public HashSet<string> NativeCompilationKeys { get; } = new(StringComparer.Ordinal);
         public string EvaluationItems { get; set; } = "";
         public string CompilerIdentity { get; set; } = "";

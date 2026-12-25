@@ -44,7 +44,7 @@ internal sealed partial class Build
         if (plan.RequiresReplanning)
         {
             plan = await planner.CreateAsync(request, token).ConfigureAwait(false);
-            if (plan.RequiresReplanning) { throw new InvalidDataException("Native preparation did not produce required managed inputs."); }
+            if (plan.RequiresReplanning) { throw UnpreparedNativeInputs(plan, "Native preparation did not produce required managed inputs."); }
             await CreatePlanExecutor().ExecuteAsync(plan,
                 plan.Actions.Where(action => action.Kind == ActionKind.Build).Select(action => action.Id).ToImmutableArray(), token).ConfigureAwait(false);
         }
@@ -111,6 +111,11 @@ internal sealed partial class Build
 
     });
 
+    private static InvalidDataException UnpreparedNativeInputs(BuildPlan plan, string message) => new(message + "\n" +
+        string.Join("\n", plan.Actions.Where(action => action.Reasons.Any(reason => reason.StartsWith("Required native preparation:", StringComparison.Ordinal)))
+            .Select(action => action.ProjectPath + " [" + action.InputKey + "] " + string.Join("; ", action.Reasons)
+                + " Outputs: " + string.Join(", ", action.OutputDirectories))));
+
     private static void CopyPreparedDirectory(string source, string destination)
     {
         Directory.CreateDirectory(destination);
@@ -158,7 +163,7 @@ internal sealed partial class Build
         if (plan.RequiresReplanning)
         {
             plan = await planner.CreateAsync(request, token).ConfigureAwait(false);
-            if (plan.RequiresReplanning) { throw new InvalidDataException("Distribution prerequisites remain unprepared."); }
+            if (plan.RequiresReplanning) { throw UnpreparedNativeInputs(plan, "Distribution prerequisites remain unprepared."); }
             await PrepareAsync().ConfigureAwait(false);
         }
         PlannedAction[] managedRoots = plan.Actions.Where(action => action.Kind == ActionKind.Build
