@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Fallout.Common;
@@ -19,6 +20,8 @@ internal sealed partial class Build
     [Parameter("Optional category required by RestoreTestCache.")]
     public string? ExpectedCacheCategory { get; set; }
 
+    private Target ExportDocumentationTestCaches => definition => definition.Executes(() => ExportTestCachesAsync(["Cpu", "Integration"]));
+
     private Target ExportTestCacheCpu => definition => definition.Executes(() => ExportTestCacheAsync("Cpu"));
     private Target ExportTestCacheIntegration => definition => definition.Executes(() => ExportTestCacheAsync("Integration"));
     private Target ExportTestCacheGpu => definition => definition.Executes(() => ExportTestCacheAsync("Gpu"));
@@ -30,32 +33,107 @@ internal sealed partial class Build
         MaterializeTestCacheMetadata(manifest.Category);
     });
 
-    private async Task ExportTestCacheAsync(string category)
+    private Task ExportTestCacheAsync(string category) => ExportTestCachesAsync([category]);
+
+    private async Task ExportTestCachesAsync(IReadOnlyList<string> categories)
     {
         if (BuildPlanFile is not null) { throw new ArgumentException("Test cache export requires authoritative category discovery, not --build-plan-file."); }
+        if (categories.Count == 0 || categories.Distinct(StringComparer.Ordinal).Count() != categories.Count
+            || categories.Any(category => category is not ("Cpu" or "Integration" or "Gpu")))
+        { throw new ArgumentException("Select distinct supported test categories."); }
+        string expectedOutput = categories.Count == 1 ? "artifacts/test-publish/" + categories[0] : "artifacts/test-publish";
+        if (Output is not null && Path.TrimEndingDirectorySeparator(Path.GetFullPath(Output, RepositoryDirectory)) != ArtifactPaths.Resolve(RepositoryDirectory, expectedOutput))
+        { throw new ArgumentException("Test transport output must use " + expectedOutput); }
+        var discovery = new Dictionary<string, JsonElement[]>(StringComparer.Ordinal);
+        foreach (string category in categories)
+        {
+            var query = new List<string> { "msbuild", "tests/Categories/Test" + category + ".proj", "-nologo", "-target:CollectProjects", "-getItem:ProjectReference", "-p:Configuration=" + Configuration };
+            if (GpuBackend is not null) { query.Add("-p:GpuBackend=" + GpuBackend); }
+            if (Runtime is not null) { query.Add("-p:RuntimeIdentifier=" + Runtime); }
+            if (Project is not null) { query.Add("-p:TestProjectPattern=" + ResolveTestCategoryProject(category)); }
+            using var data = JsonDocument.Parse(await DotNetAsync(query.ToArray()).ConfigureAwait(false));
+            JsonElement[] items = data.RootElement.GetProperty("Items").GetProperty("ProjectReference").EnumerateArray().Select(item => item.Clone()).ToArray();
+            if (!items.Any(item => item.GetProperty("TestAssembly").GetString() == "true")) { throw new InvalidDataException("No selected test assemblies for " + category); }
+            string[] publications = items.Select(item => item.GetProperty("Publication").GetString()!).ToArray();
+            if (publications.Distinct(StringComparer.OrdinalIgnoreCase).Count() != publications.Length) { throw new InvalidDataException("Duplicate category publication destination: " + category); }
+            foreach (string publication in publications) { ArtifactPaths.Resolve(RepositoryDirectory, "artifacts/test-publish/" + category + "/" + publication); }
+            discovery.Add(category, items);
+        }
+        string[] projects = discovery.Values.SelectMany(items => items).Select(item => item.GetProperty("FullPath").GetString()!).Distinct(StringComparer.Ordinal).ToArray();
+        (BuildPlan Plan, IReadOnlyDictionary<string, PlannedAction> Roots) prepared = await PrepareCachedProjectsAsync(projects, null, NoBuild, CancellationToken.None).ConfigureAwait(false);
+        var scopes = new Dictionary<string, BuildPlan>(StringComparer.Ordinal);
+        var publishItems = new Dictionary<string, JsonElement[]>(StringComparer.Ordinal);
+        var worker = new Execution.MSBuildWorker(RepositoryDirectory, DotNetExecutable);
+        Task<(IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> Environment)> InvocationAsync(PlannedAction action)
+            => worker.PrepareInvocationAsync(prepared.Plan, action, CancellationToken.None);
+        async Task<string> TargetAsync(PlannedAction action)
+        {
+            (IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> Environment) invocation = await InvocationAsync(action).ConfigureAwait(false);
+            string target = (await Execution.ProcessRunner.RunAsync(DotNetExecutable, new[] { "msbuild" }.Concat(invocation.Arguments)
+                .Concat(["-nologo", "-getProperty:TargetPath"]), RepositoryDirectory, CancellationToken.None, invocation.Environment).ConfigureAwait(false)).Trim();
+            target = Path.GetFullPath(target, RepositoryDirectory);
+            if (!File.Exists(target) || !action.OutputDirectories.Any(directory => target.StartsWith(Path.GetFullPath(directory, RepositoryDirectory) + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+            { throw new InvalidDataException("Prepared managed entry point is missing or outside its output inventory: " + action.ProjectPath); }
+            return target;
+        }
+        (BuildPlan Plan, PlannedAction Root) PreparedRoot(string project)
+        {
+            string relative = Path.GetRelativePath(RepositoryDirectory, project).Replace('\\', '/');
+            PlannedAction root = prepared.Roots[relative];
+            if (!scopes.TryGetValue(root.Id, out BuildPlan? scope))
+            {
+                var actions = prepared.Plan.Actions.ToDictionary(action => action.Id, StringComparer.Ordinal);
+                var selected = new HashSet<string>(StringComparer.Ordinal);
+                void Visit(string id)
+                {
+                    if (!selected.Add(id)) { return; }
+                    foreach (string dependency in actions[id].PrerequisiteIds) { Visit(dependency); }
+                }
+                Visit(root.Id);
+                scope = prepared.Plan with { Actions = prepared.Plan.Actions.Where(action => selected.Contains(action.Id)).ToImmutableArray() };
+                scopes.Add(root.Id, scope);
+            }
+            return (scope, root);
+        }
+        async Task<JsonElement[]> PublishItemsAsync(BuildPlan plan, PlannedAction action)
+        {
+            string identity = action.Id + "\n" + action.InputKey;
+            if (publishItems.TryGetValue(identity, out JsonElement[]? items)) { return items; }
+            (IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> Environment) invocation = await InvocationAsync(action).ConfigureAwait(false);
+            string json = await Execution.ProcessRunner.RunAsync(DotNetExecutable, new[] { "msbuild" }.Concat(invocation.Arguments)
+                .Concat(["-nologo", "-target:AssignTargetPaths", "-getItem:ContentWithTargetPath,_NoneWithTargetPath"]), RepositoryDirectory, CancellationToken.None, invocation.Environment).ConfigureAwait(false);
+            using var data = JsonDocument.Parse(json);
+            items = data.RootElement.GetProperty("Items").EnumerateObject().SelectMany(group => group.Value.EnumerateArray()).Select(item => item.Clone()).ToArray();
+            publishItems.Add(identity, items);
+            return items;
+        }
+        foreach (string category in categories)
+        {
+            string? bundle = TestCacheBundle is null ? null : categories.Count == 1 ? TestCacheBundle : Path.Combine(TestCacheBundle, category);
+            await ExportPreparedTestCacheAsync(category, discovery[category], PreparedRoot, TargetAsync, PublishItemsAsync, bundle).ConfigureAwait(false);
+        }
+        await CreatePlanExecutor().ExecuteAsync(prepared.Plan, [], CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private async Task ExportPreparedTestCacheAsync(string category, IReadOnlyList<JsonElement> projects,
+        Func<string, (BuildPlan Plan, PlannedAction Root)> preparedRoot, Func<PlannedAction, Task<string>> targetPath,
+        Func<BuildPlan, PlannedAction, Task<JsonElement[]>> publishItems, string? transportBundle)
+    {
         string relativeRoot = "artifacts/test-publish/" + category;
-        string publishRoot = ArtifactPaths.Resolve(RepositoryDirectory, relativeRoot);
-        if (Output is not null && Path.TrimEndingDirectorySeparator(Path.GetFullPath(Output, RepositoryDirectory)) != publishRoot)
-        { throw new ArgumentException("Test transport output must use artifacts/test-publish/" + category); }
         string cacheRoot = Path.GetFullPath(ArtifactCache ?? "artifacts/build/cache", RepositoryDirectory);
         var cache = new BuildStageCache(RepositoryDirectory, cacheRoot);
         string categoryProject = "tests/Categories/Test" + category + ".proj";
-        var query = new List<string> { "msbuild", categoryProject, "-nologo", "-target:CollectProjects", "-getItem:ProjectReference", "-p:Configuration=" + Configuration };
-        if (GpuBackend is not null) { query.Add("-p:GpuBackend=" + GpuBackend); }
-        if (Runtime is not null) { query.Add("-p:RuntimeIdentifier=" + Runtime); }
-        if (Project is not null) { query.Add("-p:TestProjectPattern=" + ResolveTestCategoryProject(category)); }
-        using var discovery = JsonDocument.Parse(await DotNetAsync(query.ToArray()).ConfigureAwait(false));
         var entries = new List<TestCacheEntry>();
         var assemblies = new List<string>();
         var names = new List<string>();
-        foreach (JsonElement item in discovery.RootElement.GetProperty("Items").GetProperty("ProjectReference").EnumerateArray())
+        foreach (JsonElement item in projects)
         {
             string project = item.GetProperty("FullPath").GetString()!;
             string publication = item.GetProperty("Publication").GetString()!;
             string output = relativeRoot + "/" + publication;
             string destination = ArtifactPaths.Resolve(RepositoryDirectory, output);
-            (BuildPlan Plan, PlannedAction Root) prepared = await PrepareCachedProjectAsync(project, null, NoBuild, CancellationToken.None).ConfigureAwait(false);
-            string target = await ResolvePreparedManagedTargetAsync(prepared.Plan, prepared.Root, CancellationToken.None).ConfigureAwait(false);
+            (BuildPlan Plan, PlannedAction Root) prepared = preparedRoot(project);
+            string target = await targetPath(prepared.Root).ConfigureAwait(false);
             string source = Path.GetDirectoryName(target)!;
             var content = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var projections = new List<string>();
@@ -98,23 +176,13 @@ internal sealed partial class Build
             }
             foreach (PlannedAction action in prepared.Plan.Actions.Where(a => a.Kind == ActionKind.Build && a.Worker == "MSBuild"))
             {
-                (IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> Environment) invocation =
-                    await new Execution.MSBuildWorker(RepositoryDirectory, DotNetExecutable)
-                        .PrepareInvocationAsync(prepared.Plan, action, CancellationToken.None).ConfigureAwait(false);
-                string json = await Execution.ProcessRunner.RunAsync(DotNetExecutable,
-                    new[] { "msbuild" }.Concat(invocation.Arguments).Concat(["-nologo", "-target:AssignTargetPaths",
-                        "-getItem:ContentWithTargetPath,_NoneWithTargetPath"]), RepositoryDirectory, CancellationToken.None, invocation.Environment).ConfigureAwait(false);
-                using var items = JsonDocument.Parse(json);
-                foreach (JsonProperty group in items.RootElement.GetProperty("Items").EnumerateObject())
+                foreach (JsonElement asset in await publishItems(prepared.Plan, action).ConfigureAwait(false))
                 {
-                    foreach (JsonElement asset in group.Value.EnumerateArray())
-                    {
-                        if (!asset.TryGetProperty("CopyToPublishDirectory", out JsonElement copy)
-                            || copy.GetString() is not ("Always" or "PreserveNewest" or "IfDifferent")) { continue; }
-                        string assetPath = asset.GetProperty("FullPath").GetString()!;
-                        string assetTarget = asset.GetProperty("TargetPath").GetString()!.Replace('\\', '/');
-                        AddProjection(assetTarget, assetPath, action.Id + ":Content");
-                    }
+                    if (!asset.TryGetProperty("CopyToPublishDirectory", out JsonElement copy)
+                        || copy.GetString() is not ("Always" or "PreserveNewest" or "IfDifferent")) { continue; }
+                    string assetPath = asset.GetProperty("FullPath").GetString()!;
+                    string assetTarget = asset.GetProperty("TargetPath").GetString()!.Replace('\\', '/');
+                    AddProjection(assetTarget, assetPath, action.Id + ":Content");
                 }
             }
             var stage = new CachedBuildStage("test-deployment-v1:" + prepared.Root.ProjectPath,
@@ -168,7 +236,7 @@ internal sealed partial class Build
         string commit = (await DotNetGitCommitAsync().ConfigureAwait(false)).Trim();
         string fingerprint = Artifacts.TestCacheBundle.EntriesFingerprint(entries);
         var manifest = new TestCacheManifest(1, RuntimeInformation.RuntimeIdentifier, commit, fingerprint, category, entries.ToArray(), assemblies.ToArray());
-        string bundle = Path.GetFullPath(TestCacheBundle ?? "artifacts/test-cache/" + category, RepositoryDirectory);
+        string bundle = Path.GetFullPath(transportBundle ?? "artifacts/test-cache/" + category, RepositoryDirectory);
         Artifacts.TestCacheBundle.Export(RepositoryDirectory, cacheRoot, bundle, manifest);
         string client = Path.Combine(bundle, "client");
         if (Directory.Exists(client)) { Directory.Delete(client, true); }

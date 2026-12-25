@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Graphics.BenchmarkWorkloads;
 
@@ -155,7 +156,7 @@ public sealed class RectangleTrace
         int cellHeight = height / 64;
         for (int i = first; i < first + count; i++)
         {
-            Color2D color = IsWhite(i, frame) ? new(1, 1, 1, 1) : new(1, 0, 0, 1);
+            SRgba<float> color = IsWhite(i, frame) ? new(1, 1, 1, 1) : new(1, 0, 0, 1);
             canvas.FillRect(new((i % 64) * cellWidth, (i / 64) * cellHeight, cellWidth - 2, cellHeight - 2), color);
         }
     }

@@ -56,6 +56,16 @@ public sealed class PlanExecutor : IPlanExecutor
     /// <param name="cancellationToken">The cancellation request for this operation.</param>
     public async Task ExecuteAsync(BuildPlan plan, ImmutableArray<string> requestedActionIds, CancellationToken cancellationToken)
     {
+        try { await ExecuteCoreAsync(plan, requestedActionIds, cancellationToken).ConfigureAwait(false); }
+        catch
+        {
+            PlannedReferences.Invalidate(plan);
+            throw;
+        }
+    }
+
+    private async Task ExecuteCoreAsync(BuildPlan plan, ImmutableArray<string> requestedActionIds, CancellationToken cancellationToken)
+    {
         // Legacy serialized plans with real commit identities also require source validation.
         bool commitIdentity = plan.HeadCommit.Length is 40 or 64 && plan.HeadCommit.All(Uri.IsHexDigit);
         if (_source is null && (plan.RequiresSourceValidation || commitIdentity))
@@ -222,6 +232,7 @@ public sealed class PlanExecutor : IPlanExecutor
         string planId = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(plan))));
         using IDisposable exclusion = await _store.AcquireAsync(cancellationToken);
         await ValidateCurrentInputsAsync();
+        PlannedReferences.MarkValidated(plan);
         // All external prerequisites are checked before any requested action runs.
         foreach (PlannedAction? a in order.Where(a => selected.Contains(a.Id)))
         {
@@ -286,6 +297,8 @@ public sealed class PlanExecutor : IPlanExecutor
 /// <param name="noRestore">Forbids SDK restore for this invocation, including saved plans.</param>
 public sealed class MSBuildWorker(string root, string dotnetPath = "dotnet", bool noRestore = false) : IBuildActionWorker, IBuildPreparationWorker
 {
+    private readonly PlannedReferences.Context _projections = new();
+    internal int ReferenceEvaluationCount => _projections.TotalEvaluationCount;
     internal static string EscapeProperty(string value) => value.Replace("%", "%25", StringComparison.Ordinal).Replace(";", "%3B", StringComparison.Ordinal);
     internal static string PropertyArgument(string name, string value) => "-p:" + name + "=" +
         (name.Equals("DefaultItemExcludesInProjectFolder", StringComparison.OrdinalIgnoreCase)
@@ -335,8 +348,7 @@ public sealed class MSBuildWorker(string root, string dotnetPath = "dotnet", boo
         string project = ArtifactPaths.Resolve(root, action.ProjectPath);
         var environment = new Dictionary<string, string> { ["LUMYTE_PLAN_EXECUTION"] = "1", ["LUMYTE_PLAN_PROJECT"] = project };
         var common = new List<string> { project, "-p:Configuration=" + EscapeProperty(Configuration(plan, action)), "-p:BuildProjectReferences=false", "-p:LumytePlanExecution=true", "-p:LumytePlannedProject=" + EscapeProperty(project), "-p:LumyteNativeSkip=true", "-p:LumyteBuildCacheAssembly=" + EscapeProperty(typeof(PlanExecutor).Assembly.Location), "-p:LumyteBuildRepositoryRoot=" + EscapeProperty(root) };
-        string? props = NativeConsumer.WriteProps(root, plan, action);
-        props = await PlannedReferences.WriteAsync(root, dotnetPath, plan, action, props, cancellationToken);
+        string? props = await _projections.WriteAsync(root, dotnetPath, plan, action, cancellationToken);
         if (props != null)
         {
             common.Add("-p:CustomBeforeMicrosoftCommonTargets=" + EscapeProperty(props));

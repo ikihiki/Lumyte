@@ -142,12 +142,22 @@ internal sealed partial class Build
     private async Task<(BuildPlan Plan, PlannedAction Root)> PrepareCachedProjectAsync(string project,
         IReadOnlyDictionary<string, string>? properties, bool invocationNoBuild, CancellationToken token)
     {
+        (BuildPlan Plan, IReadOnlyDictionary<string, PlannedAction> Roots) prepared = await PrepareCachedProjectsAsync([project], properties, invocationNoBuild, token).ConfigureAwait(false);
+        string relative = Path.GetRelativePath(RepositoryDirectory, ResolveManagedProject(project)).Replace('\\', '/');
+        return (prepared.Plan, prepared.Roots[relative]);
+    }
+
+    private async Task<(BuildPlan Plan, IReadOnlyDictionary<string, PlannedAction> Roots)> PrepareCachedProjectsAsync(IReadOnlyCollection<string> projects,
+        IReadOnlyDictionary<string, string>? properties, bool invocationNoBuild, CancellationToken token)
+    {
         bool requirePrebuilt = NoBuild || invocationNoBuild;
-        string relativeProject = Path.GetRelativePath(RepositoryDirectory, ResolveManagedProject(project)).Replace('\\', '/');
+        var roots = projects.Select(project => Path.GetRelativePath(RepositoryDirectory, ResolveManagedProject(project)).Replace('\\', '/'))
+            .Distinct(StringComparer.Ordinal).ToImmutableArray();
+        if (roots.IsEmpty) { throw new ArgumentException("Preparation requires at least one project."); }
         var request = new PlanningRequest("HEAD", "HEAD", true, requirePrebuilt ? MissingArtifactPolicy.RequirePrebuilt : MissingArtifactPolicy.BuildMissing)
         {
             BuildAll = true,
-            Roots = [relativeProject],
+            Roots = roots,
             Configuration = Configuration,
             Runtime = Runtime,
             NoRestore = NoRestore || requirePrebuilt,
@@ -166,7 +176,10 @@ internal sealed partial class Build
             if (plan.RequiresReplanning) { throw UnpreparedNativeInputs(plan, "Distribution prerequisites remain unprepared."); }
             await PrepareAsync().ConfigureAwait(false);
         }
-        PlannedAction[] managedRoots = plan.Actions.Where(action => action.Kind == ActionKind.Build
+        var managed = new Dictionary<string, PlannedAction>(StringComparer.Ordinal);
+        foreach (string relativeProject in roots)
+        {
+            PlannedAction[] managedRoots = plan.Actions.Where(action => action.Kind == ActionKind.Build
             && action.Worker == "MSBuild" && action.ProjectPath == relativeProject)
             .Where(action => request.Properties.All(property => action.Properties.TryGetValue(property.Key, out string? value)
                 ? value == property.Value : property.Key switch
@@ -175,12 +188,13 @@ internal sealed partial class Build
                     "RuntimeIdentifier" => plan.Runtime == property.Value,
                     _ => false,
                 })).ToArray();
-        if (managedRoots.Length != 1)
-        {
-            throw new InvalidDataException("Distribution requires one managed root variant matching the requested properties; select an explicit TargetFramework for multi-targeted roots: " + relativeProject);
+            if (managedRoots.Length != 1)
+            {
+                throw new InvalidDataException("Distribution requires one managed root variant matching the requested properties; select an explicit TargetFramework for multi-targeted roots: " + relativeProject);
+            }
+            managed.Add(relativeProject, managedRoots[0]);
         }
-        PlannedAction root = managedRoots[0];
-        return (plan, root);
+        return (plan, managed);
 
         Task PrepareAsync()
         {

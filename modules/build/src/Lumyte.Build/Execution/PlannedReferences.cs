@@ -1,15 +1,112 @@
+using System.Collections;
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Lumyte.Build.Artifacts;
 using Lumyte.Build.Planning;
 
 namespace Lumyte.Build.Execution;
 
 internal static class PlannedReferences
 {
-    public static Task<string?> WriteAsync(string root, string dotnet, BuildPlan plan, PlannedAction action, string? nativeProps, CancellationToken token) =>
-        WriteCoreAsync(root, dotnet, plan, action, nativeProps, token, new Dictionary<string, string?>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal),
-            new Dictionary<string, EvaluatedProjectReferences>(StringComparer.Ordinal));
+    private static string ProjectionPath(string root, string relative)
+    {
+        string path = ArtifactPaths.Resolve(root, relative);
+        for (string? current = path; current is not null && current != Path.GetPathRoot(current); current = Path.GetDirectoryName(current))
+        {
+            if (new FileInfo(current).LinkTarget is not null) { throw new InvalidDataException("Symbolic link rejected: " + current); }
+        }
+        return path;
+    }
+    private static string? NativeProps(string root, BuildPlan plan, PlannedAction action)
+    {
+        if (action.Payload is not null) { _ = ProjectionPath(root, "artifacts/build/native-consumers/" + Fingerprint.Hash(action.Id + action.InputKey) + ".props"); }
+        return NativeConsumer.WriteProps(root, plan, action);
+    }
+
+    private sealed class ValidationEpoch { internal int Value; internal int Validated; }
+    private static readonly ConditionalWeakTable<BuildPlan, ValidationEpoch> _epochs = new();
+    internal static void Invalidate(BuildPlan plan)
+    {
+        ValidationEpoch state = _epochs.GetOrCreateValue(plan);
+        Volatile.Write(ref state.Validated, 0); Interlocked.Increment(ref state.Value);
+    }
+    internal static void MarkValidated(BuildPlan plan) => Volatile.Write(ref _epochs.GetOrCreateValue(plan).Validated, 1);
+
+    internal sealed class Context
+    {
+        private readonly SemaphoreSlim _generation = new(1, 1);
+        private readonly Dictionary<string, string?> _prepared = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, EvaluatedProjectReferences> _references = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, JsonElement> _evaluations = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, (string Owner, byte[] Bytes)> _files = new(StringComparer.Ordinal);
+        private BuildPlan? _plan;
+        private string? _scope;
+        private int _epoch;
+        internal int TotalEvaluationCount { get; private set; }
+        private void Clear()
+        {
+            _prepared.Clear(); _references.Clear(); _evaluations.Clear(); _files.Clear(); _plan = null; _scope = null;
+        }
+        internal async Task<string?> WriteAsync(string root, string dotnet, BuildPlan plan, PlannedAction action, CancellationToken token)
+        {
+            await _generation.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                string environment = string.Join("\n", Environment.GetEnvironmentVariables().Cast<DictionaryEntry>()
+                    .OrderBy(entry => (string)entry.Key, StringComparer.Ordinal).Select(entry => entry.Key + "=" + entry.Value));
+                string executable = Path.IsPathFullyQualified(dotnet) ? dotnet : (Environment.GetEnvironmentVariable("PATH") ?? "")
+                    .Split(Path.PathSeparator).Select(directory => Path.Combine(directory, dotnet + (OperatingSystem.IsWindows() && !dotnet.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? ".exe" : ""))).FirstOrDefault(File.Exists) ?? dotnet;
+                string scope = Path.GetFullPath(root) + "\0" + dotnet + "\0" + (File.Exists(executable) ? ArtifactPaths.Hash(executable) : "missing")
+                    + "\0" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(environment)));
+                int epoch = Volatile.Read(ref _epochs.GetOrCreateValue(plan).Value);
+                bool validated = Volatile.Read(ref _epochs.GetOrCreateValue(plan).Validated) != 0;
+                if (!validated || !ReferenceEquals(_plan, plan) || _scope != scope || _epoch != epoch)
+                { Clear(); _plan = plan; _scope = scope; _epoch = epoch; }
+                if (!plan.Actions.Any(candidate => candidate.Id == action.Id && candidate == action))
+                { throw new InvalidDataException("Reference projection action is not part of its immutable plan."); }
+                var byId = plan.Actions.ToDictionary(candidate => candidate.Id, StringComparer.Ordinal);
+                var needed = new HashSet<string>(StringComparer.Ordinal);
+                void Include(string id)
+                {
+                    if (!needed.Add(id)) { return; }
+                    foreach (string dependency in byId[id].PrerequisiteIds) { Include(dependency); }
+                }
+                Include(action.Id);
+                // Native inventories are live inputs, not memoized metadata.
+                foreach (PlannedAction cached in plan.Actions.Where(candidate => needed.Contains(candidate.Id) && candidate.Id != action.Id && _prepared.ContainsKey(candidate.Id) && candidate.Payload is not null))
+                { _ = NativeProps(root, plan, cached); }
+                foreach ((string path, (string Owner, byte[] Bytes) file) in _files.Where(pair => needed.Contains(pair.Value.Owner)))
+                {
+                    byte[] expected = file.Bytes;
+                    string safe = ProjectionPath(root, Path.GetRelativePath(root, path).Replace('\\', '/'));
+                    if (!File.Exists(safe) || !File.ReadAllBytes(safe).AsSpan().SequenceEqual(expected))
+                    { Directory.CreateDirectory(Path.GetDirectoryName(safe)!); File.WriteAllBytes(safe, expected); }
+                }
+                string? nativeProps = NativeProps(root, plan, action);
+                Dictionary<string, string?> prepared = _prepared;
+                if (action.Kind != ActionKind.Build)
+                {
+                    // Phase-specific native projections must not replace a build's projection.
+                    prepared = new Dictionary<string, string?>(_prepared, StringComparer.Ordinal);
+                    foreach (PlannedAction owner in plan.Actions.Where(candidate => candidate.Kind == ActionKind.Build && candidate.Worker == "MSBuild"
+                        && candidate.ProjectPath == action.ProjectPath && candidate.VariantKey == action.VariantKey)) { prepared.Remove(owner.Id); }
+                }
+                string? result = await WriteCoreAsync(root, dotnet, plan, action, nativeProps, token, prepared, new HashSet<string>(StringComparer.Ordinal),
+                    _references, _evaluations, (path, owner, bytes) => _files[path] = (owner, bytes), () => TotalEvaluationCount++).ConfigureAwait(false);
+                if (Volatile.Read(ref _epochs.GetOrCreateValue(plan).Value) != epoch)
+                { throw new InvalidDataException("Plan validation failed during reference projection generation."); }
+                if (!validated) { Clear(); }
+                return result;
+            }
+            catch { Clear(); PlannedReferences.Invalidate(plan); throw; }
+            finally { _generation.Release(); }
+        }
+    }
 
     private sealed record EvaluatedReference(string ActionId, bool IsAssemblyReference);
     private sealed record EvaluatedProjectReferences(List<EvaluatedReference> Edges);
@@ -58,7 +155,8 @@ internal static class PlannedReferences
     }
 
     private static async Task<string?> WriteCoreAsync(string root, string dotnet, BuildPlan plan, PlannedAction action, string? nativeProps, CancellationToken token,
-        Dictionary<string, string?> prepared, HashSet<string> active, Dictionary<string, EvaluatedProjectReferences> references)
+        Dictionary<string, string?> prepared, HashSet<string> active, Dictionary<string, EvaluatedProjectReferences> references,
+        Dictionary<string, JsonElement> evaluations, Action<string, string, byte[]> capture, Action evaluated)
     {
         if (!action.Properties.ContainsKey("BaseOutputPath"))
         {
@@ -96,11 +194,15 @@ internal static class PlannedReferences
         {
             arguments.Add(MSBuildWorker.PropertyArgument("RuntimeIdentifier", runtime));
         }
-        using var document = JsonDocument.Parse(await ProcessRunner.RunAsync(dotnet, arguments, root, token));
-        references.Add(build.Id, new(directReferences));
+        if (!evaluations.TryGetValue(build.Id, out JsonElement evaluation))
+        {
+            using var document = JsonDocument.Parse(await ProcessRunner.RunAsync(dotnet, arguments, root, token));
+            evaluation = document.RootElement.Clone(); evaluations.Add(build.Id, evaluation); evaluated();
+        }
+        references[build.Id] = new(directReferences);
         var updates = new XElement("ItemGroup");
         var preparedTools = new XElement("PropertyGroup");
-        foreach (JsonElement reference in document.RootElement.GetProperty("Items").GetProperty("ProjectReference").EnumerateArray())
+        foreach (JsonElement reference in evaluation.GetProperty("Items").GetProperty("ProjectReference").EnumerateArray())
         {
             string Metadata(string name) => reference.TryGetProperty(name, out JsonElement value) ? value.GetString() ?? "" : "";
             string path = Path.GetRelativePath(root, Metadata("FullPath")).Replace('\\', '/');
@@ -150,7 +252,7 @@ internal static class PlannedReferences
             string properties = string.Join(";", selected.Properties.Select(p => p.Key + "=" + MSBuildWorker.EscapeProperty(p.Value)))
                 + ";Configuration=" + MSBuildWorker.EscapeProperty(MSBuildWorker.Configuration(plan, selected))
                 + ";RuntimeIdentifier=" + MSBuildWorker.EscapeProperty(MSBuildWorker.Runtime(plan, selected) ?? "");
-            string? childProps = await WriteCoreAsync(root, dotnet, plan, selected, NativeConsumer.WriteProps(root, plan, selected), token, prepared, active, references);
+            string? childProps = await WriteCoreAsync(root, dotnet, plan, selected, NativeProps(root, plan, selected), token, prepared, active, references, evaluations, capture, evaluated);
             if (childProps is not null) { properties += ";CustomBeforeMicrosoftCommonTargets=" + MSBuildWorker.EscapeProperty(childProps); }
             string original = Metadata("AdditionalProperties");
             if (original.Contains("'", StringComparison.Ordinal)) { throw new InvalidDataException("Unsupported quote in reference properties"); }
@@ -159,7 +261,7 @@ internal static class PlannedReferences
                 new XElement("LumytePreparedOutputDirectory", new XAttribute("Condition", "'%(ProjectReference.AdditionalProperties)' == '" + original + "'"), MSBuildWorker.EscapeProperty(Path.GetFullPath(selected.OutputDirectories[0], root))),
                 new XElement("AdditionalProperties", new XAttribute("Condition", "'%(ProjectReference.AdditionalProperties)' == '" + original + "'"), original + ";" + properties)));
         }
-        string generated = Path.Combine(root, "artifacts", "build", "planned-references", Fingerprint.Hash(action.Id) + ".targets");
+        string generated = ProjectionPath(root, "artifacts/build/planned-references/" + Fingerprint.Hash(action.Id) + ".targets");
         Directory.CreateDirectory(Path.GetDirectoryName(generated)!);
         var project = new XElement("Project");
         if (nativeProps is not null) { project.Add(new XElement("Import", new XAttribute("Project", nativeProps))); }
@@ -237,7 +339,11 @@ internal static class PlannedReferences
                 new XElement("AdditionalProperties", properties))));
         }
         project.Add(transitive);
-        new XDocument(project).Save(generated);
+        using var buffer = new MemoryStream();
+        new XDocument(project).Save(buffer);
+        byte[] bytes = buffer.ToArray();
+        File.WriteAllBytes(generated, bytes);
+        capture(generated, action.Id, bytes);
         prepared[build.Id] = generated;
         active.Remove(build.Id);
         return generated;

@@ -3,6 +3,7 @@ using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Incremental.Benchmarks;
 using Lumyte.Graphics.Vulkan;
+using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Graphics.Gpu.Benchmarks;
 
@@ -83,7 +84,7 @@ internal sealed class ImageSet : IDisposable
 
     internal static string AssetHash(int state) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Pixels(true, 0, state, 256)));
 
-    internal static Color2D Color(int type) => type switch { 0 => new(1, 0, 0, 1), 1 => new(0, 1, 0, 1), 2 => new(0, 0, 1, 1), _ => new(1, 1, 0, 1) };
+    internal static SRgba<float> Color(int type) => type switch { 0 => new(1, 0, 0, 1), 1 => new(0, 1, 0, 1), 2 => new(0, 0, 1, 1), _ => new(1, 1, 0, 1) };
 
     internal static int[] Order(bool grouped) => grouped ? Enumerable.Range(0, 4).SelectMany(type => Enumerable.Range(0, 256).Where(i => i % 4 == type)).ToArray() : Enumerable.Range(0, 256).ToArray();
 
@@ -98,7 +99,7 @@ internal sealed class ImageSet : IDisposable
                 for (int x = 0; x < 4; x++)
                 {
                     bool white = ((x + y + state) & 1) == 0;
-                    canvas.FillRect(new(8 + ((i % 16) * 32) + (x * 4), 8 + ((i / 16) * 32) + (y * 4), 4, 4), white ? new Color2D(1, 1, 1, 1) : Color(i % 4));
+                    canvas.FillRect(new(8 + ((i % 16) * 32) + (x * 4), 8 + ((i / 16) * 32) + (y * 4), 4, 4), white ? new SRgba<float>(1, 1, 1, 1) : Color(i % 4));
                 }
             }
         }
@@ -118,7 +119,7 @@ internal sealed class ImageSet : IDisposable
             for (int sample = 0; sample < 2; sample++)
             {
                 bool white = ((sample + state) & 1) == 0;
-                Color2D color = white ? new(1, 1, 1, 1) : Color(i % 4);
+                SRgba<float> color = white ? new(1, 1, 1, 1) : Color(i % 4);
                 int x = 10 + ((i % 16) * 32) + (sample * 4), y = 10 + ((i / 16) * 32);
                 int offset = ((y * 1920) + x) * 4;
                 byte[] expected = [(byte)(color.R * 255), (byte)(color.G * 255), (byte)(color.B * 255), 255];
@@ -206,7 +207,7 @@ internal sealed class ImageSet : IDisposable
             {
                 int type = atlas ? x / 16 : index;
                 bool white = ((((x % 16) / 4) + (y / 4) + state) & 1) == 0;
-                Color2D color = white ? new(1, 1, 1, 1) : Color(type);
+                SRgba<float> color = white ? new(1, 1, 1, 1) : Color(type);
                 int offset = (y * checked((int)pitch)) + (x * 4);
                 bytes[offset] = (byte)(color.R * 255);
                 bytes[offset + 1] = (byte)(color.G * 255);

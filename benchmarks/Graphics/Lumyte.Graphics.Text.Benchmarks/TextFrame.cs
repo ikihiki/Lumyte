@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Graphics.Text.Benchmarks;
 
@@ -49,7 +50,7 @@ internal sealed class TextFrame : IDisposable
         try
         {
             long start = Stopwatch.GetTimestamp();
-            frame._prepared = await renderer.PrepareAsync(list, new RenderTarget2D { View = view, LoadOp = AttachmentLoadOp.Clear, ClearColor = new Color2D(1, 1, 1, 1) });
+            frame._prepared = await renderer.PrepareAsync(list, new RenderTarget2D { View = view, LoadOp = AttachmentLoadOp.Clear, ClearColor = new SRgba<float>(1, 1, 1, 1) });
             frame.PrepareHostMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             return frame;
         }
