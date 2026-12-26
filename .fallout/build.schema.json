@@ -32,7 +32,7 @@
         "DiagnosticGallery",
         "DiagnosticPreviews",
         "Distribution",
-        "ExportTestCache",
+        "ExportBuildCache",
         "Format",
         "FormatManaged",
         "FormatMarkdown",
@@ -43,6 +43,7 @@
         "Pack",
         "PackPrebuilt",
         "PlanAffected",
+        "PrepareBuildCache",
         "Publish",
         "PublishAot",
         "PublishBrowser",
@@ -51,7 +52,7 @@
         "PublishTestIntegration",
         "PublishWindowSample",
         "Quality",
-        "RestoreTestCache",
+        "RestoreBuildCache",
         "Samples",
         "Setup",
         "SetupWasm",
@@ -251,6 +252,10 @@
           "type": "number",
           "description": "Deadline seconds, up to 900: shared for Benchmark --benchmark-area core; per build/catalog/Type.Method partition for Benchmark --benchmark-area core --benchmark-evaluate"
         },
+        "BuildCacheBundle": {
+          "type": "string",
+          "description": "Existing build-entry transfer to import before restoring selected SDK outputs"
+        },
         "BuildPlanFile": {
           "type": "string",
           "description": "Serialized affected build plan to execute"
@@ -282,14 +287,6 @@
         "Emsdk": {
           "type": "string",
           "description": "Emscripten SDK tools directory from the .NET wasm-tools workload"
-        },
-        "ExpectedCacheCategory": {
-          "type": "string",
-          "description": "Test category to select from the common bundle during RestoreTestCache"
-        },
-        "ExpectedCacheCommit": {
-          "type": "string",
-          "description": "Optional exact producer commit required by RestoreTestCache"
         },
         "GalleryRepository": {
           "type": "string",
@@ -442,14 +439,6 @@
         "TestArgumentsJson": {
           "type": "string",
           "description": "Literal dotnet test/VSTest arguments as a JSON string array; xUnit adapter runsettings follow --"
-        },
-        "TestCacheBundle": {
-          "type": "string",
-          "description": "Test cache transport directory; required for RestoreTestCache"
-        },
-        "TestCacheCategories": {
-          "type": "string",
-          "description": "Comma-separated test selections included in the common bundle"
         },
         "TestConcurrency": {
           "type": "integer",

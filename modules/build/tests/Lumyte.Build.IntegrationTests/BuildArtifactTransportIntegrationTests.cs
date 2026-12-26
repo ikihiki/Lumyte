@@ -4,13 +4,13 @@ using Xunit;
 namespace Lumyte.Build.IntegrationTests;
 
 /// <summary>Exercises the ordinary SDK category commands through the real cached coordinator.</summary>
-public sealed class TestCacheTransportIntegrationTests
+public sealed class BuildArtifactTransportIntegrationTests
 {
     /// <summary>Builds through MSBuild, restores deleted DLLs, and creates a cold no-build publication.</summary>
     [NativeRunnerFact]
-    public Task BundledClientRestoresAndRunsWithoutProducerSourceAsync() => ExerciseAsync("Cpu");
+    public Task BundledClientRestoresAndRunsOriginalProjectsAsync() => ExerciseAsync("Cpu");
 
-    /// <summary>Transfers GPU support, DXC and runtime-only native updates to a source-free consumer.</summary>
+    /// <summary>Transfers GPU support, DXC and runtime-only native updates to a project-based consumer.</summary>
     [NativeRunnerFact]
     public Task GpuBundleIncludesSupportAndFreshNativeRuntimeAsync() => ExerciseAsync("Gpu");
 
@@ -47,7 +47,7 @@ public sealed class TestCacheTransportIntegrationTests
             Write("build/Targets/CategoryCache.targets", File.ReadAllText(Path.Combine(repository, "build/Targets/CategoryCache.targets")));
             Write("build/_build.csproj", "<Project/>");
             Write("modules/build/src/Lumyte.Build/Lumyte.Build.csproj", "<Project/>");
-            Write("tests/" + testName + "/" + testName + ".csproj", "<Project Sdk='Microsoft.NET.Sdk'><PropertyGroup><TargetFramework>net10.0</TargetFramework><IsTestProject>true</IsTestProject><IsPublishable>true</IsPublishable><LumyteTestCategory>" + category + "</LumyteTestCategory></PropertyGroup><ItemGroup><PackageReference Include='Microsoft.NET.Test.Sdk' Version='17.14.1'/><PackageReference Include='xunit' Version='2.9.3'/><PackageReference Include='xunit.runner.visualstudio' Version='3.1.5'/></ItemGroup><ItemGroup><None Update='payload.txt' CopyToOutputDirectory='PreserveNewest'/><None Update='publish-only.txt' CopyToPublishDirectory='Always'/><LumyteCMakeBuild Include='native'><Id>fixture</Id><CMakeTarget>fixture</CMakeTarget><ArtifactKind>SharedLibrary</ArtifactKind><Generator>Unix Makefiles</Generator></LumyteCMakeBuild><LumyteNativeOutput Include='Library'><Build>fixture</Build><Usage>Runtime;Publish</Usage><Destination>native/current.so</Destination></LumyteNativeOutput><LumyteCMakeBuild Include='publishnative'><Id>publishfixture</Id><CMakeTarget>publishfixture</CMakeTarget><ArtifactKind>SharedLibrary</ArtifactKind><Generator>Unix Makefiles</Generator></LumyteCMakeBuild><LumyteNativeOutput Include='Library'><Build>publishfixture</Build><Usage>Publish</Usage><Destination>native/publish-only.so</Destination></LumyteNativeOutput></ItemGroup></Project>");
+            Write("tests/" + testName + "/" + testName + ".csproj", "<Project Sdk='Microsoft.NET.Sdk'><PropertyGroup><TargetFramework>net10.0</TargetFramework><IsTestProject>true</IsTestProject><IsPublishable>true</IsPublishable><LumyteTestCategory>" + category + "</LumyteTestCategory></PropertyGroup><ItemGroup><PackageReference Include='Microsoft.NET.Test.Sdk' Version='17.14.1'/><PackageReference Include='xunit' Version='2.9.3'/><PackageReference Include='xunit.runner.visualstudio' Version='3.1.5'/></ItemGroup><ItemGroup><None Update='payload.txt' CopyToOutputDirectory='PreserveNewest'/><None Update='publish-only.txt' CopyToOutputDirectory='PreserveNewest' CopyToPublishDirectory='Always'/><LumyteCMakeBuild Include='native'><Id>fixture</Id><CMakeTarget>fixture</CMakeTarget><ArtifactKind>SharedLibrary</ArtifactKind><Generator>Unix Makefiles</Generator></LumyteCMakeBuild><LumyteNativeOutput Include='Library'><Build>fixture</Build><Usage>Runtime;Publish</Usage><Destination>native/current.so</Destination></LumyteNativeOutput><LumyteCMakeBuild Include='publishnative'><Id>publishfixture</Id><CMakeTarget>publishfixture</CMakeTarget><ArtifactKind>SharedLibrary</ArtifactKind><Generator>Unix Makefiles</Generator></LumyteCMakeBuild><LumyteNativeOutput Include='Library'><Build>publishfixture</Build><Usage>Publish</Usage><Destination>native/publish-only.so</Destination></LumyteNativeOutput></ItemGroup></Project>");
             Write("tests/" + testName + "/native/CMakeLists.txt", "cmake_minimum_required(VERSION 3.20)\nproject(fixture LANGUAGES CXX)\nadd_library(fixture SHARED fixture.cpp)\n");
             Write("tests/" + testName + "/native/fixture.cpp", "extern \"C\" int value(){return 1;}\n");
             Write("tests/" + testName + "/publishnative/CMakeLists.txt", "cmake_minimum_required(VERSION 3.20)\nproject(publishfixture LANGUAGES CXX)\nadd_library(publishfixture SHARED fixture.cpp)\n");
@@ -70,6 +70,7 @@ public sealed class TestCacheTransportIntegrationTests
             Write("samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj", "<Project Sdk='Microsoft.NET.Sdk'><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>");
             Write("samples/Lumyte.Documentation.Runner/Library.cs", "public class Support {}");
             Write("artifacts/dev-env/dxc/lib/libdxcompiler.so", "dxc fixture");
+            Write("Directory.Build.targets", "<Project><Target Name='RejectConsumerCompiler' BeforeTargets='CoreCompile' Condition=\"'$(LUMYTE_PREBUILT_CONSUMER)' == '1'\"><Error Text='Consumer must not compile'/></Target></Project>");
             Write("tests/" + testName + "/Library.cs", "public sealed class Library { [Xunit.Fact] public void Answer() { Xunit.Assert.Equal(42, 40 + 2); } }");
             string projects = "<Project Path='build/_build.csproj'/><Project Path='modules/build/src/Lumyte.Build/Lumyte.Build.csproj'/><Project Path='tests/" + testName + "/" + testName + ".csproj'/><Project Path='samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj'/>";
             Write("Lumyte.slnx", "<Solution>" + projects + "</Solution>");
@@ -86,28 +87,26 @@ public sealed class TestCacheTransportIntegrationTests
             Assert.Equal(0, warm.Code);
             Assert.Contains("Cache hit:", warm.Output);
             Assert.NotEmpty(Directory.GetFiles(Path.Combine(root, "artifacts/build/variants"), testName + ".dll", SearchOption.AllDirectories));
-            (int Code, string Output) publication = await CommandAsync(dotnet, ["publish", "tests/Categories/Test" + category + ".proj", "-c", "Release", "--no-build", "--no-restore", "-p:LUMYTE_BUILD_ASSEMBLY=" + runner]);
+            string[] prepare = [runner, "--target", "PrepareBuildCache", "--categories", category, "--repository-root", root, "--root", root, "--no-build"];
+            (int Code, string Output) publication = await CommandAsync(dotnet, prepare);
             if (collision is not null)
             {
                 Assert.NotEqual(0, publication.Code);
                 Assert.Contains("Deployment destination collision", publication.Output);
-                Assert.False(Directory.Exists(Path.Combine(root, "artifacts/test-publish", category, testName)));
                 return;
             }
             Assert.True(publication.Code == 0, publication.Output);
             Assert.DoesNotContain("Execute Build:", publication.Output);
-            Assert.True(File.Exists(Path.Combine(root, "artifacts/test-publish/" + category + "/" + testName + "/" + testName + ".dll")));
-            Assert.Equal(testName, File.ReadAllText(Path.Combine(root, "artifacts/test-publish/" + category + "/projects.txt")).Trim().TrimStart('\uFEFF'));
-            Assert.True(File.Exists(Path.Combine(root, "artifacts/test-publish/" + category + "/_runner/Test" + category + ".proj")));
-
+            string deployment = Path.Combine(root, "tests", testName, "bin/Release/net10.0");
+            Assert.True(File.Exists(Path.Combine(deployment, testName + ".dll")));
+            Assert.False(Directory.Exists(Path.Combine(root, "artifacts/test-publish")));
             if (category == "Gpu")
             {
-                string deployment = Path.Combine(root, "artifacts/test-publish/Gpu", testName);
                 byte[] managed = File.ReadAllBytes(Path.Combine(deployment, testName + ".dll"));
                 byte[] native = File.ReadAllBytes(Path.Combine(deployment, "native/current.so"));
                 byte[] publishNative = File.ReadAllBytes(Path.Combine(deployment, "native/publish-only.so"));
                 Write("tests/" + testName + "/native/fixture.cpp", "extern \"C\" int value(){return 200;}\n");
-                (int Code, string Output) updated = await CommandAsync(dotnet, [runner, "--target", "ExportTestCache", "--test-cache-categories", "Gpu", "--repository-root", root]);
+                (int Code, string Output) updated = await CommandAsync(dotnet, [runner, "--target", "PrepareBuildCache", "--categories", "Gpu", "--repository-root", root, "--root", root]);
                 Assert.True(updated.Code == 0, updated.Output);
                 Assert.Contains("Cache hit: build:tests/" + testName + "/" + testName + ".csproj", updated.Output, StringComparison.OrdinalIgnoreCase);
                 Assert.Equal(managed, File.ReadAllBytes(Path.Combine(deployment, testName + ".dll")));
@@ -115,45 +114,52 @@ public sealed class TestCacheTransportIntegrationTests
                 Assert.Equal(publishNative, File.ReadAllBytes(Path.Combine(deployment, "native/publish-only.so")));
                 byte[] runtimeAfter = File.ReadAllBytes(Path.Combine(deployment, "native/current.so"));
                 Write("tests/" + testName + "/publishnative/fixture.cpp", "extern \"C\" int value(){return 700;}\n");
-                (int Code, string Output) publishUpdated = await CommandAsync(dotnet, [runner, "--target", "ExportTestCache", "--test-cache-categories", "Gpu", "--repository-root", root]);
+                (int Code, string Output) publishUpdated = await CommandAsync(dotnet, [runner, "--target", "PrepareBuildCache", "--categories", "Gpu", "--repository-root", root, "--root", root]);
                 Assert.True(publishUpdated.Code == 0, publishUpdated.Output);
                 Assert.Contains("Cache hit: build:tests/" + testName + "/" + testName + ".csproj", publishUpdated.Output, StringComparison.OrdinalIgnoreCase);
                 Assert.Equal(managed, File.ReadAllBytes(Path.Combine(deployment, testName + ".dll")));
                 Assert.Equal(runtimeAfter, File.ReadAllBytes(Path.Combine(deployment, "native/current.so")));
                 Assert.NotEqual(publishNative, File.ReadAllBytes(Path.Combine(deployment, "native/publish-only.so")));
+                Assert.Equal(0, (await CommandAsync("git", ["add", "."])).Code);
+                Assert.Equal(0, (await CommandAsync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "native runtime updates"])).Code);
             }
-            string bundle = Path.Combine(root, "artifacts/test-cache");
-            string consumer = Path.Combine(root, "consumer");
-            Directory.CreateDirectory(consumer);
-            (int Code, string Output) restored = await CommandAsync(dotnet,
-                [Path.Combine(bundle, "client/_build.dll"), "--target", "RestoreTestCache", "--test-cache-bundle", bundle,
-                 "--repository-root", consumer, "--no-build", "--no-restore"], consumer);
-            Assert.True(restored.Code == 0, restored.Output);
-            Assert.DoesNotContain("Execute Build:", restored.Output);
-            Assert.False(Directory.Exists(Path.Combine(consumer, "tests")));
-            string restoredDeployment = Path.Combine(consumer, "artifacts/test-publish", category, testName);
-            Assert.Equal("runtime content", File.ReadAllText(Path.Combine(restoredDeployment, "payload.txt")));
-            Assert.True(File.Exists(Path.Combine(restoredDeployment, testName + ".dll.config")));
-            Assert.Equal("publish content", File.ReadAllText(Path.Combine(restoredDeployment, "publish-only.txt")));
-            Assert.Equal(File.ReadAllBytes(Path.Combine(root, "artifacts/test-publish", category, testName, "native/publish-only.so")),
-                File.ReadAllBytes(Path.Combine(restoredDeployment, "native/publish-only.so")));
-            if (!OperatingSystem.IsWindows())
+            (int Code, string Output) exported = await CommandAsync(dotnet, [runner, "--target", "ExportBuildCache", "--categories", category, "--repository-root", root, "--root", root, "--no-build"]);
+            Assert.True(exported.Code == 0, exported.Output);
+            Assert.DoesNotContain("Execute Build:", exported.Output);
+            string bundle = Path.Combine(root, "artifacts/build-transfer");
+            string consumer = root + "-consumer";
+            try
             {
-                Assert.Equal(File.GetUnixFileMode(Path.Combine(restoredDeployment, "native/current.so")),
-                    File.GetUnixFileMode(Path.Combine(restoredDeployment, "native/publish-only.so")));
+                Assert.Equal(0, (await CommandAsync("git", ["worktree", "add", "--detach", consumer, "HEAD"])).Code);
+                Directory.CreateDirectory(Path.Combine(consumer, ".fallout"));
+                (int Code, string Output) restored = await CommandAsync(dotnet,
+                    [Path.Combine(bundle, "metadata/client/_build.dll"), "--target", "RestoreBuildCache", "--build-cache-bundle", bundle,
+                     "--repository-root", consumer, "--root", consumer, "--categories", category, "--no-build"], consumer);
+                Assert.True(restored.Code == 0, restored.Output);
+                Assert.DoesNotContain("Execute Build:", restored.Output);
+                string restoredDeployment = Path.Combine(consumer, "tests", testName, "bin/Release/net10.0");
+                Assert.Equal("runtime content", File.ReadAllText(Path.Combine(restoredDeployment, "payload.txt")));
+                Assert.True(File.Exists(Path.Combine(restoredDeployment, testName + ".dll.config")));
+                Assert.Equal("publish content", File.ReadAllText(Path.Combine(restoredDeployment, "publish-only.txt")));
+                Assert.Equal(File.ReadAllBytes(Path.Combine(deployment, "native/publish-only.so")), File.ReadAllBytes(Path.Combine(restoredDeployment, "native/publish-only.so")));
+                if (!OperatingSystem.IsWindows())
+                { Assert.Equal(File.GetUnixFileMode(Path.Combine(deployment, "native/current.so")), File.GetUnixFileMode(Path.Combine(restoredDeployment, "native/current.so"))); }
+                if (category == "Gpu")
+                {
+                    Assert.True(File.Exists(Path.Combine(consumer, "artifacts/runtime-support/DocumentationRunner/Lumyte.Documentation.Runner.dll")));
+                    if (OperatingSystem.IsLinux()) { Assert.Equal("dxc fixture", File.ReadAllText(Path.Combine(consumer, "artifacts/dev-env/dxc/lib/libdxcompiler.so"))); }
+                }
+                (int Code, string Output) tested = await CommandAsync(dotnet, ["msbuild", "tests/Categories/Test" + category + ".proj", "-target:Test"], consumer);
+                Assert.True(tested.Code == 0, tested.Output);
+                Assert.Contains("Passed", tested.Output);
+                Assert.False(Directory.Exists(Path.Combine(consumer, "artifacts/test-publish")));
             }
-            if (category == "Gpu")
+            finally
             {
-                Assert.True(File.Exists(Path.Combine(consumer, "artifacts/test-publish/Gpu/_support/DocumentationRunner/Lumyte.Documentation.Runner.dll")));
-                if (OperatingSystem.IsLinux()) { Assert.Equal("dxc fixture", File.ReadAllText(Path.Combine(consumer, "artifacts/test-publish/Gpu/_runtime/dxc/lib/libdxcompiler.so"))); }
+                if (Directory.Exists(consumer)) { await CommandAsync("git", ["worktree", "remove", "--force", consumer]); }
             }
-            (int Code, string Output) tested = await CommandAsync(dotnet,
-                ["msbuild", Path.Combine(consumer, "artifacts/test-publish/" + category + "/_runner/Test" + category + ".proj"), "-target:Test"], consumer);
-            Assert.True(tested.Code == 0, tested.Output);
-            Assert.Contains("Passed", tested.Output);
-
             Directory.Delete(Path.Combine(root, "artifacts/build/cache/entries"), true);
-            (int Code, string Output) missing = await CommandAsync(dotnet, ["publish", "tests/Categories/Test" + category + ".proj", "-c", "Release", "--no-build", "--no-restore", "-p:LUMYTE_BUILD_ASSEMBLY=" + runner]);
+            (int Code, string Output) missing = await CommandAsync(dotnet, [runner, "--target", "RestoreBuildCache", "--categories", category, "--repository-root", root, "--root", root, "--no-build"]);
             Assert.NotEqual(0, missing.Code);
             Assert.DoesNotContain("Execute Build:", missing.Output);
         }
@@ -164,6 +170,8 @@ public sealed class TestCacheTransportIntegrationTests
             var start = new ProcessStartInfo(executable) { WorkingDirectory = workingDirectory ?? root, RedirectStandardOutput = true, RedirectStandardError = true };
             foreach (string argument in arguments) { start.ArgumentList.Add(argument); }
             start.Environment["LUMYTE_BUILD_ASSEMBLY"] = runner;
+            start.Environment["LUMYTE_ENV_ROOT"] = Path.Combine(root, "artifacts/dev-env");
+            if (workingDirectory is not null) { start.Environment["LUMYTE_PREBUILT_CONSUMER"] = "1"; }
             using Process process = Process.Start(start)!;
             Task<string> stdout = process.StandardOutput.ReadToEndAsync(); Task<string> stderr = process.StandardError.ReadToEndAsync();
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));

@@ -79,7 +79,9 @@ internal sealed partial class Build
             return;
         }
 
-        await ExportTestCachesAsync([category]).ConfigureAwait(false);
+        string? previous = Categories;
+        try { Categories = category; await PrepareSdkCacheAsync(NoBuild).ConfigureAwait(false); }
+        finally { Categories = previous; }
     }
 
     private async Task RunTestLaneAsync(string category)

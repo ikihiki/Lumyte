@@ -22,11 +22,13 @@ public sealed class ModuleCatalog
     private ModuleCatalog(Dictionary<string, ModuleProject> projects, List<string> definitions) { Projects = projects.ToImmutableDictionary(StringComparer.Ordinal); Definitions = definitions.ToImmutableArray(); }
     /// <summary>Performs excluded for the build operation.</summary>
     /// <param name="path">The path used by this operation.</param>
-    public static bool Excluded(string path)
+    public static bool Excluded(string path) => Excluded(path, excludeTestResults: true);
+
+    internal static bool Excluded(string path, bool excludeTestResults)
     {
         string normalized = "/" + path.Replace('\\', '/').Trim('/') + "/";
         return path.EndsWith(".pyc", StringComparison.OrdinalIgnoreCase) || normalized.Contains("/.fallout/temp/", StringComparison.OrdinalIgnoreCase)
-            || normalized.Split('/').Any(p => p.Equals("fixtures", StringComparison.OrdinalIgnoreCase) || p is "bin" or "obj" or "artifacts" or ".git" or "node_modules" or "target" or "__pycache__" or ".pytest_cache" or ".mypy_cache" or ".ruff_cache");
+            || normalized.Split('/').Any(p => p.Equals("fixtures", StringComparison.OrdinalIgnoreCase) || excludeTestResults && p.Equals("TestResults", StringComparison.OrdinalIgnoreCase) || p is "bin" or "obj" or "artifacts" or ".git" or "node_modules" or "target" or "__pycache__" or ".pytest_cache" or ".mypy_cache" or ".ruff_cache");
     }
     /// <summary>Performs files for the build operation.</summary>
     /// <param name="root">The repository root used to resolve and validate paths.</param>

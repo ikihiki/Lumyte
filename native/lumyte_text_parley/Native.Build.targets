@@ -30,7 +30,7 @@
   </ItemGroup>
   <Import Project="$(LumyteRepositoryRoot)modules/build/src/Lumyte.Build/MSBuild/Lumyte.Native.targets" Condition="'$(LumyteNativeTargetsImported)' != 'true'" />
   <Target Name="BuildLumyteParleyNative" DependsOnTargets="BuildLumyteDeclaredNative" BeforeTargets="BeforeBuild" />
-  <Target Name="StageLumyteParleyNativePackage" AfterTargets="BuildLumyteParleyNative" Condition="'$(DesignTimeBuild)' != 'true' and '$(RuntimeIdentifier)' != 'browser-wasm' and '$(LumyteParleyBrowser)' != 'true' and Exists('$(LumyteParleyNativePath)')">
+  <Target Name="StageLumyteParleyNativePackage" BeforeTargets="ValidateLumyteParleyPackage" Condition="'$(DesignTimeBuild)' != 'true' and '$(RuntimeIdentifier)' != 'browser-wasm' and '$(LumyteParleyBrowser)' != 'true' and Exists('$(LumyteParleyNativePath)')">
     <Error Condition="'$(LumyteParleyPackageRid)' == ''" Text="The target runtime for Parley packaging was not identified." />
     <Copy SourceFiles="$(LumyteParleyNativePath)" DestinationFolder="$(LumyteParleyPackageRoot)/runtimes/$(LumyteParleyPackageRid)/native" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(LumyteParleyRustNoticesPath)" DestinationFiles="$(LumyteParleyPackageRoot)/runtimes/$(LumyteParleyPackageRid)/native/RUST-STANDARD-LIBRARY-NOTICES.html" SkipUnchangedFiles="true" />

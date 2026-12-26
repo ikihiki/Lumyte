@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <_LumyteCategoryRepositoryRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..'))</_LumyteCategoryRepositoryRoot>
-    <_LumyteCategoryCacheEnabled Condition="'$(_PublishedRunner)' != 'true' and Exists('$(_LumyteCategoryRepositoryRoot)build/_build.csproj') and Exists('$(_LumyteCategoryRepositoryRoot)modules/build/src/Lumyte.Build/Lumyte.Build.csproj')">true</_LumyteCategoryCacheEnabled>
+    <_LumyteCategoryCacheEnabled Condition="Exists('$(_LumyteCategoryRepositoryRoot)build/_build.csproj') and Exists('$(_LumyteCategoryRepositoryRoot)modules/build/src/Lumyte.Build/Lumyte.Build.csproj')">true</_LumyteCategoryCacheEnabled>
     <_LumyteCategoryDotnet Condition="Exists('$(MSBuildToolsPath)/../../dotnet')">$([MSBuild]::NormalizePath('$(MSBuildToolsPath)', '..', '..', 'dotnet'))</_LumyteCategoryDotnet>
     <_LumyteCategoryDotnet Condition="'$(_LumyteCategoryDotnet)' == '' and Exists('$(MSBuildToolsPath)/../../dotnet.exe')">$([MSBuild]::NormalizePath('$(MSBuildToolsPath)', '..', '..', 'dotnet.exe'))</_LumyteCategoryDotnet>
     <_LumyteCategoryDotnet Condition="'$(_LumyteCategoryDotnet)' == ''">dotnet</_LumyteCategoryDotnet>
@@ -30,6 +30,6 @@
           DependsOnTargets="CollectProjects;Build;PrepareLumyteCategoryCoordinator"
           Condition="'$(_LumyteCategoryCacheEnabled)' == 'true'">
     <Exec WorkingDirectory="$(_LumyteCategoryRepositoryRoot)"
-          Command="$(_LumyteCategoryCommand) --target ExportTestCache --test-cache-categories $(TestCategory) --configuration &quot;$(Configuration)&quot; --output &quot;$(_TestPublishRoot).&quot; $(_LumyteCategoryBackend) $(_LumyteCategoryRuntime) $(_LumyteCategoryPattern) $(_LumyteCategoryNoBuild) $(_LumyteCategoryNoRestore)" />
+          Command="$(_LumyteCategoryCommand) --target PrepareBuildCache --categories $(TestCategory) --configuration &quot;$(Configuration)&quot; $(_LumyteCategoryBackend) $(_LumyteCategoryRuntime) $(_LumyteCategoryPattern) $(_LumyteCategoryNoBuild) $(_LumyteCategoryNoRestore)" />
   </Target>
 </Project>

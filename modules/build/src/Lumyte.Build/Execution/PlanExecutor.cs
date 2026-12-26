@@ -34,6 +34,7 @@ public sealed class PlanExecutor : IPlanExecutor
 {
     readonly string _root;
     readonly ArtifactStore _store;
+    readonly CommitArtifactCatalog _catalog;
     readonly IBuildActionWorker _worker;
     readonly IBuildActionWorker? _nativeWorker;
     readonly string _dotnet;
@@ -48,6 +49,7 @@ public sealed class PlanExecutor : IPlanExecutor
     public PlanExecutor(string root, string? cacheRoot = null, string dotnetPath = "dotnet", IBuildActionWorker? worker = null, IBuildActionWorker? nativeWorker = null, IRepositorySource? source = null)
     {
         _root = Path.GetFullPath(root); _store = new(_root, cacheRoot); _dotnet = dotnetPath;
+        _catalog = new(cacheRoot ?? Path.Combine(_root, "artifacts/build/cache"));
         _worker = worker ?? new MSBuildWorker(_root, dotnetPath); _nativeWorker = nativeWorker; _source = source;
     }
     /// <summary>Performs execute asynchronously, observing cancellation.</summary>
@@ -236,6 +238,12 @@ public sealed class PlanExecutor : IPlanExecutor
         using IDisposable exclusion = await _store.AcquireAsync(cancellationToken);
         await ValidateCurrentInputsAsync();
         PlannedReferences.MarkValidated(plan);
+        ImmutableArray<string> history = commitIdentity
+            ? _source is IRepositoryHistory repositoryHistory
+                ? await repositoryHistory.ReadHistoryAsync(plan.HeadCommit, cancellationToken).ConfigureAwait(false)
+                : [plan.HeadCommit]
+            : [];
+
         // All external prerequisites are checked before any requested action runs.
         foreach (PlannedAction? a in order.Where(a => selected.Contains(a.Id)))
         {
@@ -251,6 +259,11 @@ public sealed class PlanExecutor : IPlanExecutor
         foreach (PlannedAction? a in order.Where(a => selected.Contains(a.Id)))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (a.Kind != ActionKind.Verify && !history.IsEmpty)
+            {
+                CommitArtifactRecord? prior = _catalog.Find(history, a);
+                if (prior is not null) { Console.WriteLine($"Git artifact candidate: {prior.Commit} {a.ProjectPath} {a.VariantKey}"); }
+            }
             if (a.Kind != ActionKind.Verify && _store.TryRestore(a.InputKey, a.OutputDirectories, out ArtifactManifest? restored))
             {
                 Console.WriteLine($"Cache hit: {a.Id} {a.InputKey}");
@@ -260,7 +273,9 @@ public sealed class PlanExecutor : IPlanExecutor
                 }
                 await NativeConsumer.PlaceAsync(_root, _dotnet, plan, a, false, cancellationToken);
                 await ValidateCurrentInputsAsync();
-                _store.WriteReceipt(planId, a, _store.Capture(a.InputKey, a.OutputDirectories)); continue;
+                _store.WriteReceipt(planId, a, _store.Capture(a.InputKey, a.OutputDirectories));
+                if (commitIdentity) { _catalog.Record(plan.HeadCommit, a); }
+                continue;
             }
             if ((a.Kind is ActionKind.Reuse or ActionKind.Build) && !a.Affected && plan.MissingArtifacts == MissingArtifactPolicy.RequirePrebuilt)
             {
@@ -269,7 +284,8 @@ public sealed class PlanExecutor : IPlanExecutor
 
             IBuildActionWorker activeWorker = a.Worker == "MSBuild" ? _worker : _nativeWorker ?? throw new NotSupportedException($"No worker registered for {a.Worker}");
             Console.WriteLine($"Execute {a.Kind}: {a.Id} {a.InputKey}");
-            if (a.Worker == "MSBuild" && a.Kind != ActionKind.Verify && NativeConsumer.Results(plan, a).Length != 0)
+            if (a.Worker == "MSBuild" && a.Kind != ActionKind.Verify
+                && NativeConsumer.DeploymentActions(plan, a).Any(dependency => NativeConsumer.Results(plan, dependency).Length != 0))
             {
                 foreach (string directory in a.OutputDirectories)
                 {
@@ -289,6 +305,7 @@ public sealed class PlanExecutor : IPlanExecutor
                 ArtifactManifest manifest = _store.Capture(a.InputKey, a.OutputDirectories); _store.Save(manifest);
                 await NativeConsumer.PlaceAsync(_root, _dotnet, plan, a, false, cancellationToken);
                 _store.WriteReceipt(planId, a, _store.Capture(a.InputKey, a.OutputDirectories));
+                if (commitIdentity) { _catalog.Record(plan.HeadCommit, a); }
             }
         }
     }
@@ -337,7 +354,7 @@ public sealed class MSBuildWorker(string root, string dotnetPath = "dotnet", boo
                     foreach (string name in new[] { "LUMYTE_GRAPHICS_GPU_TESTS", "LUMYTE_OPENAL_TESTS", "LUMYTE_UI_BENCHMARK_GPU" }) { testEnvironment[name] = ""; }
                 }
                 else if (OperatingSystem.IsLinux())
-                { testEnvironment["LD_LIBRARY_PATH"] = Path.Combine(root, "artifacts/test-publish", action.Category ?? "Tests", "_runtime/dxc/lib") + ":" + System.Environment.GetEnvironmentVariable("LD_LIBRARY_PATH"); }
+                { testEnvironment["LD_LIBRARY_PATH"] = Path.Combine(root, "artifacts/dev-env/dxc/lib") + ":" + System.Environment.GetEnvironmentVariable("LD_LIBRARY_PATH"); }
                 environment = testEnvironment;
             }
             await ProcessRunner.RunAsync(dotnetPath, new[] { "test" }.Concat(common).Concat(["--no-build", "--no-restore"]).Concat(action.RunnerArguments), root, cancellationToken, environment); return;

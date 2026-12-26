@@ -130,20 +130,6 @@ internal sealed partial class Build
         var ids = plan.Actions.Where(action => action.Kind == ActionKind.Verify).Select(action => action.Id).ToImmutableArray();
         if (!ids.IsEmpty)
         {
-            // Category-owned support projects and deployment assets remain authoritative.
-            string[] deploymentCategories = plan.Actions.Where(action => action.Kind == ActionKind.Verify && action.Category is not null)
-                .Select(action => action.Category!).Distinct(StringComparer.Ordinal).Where(category => File.Exists(Path.Combine(RepositoryDirectory, "tests/Categories/Test" + category + ".proj"))).ToArray();
-            if (deploymentCategories.Length > 0)
-            {
-                string? originalProject = Project;
-                try
-                {
-                    Project = null;
-                    await ExportTestCachesAsync(deploymentCategories, plan.Actions.Where(action => action.Kind == ActionKind.Verify)
-                        .Select(action => action.ProjectPath).ToHashSet(StringComparer.Ordinal)).ConfigureAwait(false);
-                }
-                finally { Project = originalProject; }
-            }
             await CreatePlanExecutor().ExecuteAsync(plan, RunSelection.Prerequisites(plan, ids), token).ConfigureAwait(false);
         }
         Console.WriteLine($"Completed {ids.Length} selected test variants.");

@@ -28,4 +28,20 @@ public static class NativeDeployment
         return NativeConsumer.PlaceAsync(root, dotnetPath, plan,
             consumer with { Kind = ActionKind.Publish, OutputDirectories = ImmutableArray.Create(relative) }, false, token);
     }
+    /// <summary>Places native runtime/publication files from verified transferred entries without replaying producer tools or environment.</summary>
+    /// <param name="root">The consumer repository root.</param>
+    /// <param name="plan">The recorded plan whose selected cache entries have been verified and restored.</param>
+    /// <param name="consumer">The managed root bound to its native producer prerequisites.</param>
+    /// <param name="outputDirectory">The authorized consumer execution directory.</param>
+    /// <param name="token">Cancellation for copying.</param>
+    public static Task PlaceCachedPublicationAsync(string root, BuildPlan plan, PlannedAction consumer,
+        string outputDirectory, CancellationToken token = default)
+    {
+        string relative = Path.GetRelativePath(root, Path.GetFullPath(outputDirectory, root)).Replace('\\', '/');
+        _ = ArtifactPaths.Resolve(root, relative);
+        return NativeConsumer.PlaceAsync(root, "dotnet", plan,
+            consumer with { Kind = ActionKind.Publish, OutputDirectories = ImmutableArray.Create(relative) }, false, token,
+            action => NativeConsumer.CachedResults(plan, action));
+    }
+
 }

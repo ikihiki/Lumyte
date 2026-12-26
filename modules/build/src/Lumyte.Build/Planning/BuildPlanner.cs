@@ -288,14 +288,14 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
             actions.Add(new(buildId, ActionKind.Build, node.Project, node.Variant, Key(id), node.Dependencies.Order(StringComparer.Ordinal).Select(d => "build:" + d).Concat(node.Native.Select(n => nativeIds[NativeBuildWorker.GetInputKey(BindNative(node, n))])).Distinct().ToImmutableArray(), [affected.Contains(id) ? "Changed input or downstream consumer" : "Required upstream dependency"])
             { Affected = compileAffected.Contains(id), Properties = props, OutputDirectories = node.Outputs, Payload = consumerPayload, HasEvaluatedDeploymentEdges = true, DeploymentPrerequisiteIds = node.DeploymentDependencies.Order(StringComparer.Ordinal).Select(dependency => "build:" + dependency).ToImmutableArray() });
             bool verifySelected = node.IsTest && (affected.Contains(id) || request.VerifyAllRequestedTests && selectedRoots.Contains(id));
-            if (!requiresReplanning && (verifySelected || request.PublishProfile is not null && selectedRoots.Contains(id)))
+            if (!requiresReplanning && request.PublishProfile is not null && selectedRoots.Contains(id))
             {
                 string publishId = "publish:" + id;
-                actions.Add(new(publishId, ActionKind.Publish, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\npublish" + (request.PublishProfile is null ? "" : "\n" + request.PublishProfile + "\n" + PropertyKey(request.PublishProperties))), [buildId], ["Prepare selected test deployment without compilation"]) { Payload = consumerPayload, Category = node.Category, HasEvaluatedDeploymentEdges = true, DeploymentPrerequisiteIds = [buildId], Properties = props.SetItems(request.PublishProperties).SetItem("NoBuild", "true").SetItem("NoRestore", "true"), OutputDirectories = node.Outputs.Select(p => p + "/publish").Take(1).ToImmutableArray() });
-                if (verifySelected)
-                {
-                    actions.Add(new("verify:" + id, ActionKind.Verify, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\nverify"), [publishId], ["Affected test must execute"]) { Payload = consumerPayload, Category = node.Category, Properties = props });
-                }
+                actions.Add(new(publishId, ActionKind.Publish, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\npublish\n" + request.PublishProfile + "\n" + PropertyKey(request.PublishProperties)), [buildId], ["Prepare explicit distribution without compilation"]) { Payload = consumerPayload, Category = node.Category, HasEvaluatedDeploymentEdges = true, DeploymentPrerequisiteIds = [buildId], Properties = props.SetItems(request.PublishProperties).SetItem("NoBuild", "true").SetItem("NoRestore", "true"), OutputDirectories = node.Outputs.Select(p => p + "/publish").Take(1).ToImmutableArray() });
+            }
+            if (!requiresReplanning && verifySelected)
+            {
+                actions.Add(new("verify:" + id, ActionKind.Verify, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\nverify"), [buildId], ["Affected test must execute from build outputs"]) { Payload = consumerPayload, Category = node.Category, Properties = props });
             }
         }
         // Capture every tracked and untracked non-generated file, not only known graph inputs:
@@ -519,7 +519,9 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                                     && !Metadata("OutputItemType").Trim().Equals("Analyzer", StringComparison.OrdinalIgnoreCase))); pending.Enqueue((path, inherited));
                                 refs.Add(path);
                             }
-                            else if (managedAsset || restoredAsset || packOnly || !ModuleCatalog.Excluded(Relative(path)))
+                            else if (managedAsset || restoredAsset || packOnly || !ModuleCatalog.Excluded(Relative(path),
+                                excludeTestResults: itemType == "None" && !new[] { "CopyToOutputDirectory", "CopyToPublishDirectory" }.Any(name =>
+                                    item.TryGetProperty(name, out JsonElement copy) && copy.GetString() is "Always" or "PreserveNewest" or "IfDifferent")))
                             {
                                 string relative = Relative(path); inputs.Add(relative);
                                 (itemType == "None" ? noneInputs : explicitInputs).Add(relative);

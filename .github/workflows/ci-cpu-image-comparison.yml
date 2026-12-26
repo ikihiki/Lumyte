@@ -25,6 +25,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - name: Resolve dependency-key tags to immutable digests
       id: images
@@ -38,6 +39,8 @@ jobs:
     timeout-minutes: 120
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
@@ -66,11 +69,11 @@ jobs:
       shell: bash
       run: |
         source tools/setup/activate.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target ExportTestCache --test-cache-categories Cpu --configuration Release --no-build --no-restore
+        dotnet run --project build -c Release --no-build --no-restore -- --target ExportBuildCache --categories Cpu --configuration Release --no-build --no-restore
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: test-cache-linux-x64
-        path: artifacts/test-cache/
+        name: build-cache-linux-x64
+        path: artifacts/build-transfer/
         if-no-files-found: error
         retention-days: 1
         overwrite: true
@@ -106,12 +109,14 @@ jobs:
     timeout-minutes: 90
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
-        name: test-cache-linux-x64
+        name: build-cache-linux-x64
         path: ${{ runner.temp }}/prebuilt
     - name: Provision tools and runtime only (no product compilation)
       shell: bash
@@ -122,11 +127,11 @@ jobs:
         bash tools/setup/install-ci-runtime.sh native
     - name: Restore Cpu test cache
       shell: bash
-      run: dotnet "$RUNNER_TEMP/prebuilt/client/_build.dll" --target RestoreTestCache --test-cache-bundle "$RUNNER_TEMP/prebuilt" --expected-cache-category Cpu --expected-cache-commit "$(git rev-parse HEAD)" --repository-root "$GITHUB_WORKSPACE" --no-build --no-restore
+      run: dotnet "$RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$RUNNER_TEMP/prebuilt" --categories Cpu --repository-root "$GITHUB_WORKSPACE" --no-build
     - name: Run CPU tests
       run: |
         source tools/setup/activate.sh
-        dotnet msbuild artifacts/test-publish/Cpu/_runner/TestCpu.proj -target:Test -p:TestResultsRoot=artifacts/test-results/Cpu
+        dotnet msbuild tests/Categories/TestCpu.proj -target:Test -p:TestResultsRoot=artifacts/test-results/Cpu
     - name: Upload cpu results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -163,6 +168,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - name: Require matching published images for comparison
       env:
@@ -181,15 +187,15 @@ jobs:
         '
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
-        name: test-cache-linux-x64
+        name: build-cache-linux-x64
         path: ${{ runner.temp }}/prebuilt
     - name: Restore Cpu test cache
       shell: bash
-      run: dotnet "$RUNNER_TEMP/prebuilt/client/_build.dll" --target RestoreTestCache --test-cache-bundle "$RUNNER_TEMP/prebuilt" --expected-cache-category Cpu --expected-cache-commit "$(git rev-parse HEAD)" --repository-root "$GITHUB_WORKSPACE" --no-build --no-restore
+      run: dotnet "$RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$RUNNER_TEMP/prebuilt" --categories Cpu --repository-root "$GITHUB_WORKSPACE" --no-build
     - name: Run CPU tests
       shell: bash
       run: |
-        dotnet msbuild artifacts/test-publish/Cpu/_runner/TestCpu.proj -target:Test -p:TestResultsRoot=artifacts/test-results/Cpu
+        dotnet msbuild tests/Categories/TestCpu.proj -target:Test -p:TestResultsRoot=artifacts/test-results/Cpu
     - name: Upload cpu results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

@@ -7,9 +7,16 @@ using EngineProcess = Lumyte.Build.Execution.ProcessRunner;
 namespace Lumyte.Build.Hosting;
 
 // Git is a Fallout hosting concern. The engine receives only source data and leases.
-internal sealed class GitBuildSource(string repositoryRoot) : IRepositorySource
+internal sealed class GitBuildSource(string repositoryRoot) : IRepositorySource, IRepositoryHistory
 {
     private readonly string _root = Path.GetFullPath(repositoryRoot);
+
+    public async Task<ImmutableArray<string>> ReadHistoryAsync(string headCommit, CancellationToken cancellationToken)
+    {
+        Artifacts.CommitArtifactCatalog.ValidateCommit(headCommit);
+        string history = await GitAsync(cancellationToken, "rev-list", "--topo-order", headCommit, "--").ConfigureAwait(false);
+        return history.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToImmutableArray();
+    }
 
     public async Task<RepositorySnapshot> PrepareAsync(PlanningRequest request, CancellationToken cancellationToken)
     {

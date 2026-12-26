@@ -228,7 +228,110 @@ public sealed class ArtifactStore
     /// <param name="key">The key used by this operation.</param>
     /// <param name="directories">The directories used by this operation.</param>
     /// <param name="manifest">The manifest used by this operation.</param>
-    public bool TryRestore(string key, IEnumerable<string> directories, out ArtifactManifest? manifest)
+    /// <param name="outputProjection">Optional one-to-one mapping from cached output directories to SDK output directories.</param>
+    public bool TryRestore(string key, IEnumerable<string> directories, out ArtifactManifest? manifest, IReadOnlyDictionary<string, string>? outputProjection = null)
+    {
+        if (!TryRead(key, directories, out manifest)) { return false; }
+        string entry = Entry(key);
+        Dictionary<string, string> sourcePaths = manifest.Files.ToDictionary(file => file.Path, file => file.Path, StringComparer.Ordinal);
+        if (outputProjection is not null)
+        {
+            string[] cachedDirectories = manifest.Directories;
+            if (outputProjection.Count == 0 || outputProjection.Keys.Any(directory => !cachedDirectories.Contains(directory, StringComparer.Ordinal)))
+            { throw new InvalidDataException("Output projection must select declared cached directories."); }
+            string[] targets = outputProjection.Values.ToArray();
+            foreach (string target in targets) { ArtifactPaths.Resolve(_root, target); }
+            if (targets.Distinct(StringComparer.Ordinal).Count() != targets.Length
+                || targets.Any(first => targets.Any(second => first != second && first.StartsWith(second + "/", StringComparison.Ordinal))))
+            { throw new InvalidDataException("Overlapping projected output directories."); }
+            string Project(string path)
+            {
+                string directory = cachedDirectories.Single(dir => path.StartsWith(dir + "/", StringComparison.Ordinal));
+                return outputProjection[directory] + path[directory.Length..];
+            }
+            ArtifactFile[] selectedFiles = manifest.Files.Where(file => outputProjection.Keys.Any(directory => file.Path.StartsWith(directory + "/", StringComparison.Ordinal))).ToArray();
+            sourcePaths = selectedFiles.ToDictionary(file => Project(file.Path), file => file.Path, StringComparer.Ordinal);
+            ArtifactFile[] files = selectedFiles.Select(file => file with { Path = Project(file.Path) }).ToArray();
+            manifest = manifest with { Directories = outputProjection.Values.ToArray(), Files = files };
+        }
+        // Stage all outputs before replacing any output directory. Replacements are atomic per directory.
+        var swaps = new List<(string Target, string Stage, string Backup)>();
+        var installed = new HashSet<string>(StringComparer.Ordinal);
+        bool committed = false;
+        try
+        {
+            foreach (string dir in manifest.Directories)
+            {
+                string target = ArtifactPaths.Resolve(_root, dir);
+                if (Directory.Exists(target))
+                {
+                    _ = ArtifactPaths.Files(_root, dir).ToArray();
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                string stage = target + ".stage-" + Guid.NewGuid().ToString("N");
+                string backup = target + ".backup-" + Guid.NewGuid().ToString("N");
+                Directory.CreateDirectory(stage);
+                swaps.Add((target, stage, backup));
+                foreach (ArtifactFile? file in manifest.Files.Where(f => f.Path.StartsWith(dir + "/", StringComparison.Ordinal)))
+                {
+                    string destination = ArtifactPaths.Resolve(stage, file.Path[(dir.Length + 1)..]);
+                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                    File.Copy(ArtifactPaths.Resolve(Path.Combine(entry, "files"), sourcePaths[file.Path]), destination);
+                    if (!OperatingSystem.IsWindows() && file.UnixMode is int mode) { File.SetUnixFileMode(destination, (UnixFileMode)mode); }
+                }
+            }
+            foreach ((string Target, string Stage, string Backup) swap in swaps)
+            {
+                if (Directory.Exists(swap.Target))
+                {
+                    Directory.Move(swap.Target, swap.Backup);
+                }
+
+                Directory.Move(swap.Stage, swap.Target);
+                installed.Add(swap.Target);
+            }
+            committed = true;
+        }
+        catch
+        {
+            foreach ((string Target, string Stage, string Backup) swap in swaps.AsEnumerable().Reverse())
+            {
+                if (installed.Contains(swap.Target))
+                {
+                    Directory.Delete(swap.Target, true);
+                }
+
+                if (Directory.Exists(swap.Backup))
+                {
+                    Directory.Move(swap.Backup, swap.Target);
+                }
+            }
+            throw;
+        }
+        finally
+        {
+            foreach ((string Target, string Stage, string Backup) swap in swaps)
+            {
+                if (Directory.Exists(swap.Stage))
+                {
+                    Directory.Delete(swap.Stage, true);
+                }
+                // Preserve recovery data if rollback itself fails; execution throws and
+                // no receipt is written, so partially restored outputs cannot be reused.
+                if (committed && Directory.Exists(swap.Backup))
+                {
+                    Directory.Delete(swap.Backup, true);
+                }
+            }
+        }
+        return true;
+    }
+    /// <summary>Verifies an existing entry without installing any output or running its producer.</summary>
+    /// <param name="key">The exact content-addressed identity.</param>
+    /// <param name="directories">The expected output inventory.</param>
+    /// <param name="manifest">The verified manifest, when the entry is usable.</param>
+    public bool TryRead(string key, IEnumerable<string> directories, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ArtifactManifest? manifest)
     {
         manifest = null;
         string entry = Entry(key);
@@ -281,79 +384,9 @@ public sealed class ArtifactStore
             Directory.Move(entry, ArtifactPaths.Resolve(_cache, "quarantine/" + key + "-" + Guid.NewGuid().ToString("N")));
             return false;
         }
-        // Stage all outputs before replacing any output directory. Replacements are atomic per directory.
-        var swaps = new List<(string Target, string Stage, string Backup)>();
-        var installed = new HashSet<string>(StringComparer.Ordinal);
-        bool committed = false;
-        try
-        {
-            foreach (string dir in manifest.Directories)
-            {
-                string target = ArtifactPaths.Resolve(_root, dir);
-                if (Directory.Exists(target))
-                {
-                    _ = ArtifactPaths.Files(_root, dir).ToArray();
-                }
-
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                string stage = target + ".stage-" + Guid.NewGuid().ToString("N");
-                string backup = target + ".backup-" + Guid.NewGuid().ToString("N");
-                Directory.CreateDirectory(stage);
-                swaps.Add((target, stage, backup));
-                foreach (ArtifactFile? file in manifest.Files.Where(f => f.Path.StartsWith(dir + "/", StringComparison.Ordinal)))
-                {
-                    string destination = ArtifactPaths.Resolve(stage, file.Path[(dir.Length + 1)..]);
-                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                    File.Copy(ArtifactPaths.Resolve(Path.Combine(entry, "files"), file.Path), destination);
-                    if (!OperatingSystem.IsWindows() && file.UnixMode is int mode) { File.SetUnixFileMode(destination, (UnixFileMode)mode); }
-                }
-            }
-            foreach ((string Target, string Stage, string Backup) swap in swaps)
-            {
-                if (Directory.Exists(swap.Target))
-                {
-                    Directory.Move(swap.Target, swap.Backup);
-                }
-
-                Directory.Move(swap.Stage, swap.Target);
-                installed.Add(swap.Target);
-            }
-            committed = true;
-        }
-        catch
-        {
-            foreach ((string Target, string Stage, string Backup) swap in swaps.AsEnumerable().Reverse())
-            {
-                if (installed.Contains(swap.Target))
-                {
-                    Directory.Delete(swap.Target, true);
-                }
-
-                if (Directory.Exists(swap.Backup))
-                {
-                    Directory.Move(swap.Backup, swap.Target);
-                }
-            }
-            throw;
-        }
-        finally
-        {
-            foreach ((string Target, string Stage, string Backup) swap in swaps)
-            {
-                if (Directory.Exists(swap.Stage))
-                {
-                    Directory.Delete(swap.Stage, true);
-                }
-                // Preserve recovery data if rollback itself fails; execution throws and
-                // no receipt is written, so partially restored outputs cannot be reused.
-                if (committed && Directory.Exists(swap.Backup))
-                {
-                    Directory.Delete(swap.Backup, true);
-                }
-            }
-        }
         return true;
     }
+
     string ReceiptPath(string planId, string actionId) => ArtifactPaths.Resolve(_cache, "receipts/" + Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(planId + "\n" + actionId)))) + ".json";
     /// <summary>Performs write receipt for the build operation.</summary>
     /// <param name="planId">The plan id used by this operation.</param>

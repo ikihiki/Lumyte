@@ -15,6 +15,13 @@ public interface IRepositorySource
     Task<RepositoryState> ReadStateAsync(CancellationToken cancellationToken);
 }
 
+/// <summary>Supplies deterministic reachable history without requiring Git inside the engine.</summary>
+public interface IRepositoryHistory
+{
+    /// <summary>Returns the requested head followed by its ancestors in topological order.</summary>
+    Task<ImmutableArray<string>> ReadHistoryAsync(string headCommit, CancellationToken cancellationToken);
+}
+
 /// <summary>Captures the current repository identity and repository-relative input paths.</summary>
 /// <param name="HeadCommit">The current source revision identifier.</param>
 /// <param name="Inventory">The current repository-relative input inventory.</param>

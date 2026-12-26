@@ -18,6 +18,31 @@ internal static class NativeConsumer
         NativeBuildDefinition[] definitions = JsonSerializer.Deserialize<NativeBuildDefinition[]>(action.Payload) ?? throw new InvalidDataException("Invalid native consumer payload");
         return definitions.Select(definition => NativeBuildWorker.ReadResult(NativeBuildWorker.Rebase(definition, plan.RepositoryRoot))).ToArray();
     }
+    internal static NativeBuildResult[] CachedResults(BuildPlan plan, PlannedAction action)
+    {
+        if (action.Payload is null) { return []; }
+        NativeBuildDefinition[] definitions = JsonSerializer.Deserialize<NativeBuildDefinition[]>(action.Payload)
+            ?? throw new InvalidDataException("Invalid cached native consumer payload.");
+        var actions = plan.Actions.ToDictionary(candidate => candidate.Id, StringComparer.Ordinal);
+        return definitions.Select(definition =>
+        {
+            NativeBuildDefinition consumer = NativeBuildWorker.Rebase(definition, plan.RepositoryRoot);
+            string declaration = NativeBuildWorker.GetDeclarationKey(consumer);
+            PlannedAction[] matches = action.PrerequisiteIds.Select(id => actions.TryGetValue(id, out PlannedAction? prerequisite)
+                    ? prerequisite : throw new InvalidDataException("Missing cached native prerequisite: " + id))
+                .Where(candidate => candidate.Worker == definition.Kind && candidate.Kind is ActionKind.Build or ActionKind.Reuse)
+                .Where(candidate => candidate.Payload is not null && NativeBuildWorker.GetDeclarationKey(NativeBuildWorker.Rebase(
+                    JsonSerializer.Deserialize<NativeBuildDefinition>(candidate.Payload) ?? throw new InvalidDataException("Invalid cached native producer payload."), plan.RepositoryRoot)) == declaration).ToArray();
+            if (matches.Length != 1) { throw new InvalidDataException("Missing or ambiguous cached native producer: " + definition.Id); }
+            PlannedAction producer = matches[0];
+            Artifacts.ArtifactPaths.ValidateHash(producer.InputKey);
+            string expected = "artifacts/native/" + producer.InputKey + "/outputs";
+            if (producer.OutputDirectories.Length != 1 || producer.OutputDirectories[0] != expected)
+            { throw new InvalidDataException("Cached native output differs from its producer key."); }
+            return NativeBuildWorker.ReadCachedResult(consumer, producer.InputKey);
+        }).ToArray();
+    }
+
     internal static PlannedAction[] DeploymentActions(BuildPlan plan, PlannedAction consumer)
     {
         var actions = plan.Actions.ToDictionary(action => action.Id, StringComparer.Ordinal);
@@ -153,14 +178,15 @@ internal static class NativeConsumer
 
         return full;
     }
-    public static async Task PlaceAsync(string root, string dotnet, BuildPlan plan, PlannedAction action, bool remove, CancellationToken token)
+    public static async Task PlaceAsync(string root, string dotnet, BuildPlan plan, PlannedAction action, bool remove, CancellationToken token, Func<PlannedAction, NativeBuildResult[]>? readResults = null)
     {
         if (action.Worker != "MSBuild" || action.Kind == ActionKind.Verify)
         {
             return;
         }
 
-        NativeBuildResult[] results = DeploymentResults(plan, action);
+        NativeBuildResult[] results = readResults is null ? DeploymentResults(plan, action)
+            : DeploymentActions(plan, action).SelectMany(readResults).ToArray();
         if (results.Length == 0)
         {
             return;
@@ -169,15 +195,19 @@ internal static class NativeConsumer
         string target = await DeploymentRootAsync(root, dotnet, plan, action, token);
         string role = action.Kind == ActionKind.Publish ? "Publish" : "Runtime";
         var destinations = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (NativeResolvedOutput? output in results.SelectMany(r => r.Outputs).Where(o => o.Present && (o.Usage.Contains(role) || (remove && action.Kind == ActionKind.Publish && o.Usage.Contains("Runtime")))))
+        foreach (NativeResolvedOutput? output in results.SelectMany(r => r.Outputs).Where(o => o.Present && (o.Usage.Contains(role) || (action.Kind == ActionKind.Publish && o.Usage.Contains("Runtime")))))
         {
             string source = ArtifactPaths.Resolve(root, Path.GetRelativePath(root, output.Path!).Replace('\\', '/'));
             string destination = ArtifactPaths.Resolve(target, output.Destination ?? Path.GetFileName(source));
             if (destinations.TryGetValue(destination, out string? prior) && prior != source)
             {
-                throw new InvalidDataException("Native destination collision");
+                throw new InvalidDataException("Deployment destination collision: " + destination);
             }
 
+            if (File.Exists(destination) && destination != source
+                && (!File.ReadAllBytes(destination).AsSpan().SequenceEqual(File.ReadAllBytes(source))
+                    || !OperatingSystem.IsWindows() && File.GetUnixFileMode(destination) != File.GetUnixFileMode(source)))
+            { throw new InvalidDataException("Deployment destination collision: " + destination); }
             destinations[destination] = source;
         }
         foreach ((string? destination, string? source) in destinations)

@@ -43,7 +43,7 @@ internal sealed partial class Build
     private async Task PipelineValidationAsync()
     {
         await CaptureValidationLogAsync("vulkan-pipeline-benchmark.jsonl", () => DotNetAsync(
-            Path.Combine(ArtifactRoot, "test-publish", "Gpu", "_support", "DocumentationRunner", "Lumyte.Documentation.Runner.dll"), "--id", "features/graphics/native.md#workflow", "vulkan", "pipeline-benchmark")).ConfigureAwait(false);
+            Path.Combine(ArtifactRoot, "runtime-support", "DocumentationRunner", "Lumyte.Documentation.Runner.dll"), "--id", "features/graphics/native.md#workflow", "vulkan", "pipeline-benchmark")).ConfigureAwait(false);
     }
 
     private async Task TestWindowingAsync()

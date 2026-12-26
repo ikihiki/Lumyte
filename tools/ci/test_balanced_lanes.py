@@ -16,20 +16,22 @@ class BalancedLaneTests(unittest.TestCase):
 
 
 
-    @unittest.skipUnless(shutil.which('dotnet'), 'requires .NET SDK for published runner checks')
-    def test_published_runner_selects_or_excludes_assemblies_without_project_sources(self):
+    @unittest.skipUnless(shutil.which('dotnet'), 'requires .NET SDK for project runner checks')
+    def test_project_runner_selects_or_excludes_projects_without_compilation(self):
         dotnet = str(Path(shutil.which('dotnet')).resolve())
-        with tempfile.TemporaryDirectory(prefix='lumyte-shards-') as temporary:
+        with tempfile.TemporaryDirectory(prefix='lumyte shards-') as temporary:
             root = Path(temporary)
-            runner = root / '_runner'
-            runner.mkdir()
+            runner = root / 'tests/Categories'
+            runner.mkdir(parents=True)
             for name in ('TestGpu.proj', 'TestCategory.targets'):
                 shutil.copyfile(ROOT / 'tests/Categories' / name, runner / name)
             projects = ['Lumyte.Graphics.Tests.Gpu', 'Lumyte.Maps.Session.Tests.Gpu', 'Future.Tests.Gpu']
-            (root / 'projects.txt').write_text('\n'.join(projects))
             for project in projects:
-                (root / project).mkdir()
-                (root / project / (project + '.dll')).write_text('fixture only; never loaded')
+                directory = root / 'tests' / project
+                directory.mkdir()
+                (directory / (project + '.csproj')).write_text('<Project/>')
+            (root / 'Lumyte.slnx').write_text('<Solution>' + ''.join(
+                '<Project Path="tests/' + project + '/' + project + '.csproj"/>' for project in projects) + '</Solution>')
             fake = root / 'bin'
             fake.mkdir()
             executable = fake / 'dotnet'
@@ -49,8 +51,11 @@ class BalancedLaneTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     calls = log.read_text()
                     for project in projects:
-                        self.assertEqual(project + '.dll' in calls, project in expected)
-                    self.assertIn('--TestCaseFilter:FullyQualifiedName!=A&FullyQualifiedName!=B', calls)
+                        self.assertEqual(project + '.csproj' in calls, project in expected)
+                    self.assertIn('--filter\nFullyQualifiedName!=A&FullyQualifiedName!=B', calls)
+                    self.assertIn('--no-build', calls)
+                    self.assertIn('--no-restore', calls)
+                    self.assertNotIn('TestAdapterPath', calls)
 
 
 if __name__ == '__main__':

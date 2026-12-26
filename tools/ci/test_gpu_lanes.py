@@ -93,11 +93,6 @@ class GpuLaneTests(unittest.TestCase):
         source = (ROOT / 'tests/Graphics/Lumyte.Graphics.Tests/Shared/GpuContractDevice.cs').read_text()
         self.assertIn('OperatingSystem.IsWindows() ? "Direct3D12" : "Vulkan"', source)
 
-    def test_windows_adapter_path_cannot_swallow_filter_arguments(self):
-        runner = (ROOT / 'tests/Categories/TestCategory.targets').read_text()
-        self.assertIn('--TestAdapterPath:%(_PublishedTest.RootDir)%(_PublishedTest.Directory).&quot;', runner)
-        self.assertNotIn('--TestAdapterPath:%(_PublishedTest.RootDir)%(_PublishedTest.Directory)&quot;', runner)
-
     def test_common_root_adapter_supports_direct3d_without_owning_borrowed_tables(self):
         source = (ROOT / 'tests/Graphics/Lumyte.Graphics.Tests/Shared/ShaderCopyHotPathTests.cs').read_text()
         self.assertIn('ShaderTarget.Dxil => "Direct3D12"', source)

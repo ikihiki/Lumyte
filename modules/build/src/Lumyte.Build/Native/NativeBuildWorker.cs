@@ -91,6 +91,19 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
             Environment = definition.Environment.OrderBy(e => e.Name, StringComparer.Ordinal)
         }));
     }
+    // Compare recorded producer declarations without inspecting current source/tool bytes or environment.
+    internal static string GetDeclarationKey(NativeBuildDefinition definition) => NativePaths.Hash(JsonSerializer.Serialize(new
+    {
+        definition.Kind,
+        Source = NormalizePath(definition, definition.Source),
+        definition.Configuration,
+        definition.RuntimeIdentifier,
+        Options = definition.Options.Where(pair => pair.Key is not ("Id" or "ResolvedTools" or "NativeProperties" or "ToolProperties" or "DirectoryProperty" or "ConstantProperties" or "CoveredImports" or "OriginalOutputs"))
+            .OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new { pair.Key, Value = NormalizeOption(definition, pair.Key, pair.Value) }),
+        Inputs = definition.Inputs.Select(input => new { Pattern = NormalizePath(definition, input.Pattern), Files = input.Files.Select(path => NormalizePath(definition, path)).Order(StringComparer.Ordinal).ToArray() }),
+        Environment = definition.Environment.OrderBy(environment => environment.Name, StringComparer.Ordinal),
+    }));
+
     /// <summary>Performs get output directory for the build operation.</summary>
     /// <param name="definition">The evaluated native producer and consumer declarations.</param>
     public static string GetOutputDirectory(NativeBuildDefinition definition) => Path.Combine(definition.RepositoryRoot, "artifacts", "native", GetInputKey(definition), "outputs");
@@ -351,9 +364,20 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
 
     /// <summary>Performs read result for the build operation.</summary>
     /// <param name="definition">The evaluated native producer and consumer declarations.</param>
-    public static NativeBuildResult ReadResult(NativeBuildDefinition definition)
+    public static NativeBuildResult ReadResult(NativeBuildDefinition definition) => ReadResultFromDirectory(definition, GetOutputDirectory(definition));
+
+    /// <summary>Reads an already verified native entry without reevaluating the producer environment or invoking tools.</summary>
+    /// <param name="definition">The recorded consumer projection bound to the producer.</param>
+    /// <param name="inputKey">The exact producer key whose restored entry the caller has verified.</param>
+    public static NativeBuildResult ReadCachedResult(NativeBuildDefinition definition, string inputKey)
     {
-        string directory = GetOutputDirectory(definition);
+        Artifacts.ArtifactPaths.ValidateHash(inputKey);
+        string directory = Artifacts.ArtifactPaths.Resolve(definition.RepositoryRoot, "artifacts/native/" + inputKey + "/outputs");
+        return ReadResultFromDirectory(definition, directory);
+    }
+
+    private static NativeBuildResult ReadResultFromDirectory(NativeBuildDefinition definition, string directory)
+    {
         NativeProducerInventory inventory = JsonSerializer.Deserialize<NativeProducerInventory>(File.ReadAllText(Path.Combine(directory, "native-outputs.json")))
             ?? throw new InvalidOperationException("Invalid native producer inventory.");
         if (inventory.SchemaVersion != 1)

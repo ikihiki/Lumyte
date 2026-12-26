@@ -62,7 +62,7 @@ Publish、Browser/AOT publish、Packは管理対象ビルドと別のstage成果
 
 CIのbuild producerは`cache-build-artifacts`からentryだけを復元・保存する。workflow・job・OS/architecture・PR/ref・SDKで保存領域を分け、receiptを転送しない。テスト専用consumerへtool bootstrapやコンパイルを持ち込まない。
 
-テスト対象のジョブ間転送には`ExportTestCache --test-cache-categories Cpu,Integration,Gpu`を使う。同一producer・OS/RIDではカテゴリ別bundleを作らず、共通のentryストア・索引・復元clientを`artifacts/test-cache/`へ一度だけ出力する。カテゴリの`CollectProjects`から必要な依存closureを選択し、共通依存を一括準備する。各entryのpayloadはキーごとに一つだけ保持する。GitHub Cacheは再利用用であり、そのrunに必須のbundleは一つのrun artifactとして渡す。consumerは同じbundle内のclientで`RestoreTestCache --test-cache-bundle <bundle> --expected-cache-category <Category> --expected-cache-commit <SHA> --no-build --no-restore`を実行する。カテゴリは別キャッシュの種類ではなく復元対象の選択条件であり、索引の境界とhost/commitを検証したうえで選択対象のentryだけを検証・復元する。不要なカテゴリのDLLや支援資産は配置せず、ソースやコンパイラも要求しない。テストは復元後に毎回実行する。転送にSDK publishは使わず、Browser/AOTの実際のpublishとは分離する。
+ジョブ間転送は`ExportBuildCache --categories Cpu,Integration,Gpu`で選択した通常BuildPlanの既存entryを`artifacts/build-transfer/`へ渡す。テスト専用entry・カテゴリ別bundle・SDK publishは作らず、共有依存のpayloadはキーごとに一つだけ保持する。`--project` / `--projects-json`でも選択できる。同一runに必須のentryは一つのrun artifactで渡し、GitHub Cacheの退避やmissに依存しない。consumerは`dotnet <bundle>/metadata/client/_build.dll --target RestoreBuildCache --build-cache-bundle <bundle> --categories Cpu --no-build`で同じentryを通常のSDK出力先へ復元する。Git revision・ソース入力・SDK・ホスト・内容hash・権限・出力境界を検証し、選択外のproject出力は配置しない。SDKメタデータとNuGetの復元は許可するが、製品コンパイルやnative生成は許可しない。復元後は元の`.csproj`へ`dotnet test <project> -c Release --no-build --no-restore`を実行する。テスト結果はキャッシュしない。補助実行用projectも同じentryから`artifacts/runtime-support/`へ配置する。Browser/AOTの実際のpublishは保持する。
 
 対応工程の実装と全環境の実行検証は区別する。Windows/D3D12、Browser workload、各RIDのnative配布は、その環境のtoolchainと実行結果で検証する。Linux上のfixture成功を他環境の成功とは扱わない。
 
@@ -85,3 +85,5 @@ dotnet test modules/build/tests/Lumyte.Build.ArchitectureTests/Lumyte.Build.Arch
 `.slnx`の所有者・公開境界・例外宣言と、CPUテストが他カテゴリのテストを参照しないこと、明示的にhost-freeとしたMaps/Inputの推移依存、fakeの参照先、既存ソース配置の回帰条件をxUnitで検証する。Test/Sampleによる製品内部への参照は従来どおり許可し、CPU以外のテストやnative全般を一律に禁止しない。集約ゲートはこのjobの成功を要求する。
 
 See [unified Test and Benchmark selection](../../docs/development/verification-entrypoints.md) for category, project, affected-only and runner argument options.
+
+ビルド成果物の再利用索引は`artifacts/build/cache/commits/<git-hash>/`に置く。payloadは従来と同じ`entries/<input-key>/`に一つだけ保持する。GitHub CacheはHEADから到達可能な履歴をtopological順に調べ、最も近い利用可能なアーカイブを復元する。兄弟ブランチや更新時刻では検索しない。アーカイブ内に必要entryがない場合は通常のmissing-artifactポリシーに従い、厳密モードではコンパイルせず失敗する。

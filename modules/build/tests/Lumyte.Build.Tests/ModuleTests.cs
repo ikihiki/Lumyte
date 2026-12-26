@@ -12,6 +12,8 @@ public sealed class ModuleTests
     {
         using var fixture = new ModuleFixture();
         Directory.CreateDirectory(Path.Combine(fixture.Root, "tests/Fixtures")); File.WriteAllText(Path.Combine(fixture.Root, "tests/Fixtures/ignored.csproj"), "<Project/>");
+        Directory.CreateDirectory(Path.Combine(fixture.Root, "TestResults"));
+        File.WriteAllText(Path.Combine(fixture.Root, "TestResults/ignored.csproj"), "<Project/>");
         var catalog = ModuleCatalog.Load(fixture.Root);
         Assert.Equal("Library", Assert.Single(catalog.Projects.Values).Role);
     }

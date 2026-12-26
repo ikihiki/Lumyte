@@ -150,8 +150,12 @@ internal sealed partial class Build
         return (prepared.Plan, prepared.Roots[relative]);
     }
 
-    private async Task<(BuildPlan Plan, IReadOnlyDictionary<string, PlannedAction> Roots)> PrepareCachedProjectsAsync(IReadOnlyCollection<string> projects,
+    private Task<(BuildPlan Plan, IReadOnlyDictionary<string, PlannedAction> Roots)> PrepareCachedProjectsAsync(IReadOnlyCollection<string> projects,
         IReadOnlyDictionary<string, string>? properties, bool invocationNoBuild, CancellationToken token)
+        => PrepareCachedProjectsCoreAsync(projects, properties, invocationNoBuild, false, token);
+
+    private async Task<(BuildPlan Plan, IReadOnlyDictionary<string, PlannedAction> Roots)> PrepareCachedProjectsCoreAsync(IReadOnlyCollection<string> projects,
+        IReadOnlyDictionary<string, string>? properties, bool invocationNoBuild, bool restoreMetadata, CancellationToken token)
     {
         bool requirePrebuilt = NoBuild || invocationNoBuild;
         var roots = projects.Select(project => Path.GetRelativePath(RepositoryDirectory, ResolveManagedProject(project)).Replace('\\', '/'))
@@ -163,7 +167,7 @@ internal sealed partial class Build
             Roots = roots,
             Configuration = Configuration,
             Runtime = Runtime,
-            NoRestore = NoRestore || requirePrebuilt,
+            NoRestore = NoRestore || requirePrebuilt && !restoreMetadata,
             IsolateVariantOutputs = true,
             Properties = (properties is null ? ImmutableDictionary<string, string>.Empty : properties.ToImmutableDictionary())
                 .SetItems(HostOnly ? new Dictionary<string, string> { ["ShouldUnsetParentConfigurationAndPlatform"] = "false" } : new Dictionary<string, string>())

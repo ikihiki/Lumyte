@@ -1,14 +1,13 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Lumyte.Build.Artifacts;
 using Xunit;
 
 namespace Lumyte.Build.IntegrationTests;
 
-/// <summary>Exercises coherent category preparation with isolated transport and source-free consumers.</summary>
-public sealed class CoherentTestCacheExportTests
+/// <summary>Exercises coherent category preparation with isolated transport and project-based consumers.</summary>
+public sealed class CoherentArtifactExportTests
 {
-    /// <summary>Shared dependencies compile once, category closures stay isolated, and both source-free bundles run tests.</summary>
+    /// <summary>Shared dependencies compile once, category closures stay isolated, and both project-based bundles run tests.</summary>
     [CoherentExportFact]
     public async Task CpuAndIntegrationSharePreparationButNeverDeploymentClosuresAsync()
     {
@@ -30,11 +29,14 @@ public sealed class CoherentTestCacheExportTests
             Write(".gitignore", "artifacts/\n**/bin/\n**/obj/\n.fallout/\n");
             Directory.CreateDirectory(Path.Combine(root, ".fallout"));
             Write("global.json", File.ReadAllText(Path.Combine(repository, "global.json")));
-            Write("Directory.Build.props", "<Project><PropertyGroup><NuGetAudit>false</NuGetAudit><UseSharedCompilation>false</UseSharedCompilation></PropertyGroup></Project>");
+            Write("Directory.Build.props", "<Project><PropertyGroup><NuGetAudit>false</NuGetAudit><UseSharedCompilation>false</UseSharedCompilation><BaseOutputPath>bin/$(MSBuildProjectName)/</BaseOutputPath><BaseIntermediateOutputPath>obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath><DefaultItemExcludesInProjectFolder>bin/**;obj/**</DefaultItemExcludesInProjectFolder></PropertyGroup></Project>");
+            Write("Directory.Build.targets", "<Project><Target Name='RejectConsumerCompiler' BeforeTargets='CoreCompile' Condition=\"'$(LUMYTE_PREBUILT_CONSUMER)' == '1'\"><Error Text='Consumer must not compile'/></Target></Project>");
             Write("NuGet.Config", "<configuration><packageSources><clear /></packageSources></configuration>");
             foreach (string category in new[] { "Cpu", "Integration" })
             {
                 string categoryProject = File.ReadAllText(Path.Combine(repository, "tests/Categories/Test" + category + ".proj"));
+                string testProject = category == "Cpu" ? "Fixture.Tests.csproj" : "Fixture.Tests.Integration.csproj";
+                categoryProject = categoryProject.Replace("</PropertyGroup>", "<TestProjectPattern>$(MSBuildThisFileDirectory)../Tools/Fixture.Tests/" + testProject + "</TestProjectPattern></PropertyGroup>", StringComparison.Ordinal);
                 if (category == "Integration")
                 {
                     categoryProject = categoryProject.Replace("</Project>", "<ItemGroup><_SupportProject Include='../../src/Support/Support.csproj'><Publication>IntegrationSupport</Publication></_SupportProject></ItemGroup></Project>", StringComparison.Ordinal);
@@ -55,11 +57,11 @@ public sealed class CoherentTestCacheExportTests
                 Write("src/" + category + "Native/native/CMakeLists.txt", "cmake_minimum_required(VERSION 3.20)\nproject(fixture LANGUAGES CXX)\nadd_library(fixture SHARED fixture.cpp)\n");
                 Write("src/" + category + "Native/native/fixture.cpp", "extern \"C\" int value(){return 42;}\n");
                 string name = category == "Cpu" ? "Fixture.Tests" : "Fixture.Tests.Integration";
-                Write("tests/Tools/Fixture.Tests/" + name + ".csproj", "<Project Sdk='Microsoft.NET.Sdk'><PropertyGroup><TargetFramework>net10.0</TargetFramework><IsTestProject>true</IsTestProject><LumyteTestCategory>" + category + "</LumyteTestCategory><DefineConstants>$(DefineConstants);" + category.ToUpperInvariant() + "</DefineConstants></PropertyGroup><ItemGroup><PackageReference Include='Microsoft.NET.Test.Sdk' Version='17.14.1'/><PackageReference Include='xunit' Version='2.9.3'/><PackageReference Include='xunit.runner.visualstudio' Version='3.1.5'/><ProjectReference Include='../../../src/Shared/Shared.csproj'/><ProjectReference Include='../../../src/" + category + "Native/" + category + "Native.csproj'/><None Include='" + id + "-publish.txt' CopyToPublishDirectory='Always'/></ItemGroup></Project>");
+                Write("tests/Tools/Fixture.Tests/" + name + ".csproj", "<Project Sdk='Microsoft.NET.Sdk'><PropertyGroup><TargetFramework>net10.0</TargetFramework><IsTestProject>true</IsTestProject><LumyteTestCategory>" + category + "</LumyteTestCategory><DefineConstants>$(DefineConstants);" + category.ToUpperInvariant() + "</DefineConstants></PropertyGroup><ItemGroup><PackageReference Include='Microsoft.NET.Test.Sdk' Version='17.14.1'/><PackageReference Include='xunit' Version='2.9.3'/><PackageReference Include='xunit.runner.visualstudio' Version='3.1.5'/><ProjectReference Include='../../../src/Shared/Shared.csproj'/><ProjectReference Include='../../../src/" + category + "Native/" + category + "Native.csproj'/><None Include='" + id + "-publish.txt' CopyToOutputDirectory='PreserveNewest' CopyToPublishDirectory='Always'/></ItemGroup></Project>");
                 Write("tests/Tools/Fixture.Tests/" + id + "-publish.txt", category);
             }
             Write("tests/Tools/Fixture.Tests/Tests.cs", "using System; using System.IO; public class Tests { [Xunit.Fact] public void ScopedDeployment() { Xunit.Assert.Equal(42, Shared.Value);\n#if CPU\nXunit.Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, \"native/cpu-only.so\"))); Xunit.Assert.False(File.Exists(Path.Combine(AppContext.BaseDirectory, \"native/integration-only.so\")));\n#else\nXunit.Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, \"native/integration-only.so\"))); Xunit.Assert.False(File.Exists(Path.Combine(AppContext.BaseDirectory, \"native/cpu-only.so\")));\n#endif\n} }");
-            Write("src/Support/Support.csproj", "<Project Sdk='Microsoft.NET.Sdk'><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><None Include='support-only.txt' CopyToPublishDirectory='Always'/></ItemGroup></Project>");
+            Write("src/Support/Support.csproj", "<Project Sdk='Microsoft.NET.Sdk'><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><None Include='support-only.txt' CopyToOutputDirectory='PreserveNewest' CopyToPublishDirectory='Always'/></ItemGroup></Project>");
             Write("src/Support/Support.cs", "public class IntegrationSupport {}");
             Write("src/Support/support-only.txt", "integration support");
             string paths = "<Project Path='build/_build.csproj'/><Project Path='modules/build/src/Lumyte.Build/Lumyte.Build.csproj'/><Project Path='src/Shared/Shared.csproj'/><Project Path='src/CpuNative/CpuNative.csproj'/><Project Path='src/IntegrationNative/IntegrationNative.csproj'/><Project Path='src/Support/Support.csproj'/><Project Path='tests/Tools/Fixture.Tests/Fixture.Tests.csproj'/><Project Path='tests/Tools/Fixture.Tests/Fixture.Tests.Integration.csproj'/>";
@@ -72,90 +74,71 @@ public sealed class CoherentTestCacheExportTests
             File.SetUnixFileMode(wrapper, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             foreach (string[] command in new[] { new[] { "init", "-q" }, new[] { "add", "." }, new[] { "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "coherent export fixture" } })
             { Assert.Equal(0, (await CommandAsync("git", command, root)).Code); }
-            (int Code, string Output) exported = await CommandAsync(dotnet, [runner, "--target", "ExportTestCache", "--test-cache-categories", "Cpu,Integration", "--project", "tests/Tools/Fixture.Tests", "--repository-root", root, "--dotnet-path", wrapper], root);
+            (int Code, string Output) exported = await CommandAsync(dotnet, [runner, "--target", "ExportBuildCache", "--categories", "Cpu,Integration", "--repository-root", root, "--root", root, "--dotnet-path", wrapper], root);
             Assert.True(exported.Code == 0, exported.Output);
             Assert.Single(File.ReadAllLines(Path.Combine(root, "artifacts/counts/shared")));
             string[] queries = File.ReadAllLines(trace);
             Assert.Equal(2, queries.Count(line => line.Contains("-target:CollectProjects", StringComparison.Ordinal)));
-            Assert.InRange(queries.Count(line => line.Contains("-target:AssignTargetPaths", StringComparison.Ordinal)), 1, 6);
-            Assert.InRange(queries.Count(line => line.Contains("-getProperty:TargetPath", StringComparison.Ordinal)), 1, 3);
-            int referenceQueries = queries.Count(line => line.Split(' ').Contains("-getItem:ProjectReference", StringComparer.Ordinal));
-            Assert.Equal(14, referenceQueries); // Six unique actions per execution/export worker, plus two category discoveries.
-            Console.WriteLine("Coherent export query counts: total=" + queries.Length + ", reference=" + referenceQueries + ", assign=" + queries.Count(line => line.Contains("-target:AssignTargetPaths", StringComparison.Ordinal)));
+            Assert.DoesNotContain(queries, line => line.Contains("-target:AssignTargetPaths", StringComparison.Ordinal));
+            Assert.DoesNotContain(queries, line => line.Contains("-getProperty:TargetPath", StringComparison.Ordinal));
             Assert.Equal(1, exported.Output.Split("Execute Build: build:src/Shared/Shared.csproj", StringSplitOptions.None).Length - 1);
-            string bundles = Path.Combine(parent, "bundles");
-            Directory.CreateDirectory(bundles);
-            string bundle = Path.Combine(bundles, "common");
-            TestCacheBundle.CopyDirectory(Path.Combine(root, "artifacts/test-cache"), bundle);
-            TestCacheIndex index = TestCacheBundle.ReadIndex(root, bundle);
-            Assert.Equal(2, index.Selections.Length);
-            Assert.False(Directory.Exists(Path.Combine(bundle, "Cpu")));
-            Assert.False(Directory.Exists(Path.Combine(bundle, "Integration")));
-            Assert.Equal(index.Selections.SelectMany(selection => selection.Entries).Select(entry => entry.Key).Distinct().Count(),
-                Directory.GetDirectories(Path.Combine(bundle, "entries")).Length);
-            var modes = new Dictionary<string, UnixFileMode>();
-            foreach (string category in new[] { "Cpu", "Integration" })
-            {
-                string name = category == "Cpu" ? "Fixture.Tests" : "Fixture.Tests.Integration";
-                string selected = category.ToLowerInvariant(), other = category == "Cpu" ? "integration" : "cpu";
-                string deployment = Path.Combine(root, "artifacts/test-publish", category, name);
-                Assert.True(File.Exists(Path.Combine(deployment, "native", selected + "-only.so")));
-                Assert.False(File.Exists(Path.Combine(deployment, "native", other + "-only.so")));
-                Assert.False(File.Exists(Path.Combine(deployment, "support-only.txt")));
-                Assert.Equal(category == "Integration", Directory.Exists(Path.Combine(root, "artifacts/test-publish", category, "_support")));
-                modes[category] = File.GetUnixFileMode(Path.Combine(deployment, "native", selected + "-only.so"));
-                TestCacheManifest manifest = Assert.Single(index.Selections, selection => selection.Category == category);
-                Assert.Equal(category, manifest.Category);
-                Assert.Equal(RuntimeInformation.RuntimeIdentifier, manifest.HostRID);
-                Assert.Single(manifest.TestAssemblies);
-                Assert.All(manifest.Entries, entry => Assert.All(entry.Directories, directory => Assert.True(directory.StartsWith("artifacts/test-publish/" + category + "/", StringComparison.Ordinal) || directory == "artifacts/test-cache-metadata/" + category)));
-            }
-            Directory.Delete(root, true); // Consumer has neither producer sources nor its compiler wrapper.
+            string commit = (await CommandAsync("git", ["rev-parse", "HEAD"], root)).Output.Trim();
+            string bundle = Path.Combine(parent, "bundle");
+            ArtifactBundle.CopyDirectory(Path.Combine(root, "artifacts/build-transfer"), bundle);
+            ArtifactBundleManifest manifest = ArtifactBundle.Read(root, bundle, commit);
+            using var metadata = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(bundle, "metadata/plan.json")));
+            Lumyte.Build.Planning.BuildPlan plan = System.Text.Json.JsonSerializer.Deserialize<Lumyte.Build.Planning.BuildPlan>(metadata.RootElement.GetProperty("Plan").GetRawText())!;
+            int managedCount = plan.Actions.Count(action => action.Worker == "MSBuild");
+            int referenceQueries = queries.Count(line => line.Split(' ').Contains("-getItem:ProjectReference", StringComparer.Ordinal));
+            Assert.Equal(managedCount + 2, referenceQueries);
+            Assert.Equal(manifest.Entries.Length, Directory.GetDirectories(Path.Combine(bundle, "entries")).Length);
+            Assert.Equal(manifest.Entries.Length, Directory.GetDirectories(Path.Combine(root, "artifacts/build/cache/entries")).Length);
+            Assert.False(Directory.Exists(Path.Combine(root, "artifacts/test-publish")));
+            string nativeSource = Directory.EnumerateFiles(Path.Combine(root, "artifacts/native"), "libfixture.so", SearchOption.AllDirectories).First();
+            UnixFileMode nativeMode = File.GetUnixFileMode(nativeSource);
             foreach (string category in new[] { "Cpu", "Integration" })
             {
                 string consumer = Path.Combine(parent, "consumer-" + category);
+                Assert.Equal(0, (await CommandAsync("git", ["worktree", "add", "--detach", consumer, "HEAD"], root)).Code);
                 Directory.CreateDirectory(Path.Combine(consumer, ".fallout"));
-                string client = Path.Combine(bundle, "client/_build.dll");
-                (int Code, string Output) restored = await CommandAsync(dotnet, [client, "--target", "RestoreTestCache", "--test-cache-bundle", bundle, "--expected-cache-category", category, "--repository-root", consumer, "--root", consumer, "--no-build", "--no-restore"], consumer, sourceFree: true);
+                (int Code, string Output) restored = await CommandAsync(dotnet,
+                    [Path.Combine(bundle, "metadata/client/_build.dll"), "--target", "RestoreBuildCache", "--build-cache-bundle", bundle, "--categories", category, "--repository-root", consumer, "--root", consumer, "--no-build"], consumer, prebuilt: true);
                 Assert.True(restored.Code == 0, restored.Output);
                 Assert.DoesNotContain("Execute Build:", restored.Output);
-                Assert.False(Directory.Exists(Path.Combine(consumer, "tests")));
-                string other = category == "Cpu" ? "Integration" : "Cpu";
-                Assert.False(Directory.Exists(Path.Combine(consumer, "artifacts/test-publish", other)));
                 string name = category == "Cpu" ? "Fixture.Tests" : "Fixture.Tests.Integration";
-                string deployment = Path.Combine(consumer, "artifacts/test-publish", category, name);
-                Assert.Equal(modes[category], File.GetUnixFileMode(Path.Combine(deployment, "native", category.ToLowerInvariant() + "-only.so")));
-                Assert.Equal(category == "Integration", File.Exists(Path.Combine(consumer, "artifacts/test-publish", category, "_support/IntegrationSupport/support-only.txt")));
-                (int Code, string Output) tested = await CommandAsync(dotnet, ["msbuild", Path.Combine(consumer, "artifacts/test-publish", category, "_runner/Test" + category + ".proj"), "-target:Test"], consumer, sourceFree: true);
+                string other = category == "Cpu" ? "Fixture.Tests.Integration" : "Fixture.Tests";
+                string deployment = Path.Combine(consumer, "tests/Tools/Fixture.Tests/bin", name, "Release/net10.0");
+                Assert.False(Directory.Exists(Path.Combine(consumer, "tests/Tools/Fixture.Tests/bin", other)));
+                Assert.Equal(nativeMode, File.GetUnixFileMode(Path.Combine(deployment, "native", category.ToLowerInvariant() + "-only.so")));
+                Assert.Equal(category == "Integration", File.Exists(Path.Combine(consumer, "artifacts/runtime-support/IntegrationSupport/support-only.txt")));
+                (int Code, string Output) tested = await CommandAsync(dotnet, ["msbuild", "tests/Categories/Test" + category + ".proj", "-target:Test"], consumer, prebuilt: true);
                 Assert.True(tested.Code == 0, tested.Output);
                 Assert.Contains("Passed", tested.Output);
+                Assert.False(Directory.Exists(Path.Combine(consumer, "artifacts/test-publish")));
+                await CommandAsync("git", ["worktree", "remove", "--force", consumer], root);
             }
-            string damaged = Directory.EnumerateFiles(Path.Combine(bundle, "entries", index.Selections.Single(selection => selection.Category == "Cpu").Entries[0].Key), "*", SearchOption.AllDirectories).First(file => !file.EndsWith(".json", StringComparison.Ordinal));
+            string cpuKey = plan.Actions.Single(action => action.ProjectPath == "tests/Tools/Fixture.Tests/Fixture.Tests.csproj").InputKey;
+            string damaged = Directory.EnumerateFiles(Path.Combine(bundle, "entries", cpuKey), "*", SearchOption.AllDirectories).First(file => !file.EndsWith(".json", StringComparison.Ordinal));
             File.AppendAllText(damaged, "corrupt fixture payload");
             string rejected = Path.Combine(parent, "rejected-consumer");
+            Assert.Equal(0, (await CommandAsync("git", ["worktree", "add", "--detach", rejected, "HEAD"], root)).Code);
             Directory.CreateDirectory(Path.Combine(rejected, ".fallout"));
-            (int Code, string Output) corrupt = await CommandAsync(dotnet, [Path.Combine(bundle, "client/_build.dll"), "--target", "RestoreTestCache", "--test-cache-bundle", bundle, "--expected-cache-category", "Cpu", "--repository-root", rejected, "--root", rejected, "--no-build", "--no-restore"], rejected, sourceFree: true);
+            (int Code, string Output) corrupt = await CommandAsync(dotnet, [Path.Combine(bundle, "metadata/client/_build.dll"), "--target", "RestoreBuildCache", "--build-cache-bundle", bundle, "--categories", "Cpu", "--repository-root", rejected, "--root", rejected, "--no-build"], rejected, prebuilt: true);
             Assert.NotEqual(0, corrupt.Code);
-            Assert.False(Directory.Exists(Path.Combine(rejected, "artifacts/test-publish/Cpu")));
+            Assert.False(Directory.Exists(Path.Combine(rejected, "artifacts/build/cache/entries")));
+            Assert.False(Directory.Exists(Path.Combine(rejected, "tests/Tools/Fixture.Tests/bin")));
+            await CommandAsync("git", ["worktree", "remove", "--force", rejected], root);
         }
         finally { Directory.Delete(parent, true); }
     }
 
-    private static async Task<(int Code, string Output)> CommandAsync(string executable, string[] args, string cwd, bool sourceFree = false)
+    private static async Task<(int Code, string Output)> CommandAsync(string executable, string[] args, string cwd, bool prebuilt = false)
     {
         var start = new ProcessStartInfo(executable) { WorkingDirectory = cwd, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (string arg in args) { start.ArgumentList.Add(arg); }
         start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         start.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
-        if (sourceFree)
-        {
-            string missing = Path.Combine(cwd, "no-source-or-compilers");
-            Directory.CreateDirectory(missing);
-            start.Environment["MSBuildSDKsPath"] = missing;
-            start.Environment["RoslynTargetsPath"] = missing;
-            start.Environment["CscToolPath"] = missing;
-            start.Environment["LUMYTE_PREBUILT_CONSUMER"] = "1";
-        }
+        if (prebuilt) { start.Environment["LUMYTE_PREBUILT_CONSUMER"] = "1"; }
         using Process process = Process.Start(start)!;
         Task<string> stdout = process.StandardOutput.ReadToEndAsync(), stderr = process.StandardError.ReadToEndAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(6));

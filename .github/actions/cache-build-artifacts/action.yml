@@ -1,11 +1,18 @@
-name: Cache validated build artifacts
-description: Persist content-addressed entries within one workflow/job/ref trust boundary; never share receipts.
+name: Cache build artifacts by Git history
+description: Restore the nearest available Git revision, sharing verified entries and commit catalogs within GitHub's branch trust boundary.
 runs:
   using: composite
   steps:
-    - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+    - name: Order cache candidates by Git ancestry
+      id: history
+      shell: bash
+      env:
+        CACHE_PREFIX: build-artifacts-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json') }}
+      run: bash tools/ci/artifact-cache-history.sh
+    - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
       with:
-        path: artifacts/build/cache/entries
-        key: build-artifacts-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ github.event.pull_request.number || github.ref }}-${{ hashFiles('global.json') }}-${{ github.sha }}
-        restore-keys: |
-          build-artifacts-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ github.event.pull_request.number || github.ref }}-${{ hashFiles('global.json') }}-
+        path: |
+          artifacts/build/cache/entries
+          artifacts/build/cache/commits
+        key: build-artifacts-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json') }}-${{ steps.history.outputs.head }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ steps.history.outputs.restore-keys }}

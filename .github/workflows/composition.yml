@@ -23,6 +23,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - name: Resolve dependency-key tags to immutable digests
       id: images
@@ -43,6 +44,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - name: Resolve dependency-key tags to immutable digests
       id: images
@@ -73,6 +75,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - name: Prepare SDK only when dependency images are unavailable
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -97,15 +100,15 @@ jobs:
       run: |
         dotnet run --project build -c Release --no-build --no-restore -- --target Compile --configuration Release --host-only --ci-native-build
         dotnet build tests/Categories/TestGpu.proj -c Release -p:GpuBackend=Linux
-        dotnet build tests/Categories/TestCpu.proj -c Release
-        dotnet build tests/Categories/TestIntegration.proj -c Release
+        dotnet build tests/Categories/TestCpu.proj -c Release -p:GpuBackend=Linux
+        dotnet build tests/Categories/TestIntegration.proj -c Release -p:GpuBackend=Linux
     - name: Export common test cache
       shell: bash
-      run: dotnet run --project build -c Release --no-build --no-restore -- --target ExportTestCache --test-cache-categories Gpu,Cpu,Integration --configuration Release --no-build --no-restore --gpu-backend Linux
+      run: dotnet run --project build -c Release --no-build --no-restore -- --target ExportBuildCache --categories Gpu,Cpu,Integration --configuration Release --no-build --no-restore --gpu-backend Linux
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: test-cache-linux-x64
-        path: artifacts/test-cache/
+        name: build-cache-linux-x64
+        path: artifacts/build-transfer/
         if-no-files-found: error
         retention-days: 1
         compression-level: 0
@@ -167,6 +170,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -182,7 +186,7 @@ jobs:
         LUMYTE_CI_CHROME=1 bash tools/setup/install-ci-runtime.sh native
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
-        name: test-cache-linux-x64
+        name: build-cache-linux-x64
         path: ${{ runner.temp }}/prebuilt
     - name: Initialize job environment
       uses: ./.github/actions/initialize-ci
@@ -190,13 +194,13 @@ jobs:
         mode: test
     - name: Restore Integration test cache
       shell: bash
-      run: dotnet "$RUNNER_TEMP/prebuilt/client/_build.dll" --target RestoreTestCache --test-cache-bundle "$RUNNER_TEMP/prebuilt" --expected-cache-category Integration --expected-cache-commit "$(git rev-parse HEAD)" --repository-root "$GITHUB_WORKSPACE" --no-build --no-restore
+      run: dotnet "$RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$RUNNER_TEMP/prebuilt" --categories Integration --repository-root "$GITHUB_WORKSPACE" --no-build
     - name: Run integration tests (Linux)
       shell: bash
       run: |
         bash -eo pipefail -c 'export LUMYTE_OPENAL_TESTS=1
         export ALSOFT_DRIVERS=null
-        dotnet msbuild artifacts/test-publish/Integration/_runner/TestIntegration.proj -target:Test -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Integration
+        dotnet msbuild tests/Categories/TestIntegration.proj -target:Test -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Integration
         '
     - name: Host-side browser bridge contracts (Node mocks, no browser)
       run: |
@@ -206,15 +210,15 @@ jobs:
       run: |
         bash -eo pipefail -c '        command -v xvfb-run
         command -v xauth
-        xvfb-run -a dotnet msbuild artifacts/test-publish/Integration/_runner/TestIntegration.proj -target:Test -p:TestProjectName=Lumyte.Platform.Tests.Integration -p:TestFilter=FullyQualifiedName~LinuxNativeTests -p:TestResultsRoot=artifacts/test-results/X11'
+        xvfb-run -a dotnet msbuild tests/Categories/TestIntegration.proj -target:Test -p:TestProjectName=Lumyte.Platform.Tests.Integration -p:TestFilter=FullyQualifiedName~LinuxNativeTests -p:TestResultsRoot=artifacts/test-results/X11'
     - name: Distribution / published sample scenarios
       shell: bash
       run: |
-        bash -eo pipefail -c '        python3 tools/ci/run_published_samples.py --published-root artifacts/test-publish/Integration/_support'
+        bash -eo pipefail -c '        python3 tools/ci/run_published_samples.py --published-root artifacts/runtime-support'
     - name: Verify diagnostic server and game processes
       shell: bash
       run: |
-        bash -eo pipefail -c '        python3 tools/diagnostics/communication-smoke.py --published-root artifacts/test-publish/Integration/_support --output artifacts/test-results/diagnostics-communication/processes'
+        bash -eo pipefail -c '        python3 tools/diagnostics/communication-smoke.py --published-root artifacts/runtime-support --output artifacts/test-results/diagnostics-communication/processes'
     - name: Install pinned Chrome for diagnostic UI
       if: needs.resolve-ci-images.outputs.available != 'true'
       id: diagnostics-chrome
@@ -228,7 +232,7 @@ jobs:
         CHROME: ${{ steps.diagnostics-chrome.outputs.chrome-path || '/opt/lumyte/chrome/chrome-linux64/chrome' }}
       run: |
         bash -eo pipefail -c '        "$CHROME" --version
-        LUMYTE_DIAGNOSTICS_PUBLISHED_ROOT=artifacts/test-publish/Integration/_support node tools/diagnostics/verify-browser.mjs'
+        LUMYTE_DIAGNOSTICS_PUBLISHED_ROOT=artifacts/runtime-support node tools/diagnostics/verify-browser.mjs'
     - name: Generate diagnostic gallery
       shell: bash
       env:
@@ -273,6 +277,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
@@ -382,6 +387,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - name: Prepare SDK only when dependency images are unavailable
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -400,16 +406,16 @@ jobs:
         mode: test
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2; native Node 24, strict digest validation
       with:
-        name: test-cache-linux-x64
+        name: build-cache-linux-x64
         digest-mismatch: error
         path: ${{ runner.temp }}/prebuilt
     - name: Restore Cpu test cache
       shell: bash
-      run: dotnet "$RUNNER_TEMP/prebuilt/client/_build.dll" --target RestoreTestCache --test-cache-bundle "$RUNNER_TEMP/prebuilt" --expected-cache-category Cpu --expected-cache-commit "$(git rev-parse HEAD)" --repository-root "$GITHUB_WORKSPACE" --no-build --no-restore
+      run: dotnet "$RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$RUNNER_TEMP/prebuilt" --categories Cpu --repository-root "$GITHUB_WORKSPACE" --no-build
     - name: Run CPU tests
       shell: bash
       run: |
-        bash -eo pipefail -c 'dotnet msbuild artifacts/test-publish/Cpu/_runner/TestCpu.proj -target:Test -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Cpu
+        bash -eo pipefail -c 'dotnet msbuild tests/Categories/TestCpu.proj -target:Test -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Cpu
         '
     - name: Upload cpu results
       if: always()
@@ -448,6 +454,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -463,7 +470,7 @@ jobs:
         bash tools/setup/install-ci-runtime.sh native
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
-        name: test-cache-linux-x64
+        name: build-cache-linux-x64
         path: ${{ runner.temp }}/prebuilt
         digest-mismatch: error
     - name: Initialize job environment
@@ -472,7 +479,7 @@ jobs:
         mode: test
     - name: Restore Gpu test cache
       shell: bash
-      run: dotnet "$RUNNER_TEMP/prebuilt/client/_build.dll" --target RestoreTestCache --test-cache-bundle "$RUNNER_TEMP/prebuilt" --expected-cache-category Gpu --expected-cache-commit "$(git rev-parse HEAD)" --repository-root "$GITHUB_WORKSPACE" --no-build --no-restore
+      run: dotnet "$RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$RUNNER_TEMP/prebuilt" --categories Gpu --repository-root "$GITHUB_WORKSPACE" --no-build
     - name: Cache verified process-local software GPU runtime
       uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
       with:
@@ -489,7 +496,7 @@ jobs:
         source tools/ci/activate-gpu-runtime.sh
         # A unique empty driver cache prevents a previous shader binary from hiding the regression.
         export MESA_SHADER_CACHE_DIR="$(mktemp -d "$RUNNER_TEMP/lumyte-capacity-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-XXXXXX")"
-        dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:Test -p:TestProjectName=Lumyte.Graphics.Tests.Gpu -p:TestFilter=FullyQualifiedName~ContractProgramCapacitiesAsync -p:TestResultsRoot=artifacts/test-results/gpu/cold-capacity'
+        dotnet msbuild tests/Categories/TestGpu.proj -target:Test -p:TestProjectName=Lumyte.Graphics.Tests.Gpu -p:TestFilter=FullyQualifiedName~ContractProgramCapacitiesAsync -p:TestResultsRoot=artifacts/test-results/gpu/cold-capacity'
       if: matrix.backend == 'Vulkan'
     - name: Fingerprint software GPU compiler and driver
       id: gpu-cache
@@ -499,7 +506,7 @@ jobs:
         source tools/ci/activate-gpu-runtime.sh
         driver_hash=$(find artifacts/dev-env/gpu-runtime/lib /usr/lib/x86_64-linux-gnu -maxdepth 1 -type f \( -name '"'"'libvulkan*'"'"' -o -name '"'"'libLLVM*'"'"' -o -name '"'"'libgallium*'"'"' -o -path '"'"'artifacts/dev-env/gpu-runtime/lib/*'"'"' \) -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d '"'"' '"'"' -f 1)
         echo "driver=$driver_hash" >> "$GITHUB_OUTPUT"
-        source_hash=$(find artifacts/test-publish/Gpu -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d '"'"' '"'"' -f 1)
+        source_hash=$(find tests/Graphics -path "*/bin/*" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d '"'"' '"'"' -f 1)
         echo "source=$source_hash" >> "$GITHUB_OUTPUT"
         dpkg-query -W > artifacts/gpu-package-versions.txt
         package_hash=$(sha256sum artifacts/gpu-package-versions.txt | cut -d '"'"' '"'"' -f 1)
@@ -517,9 +524,9 @@ jobs:
         bash -eo pipefail -c '
         export LUMYTE_GRAPHICS_GPU_TESTS=1
         source tools/ci/activate-gpu-runtime.sh
-        dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:Test -p:Configuration=Release "-p:TestProjectName=$GPU_TEST_PROJECT" "-p:TestProjectExcludeName=$GPU_TEST_EXCLUDE" "-p:TestFilter=$GPU_TEST_FILTER" "-p:TestResultsRoot=artifacts/test-results/Gpu/$GPU_TEST_SHARD"
+        dotnet msbuild tests/Categories/TestGpu.proj -target:Test -p:Configuration=Release "-p:TestProjectName=$GPU_TEST_PROJECT" "-p:TestProjectExcludeName=$GPU_TEST_EXCLUDE" "-p:TestFilter=$GPU_TEST_FILTER" "-p:TestResultsRoot=artifacts/test-results/Gpu/$GPU_TEST_SHARD"
         if [[ "$GPU_TEST_SHARD" == Vulkan ]]; then
-          dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:ValidatePipeline -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Gpu/pipeline
+          dotnet msbuild tests/Categories/TestGpu.proj -target:ValidatePipeline -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Gpu/pipeline
         fi
         '
     - name: Upload gpu results
@@ -554,6 +561,8 @@ jobs:
     timeout-minutes: 90
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
@@ -564,20 +573,20 @@ jobs:
         .\tools\setup\setup.ps1
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
-        name: test-cache-win-x64
+        name: build-cache-win-x64
         path: ${{ runner.temp }}/prebuilt
         digest-mismatch: error
     - name: Restore Gpu test cache
       shell: powershell
       run: |
-        dotnet "$env:RUNNER_TEMP/prebuilt/client/_build.dll" --target RestoreTestCache --test-cache-bundle "$env:RUNNER_TEMP/prebuilt" --expected-cache-category Gpu --expected-cache-commit (git rev-parse HEAD) --repository-root "$env:GITHUB_WORKSPACE" --no-build --no-restore
+        dotnet "$env:RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$env:RUNNER_TEMP/prebuilt" --categories Gpu --repository-root "$env:GITHUB_WORKSPACE" --no-build
         if ($LASTEXITCODE -ne 0) { throw 'Test cache restoration failed' }
     - name: Run Direct3D12 WARP contracts
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('msbuild', 'artifacts/test-publish/Gpu/_runner/TestGpu.proj', '-target:Test', '-p:Configuration=Release', '-p:TestProjectName=Lumyte.Graphics.Tests.Gpu', '-p:TestFilter=GpuContract=Common', '-p:TestResultsRoot=artifacts/test-results/Gpu/Direct3D12/common')
-        Invoke-LumyteCommand dotnet @('msbuild', 'artifacts/test-publish/Gpu/_runner/TestGpu.proj', '-target:Test', '-p:Configuration=Release', '-p:TestProjectName=Lumyte.Graphics.Direct3D12.Tests.Gpu', '-p:TestFilter=FullyQualifiedName!~HardwareMeshTriangleAsync', '-p:TestResultsRoot=artifacts/test-results/Gpu/Direct3D12/implementation')
+        Invoke-LumyteCommand dotnet @('msbuild', 'tests/Categories/TestGpu.proj', '-target:Test', '-p:Configuration=Release', '-p:TestProjectName=Lumyte.Graphics.Tests.Gpu', '-p:TestFilter=GpuContract=Common', '-p:TestResultsRoot=artifacts/test-results/Gpu/Direct3D12/common')
+        Invoke-LumyteCommand dotnet @('msbuild', 'tests/Categories/TestGpu.proj', '-target:Test', '-p:Configuration=Release', '-p:TestProjectName=Lumyte.Graphics.Direct3D12.Tests.Gpu', '-p:TestFilter=FullyQualifiedName!~HardwareMeshTriangleAsync', '-p:TestResultsRoot=artifacts/test-results/Gpu/Direct3D12/implementation')
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       if: always()
       with:
@@ -615,6 +624,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -675,6 +685,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - name: Prepare SDK only when dependency images are unavailable
       if: needs.resolve-arm64-image.outputs.available != 'true'
@@ -701,11 +712,11 @@ jobs:
         dotnet build tests/Categories/TestIntegration.proj -c Release
     - name: Export Integration test cache
       shell: bash
-      run: dotnet run --project build -c Release --no-build --no-restore -- --target ExportTestCache --test-cache-categories Integration --configuration Release --no-build --no-restore
+      run: dotnet run --project build -c Release --no-build --no-restore -- --target ExportBuildCache --categories Integration --configuration Release --no-build --no-restore
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: test-cache-linux-arm64
-        path: artifacts/test-cache/
+        name: build-cache-linux-arm64
+        path: artifacts/build-transfer/
         if-no-files-found: error
         retention-days: 1
         overwrite: true
@@ -744,6 +755,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       if: needs.resolve-arm64-image.outputs.available != 'true'
@@ -759,7 +771,7 @@ jobs:
         bash tools/setup/install-ci-runtime.sh native
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
-        name: test-cache-linux-arm64
+        name: build-cache-linux-arm64
         path: ${{ runner.temp }}/prebuilt
     - name: Initialize job environment
       uses: ./.github/actions/initialize-ci
@@ -767,22 +779,22 @@ jobs:
         mode: test
     - name: Restore Integration test cache
       shell: bash
-      run: dotnet "$RUNNER_TEMP/prebuilt/client/_build.dll" --target RestoreTestCache --test-cache-bundle "$RUNNER_TEMP/prebuilt" --expected-cache-category Integration --expected-cache-commit "$(git rev-parse HEAD)" --repository-root "$GITHUB_WORKSPACE" --no-build --no-restore
+      run: dotnet "$RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$RUNNER_TEMP/prebuilt" --categories Integration --repository-root "$GITHUB_WORKSPACE" --no-build
     - name: Run integration tests (Linux)
       shell: bash
       run: |
-        bash -eo pipefail -c 'dotnet msbuild artifacts/test-publish/Integration/_runner/TestIntegration.proj -target:Test -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Integration
+        bash -eo pipefail -c 'dotnet msbuild tests/Categories/TestIntegration.proj -target:Test -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Integration
         '
     - name: Native / X11 windowing
       shell: bash
       run: |
         bash -eo pipefail -c 'command -v xvfb-run
         command -v xauth
-        xvfb-run -a dotnet msbuild artifacts/test-publish/Integration/_runner/TestIntegration.proj -target:Test -p:TestProjectName=Lumyte.Platform.Tests.Integration -p:TestFilter=FullyQualifiedName~LinuxNativeTests -p:TestResultsRoot=artifacts/test-results/X11'
+        xvfb-run -a dotnet msbuild tests/Categories/TestIntegration.proj -target:Test -p:TestProjectName=Lumyte.Platform.Tests.Integration -p:TestFilter=FullyQualifiedName~LinuxNativeTests -p:TestResultsRoot=artifacts/test-results/X11'
     - name: Verify diagnostic server and game processes
       shell: bash
       run: |
-        bash -eo pipefail -c 'python3 tools/diagnostics/communication-smoke.py --published-root artifacts/test-publish/Integration/_support --output artifacts/test-results/diagnostics-communication/processes'
+        bash -eo pipefail -c 'python3 tools/diagnostics/communication-smoke.py --published-root artifacts/runtime-support --output artifacts/test-results/diagnostics-communication/processes'
     - name: Upload test results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -804,6 +816,8 @@ jobs:
     timeout-minutes: 120
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
@@ -825,16 +839,16 @@ jobs:
         . ./tools/setup/activate.ps1
         Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'Compile', '--configuration', 'Release', '--host-only', '--ci-native-build')
         Invoke-LumyteCommand dotnet @('build', 'tests/Categories/TestGpu.proj', '-c', 'Release', '-p:GpuBackend=Direct3D12')
-        Invoke-LumyteCommand dotnet @('build', 'tests/Categories/TestIntegration.proj', '-c', 'Release')
+        Invoke-LumyteCommand dotnet @('build', 'tests/Categories/TestIntegration.proj', '-c', 'Release', '-p:GpuBackend=Direct3D12')
     - name: Export common test cache
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'ExportTestCache', '--test-cache-categories', 'Gpu,Integration', '--configuration', 'Release', '--no-build', '--no-restore', '--gpu-backend', 'Direct3D12')
+        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'ExportBuildCache', '--categories', 'Gpu,Integration', '--configuration', 'Release', '--no-build', '--no-restore', '--gpu-backend', 'Direct3D12')
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: test-cache-win-x64
-        path: artifacts/test-cache/
+        name: build-cache-win-x64
+        path: artifacts/build-transfer/
         if-no-files-found: error
         retention-days: 1
         compression-level: 0
@@ -876,6 +890,8 @@ jobs:
     timeout-minutes: 90
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
@@ -888,18 +904,18 @@ jobs:
         if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
-        name: test-cache-win-x64
+        name: build-cache-win-x64
         path: ${{ runner.temp }}/prebuilt
     - name: Restore Integration test cache
       shell: powershell
       run: |
-        dotnet "$env:RUNNER_TEMP/prebuilt/client/_build.dll" --target RestoreTestCache --test-cache-bundle "$env:RUNNER_TEMP/prebuilt" --expected-cache-category Integration --expected-cache-commit (git rev-parse HEAD) --repository-root "$env:GITHUB_WORKSPACE" --no-build --no-restore
+        dotnet "$env:RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$env:RUNNER_TEMP/prebuilt" --categories Integration --repository-root "$env:GITHUB_WORKSPACE" --no-build
         if ($LASTEXITCODE -ne 0) { throw 'Test cache restoration failed' }
     - name: Run integration tests (Windows)
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('msbuild', 'artifacts/test-publish/Integration/_runner/TestIntegration.proj', '-target:Test', '-p:TestResultsRoot=artifacts/test-results/Integration', '-p:Configuration=Release')
+        Invoke-LumyteCommand dotnet @('msbuild', 'tests/Categories/TestIntegration.proj', '-target:Test', '-p:TestResultsRoot=artifacts/test-results/Integration', '-p:Configuration=Release')
     - name: Upload test results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -920,6 +936,8 @@ jobs:
     timeout-minutes: 90
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
@@ -953,6 +971,8 @@ jobs:
     timeout-minutes: 120
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
@@ -993,11 +1013,11 @@ jobs:
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'ExportTestCache', '--test-cache-categories', 'Integration', '--configuration', 'Release', '--no-build', '--no-restore')
+        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'ExportBuildCache', '--categories', 'Integration', '--configuration', 'Release', '--no-build', '--no-restore')
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: test-cache-win-arm64
-        path: artifacts/test-cache/
+        name: build-cache-win-arm64
+        path: artifacts/build-transfer/
         if-no-files-found: error
         retention-days: 1
         overwrite: true
@@ -1018,6 +1038,8 @@ jobs:
     timeout-minutes: 90
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
@@ -1030,18 +1052,18 @@ jobs:
         if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
-        name: test-cache-win-arm64
+        name: build-cache-win-arm64
         path: ${{ runner.temp }}/prebuilt
     - name: Restore Integration test cache
       shell: powershell
       run: |
-        dotnet "$env:RUNNER_TEMP/prebuilt/client/_build.dll" --target RestoreTestCache --test-cache-bundle "$env:RUNNER_TEMP/prebuilt" --expected-cache-category Integration --expected-cache-commit (git rev-parse HEAD) --repository-root "$env:GITHUB_WORKSPACE" --no-build --no-restore
+        dotnet "$env:RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$env:RUNNER_TEMP/prebuilt" --categories Integration --repository-root "$env:GITHUB_WORKSPACE" --no-build
         if ($LASTEXITCODE -ne 0) { throw 'Test cache restoration failed' }
     - name: Run integration tests (Windows)
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('msbuild', 'artifacts/test-publish/Integration/_runner/TestIntegration.proj', '-target:Test', '-p:TestResultsRoot=artifacts/test-results/Integration', '-p:Configuration=Release')
+        Invoke-LumyteCommand dotnet @('msbuild', 'tests/Categories/TestIntegration.proj', '-target:Test', '-p:TestResultsRoot=artifacts/test-results/Integration', '-p:Configuration=Release')
     - name: Upload test results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -1079,6 +1101,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - name: Prepare SDK only when dependency images are unavailable
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -1137,6 +1160,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -1283,6 +1307,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -1392,6 +1417,8 @@ jobs:
     timeout-minutes: 120
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - if: needs.resolve-ci-images.outputs.available != 'true'
       uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
@@ -1454,6 +1481,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -1512,6 +1540,8 @@ jobs:
     timeout-minutes: 10
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json

@@ -62,9 +62,11 @@ LUMYTE_CI_SOURCE_REF=HEAD bash tools/ci/container/build-dependencies.sh lumyte-e
 The image key includes environment configuration, not product sources, package
 references, Cargo lockfiles, or native producer recipes. CI activates the installed
 environment and immediately enters separate cache restoration. Package caches,
-content-addressed build entries, receipts and test-transfer bundles are not baked
+content-addressed build entries, receipts and build-entry transfers are not baked
 into the image. Cache inventory checks and test execution belong to later stages,
 not environment preparation. Main-only registry publication remains enforced.
 
-The old prefetch/precompiled smoke helpers describe the former cache-bearing image
+The old prefetch/precompiled helpers describe the former cache-bearing image
 format; they are not invoked by the environment image build workflow.
+
+`smoke-dependencies.sh IMAGE NEW_OUTPUT_DIRECTORY` is an explicit, separate cache smoke test. It archives the committed checkout into a disposable directory, builds and exports ordinary entries in a tools-only container, then restores and runs the original project in an offline consumer with product compilation forbidden. It does not run during environment preparation.

@@ -6,9 +6,9 @@ namespace Lumyte.Build.IntegrationTests;
 /// <summary>Exercises the ordinary SDK category commands through the real cached coordinator.</summary>
 public sealed class CategoryCacheIntegrationTests
 {
-    /// <summary>Builds through MSBuild, restores deleted DLLs, and creates a cold no-build publication.</summary>
+    /// <summary>Builds through MSBuild, restores deleted DLLs, and restores ordinary SDK outputs without compiling.</summary>
     [NativeRunnerFact]
-    public async Task SdkCategoryUsesCacheAndPublishesWithoutCompilingAsync()
+    public async Task SdkCategoryUsesCacheAndRestoresSdkOutputsWithoutCompilingAsync()
     {
         string root = Path.Combine(Path.GetTempPath(), "lumyte-category-cache-" + Guid.NewGuid().ToString("N"));
         string runner = Path.GetFullPath(Environment.GetEnvironmentVariable("LUMYTE_TEST_NATIVE_RUNNER")!);
@@ -45,12 +45,13 @@ public sealed class CategoryCacheIntegrationTests
             Assert.Equal(0, warm.Code);
             Assert.Contains("Cache hit:", warm.Output);
             Assert.NotEmpty(Directory.GetFiles(Path.Combine(root, "artifacts/build/variants"), "Fixture.Tests.dll", SearchOption.AllDirectories));
+            int entryCount = Directory.GetDirectories(Path.Combine(root, "artifacts/build/cache/entries")).Length;
             (int Code, string Output) publication = await CommandAsync(dotnet, ["publish", "tests/Categories/TestCpu.proj", "-c", "Release", "--no-build", "--no-restore", "-p:LUMYTE_BUILD_ASSEMBLY=" + runner]);
             Assert.True(publication.Code == 0, publication.Output);
             Assert.DoesNotContain("Execute Build:", publication.Output);
-            Assert.True(File.Exists(Path.Combine(root, "artifacts/test-publish/Cpu/Fixture.Tests/Fixture.Tests.dll")));
-            Assert.Equal("Fixture.Tests", File.ReadAllText(Path.Combine(root, "artifacts/test-publish/Cpu/projects.txt")).Trim().TrimStart('\uFEFF'));
-            Assert.True(File.Exists(Path.Combine(root, "artifacts/test-publish/Cpu/_runner/TestCpu.proj")));
+            Assert.True(File.Exists(Path.Combine(root, "tests/Fixture.Tests/bin/Release/net10.0/Fixture.Tests.dll")));
+            Assert.False(Directory.Exists(Path.Combine(root, "artifacts/test-publish")));
+            Assert.Equal(entryCount, Directory.GetDirectories(Path.Combine(root, "artifacts/build/cache/entries")).Length);
 
             Directory.Delete(Path.Combine(root, "artifacts/build/cache/entries"), true);
             (int Code, string Output) missing = await CommandAsync(dotnet, ["publish", "tests/Categories/TestCpu.proj", "-c", "Release", "--no-build", "--no-restore", "-p:LUMYTE_BUILD_ASSEMBLY=" + runner]);
