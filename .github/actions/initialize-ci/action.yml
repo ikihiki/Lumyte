@@ -10,6 +10,9 @@ runs:
     - name: Activate installed environment
       shell: bash
       run: bash tools/setup/activate-ci.sh
+    - name: Prepare writable cache directories
+      shell: bash
+      run: mkdir -p artifacts/nuget artifacts/dev-env/nuget-packages
     - name: Restore build artifact cache
       if: inputs.mode == 'build' && github.job != 'cpu-affected-linux-x64'
       uses: ./.github/actions/cache-build-artifacts

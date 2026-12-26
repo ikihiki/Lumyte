@@ -91,7 +91,6 @@ jobs:
       with:
         profile: native
     - name: Bootstrap build runner after cache restore
-      if: needs.resolve-ci-images.outputs.available == 'true'
       shell: bash
       run: dotnet build build -c Release -p:UseSharedCompilation=false
     - name: Build solution (Linux)
@@ -695,7 +694,6 @@ jobs:
       with:
         profile: native
     - name: Bootstrap build runner after cache restore
-      if: needs.resolve-arm64-image.outputs.available == 'true'
       shell: bash
       run: dotnet build build -c Release -p:UseSharedCompilation=false
     - name: Build solution (Linux)
@@ -1101,7 +1099,6 @@ jobs:
       with:
         profile: browser
     - name: Bootstrap build runner after cache restore
-      if: needs.resolve-ci-images.outputs.available == 'true'
       shell: bash
       run: dotnet build build -c Release -p:UseSharedCompilation=false
     - name: Publish all browser outputs once
@@ -1414,7 +1411,6 @@ jobs:
       with:
         profile: native
     - name: Bootstrap AOT build runner after cache restore
-      if: needs.resolve-ci-images.outputs.available == 'true'
       run: dotnet build build -c Release -p:UseSharedCompilation=false
     - name: Publish all aot outputs once
       shell: bash
