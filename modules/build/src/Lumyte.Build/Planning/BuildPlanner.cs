@@ -397,7 +397,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                     await RunAsync(dotnetPath, evaluationRoot, token, new[] { "restore", project.Path, "--no-dependencies", "-p:NoBuild=true", "-p:BuildProjectReferences=false", "-p:LumyteNativeSkip=true" }
                         .Concat(properties.Select(property => Execution.MSBuildWorker.PropertyArgument(property.Key, property.Value))).ToArray());
                 }
-                JsonElement outer = await EvaluateProjectAsync(evaluationRoot, project.Path, properties, token);
+                JsonElement outer = await EvaluateFrameworksAsync(evaluationRoot, project.Path, properties, token).ConfigureAwait(false);
                 string frameworks = properties.GetValueOrDefault("TargetFramework") ?? Prop(outer, "TargetFrameworks"); if (frameworks.Length == 0)
                 {
                     frameworks = Prop(outer, "TargetFramework");
@@ -421,7 +421,8 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                             .SetItem("AppendTargetFrameworkToOutputPath", "false").SetItem("AppendRuntimeIdentifierToOutputPath", "false");
                     }
                     JsonElement data;
-                    try { data = await EvaluateProjectAsync(evaluationRoot, project.Path, effective, token); }
+                    string[] importedFiles;
+                    try { (data, importedFiles) = await EvaluateVariantAsync(evaluationRoot, project.Path, effective, boundariesOnly, token).ConfigureAwait(false); }
                     catch (Exception error) when (diagnostics is not null && error is not OperationCanceledException) { diagnostics.Add($"Evaluation failed: {project.Path} [{PropertyKey(effective)}]: {error.Message}"); continue; }
                     string projectPath = Relative(project.Path); string variant = PropertyKey(effective);
                     var referenceProperties = new List<(string Path, ImmutableDictionary<string, string> Properties, bool Deploy)>();
@@ -530,18 +531,13 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                     }
 
                     foreach (string import in Prop(data, "MSBuildAllProjects").Split(';', StringSplitOptions.RemoveEmptyEntries)) { string relative = Relative(Path.GetFullPath(import, Path.GetDirectoryName(project.Path)!)); if (!IsGeneratedImport(relative)) { inputs.Add(relative); explicitInputs.Add(relative); } imports.Add(relative); }
-                    // Preprocessing enumerates all actual imports, including SDK imports absent from MSBuildAllProjects.
-                    string pp = Path.GetTempFileName();
-                    try
+                    // The same effective-property evaluation also captures every actual SDK import.
+                    foreach (string path in importedFiles)
                     {
-                        if (!boundariesOnly)
-                        {
-                            await RunAsync(dotnetPath, evaluationRoot, token, new[] { "msbuild", project.Path, "-nologo", "-preprocess:" + pp }.Concat(effective.Select(p => Execution.MSBuildWorker.PropertyArgument(p.Key, p.Value))).ToArray());
-                            string[] lines = File.ReadAllLines(pp);
-                            foreach (string line in lines) { string path = line.Trim(); if (Path.IsPathFullyQualified(path) && File.Exists(path)) { if (!IsGeneratedImport(Relative(path))) { inputs.Add(Relative(path)); explicitInputs.Add(Relative(path)); } imports.Add(Relative(path)); } }
-                        }
+                        string relative = Relative(path);
+                        if (!IsGeneratedImport(relative)) { inputs.Add(relative); explicitInputs.Add(relative); }
+                        imports.Add(relative);
                     }
-                    finally { File.Delete(pp); }
                     foreach (string definition in catalog.Definitions)
                     {
                         inputs.Add(Relative(definition));
@@ -789,6 +785,41 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
     }
     private static string PropertyKey(IEnumerable<KeyValuePair<string, string>> properties) => string.Join(";", properties.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase).Select(p => p.Key + "=" + p.Value));
     private static string EscapeProperty(string value) => value.Replace("%", "%25", StringComparison.Ordinal).Replace(";", "%3B", StringComparison.Ordinal);
+    private async Task<JsonElement> EvaluateFrameworksAsync(string evaluationRoot, string project,
+        IReadOnlyDictionary<string, string> properties, CancellationToken token)
+    {
+        // Outer evaluation needs only framework/runtime selection, not serialized item metadata.
+        string[] args = new[] { "msbuild", project, "-nologo", "-getProperty:TargetFramework,TargetFrameworks,RuntimeIdentifier" }
+            .Concat(properties.Select(property => Execution.MSBuildWorker.PropertyArgument(property.Key, property.Value))).ToArray();
+        using var document = JsonDocument.Parse(await RunAsync(dotnetPath, evaluationRoot, token, args).ConfigureAwait(false));
+        return document.RootElement.Clone();
+    }
+
+    private async Task<(JsonElement Data, string[] Imports)> EvaluateVariantAsync(string evaluationRoot, string project,
+        IReadOnlyDictionary<string, string> properties, bool boundariesOnly, CancellationToken token)
+    {
+        Task<JsonElement> evaluation = EvaluateProjectAsync(evaluationRoot, project, properties, token);
+        Task<string[]> imports = boundariesOnly ? Task.FromResult(Array.Empty<string>()) : ReadImportsAsync();
+        // Both commands evaluate only; neither runs targets or restores. Always join both
+        // before allowing adapters, another restore, or caller cleanup to mutate state.
+        await Task.WhenAll(evaluation, imports).ConfigureAwait(false);
+        return (await evaluation.ConfigureAwait(false), await imports.ConfigureAwait(false));
+
+        async Task<string[]> ReadImportsAsync()
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                string[] args = new[] { "msbuild", project, "-nologo", "-preprocess:" + path }
+                    .Concat(properties.Select(property => Execution.MSBuildWorker.PropertyArgument(property.Key, property.Value))).ToArray();
+                await RunAsync(dotnetPath, evaluationRoot, token, args).ConfigureAwait(false);
+                return File.ReadAllLines(path).Select(line => line.Trim())
+                    .Where(line => Path.IsPathFullyQualified(line) && File.Exists(line)).ToArray();
+            }
+            finally { File.Delete(path); }
+        }
+    }
+
     /// <summary>Performs evaluate project asynchronously, observing cancellation.</summary>
     /// <param name="evaluationRoot">The evaluation root used by this operation.</param>
     /// <param name="project">The project used by this operation.</param>
