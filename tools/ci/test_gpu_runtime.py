@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+
 SPEC = importlib.util.spec_from_file_location("gpu_runtime", Path(__file__).with_name("gpu-runtime.py"))
 RUNTIME = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(RUNTIME)
@@ -86,7 +87,7 @@ class GpuRuntimeTests(unittest.TestCase):
         provision = gpu.index("python3 tools/ci/gpu-runtime.py")
         extract = gpu.index('tar -xzf "$archive"')
         self.assertGreater(provision, extract)
-        self.assertEqual(gpu.count("source tools/ci/activate-gpu-runtime.sh"), 3)
+        self.assertEqual(gpu.count("source tools/ci/activate-gpu-runtime.sh"), 4)
         self.assertNotIn("activate-gpu-runtime.sh", before + after)
 
 

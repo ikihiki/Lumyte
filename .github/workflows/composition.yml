@@ -481,11 +481,16 @@ jobs:
         slangc -version
         vulkaninfo --summary'
     - name: Cache ordinary GPU compiled shaders
+      if: matrix.backend != 'Wgpu'
       uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
       with:
         path: artifacts/dev-env/mesa-cache
-        key: gpu-shaders-v1-ubuntu24-${{ runner.arch }}-${{ steps.gpu-cache.outputs.driver }}-${{ steps.gpu-cache.outputs.packages }}-${{
-          steps.gpu-cache.outputs.source }}-${{ matrix.backend }}
+        # Mesa validates each entry against shader/pipeline contents. Keep the
+        # driver and backend namespace fixed, but seed unchanged shaders after
+        # unrelated managed outputs change. A new exact key saves new entries.
+        key: gpu-shaders-v2-ubuntu24-${{ runner.arch }}-${{ steps.gpu-cache.outputs.driver }}-${{ steps.gpu-cache.outputs.packages }}-${{ matrix.backend }}-${{ steps.gpu-cache.outputs.source }}
+        restore-keys: |
+          gpu-shaders-v2-ubuntu24-${{ runner.arch }}-${{ steps.gpu-cache.outputs.driver }}-${{ steps.gpu-cache.outputs.packages }}-${{ matrix.backend }}-
     - name: GPU backend and pixel contracts
       run: |
         bash -eo pipefail -c '
@@ -496,6 +501,33 @@ jobs:
           dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:ValidatePipeline -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Gpu/pipeline
         fi
         '
+    - name: Measure Wgpu cold and warm shaders on the same runner
+      if: matrix.backend == 'Wgpu'
+      shell: bash
+      run: |
+        export LUMYTE_GRAPHICS_GPU_TESTS=1
+        source tools/ci/activate-gpu-runtime.sh
+        evidence="$GITHUB_WORKSPACE/artifacts/test-results/wgpu-cache-comparison"
+        mkdir -p "$evidence"
+        lscpu > "$evidence/cpu.txt"
+        cp artifacts/gpu-package-versions.txt "$evidence/packages.txt"
+        sha256sum "$RUNNER_TEMP/prebuilt/gpu-linux-x64.tar.gz" > "$evidence/binary.sha256"
+        test_dll=$(find artifacts/test-publish/Gpu/Lumyte.Graphics.Tests.Gpu -name Lumyte.Graphics.Tests.Gpu.dll -print -quit)
+        test -n "$test_dll"
+        cache_a=$(mktemp -d "$RUNNER_TEMP/wgpu-cache-a-XXXXXX")
+        cache_b=$(mktemp -d "$RUNNER_TEMP/wgpu-cache-b-XXXXXX")
+        printf 'run,elapsed_seconds,cache_bytes_before,cache_bytes_after\n' > "$evidence/timings.csv"
+        for trial in cold1 warm1 warm2 cold2; do
+          export MESA_SHADER_CACHE_DIR="$cache_a"
+          if [[ "$trial" == cold2 ]]; then export MESA_SHADER_CACHE_DIR="$cache_b"; fi
+          before=$(du -sb "$MESA_SHADER_CACHE_DIR" | cut -f1)
+          start=$SECONDS
+          dotnet vstest "$test_dll" '--TestCaseFilter:FullyQualifiedName~ContractPipelineTemplatesBuiltinFamiliesAsync|FullyQualifiedName~ContractFixedRecordsAsync|FullyQualifiedName~ContractProgramCapacitiesAsync' --logger:trx "--ResultsDirectory:$evidence/$trial" 2>&1 | tee "$evidence/$trial.log"
+          elapsed=$((SECONDS - start))
+          after=$(du -sb "$MESA_SHADER_CACHE_DIR" | cut -f1)
+          printf '%s,%s,%s,%s\n' "$trial" "$elapsed" "$before" "$after" >> "$evidence/timings.csv"
+        done
+        cat "$evidence/timings.csv" >> "$GITHUB_STEP_SUMMARY"
     - name: Upload gpu results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
