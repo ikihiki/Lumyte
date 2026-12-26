@@ -147,7 +147,7 @@ internal sealed partial class Build
     });
 
     private PlanExecutor CreatePlanExecutor() => new(RepositoryDirectory,
-        ArtifactCache is null ? null : Path.GetFullPath(ArtifactCache, RepositoryDirectory), DotNetExecutable, worker: new MSBuildWorker(RepositoryDirectory, DotNetExecutable, noRestore: NoRestore), nativeWorker: new NativeBuildWorker(), source: new Hosting.GitBuildSource(RepositoryDirectory));
+        ArtifactCache is null ? null : Path.GetFullPath(ArtifactCache, RepositoryDirectory), DotNetExecutable, worker: new MSBuildWorker(RepositoryDirectory, DotNetExecutable, noRestore: NoRestore), nativeWorker: new NativeBuildWorker(), source: new Hosting.GitBuildSource(RepositoryDirectory), maxBuildParallelism: 2);
 
     private static void ValidatePlanCommandLine()
     {

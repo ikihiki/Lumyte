@@ -87,3 +87,5 @@ dotnet test modules/build/tests/Lumyte.Build.ArchitectureTests/Lumyte.Build.Arch
 See [unified Test and Benchmark selection](../../docs/development/verification-entrypoints.md) for category, project, affected-only and runner argument options.
 
 ビルド成果物の再利用索引は`artifacts/build/cache/commits/<git-hash>/`に置く。payloadは従来と同じ`entries/<input-key>/`に一つだけ保持する。GitHub CacheはHEADから到達可能な履歴をtopological順に調べ、最も近い利用可能なアーカイブを復元する。GitHubの読み取り専用キャッシュ一覧から復元可能なref内の候補を取得して履歴順で一つに絞るため、Actions Cacheの最大10キー制限を超えない。兄弟ブランチや更新時刻では検索しない。アーカイブ内に必要entryがない場合は通常のmissing-artifactポリシーに従い、厳密モードではコンパイルせず失敗する。
+
+C#コーディネーターは、依存が完了して出力ディレクトリが重複しない管理Buildを最大2件並列実行する。Native処理・Publish・テストは排他実行し、失敗時は並列workerをキャンセルして全件終了を待つ。各アクション後の入力・toolchain・環境検証は省略しない。

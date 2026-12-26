@@ -39,6 +39,7 @@ public sealed class PlanExecutor : IPlanExecutor
     readonly IBuildActionWorker? _nativeWorker;
     readonly string _dotnet;
     readonly IRepositorySource? _source;
+    readonly int _maxBuildParallelism;
     /// <summary>Performs plan executor for the build operation.</summary>
     /// <param name="root">The repository root used to resolve and validate paths.</param>
     /// <param name="cacheRoot">The cache root used by this operation.</param>
@@ -46,8 +47,12 @@ public sealed class PlanExecutor : IPlanExecutor
     /// <param name="worker">The worker used by this operation.</param>
     /// <param name="nativeWorker">The native worker used by this operation.</param>
     /// <param name="source">The repository source used for pre-execution validation.</param>
-    public PlanExecutor(string root, string? cacheRoot = null, string dotnetPath = "dotnet", IBuildActionWorker? worker = null, IBuildActionWorker? nativeWorker = null, IRepositorySource? source = null)
+    /// <param name="maxBuildParallelism">Maximum independent managed builds; native actions and tests remain serial.</param>
+    public PlanExecutor(string root, string? cacheRoot = null, string dotnetPath = "dotnet", IBuildActionWorker? worker = null, IBuildActionWorker? nativeWorker = null, IRepositorySource? source = null, int maxBuildParallelism = 1)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBuildParallelism, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBuildParallelism, 32);
+        _maxBuildParallelism = maxBuildParallelism;
         _root = Path.GetFullPath(root); _store = new(_root, cacheRoot); _dotnet = dotnetPath;
         _catalog = new(cacheRoot ?? Path.Combine(_root, "artifacts/build/cache"));
         _worker = worker ?? new MSBuildWorker(_root, dotnetPath); _nativeWorker = nativeWorker; _source = source;
@@ -256,7 +261,14 @@ public sealed class PlanExecutor : IPlanExecutor
             }
         }
 
-        foreach (PlannedAction? a in order.Where(a => selected.Contains(a.Id)))
+        using var executionCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cancellationToken = executionCancellation.Token;
+        async Task ExecuteOneAsync(PlannedAction a)
+        {
+            try { await ExecuteActionAsync(a).ConfigureAwait(false); }
+            catch { await executionCancellation.CancelAsync().ConfigureAwait(false); throw; }
+        }
+        async Task ExecuteActionAsync(PlannedAction a)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (a.Kind != ActionKind.Verify && !history.IsEmpty)
@@ -275,7 +287,7 @@ public sealed class PlanExecutor : IPlanExecutor
                 await ValidateCurrentInputsAsync();
                 _store.WriteReceipt(planId, a, _store.Capture(a.InputKey, a.OutputDirectories));
                 if (commitIdentity) { _catalog.Record(plan.HeadCommit, a); }
-                continue;
+                return;
             }
             if ((a.Kind is ActionKind.Reuse or ActionKind.Build) && !a.Affected && plan.MissingArtifacts == MissingArtifactPolicy.RequirePrebuilt)
             {
@@ -308,6 +320,30 @@ public sealed class PlanExecutor : IPlanExecutor
                 if (commitIdentity) { _catalog.Record(plan.HeadCommit, a); }
             }
         }
+        var pending = order.Where(action => selected.Contains(action.Id)).ToList();
+        var completed = new HashSet<string>(StringComparer.Ordinal);
+        while (pending.Count != 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            PlannedAction[] ready = pending.Where(action => action.PrerequisiteIds.All(id => !selected.Contains(id) || completed.Contains(id))).ToArray();
+            if (ready.Length == 0) { throw new InvalidDataException("No executable action in validated graph."); }
+            var batch = new List<PlannedAction> { ready[0] };
+            if (ready[0].Kind == ActionKind.Build && ready[0].Worker == "MSBuild")
+            {
+                StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                foreach (PlannedAction candidate in ready.Skip(1).Where(action => action.Kind == ActionKind.Build && action.Worker == "MSBuild"))
+                {
+                    if (batch.Count >= _maxBuildParallelism) { break; }
+                    bool overlaps = batch.Any(active => active.InputKey == candidate.InputKey || active.OutputDirectories.Any(left => candidate.OutputDirectories.Any(right =>
+                        left.Equals(right, comparison) || left.StartsWith(right + "/", comparison) || right.StartsWith(left + "/", comparison))));
+                    if (!overlaps) { batch.Add(candidate); }
+                }
+            }
+            // Join every worker before releasing the cache lock or invalidating projections on failure.
+            await Task.WhenAll(batch.Select(ExecuteOneAsync)).ConfigureAwait(false);
+            foreach (PlannedAction action in batch) { completed.Add(action.Id); pending.Remove(action); }
+        }
+
     }
 }
 
