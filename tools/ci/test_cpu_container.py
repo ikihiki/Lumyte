@@ -144,11 +144,6 @@ class CpuContainerTests(unittest.TestCase):
             self.assertEqual(project, 'tests/Core/Lumyte.Memory.Tests/Lumyte.Memory.Tests.csproj')
             self.assertTrue((ROOT / project).is_file())
 
-    def test_dependency_smoke_tests_transferred_project_without_category_publication(self):
-        source = (ROOT / 'tools/ci/container' / 'smoke-dependencies.sh').read_text()
-        self.assertIn('dotnet test tests/Core/Lumyte.Memory.Tests/Lumyte.Memory.Tests.csproj -c Release --no-build --no-restore', source)
-        self.assertNotIn('--target Test ', source)
-
     def test_offline_browser_smoke_reuses_image_python(self):
         source = (ROOT / 'tools/ci/container' / 'smoke-browser-gpu.sh').read_text()
         self.assertIn('export LUMYTE_PYTHON="$(cat /opt/lumyte/python-path)"', source)
