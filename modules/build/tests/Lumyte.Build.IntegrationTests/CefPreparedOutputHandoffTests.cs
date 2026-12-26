@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Reflection;
 using System.Text.Json;
 using System.Xml.Linq;
 using Lumyte.Build.Execution;
@@ -18,32 +17,21 @@ public sealed class CefPreparedOutputHandoffTests
     {
         if (!OperatingSystem.IsLinux()) { return; }
         string repository = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(repository, "build/Targets/CefSupervisor.targets")))
+        while (!File.Exists(Path.Combine(repository, "src/UI/Lumyte.UI.WebView.Cef.Supervisor/Native.Build.targets")))
         { repository = Path.GetDirectoryName(repository) ?? throw new DirectoryNotFoundException(); }
         string root = Path.Combine(repository, "artifacts/tests/cef-handoff-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         string? output = null, props = null;
         try
         {
-            string runner = Environment.GetEnvironmentVariable("LUMYTE_TEST_NATIVE_RUNNER")!;
-            string dotnet = Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!, "dotnet");
-            Type adapterType = Assembly.LoadFrom(runner).GetType("Lumyte.Build.LegacyNativeAdapter", true)!;
-            object adapter = Activator.CreateInstance(adapterType, repository, dotnet, true)!;
-            JsonElement evaluation = JsonSerializer.SerializeToElement(new
-            {
-                Properties = new Dictionary<string, string>
-                { ["MSBuildAllProjects"] = Path.Combine(repository, "build/Targets/CefSupervisor.targets") }
-            });
-            var task = (Task<IReadOnlyList<NativeBuildDefinition>>)adapterType.GetMethod("ReadAsync")!.Invoke(adapter,
-                [repository, Path.Combine(repository, "src/UI/Lumyte.UI.WebView.Cef/Lumyte.UI.WebView.Cef.csproj"), new Dictionary<string, string>(), evaluation, CancellationToken.None])!;
-            NativeBuildDefinition definition = Assert.Single(await task);
+            string dotnet = NativeDeclarationFixture.Dotnet;
+            NativeBuildDefinition definition = Assert.Single(await NativeDeclarationFixture.ReadAsync("src/UI/Lumyte.UI.WebView.Cef.Supervisor/Native.proj"));
             output = NativeBuildWorker.GetOutputDirectory(definition);
-            string bundle = Path.Combine(output, "artifacts/bundle");
-            Directory.CreateDirectory(bundle);
-            Dictionary<string, string> declared = JsonSerializer.Deserialize<Dictionary<string, string>>(definition.Options["OutputFiles"])!;
-            foreach (string file in declared.Values) { File.WriteAllText(Path.Combine(bundle, file), "prepared fixture bytes"); }
+            string staged = Path.Combine(output, "artifacts/Executable/lumyte-cef-supervisor");
+            Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
+            File.WriteAllText(staged, "prepared fixture bytes");
             File.WriteAllText(Path.Combine(output, "native-outputs.json"), JsonSerializer.Serialize(new NativeProducerInventory(1,
-                declared.ToDictionary(pair => pair.Key, pair => "artifacts/bundle/" + pair.Value), [], new Dictionary<string, string>())));
+                new Dictionary<string, string> { ["Executable"] = "artifacts/Executable/lumyte-cef-supervisor" }, [], new Dictionary<string, string>())));
             string project = Path.Combine(root, "consumer.proj");
             var action = new PlannedAction("cef-handoff-" + Guid.NewGuid().ToString("N"), ActionKind.Build,
                 Path.GetRelativePath(repository, project).Replace('\\', '/'), "Release", "fixture", [], [])
@@ -53,13 +41,13 @@ public sealed class CefPreparedOutputHandoffTests
             Assert.Single(XDocument.Load(props).Descendants("LumyteCefSupervisorPath"));
             new XDocument(new XElement("Project",
                 new XElement("Import", new XAttribute("Project", props)),
-                new XElement("PropertyGroup", new XElement("LumytePlanExecution", "true"), new XElement("LumytePlannedProject", project)),
-                new XElement("Import", new XAttribute("Project", Path.Combine(repository, "build/Targets/CefSupervisor.targets"))),
+                new XElement("PropertyGroup", new XElement("LumytePlanExecution", "true"), new XElement("LumyteNativeSkip", "true"), new XElement("LumytePlannedProject", project)),
+                new XElement("Import", new XAttribute("Project", Path.Combine(repository, "src/UI/Lumyte.UI.WebView.Cef.Supervisor/Native.Build.targets"))),
                 new XElement("Import", new XAttribute("Project", Path.Combine(repository, "modules/build/src/Lumyte.Build/MSBuild/Lumyte.PlanGuard.targets"))),
                 new XElement("Target", new XAttribute("Name", "_PrepareLumyteBuildInvocation")),
                 new XElement("PropertyGroup", new XElement("_LumyteParleyBuildCommand", "command-must-never-run")),
-                new XElement("Target", new XAttribute("Name", "Verify"), new XAttribute("DependsOnTargets", "BuildLumyteCefSupervisor"),
-                    new XElement("Copy", new XAttribute("SourceFiles", "@(None)"), new XAttribute("DestinationFolder", Path.Combine(root, "copied")))))).Save(project);
+                new XElement("Target", new XAttribute("Name", "Verify"), new XAttribute("DependsOnTargets", "BuildLumyteDeclaredNative"),
+                    new XElement("Copy", new XAttribute("SourceFiles", "$(LumyteCefSupervisorPath)"), new XAttribute("DestinationFolder", Path.Combine(root, "copied")))))).Save(project);
             await ProcessRunner.RunAsync(dotnet, ["msbuild", project, "-nologo", "-t:Verify"], root, default);
             Assert.Equal("prepared fixture bytes", File.ReadAllText(Path.Combine(root, "copied/lumyte-cef-supervisor")));
         }

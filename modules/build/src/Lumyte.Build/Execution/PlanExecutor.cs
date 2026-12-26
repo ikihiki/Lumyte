@@ -300,7 +300,10 @@ public sealed class MSBuildWorker(string root, string dotnetPath = "dotnet", boo
     private readonly PlannedReferences.Context _projections = new();
     internal int ReferenceEvaluationCount => _projections.TotalEvaluationCount;
     internal static string EscapeProperty(string value) => value.Replace("%", "%25", StringComparison.Ordinal).Replace(";", "%3B", StringComparison.Ordinal);
-    internal static string PropertyArgument(string name, string value) => "-p:" + name + "=" +
+    /// <summary>Escapes a validated MSBuild property name/value as a single process argument.</summary>
+    /// <param name="name">The validated property name.</param>
+    /// <param name="value">The literal property value, including any semicolons.</param>
+    public static string PropertyArgument(string name, string value) => "-p:" + name + "=" +
         (name.Equals("DefaultItemExcludesInProjectFolder", StringComparison.OrdinalIgnoreCase)
             ? "\"" + value.Replace("%", "%25", StringComparison.Ordinal).Replace("\"", "%22", StringComparison.Ordinal) + "\""
             : EscapeProperty(value));

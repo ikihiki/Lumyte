@@ -59,7 +59,7 @@ internal static class NativeConsumer
                 if (selector == ".")
                 {
                     NativeBuildDefinition rebased = NativeBuildWorker.Rebase(definition, root);
-                    artifact = Path.Combine(NativeBuildWorker.GetOutputDirectory(rebased), "artifacts/bundle");
+                    artifact = NativeBuildWorker.GetArtifactDirectory(rebased);
                     if (!Directory.Exists(artifact)) { throw new InvalidDataException("Prepared native bundle directory is missing"); }
                 }
                 else if (!result.Artifacts.TryGetValue(selector, out artifact)) { throw new InvalidDataException("Prepared native property artifact is missing: " + selector); }

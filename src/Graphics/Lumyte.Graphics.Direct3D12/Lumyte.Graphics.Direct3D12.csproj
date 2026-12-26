@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Import Project="../../../build/Targets/AgilitySdk.props" />
+  <Import Project="AgilitySdk.props" />
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -19,5 +19,5 @@
     <ProjectReference Include="../Lumyte.Graphics.Abstractions/Lumyte.Graphics.Abstractions.csproj" />
     <None Update="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
-  <Import Project="../../../build/Targets/Direct3D12Native.targets" />
+  <Import Project="Native.Build.targets" />
 </Project>

@@ -56,8 +56,6 @@ COPY --from=prefetch /opt/lumyte/rustup /opt/lumyte/rustup
 COPY --from=prefetch /opt/lumyte/nuget-base.json /opt/lumyte/main-commit /opt/lumyte/prefetch-inputs.json /opt/lumyte/
 COPY --from=native-precompiled /opt/lumyte/prebuilt-cargo /opt/lumyte/prebuilt-cargo
 COPY --from=native-precompiled /opt/lumyte/prebuilt-cargo-logs /opt/lumyte/prebuilt-cargo-logs
-COPY --from=native-precompiled /opt/lumyte/prebuilt-wgpu-inputs /opt/lumyte/prebuilt-wgpu-inputs
-COPY --from=native-precompiled /opt/lumyte/prebuilt-notices /opt/lumyte/prebuilt-notices
 COPY --from=native-precompiled /opt/lumyte/native-tools /opt/lumyte/native-tools
 COPY --from=native-precompiled /opt/lumyte/python-path /opt/lumyte/python-path
 ENV NUGET_PACKAGES=/opt/lumyte/dev-env/nuget-packages \
@@ -78,7 +76,7 @@ COPY tools/ci/container/install-browser.sh tools/ci/container/chrome.json /tmp/b
 RUN --mount=from=gpu-prefetch,source=/source,target=/baseline,ro \
     cp -a /baseline /tmp/browser-source \
     && bash /tmp/browser-install/install-browser.sh \
-    && bash -euc 'cd /tmp/browser-source; source tools/setup/environment.sh; /opt/lumyte/dev-env/mise-bin/mise trust /tmp/browser-source/mise.toml; source tools/setup/activate.sh; dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool wasm; dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool parley-wasm; mkdir -p /opt/lumyte/browser-tools; dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool wasm-python --repository-root /opt/lumyte/browser-tools --python-path-file /opt/lumyte/python-path --python "$(cat /opt/lumyte/python-path)"; dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool packages --host-only --runtime browser-wasm' \
+    && bash -euc 'cd /tmp/browser-source; source tools/setup/environment.sh; /opt/lumyte/dev-env/mise-bin/mise trust /tmp/browser-source/mise.toml; source tools/setup/activate.sh; dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool wasm; dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool cargo-wasm; mkdir -p /opt/lumyte/browser-tools; dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool wasm-python --repository-root /opt/lumyte/browser-tools --python-path-file /opt/lumyte/python-path --python "$(cat /opt/lumyte/python-path)"; dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool packages --host-only --runtime browser-wasm' \
     && "$(cat /opt/lumyte/python-path)" -m pip download --disable-pip-version-check playwright==1.58.0 --dest /opt/lumyte/python-wheels \
     && python3 /tmp/browser-source/tools/ci/container/nuget-base.py /opt/lumyte/dev-env/nuget-packages /opt/lumyte/nuget-base.json \
     && bash /tmp/browser-source/tools/ci/container/prepare-precompiled.sh browser /tmp/browser-source \

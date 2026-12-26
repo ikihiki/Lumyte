@@ -14,6 +14,7 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../modules/build/src/Lumyte.Build.MSBuild/Lumyte.Build.MSBuild.csproj" ReferenceOutputAssembly="false" OutputItemType="LumyteBuildTaskAssembly" />
     <ProjectReference Include="../modules/build/src/Lumyte.Build/Lumyte.Build.csproj" />
     <Compile Remove="Bootstrap/**/*.cs" />
     <PackageReference Include="Fallout.Build" PrivateAssets="all" />
@@ -25,4 +26,7 @@
     <EmbeddedResource Include="PythonRuntimes.json" LogicalName="Lumyte.Build.PythonRuntimes.json" />
     <EmbeddedResource Include="RustBootstrap.json" LogicalName="Lumyte.Build.RustBootstrap.json" />
   </ItemGroup>
+  <Target Name="CopyNativeTaskAssembly" AfterTargets="CopyFilesToOutputDirectory">
+    <Copy SourceFiles="@(LumyteBuildTaskAssembly)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

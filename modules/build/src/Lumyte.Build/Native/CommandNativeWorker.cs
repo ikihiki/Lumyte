@@ -101,7 +101,7 @@ public sealed class CommandNativeWorker
         string[] projects = Read<string[]>(definition, "PrerequisiteProjects", []);
         if (projects.Length == 0) { return definition; }
         Dictionary<string, string> assemblies = Read<Dictionary<string, string>>(definition, "ToolAssemblies", []);
-        var resolved = new Dictionary<string, string>(StringComparer.Ordinal);
+        var resolved = Read<Dictionary<string, string>>(definition, "ResolvedTools", []).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         foreach (string project in projects)
         {
             string relative = project.Replace('\\', '/');

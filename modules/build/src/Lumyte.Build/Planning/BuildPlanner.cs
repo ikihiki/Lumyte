@@ -549,7 +549,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                         }
                     }
                     IEnumerable<EvaluatedNativeItem> nativeItems = _nativeItems.SelectMany(kind => Items(data, kind).Select(item => new EvaluatedNativeItem(kind, item.GetProperty("Identity").GetString()!, item.EnumerateObject().Where(p => !_builtinMetadata.Contains(p.Name)).ToDictionary(p => p.Name, p => p.Value.GetString() ?? "", StringComparer.Ordinal))));
-                    IReadOnlyList<NativeBuildDefinition> natives = boundariesOnly ? [] : NativeDeclarationReader.Read(evaluationRoot, project.Path, Prop(data, "Configuration"), Prop(data, "RuntimeIdentifier") is { Length: > 0 } nativeRuntime ? nativeRuntime : null, nativeItems, hasLinkConsumer: Prop(data, "PublishAot").Equals("true", StringComparison.OrdinalIgnoreCase));
+                    IReadOnlyList<NativeBuildDefinition> natives = boundariesOnly ? [] : NativeDeclarationReader.Read(evaluationRoot, project.Path, Prop(data, "Configuration"), Prop(data, "RuntimeIdentifier") is { Length: > 0 } nativeRuntime ? nativeRuntime : null, nativeItems, hasLinkConsumer: Prop(data, "PublishAot").Equals("true", StringComparison.OrdinalIgnoreCase) || Prop(data, "WasmBuildNative").Equals("true", StringComparison.OrdinalIgnoreCase));
                     var coveredImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     // Old revisions contribute structural items/imports/reference edges, not
                     // executable adapter discovery. Calling current adapters on snapshots can
@@ -566,6 +566,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                             ValidateSourcePath(import);
                             if (imports.Contains(import)) { coveredImports.Add(import); }
                         }
+                        natives = await adapter.ResolveDeclaredAsync(natives, token);
                         IReadOnlyList<NativeBuildDefinition> adapted = await adapter.ReadAsync(evaluationRoot, project.Path, effective, adapterEvaluation, token);
                         foreach (NativeBuildDefinition definition in adapted)
                         {
@@ -612,9 +613,15 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                             }
                         }
                     }
+                    foreach (JsonElement requirement in Items(data, "LumyteNativeRequirement"))
+                    {
+                        bool active = !requirement.TryGetProperty("Active", out JsonElement activeValue) || !string.Equals(activeValue.GetString(), "false", StringComparison.OrdinalIgnoreCase);
+                        string producer = requirement.GetProperty("Identity").GetString()!;
+                        if (active && !natives.Any(native => native.Id == producer))
+                        { node.UnsupportedReasons.Add("Declared native requirement has no producer: " + producer); }
+                    }
                     node.UnsupportedReasons.AddRange(opaqueNativeInputs.Where(path => !coveredNativePaths.Contains(path))
                         .Select(path => "Opaque native asset has no declared producer: " + path));
-                    node.UnsupportedReasons.AddRange(imports.Where(path => !coveredImports.Contains(path) && _legacyNativeTargets.Contains(path, StringComparer.OrdinalIgnoreCase)).Select(path => "Legacy native import requires a declared toolchain adapter: " + path));
                     if (!coveredImports.Contains("tools/shaders/Slang.targets") && Items(data, "SlangShader").Any())
                     {
                         node.UnsupportedReasons.Add("SlangShader requires a declared shader toolchain adapter");
@@ -764,7 +771,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
     /// <param name="token">The cancellation request for this operation.</param>
     public async Task<JsonElement> EvaluateProjectAsync(string evaluationRoot, string project, IReadOnlyDictionary<string, string> properties, CancellationToken token = default)
     {
-        string[] baseProperties = ["Configuration", "RuntimeIdentifier", "PublishAot", "TargetFramework", "TargetFrameworks", "MSBuildAllProjects", "TargetDir", "TargetFileName", "ProjectAssetsFile", "IntermediateOutputPath", "IsTestProject", "LumyteTestCategory"];
+        string[] baseProperties = ["Configuration", "RuntimeIdentifier", "PublishAot", "WasmBuildNative", "TargetFramework", "TargetFrameworks", "MSBuildAllProjects", "TargetDir", "TargetFileName", "ProjectAssetsFile", "IntermediateOutputPath", "IsTestProject", "LumyteTestCategory"];
         string[] queryProperties = baseProperties.Concat(_compilerProperties).Concat(adapter?.EvaluationPropertyNames ?? [])
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         foreach (string name in queryProperties)
@@ -780,10 +787,9 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
     private static bool IsGeneratedImport(string path) => !Path.IsPathRooted(path) && !path.StartsWith("../", StringComparison.Ordinal)
         && path.Split('/').Any(segment => segment is "bin" or "obj" or "artifacts");
     private static readonly string[] _compilerProperties = ["DefineConstants", "LangVersion", "Nullable", "Optimize", "AllowUnsafeBlocks", "CheckForOverflowUnderflow", "WarningLevel", "TreatWarningsAsErrors", "WarningsAsErrors", "WarningsNotAsErrors", "NoWarn", "DebugType", "DebugSymbols", "Deterministic", "PlatformTarget", "Prefer32Bit", "Features", "AnalysisLevel", "AnalysisMode", "EnableNETAnalyzers", "EnforceCodeStyleInBuild", "GenerateDocumentationFile"];
-    private static readonly string[] _legacyNativeTargets = ["build/Targets/ParleyNative.targets", "build/Targets/ParleyBrowser.targets", "build/Targets/Direct3D12Native.targets", "build/Targets/WgpuNative.targets", "build/Targets/UsvgNative.targets", "build/Targets/CefSupervisor.targets"];
-    private static readonly string[] _nativeItems = ["LumyteCargoBuild", "LumyteCMakeBuild", "LumyteNativeInput", "LumyteNativeOutput", "LumyteNativeEnvironment"];
+    private static readonly string[] _nativeItems = ["LumyteCargoBuild", "LumyteCMakeBuild", "LumytePythonBuild", "LumyteNativeInput", "LumyteNativeOutput", "LumyteNativeEnvironment"];
     private static readonly HashSet<string> _builtinMetadata = new(["Identity", "FullPath", "RootDir", "Filename", "Extension", "RelativeDir", "Directory", "RecursiveDir", "ModifiedTime", "CreatedTime", "AccessedTime", "DefiningProjectFullPath", "DefiningProjectDirectory", "DefiningProjectName", "DefiningProjectExtension"], StringComparer.Ordinal);
-    private static readonly string[] _inputItems = ["ProjectReference", "Compile", "AdditionalFiles", "Analyzer", "EmbeddedResource", "Content", "None", "Reference", "LumyteBuildInput", "SlangShader"];
+    private static readonly string[] _inputItems = ["ProjectReference", "Compile", "AdditionalFiles", "Analyzer", "EmbeddedResource", "Content", "None", "Reference", "LumyteBuildInput", "LumyteNativeRequirement", "SlangShader"];
     private static string Prop(JsonElement data, string name) => data.GetProperty("Properties").TryGetProperty(name, out JsonElement value) ? value.GetString() ?? "" : "";
     private static IEnumerable<JsonElement> Items(JsonElement data, string name) => data.GetProperty("Items").TryGetProperty(name, out JsonElement items) ? items.EnumerateArray() : [];
     private enum EvaluationPurpose { Current, Historical }

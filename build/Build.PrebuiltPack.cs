@@ -18,7 +18,7 @@ internal sealed partial class Build
         string guard = Path.Combine(RepositoryDirectory, "artifacts/build/prebuilt-pack/no-compile.targets");
         Directory.CreateDirectory(Path.GetDirectoryName(guard)!);
         await File.WriteAllTextAsync(guard, """
-            <Project><Target Name="RejectPreparedPackageCompilation" BeforeTargets="CoreCompile;BuildLumyteParleyNative;BuildLumyteParleyWasm;BuildLumyteWgpuNative;BuildLumyteUsvgNative;BuildLumyteDirect3D12Native;BuildLumyteCefSupervisor;CompileSlangShaders"><Error Text="Prebuilt packaging forbids managed and native compilation." /></Target></Project>
+            <Project><Target Name="RejectPreparedPackageCompilation" BeforeTargets="CoreCompile;BuildLumyteDeclaredNative;CompileSlangShaders"><Error Text="Prebuilt packaging forbids managed and native compilation." /></Target></Project>
             """, token).ConfigureAwait(false);
         var environment = new Dictionary<string, string> { ["LUMYTE_PLAN_EXECUTION"] = "1", ["LUMYTE_PLAN_PROJECT"] = project };
         var common = new List<string> { project, "-nologo", "-p:Configuration=" + EscapePreparedPackProperty(Configuration),

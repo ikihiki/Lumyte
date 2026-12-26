@@ -67,4 +67,4 @@ runs:
           artifacts/build/tools/rustup
           artifacts/build/tools/cargo/bin
           artifacts/build/tools/python
-        key: helper-tools-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.profile }}-${{ hashFiles('build/RustBootstrap.json', 'build/PythonRuntimes.json', 'build/Build.Parley.cs', 'build/Targets/ParleyNative.targets', 'build/Targets/ParleyBrowser.targets') }}
+        key: helper-tools-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.profile }}-${{ hashFiles('build/RustBootstrap.json', 'build/PythonRuntimes.json', 'build/Build.RustTools.cs', 'build/*ToolchainAdapter.cs', 'build/NativeToolResolver.cs') }}

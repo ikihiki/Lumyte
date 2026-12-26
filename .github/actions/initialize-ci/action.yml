@@ -56,8 +56,6 @@ runs:
                           [[ "$result" == 0 ]] || exit "$result"
                       done
                       if [[ "$compatible" == 1 ]]; then
-                          mkdir -p artifacts/wgpu-native
-                          cp -a /opt/lumyte/prebuilt-wgpu-inputs/. artifacts/wgpu-native/
                           printf "%s\n" "$LUMYTE_CI_IMAGE" > "$cargo_marker"
                       fi
                   fi

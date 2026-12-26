@@ -7,43 +7,8 @@
           Condition="'$(LumytePlanExecution)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(MSBuildProjectFullPath)' != '$(LumytePlannedProject)'">
     <Error Text="Build plan refused unplanned compilation: $(MSBuildProjectFullPath). Allowed project: $(LumytePlannedProject)." />
   </Target>
-  <!-- BeforeTargets is visited even when the destination target's Condition is false.
-       Mirror each legacy leaf's execution conditions instead of authorizing the project.
-       Per-backend prepared markers skip the corresponding raw Exec under plan execution;
-       they do not authorize a different active native producer. -->
-  <Target Name="RejectUnplannedParleyNativeCompilation" BeforeTargets="BuildLumyteParleyNative"
-          Condition="'$(LumytePlanExecution)' == 'true' and ('$(LumyteBuildParleyNative)' == '' or '$(LumyteBuildParleyNative)' == 'true') and '$(RuntimeIdentifier)' != 'browser-wasm' and '$(LumyteParleyBrowser)' != 'true' and '$(LumyteNativeAdapterPrepared_parley)' != 'true'">
-    <CallTarget Targets="RejectUnplannedNativeCompilation" />
-  </Target>
-  <Target Name="RejectUnplannedParleyWasmCompilation" BeforeTargets="BuildLumyteParleyWasm"
-          Condition="'$(LumytePlanExecution)' == 'true' and ('$(LumyteBuildParleyWasm)' == '' or '$(LumyteBuildParleyWasm)' == 'true') and '$(LumyteNativeAdapterPrepared_parley_wasm)' != 'true'">
-    <CallTarget Targets="RejectUnplannedNativeCompilation" />
-  </Target>
-  <!-- The Python prerequisite can otherwise run before the compiler's BeforeTargets guard. -->
-  <Target Name="RejectUnplannedWgpuNativeCompilation" BeforeTargets="BuildLumyteWgpuNative"
-          Condition="'$(LumytePlanExecution)' == 'true' and ('$(LumyteBuildWgpuNative)' == '' or '$(LumyteBuildWgpuNative)' == 'true') and '$(LumyteNativeAdapterPrepared_wgpu)' != 'true'">
-    <CallTarget Targets="RejectUnplannedNativeCompilation" />
-  </Target>
-  <Target Name="RejectUnplannedWgpuToolPreparation" BeforeTargets="PrepareLumyteWgpuPython"
-          Condition="'$(LumytePlanExecution)' == 'true' and '$(LumyteWgpuPython)' == ''">
-    <CallTarget Targets="RejectUnplannedNativeCompilation" />
-  </Target>
-  <!-- Check before the target's invocation-directory prerequisite or raw Setup can run.
-       NoBuild/NativeSkip are consumption modes, not authorization to provision Python. -->
-  <Target Name="RejectUnplannedEmscriptenPythonPreparation" BeforeTargets="PrepareLumyteEmscriptenPython"
-          Condition="'$(DesignTimeBuild)' != 'true' and '$(_IsToolchainMissing)' != 'true' and ('$(LumytePlanExecution)' == 'true' or '$(LumyteNativeSkip)' == 'true' or '$(NoBuild)' == 'true') and (('$(LumyteNativeAdapterPrepared_parley_wasm)' != 'true' and '$(LumyteNativeAdapterPrepared_usvg_wasm)' != 'true') or '$(LumyteParleyPythonPath)' == '' or !Exists('$(LumyteParleyPythonPath)'))">
-    <Error Text="Build plan refused implicit Emscripten Python setup for $(MSBuildProjectFullPath). A prepared bound interpreter and its Wasm producer marker are required." />
-  </Target>
-  <Target Name="RejectUnplannedUsvgNativeCompilation" BeforeTargets="BuildLumyteUsvgNative"
-          Condition="'$(LumytePlanExecution)' == 'true' and ('$(LumyteBuildUsvgNative)' == '' or '$(LumyteBuildUsvgNative)' == 'true') and '$(LumyteNativeAdapterPrepared_usvg)' != 'true'">
-    <CallTarget Targets="RejectUnplannedNativeCompilation" />
-  </Target>
-  <Target Name="RejectUnplannedDirect3D12NativeCompilation" BeforeTargets="BuildLumyteDirect3D12Native"
-          Condition="'$(LumytePlanExecution)' == 'true' and $([MSBuild]::IsOSPlatform('Windows')) and '$(LumyteNativeAdapterPrepared_direct3d12)' != 'true'">
-    <CallTarget Targets="RejectUnplannedNativeCompilation" />
-  </Target>
-  <Target Name="RejectUnplannedCefSupervisorCompilation" BeforeTargets="BuildLumyteCefSupervisor"
-          Condition="'$(LumytePlanExecution)' == 'true' and $([MSBuild]::IsOSPlatform('Linux')) and '$(LumyteNativeAdapterPrepared_cef_supervisor)' != 'true'">
+  <Target Name="RejectUnplannedDeclaredNativeCompilation" BeforeTargets="BuildLumyteDeclaredNative"
+          Condition="'$(LumytePlanExecution)' == 'true' and '$(LumyteNativeSkip)' != 'true' and '$(DesignTimeBuild)' != 'true' and ('@(LumyteCargoBuild)' != '' or '@(LumyteCMakeBuild)' != '' or '@(LumytePythonBuild)' != '')">
     <CallTarget Targets="RejectUnplannedNativeCompilation" />
   </Target>
   <Target Name="RejectUnplannedSlangCompilation" BeforeTargets="CompileSlangShaders"
@@ -51,7 +16,7 @@
     <CallTarget Targets="RejectUnplannedNativeCompilation" />
   </Target>
   <Target Name="RejectUnplannedNativeCompilation"
-          Condition="'$(LumytePlanExecution)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(LumyteNativeActionAuthorized)' != 'true'">
+          Condition="'$(LumytePlanExecution)' == 'true' and '$(DesignTimeBuild)' != 'true'">
     <Error Text="Build plan refused implicit native compilation for $(MSBuildProjectFullPath). Prepare a declared native action first." />
   </Target>
 </Project>

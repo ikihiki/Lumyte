@@ -32,12 +32,15 @@ def is_input(name):
     # NuGet versions are a repository-wide contract, not project/build metadata.
     return (name in {'global.json', 'mise.toml', 'mise.lock', 'NuGet.config', 'Directory.Packages.props',
                      'build/Build.Prefetch.cs', 'build/Build.Tools.cs', 'build/Build.Environment.cs',
-                     'build/Build.Dxc.cs', 'build/Build.Parley.cs', 'build/Build.Usvg.cs', 'build/Build.Wgpu.cs',
+                     'build/Build.Dxc.cs', 'build/Build.RustTools.cs', 'build/NativeToolResolver.cs',
                      'build/PythonRuntimes.json', 'build/RustBootstrap.json', 'build/packages.lock.json'}
+            or (name.startswith('build/') and p.name.endswith('ToolchainAdapter.cs'))
+            or (name.startswith('modules/build/src/') and p.suffix in {'.cs', '.csproj', '.props', '.targets'})
             or name.startswith('.mise/locks/')
             or p.name in {'Cargo.toml', 'Cargo.lock'}
             or (name.startswith('tools/setup/') and p.suffix in {'.sh', '.ps1', '.json', '.cmake'})
-            or (name.startswith('native/wgpu_native/') and p.suffix in {'.py', '.json', '.h'})
+            or (name.startswith('native/') and p.suffix in {'.py', '.json', '.h', '.targets', '.proj'})
+            or (name.startswith('src/') and p.name in {'Native.Build.targets', 'Native.proj'})
             or (name.startswith('tools/ci/container/') and p.name in HELPERS))
 
 

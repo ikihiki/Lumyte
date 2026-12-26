@@ -14,6 +14,10 @@ on:
       - 'Directory.Packages.props'
       - 'NuGet.config'
       - 'build/**'
+      - 'modules/build/src/**'
+      - '**/Native.Build.targets'
+      - '**/Browser.Build.targets'
+      - '**/Native.proj'
       - 'tools/setup/**'
       - 'tools/ci/container/**'
       - '.github/workflows/ci-dependency-image.yml'
@@ -59,7 +63,7 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
         run: python3 tools/ci/container/image-map.py lookup --profile native
-      - name: Build packages from exact origin/main snapshot
+      - name: Build dependencies from the pinned source snapshot
         if: steps.published.outputs.exists != 'true'
         run: bash tools/ci/container/build-dependencies.sh lumyte-ci-dependencies:validated
       - name: Verify dependency cache inventory
@@ -112,7 +116,7 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
         run: python3 tools/ci/container/image-map.py lookup --profile native-arm64
-      - name: Build packages from exact origin/main snapshot
+      - name: Build dependencies from the pinned source snapshot
         if: steps.published.outputs.exists != 'true'
         run: bash tools/ci/container/build-dependencies.sh lumyte-ci-dependencies:arm64 native-arm64
       - name: Verify dependency cache inventory

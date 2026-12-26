@@ -10,5 +10,5 @@
     <None Include="../../../native/lumyte_svg_usvg/THIRD-PARTY-NOTICES.md" Link="SVG-THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- Only the documentation runner supplies its own statically linked Wasm archive. -->
-  <Import Project="../../../build/Targets/UsvgNative.targets" Condition="'$(LumyteDocumentationSvgWasm)' != 'true'" />
+  <Import Project="../../../native/lumyte_svg_usvg/Native.Build.targets" Condition="'$(LumyteDocumentationSvgWasm)' != 'true'" />
 </Project>

@@ -85,7 +85,7 @@ class GpuLaneTests(unittest.TestCase):
             self.assertNotIn('new() { EnableDebugLayer = true }', source)
             self.assertNotIn('Direct3D12Device.Create();', source)
             self.assertIn('UseWarp = true', source)
-        native = (ROOT / 'build/Targets/Direct3D12Native.targets').read_text()
+        native = (ROOT / 'src/Graphics/Lumyte.Graphics.Direct3D12/Native.Build.targets').read_text()
         self.assertIn('Link="WARP/d3d10warp.dll"', native)
         self.assertNotIn('d3d10warp.pdb', native)
 

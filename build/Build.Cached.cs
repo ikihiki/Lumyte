@@ -36,7 +36,6 @@ internal sealed partial class Build
                 ? ImmutableDictionary<string, string>.Empty.Add("ShouldUnsetParentConfigurationAndPlatform", "false")
                 : ImmutableDictionary<string, string>.Empty).SetItems(GpuBackend is null ? [] : new Dictionary<string, string> { ["GpuBackend"] = GpuBackend }),
         };
-        await PrepareCurrentWindowsProjectsAsync(request, NoBuild, token).ConfigureAwait(false);
         var planner = new BuildPlanner(RepositoryDirectory, DotNetExecutable, new Hosting.GitBuildSource(RepositoryDirectory), new RepositoryBuildAdapters(RepositoryDirectory, DotNetExecutable));
         BuildPlan plan = await planner.CreateAsync(request, token).ConfigureAwait(false);
         await CreatePlanExecutor().ExecuteAsync(plan,
@@ -166,7 +165,6 @@ internal sealed partial class Build
                 .SetItems(HostOnly ? new Dictionary<string, string> { ["ShouldUnsetParentConfigurationAndPlatform"] = "false" } : new Dictionary<string, string>())
                 .SetItems(GpuBackend is null ? [] : new Dictionary<string, string> { ["GpuBackend"] = GpuBackend }),
         };
-        await PrepareCurrentWindowsProjectsAsync(request, requirePrebuilt, token).ConfigureAwait(false);
         var planner = new BuildPlanner(RepositoryDirectory, DotNetExecutable, new Hosting.GitBuildSource(RepositoryDirectory), new RepositoryBuildAdapters(RepositoryDirectory, DotNetExecutable, requirePreparedTools: requirePrebuilt));
         BuildPlan plan = await planner.CreateAsync(request, token).ConfigureAwait(false);
         await PrepareAsync().ConfigureAwait(false);

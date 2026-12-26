@@ -15,7 +15,7 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
         var sourceFiles = EnumerateSourceFiles(definition.RepositoryRoot, source).ToList();
         if (definition.Kind == "Cargo")
         {
-            string metadata = NativeProcess.RunAsync(FindCargo(definition.RepositoryRoot), ["metadata", "--format-version", "1", "--locked", "--manifest-path", definition.Source], definition.RepositoryRoot, NativeOutputResolver.Environment(definition, Path.Combine(definition.RepositoryRoot, "artifacts", "native", "metadata"))).GetAwaiter().GetResult();
+            string metadata = NativeProcess.RunAsync(CargoExecutable(definition), ["metadata", "--format-version", "1", "--locked", "--manifest-path", definition.Source], definition.RepositoryRoot, NativeOutputResolver.Environment(definition, Path.Combine(definition.RepositoryRoot, "artifacts", "native", "metadata"))).GetAwaiter().GetResult();
             using var document = JsonDocument.Parse(metadata);
             foreach (JsonElement package in document.RootElement.GetProperty("packages").EnumerateArray())
             {
@@ -85,7 +85,7 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
             definition.Configuration,
             definition.RuntimeIdentifier,
             Toolchain = GetToolchainIdentity(definition),
-            Options = definition.Options.Where(p => p.Key is not ("Id" or "ResolvedTools" or "NativeProperties" or "ConstantProperties" or "CoveredImports" or "OriginalOutputs")).OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new { p.Key, Value = NormalizeOption(definition, p.Key, p.Value) }),
+            Options = definition.Options.Where(p => p.Key is not ("Id" or "ResolvedTools" or "NativeProperties" or "ToolProperties" or "DirectoryProperty" or "ConstantProperties" or "CoveredImports" or "OriginalOutputs")).OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new { p.Key, Value = NormalizeOption(definition, p.Key, p.Value) }),
             Files = files,
             Inputs = definition.Inputs.Select(i => new { Pattern = NormalizePath(definition, i.Pattern), Present = i.Files.Count > 0 }),
             Environment = definition.Environment.OrderBy(e => e.Name, StringComparer.Ordinal)
@@ -131,8 +131,9 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
                 NativeBuildDefinition producer = definition with { Outputs = [] };
                 NativeBuildResult result = definition.Kind switch
                 {
-                    "Cargo" => await new CargoWorker(FindCargo(definition.RepositoryRoot)).ExecuteAsync(producer, work, cancellationToken),
-                    "CMake" => await new CMakeWorker().ExecuteAsync(producer, work, cancellationToken),
+                    "Cargo" => await new CargoWorker(CargoExecutable(definition)).ExecuteAsync(producer, work, cancellationToken),
+                    "CMake" => await new CMakeWorker(definition.Options.GetValueOrDefault("CMakeExecutable", "cmake")).ExecuteAsync(producer, work, cancellationToken),
+                    "Python" => await new Python.PythonWorker().ExecuteAsync(producer, work, cancellationToken),
                     "Command" when definition.Options.GetValueOrDefault("Adapter") == "Shader" => await new Shaders.ShaderNativeWorker().ExecuteAsync(producer, work, cancellationToken),
                     "Command" => await new CommandNativeWorker().ExecuteAsync(producer, work, cancellationToken),
                     _ => throw new InvalidOperationException("Unknown native worker.")
@@ -148,7 +149,7 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
                 }
                 string commandOutput = Path.Combine(work, definition.Options.GetValueOrDefault("Adapter") == "Shader" ? "shader-bundle" : "output");
                 var artifacts = result.Artifacts.Where(p => File.Exists(p.Value)).ToDictionary(p => p.Key,
-                    p => Stage(NativePaths.Resolve(work, work, p.Value), definition.Kind == "Command"
+                    p => Stage(NativePaths.Resolve(work, work, p.Value), definition.Kind is "Command" or "Python"
                         ? "artifacts/bundle/" + Path.GetRelativePath(commandOutput, NativePaths.Resolve(commandOutput, commandOutput, p.Value)).Replace('\\', '/')
                         : "artifacts/" + p.Key + "/" + Path.GetFileName(p.Value)));
                 var generatedFiles = new List<string>();
@@ -225,7 +226,7 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
             throw new InvalidOperationException("Native output directory differs from authorized plan.");
         }
 
-        if (definition.Kind == "Command") { definition = CommandNativeWorker.ResolvePrerequisites(definition, plan, action); }
+        if (definition.Kind is "Command" or "Python") { definition = CommandNativeWorker.ResolvePrerequisites(definition, plan, action); }
         await RunAsync(definition, cancellationToken);
     }
     /// <summary>Performs rebase for the build operation.</summary>
@@ -246,11 +247,22 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
             Inputs = definition.Inputs.Select(i => i with { Pattern = Path.IsPathRooted(i.Pattern) ? RebasePath(i.Pattern) : i.Pattern, Files = i.Files.Select(RebasePath).ToArray() }).ToArray()
         };
     }
+    private static string CargoExecutable(NativeBuildDefinition definition) => definition.Options.TryGetValue("CargoExecutable", out string? path)
+        ? path : FindCargo(definition.RepositoryRoot);
+
     static IReadOnlyList<string> GetToolchainIdentity(NativeBuildDefinition definition)
     {
-        if (definition.Kind == "Command") { return CommandNativeWorker.ToolchainIdentity(definition); }
-        string[] commands = definition.Kind == "Cargo" ? new[] { FindCargo(definition.RepositoryRoot), "rustc" } : new[] { "cmake", System.Environment.GetEnvironmentVariable("CXX") ?? (OperatingSystem.IsWindows() ? "cl" : "c++") };
+        if (definition.Kind is "Command" or "Python") { return CommandNativeWorker.ToolchainIdentity(definition); }
+        bool boundCargo = definition.Kind == "Cargo" && definition.Options.ContainsKey("CargoExecutable");
+        bool boundCMake = definition.Kind == "CMake" && definition.Options.ContainsKey("CMakeExecutable");
+        string[] commands = boundCargo || boundCMake ? [] : definition.Kind == "Cargo" ? new[] { CargoExecutable(definition), "rustc" } : new[] { "cmake", System.Environment.GetEnvironmentVariable("CXX") ?? (OperatingSystem.IsWindows() ? "cl" : "c++") };
         var result = new List<string>();
+        if (boundCargo || boundCMake)
+        {
+            var toolOptions = definition.Options.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+            toolOptions["Executable"] = definition.Options[boundCargo ? "CargoExecutable" : "CMakeExecutable"];
+            result.AddRange(CommandNativeWorker.ToolchainIdentity(definition with { Options = toolOptions }));
+        }
         foreach (string? command in commands)
         {
             string? full = Path.IsPathRooted(command) ? command : (System.Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Select(p => Path.Combine(p, command + (OperatingSystem.IsWindows() && !command.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? ".exe" : ""))).FirstOrDefault(File.Exists);
@@ -281,6 +293,7 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
                     ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(config))) : "absent"));
             }
         }
+        if (boundCargo || boundCMake) { return result; }
         foreach (string? value in definition.Options.Values.Concat(new[] { System.Environment.GetEnvironmentVariable("SDKROOT") ?? "" }))
         {
             foreach (string part in value.Split(';'))
@@ -316,8 +329,25 @@ public sealed class NativeBuildWorker : Lumyte.Build.Execution.IBuildActionWorke
         (Path.IsPathRooted(path) && IsUnderRoot(definition.RepositoryRoot, path) ? Path.GetRelativePath(definition.RepositoryRoot, path) : path).Replace('\\', '/');
     // Command options distinguish explicit host paths from portable {root} tokens.
     // Rebasing source must not relabel a fixed host tool as a repository input.
-    static string NormalizeOption(NativeBuildDefinition definition, string key, string value) =>
-        definition.Kind == "Command" ? value.Replace('\\', '/') : key == "Definitions" ? string.Join(';', value.Split(';').Select(v => { string[] pair = v.Split('=', 2); return pair.Length == 2 ? pair[0] + "=" + NormalizePath(definition, pair[1]) : v; })) : NormalizePath(definition, value);
+    static string NormalizeOption(NativeBuildDefinition definition, string key, string value)
+    {
+        // These values include argv/JSON/environment literals. Replacing every backslash
+        // aliases different arguments and is not path normalization.
+        if (definition.Kind is "Command" or "Python" || key is "CMakeExecutable" or "CargoExecutable" or "RustcExecutable" or "RustSysroot"
+            or "ResolvedEnvironment" or "ToolInputs" or "ToolVersions" or "EmscriptenSdk" or "EmscriptenCache" or "NodeExecutable" or "PythonExecutable" or "RustFlags")
+        { return value; }
+        if (key == "Definitions")
+        {
+            return value.Replace(definition.RepositoryRoot, "{root}", StringComparison.Ordinal)
+                .Replace(definition.RepositoryRoot.Replace('\\', '/'), "{root}", StringComparison.Ordinal);
+        }
+        return NormalizePath(definition, value);
+    }
+
+    /// <summary>Gets the durable artifact inventory directory for a tool-specific producer.</summary>
+    /// <param name="definition">The evaluated producer.</param>
+    public static string GetArtifactDirectory(NativeBuildDefinition definition) => Path.Combine(GetOutputDirectory(definition),
+        definition.Kind is "Command" or "Python" ? "artifacts/bundle" : "artifacts");
 
     /// <summary>Performs read result for the build operation.</summary>
     /// <param name="definition">The evaluated native producer and consumer declarations.</param>

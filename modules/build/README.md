@@ -40,7 +40,7 @@ Falloutの既存`--plan`は工程の表示に使うため、保存した差分�
 
 ## native工程
 
-Rustは利用側csprojの`LumyteCargoBuild`、C++は`LumyteCMakeBuild`で宣言する。CMakeのtarget名は予約済みMSBuildメタデータ`Target`ではなく、`CMakeTarget`を使う。追加ファイルは`LumyteNativeInput`のPathメタデータへ記述し、空のglobでもRequiredを検査できるようにする。
+Rustは利用側csprojまたはcrate側targetsの`LumyteCargoBuild`、C++は`LumyteCMakeBuild`、Pythonスクリプトは`LumytePythonBuild`で宣言する。CMakeのtarget名は予約済みMSBuildメタデータ`Target`ではなく、`CMakeTarget`を使う。追加ファイルは`LumyteNativeInput`のPathメタデータへ記述し、空のglobでもRequiredを検査できるようにする。
 
 `src/Lumyte.Build/MSBuild/Lumyte.Native.targets`を利用側からimportする。通常ビルドと計画実行は同じnative workerを利用し、準備済み成果物を使う経路からコンパイラーを再起動しない。実行時配置、生成binding、nativeリンク、pack、publishの用途を別々に宣言する。
 
@@ -52,7 +52,7 @@ Rustは利用側csprojの`LumyteCargoBuild`、C++は`LumyteCMakeBuild`で宣言�
 
 通常のFallout `Compile`も差分計画と同じエンジンを使う。指定したsolution/projectの依存closureをプロジェクト・構成・TFMごとに計画し、未変更の独立したDLLを別のプロジェクトの変更で作り直さない。出力は`artifacts/build/variants/`へ分離する。SDKを使った`tests/Categories/Test*.proj`のbuild/publishもカテゴリ定義から共通入口へ接続する。直接の製品`dotnet build <csproj>`を管理対象DLLキャッシュへ透過的に置き換えるものではない。
 
-Parley、usvg、wgpu、Direct3D12、CEFの既存native工程は、Fallout側のadapterがtoolchain・ソース・環境・配布ファイルを評価済みのproducerへ変換する。wgpuの固定script、provenanceとライセンス、Browser staticlib、実行ファイルのUnix modeを保持する。Slangはプロジェクトvariant単位のbundleとして保存し、準備済み成果物の埋め込みからcompilerを再起動しない。未宣言のnative資産やshaderの探索条件は、対応済みproducerが一つあるだけでは許可しない。
+native工程のmanifest・script・引数・入力・成果物は各projectの`Native.Build.targets`に宣言する。共通キャッシュはCargo・CMake・Pythonのtool providerだけを選択し、製品名やbackend名を列挙しない。provenance検証とRID別package要件も利用側projectが保持する。Browser staticlibと実行ファイルのUnix modeを保持する。Slangはプロジェクトvariant単位のbundleとして保存し、準備済み成果物の埋め込みからcompilerを再起動しない。未宣言のnative資産やshaderの探索条件は、対応済みproducerが一つあるだけでは許可しない。
 
 Publish、Browser/AOT publish、Packは管理対象ビルドと別のstage成果物として保存する。配布profile、引数、依存キー、実際の準備済みDLL、toolchainを入力に含める。文書宣言生成とNamedColors生成も入力・generatorの実装に基づく成果物を保存する。生成結果の検証とテスト成功そのものはキャッシュしない。
 

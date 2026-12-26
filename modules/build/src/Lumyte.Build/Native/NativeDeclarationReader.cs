@@ -1,8 +1,9 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Lumyte.Build.Native;
 
-/// <summary>Validates evaluated Cargo, CMake, input, environment, and output declarations.</summary>
+/// <summary>Validates evaluated Cargo, CMake, Python, input, environment, and output declarations.</summary>
 public static class NativeDeclarationReader
 {
     /// <summary>The pinned Rust toolchain used unless a definition explicitly selects another version.</summary>
@@ -20,7 +21,7 @@ public static class NativeDeclarationReader
         string root = Path.GetFullPath(repositoryRoot);
         string project = NativePaths.Resolve(root, root, projectPath);
         string basis = Path.GetDirectoryName(project)!;
-        string[] nativeTypes = new[] { "LumyteCargoBuild", "LumyteCMakeBuild", "LumyteNativeInput", "LumyteNativeEnvironment", "LumyteNativeOutput" };
+        string[] nativeTypes = new[] { "LumyteCargoBuild", "LumyteCMakeBuild", "LumytePythonBuild", "LumyteNativeInput", "LumyteNativeEnvironment", "LumyteNativeOutput" };
         EvaluatedNativeItem[] items = evaluatedItems.Where(i => nativeTypes.Contains(i.ItemType)).ToArray();
         foreach (EvaluatedNativeItem? evaluated in items)
         {
@@ -29,7 +30,7 @@ public static class NativeDeclarationReader
 
         string Get(EvaluatedNativeItem i, string key, string fallback = "") => SemanticMetadata(i).TryGetValue(key, out string? v) && v.Length > 0 ? v : fallback;
         bool Required(EvaluatedNativeItem i) => bool.Parse(Get(i, "Required", "true"));
-        EvaluatedNativeItem[] builds = items.Where(i => i.ItemType is "LumyteCargoBuild" or "LumyteCMakeBuild").ToArray();
+        EvaluatedNativeItem[] builds = items.Where(i => i.ItemType is "LumyteCargoBuild" or "LumyteCMakeBuild" or "LumytePythonBuild").ToArray();
         string[] ids = builds.Select(i => Get(i, "Id", i.ItemType + ":" + Path.GetRelativePath(root, NativePaths.Resolve(root, basis, i.Include)))).ToArray();
         if (ids.Distinct(StringComparer.Ordinal).Count() != ids.Length)
         {
@@ -47,9 +48,9 @@ public static class NativeDeclarationReader
         var result = new List<NativeBuildDefinition>();
         for (int n = 0; n < builds.Length; n++)
         {
-            EvaluatedNativeItem item = builds[n]; string id = ids[n]; bool cargo = item.ItemType == "LumyteCargoBuild";
+            EvaluatedNativeItem item = builds[n]; string id = ids[n]; bool cargo = item.ItemType == "LumyteCargoBuild"; bool python = item.ItemType == "LumytePythonBuild";
             string source = NativePaths.Resolve(root, basis, item.Include);
-            if (!(cargo ? File.Exists(source) : File.Exists(Path.Combine(source, "CMakeLists.txt"))))
+            if (!(cargo || python ? File.Exists(source) : File.Exists(Path.Combine(source, "CMakeLists.txt"))))
             {
                 throw new InvalidOperationException("Native source is missing: " + source);
             }
@@ -57,13 +58,31 @@ public static class NativeDeclarationReader
             Dictionary<string, string> options = SemanticMetadata(item);
             string target = Get(item, cargo ? "Package" : "CMakeTarget");
             string kind = Get(item, "ArtifactKind");
-            if (target.Length == 0 || !(cargo ? new[] { "cdylib", "staticlib" } : new[] { "SharedLibrary", "StaticLibrary" }).Contains(kind))
+            if (!python && (target.Length == 0 || !(cargo ? new[] { "cdylib", "staticlib", "bin" } : new[] { "SharedLibrary", "StaticLibrary" }).Contains(kind)))
             {
                 throw new InvalidOperationException("Native target/package and supported ArtifactKind are required.");
             }
 
-            if (cargo)
+            if (python)
             {
+                string[] arguments = JsonSerializer.Deserialize<string[]>(Get(item, "Arguments", "[]")) ?? throw new InvalidOperationException("Python Arguments must be an array.");
+                Dictionary<string, string> artifacts = JsonSerializer.Deserialize<Dictionary<string, string>>(Get(item, "Artifacts", "{}")) ?? throw new InvalidOperationException("Python Artifacts must be a map.");
+                if (artifacts.Count == 0 || artifacts.Keys.Any(name => string.IsNullOrWhiteSpace(name) || name.IndexOfAny(['/', '\\', ':']) >= 0))
+                { throw new InvalidOperationException("Python artifact selectors must be nonempty names."); }
+                foreach (string path in artifacts.Values)
+                {
+                    if (Path.IsPathRooted(path)) { throw new InvalidOperationException("Python artifacts must be relative to the isolated output."); }
+                    NativePaths.Resolve(root, root, path);
+                }
+                options["Arguments"] = JsonSerializer.Serialize(new[] { "{root}/" + Path.GetRelativePath(root, source).Replace('\\', '/') }.Concat(arguments));
+                options["OutputFiles"] = JsonSerializer.Serialize(artifacts);
+            }
+            else if (cargo)
+            {
+                if (kind == "bin" && Get(item, "Binary").Length == 0)
+                { throw new InvalidOperationException("Cargo executable builds require an explicit Binary target."); }
+                if (kind != "bin" && Get(item, "Binary").Length != 0)
+                { throw new InvalidOperationException("Binary is only valid for Cargo executable builds."); }
                 options["RustToolchain"] = Get(item, "RustToolchain", DefaultRustToolchain);
                 string profile = Get(item, "Profile", configuration == "Debug" ? "dev" : configuration == "Release" ? "release" : "");
                 if (profile.Length == 0)
@@ -90,7 +109,13 @@ public static class NativeDeclarationReader
                     options["ToolchainFile"] = NativePaths.Resolve(root, basis, Get(item, "ToolchainFile"));
                 }
             }
-            string rid = runtimeIdentifier ?? NativePaths.HostRid; NativePaths.ValidateHost(rid);
+            string rid = runtimeIdentifier ?? NativePaths.HostRid;
+            if (cargo && rid == "browser-wasm")
+            {
+                if (kind != "staticlib" || Get(item, "TargetTriple") != "wasm32-unknown-emscripten" || Get(item, "BuildStd").Length == 0)
+                { throw new InvalidOperationException("Browser Cargo requires an explicit static library target and BuildStd."); }
+            }
+            else { NativePaths.ValidateHost(rid); }
             string supportedRids = Get(item, "SupportedRids");
             if (supportedRids.Length > 0)
             {
@@ -150,10 +175,14 @@ public static class NativeDeclarationReader
                         throw new InvalidOperationException("Output wildcards are forbidden.");
                     }
 
-                    if (origin == "Artifact" && !new[] { "Library", "ImportLibrary", "DebugSymbols" }.Contains(extra.Include))
+                    if (origin == "Artifact" && !(python
+                        ? JsonSerializer.Deserialize<Dictionary<string, string>>(options["OutputFiles"])!.ContainsKey(extra.Include)
+                        : new[] { "Library", "ImportLibrary", "DebugSymbols", "Executable", "StandardLibraryNotices" }.Contains(extra.Include)))
                     {
                         throw new InvalidOperationException("Unknown artifact role.");
                     }
+                    if (origin == "Artifact" && extra.Include == "Executable" && !python && !(cargo && kind == "bin"))
+                    { throw new InvalidOperationException("Executable output requires a Cargo bin producer."); }
 
                     if (!new[] { "Artifact", "Project", "BuildOutput" }.Contains(origin))
                     {
@@ -175,7 +204,7 @@ public static class NativeDeclarationReader
                     outputs.Add(new(extra.Include, origin, usage, Required(extra), destination.Length == 0 ? null : destination));
                 }
             }
-            foreach (string? name in new[] { "PATH", "CC", "CXX", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS", "AR", "MACOSX_DEPLOYMENT_TARGET", "SDKROOT", "CMAKE_PREFIX_PATH", "LIB", "INCLUDE", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_HOME", "RUSTUP_HOME" })
+            foreach (string? name in new[] { "PATH", "CC", "CXX", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS", "AR", "MACOSX_DEPLOYMENT_TARGET", "SDKROOT", "CMAKE_PREFIX_PATH", "LIB", "INCLUDE", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_HOME", "RUSTUP_HOME", "RUSTC", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "RUSTDOCFLAGS", "LIBCLANG_PATH", "BINDGEN_EXTRA_CLANG_ARGS", "LIBPATH", "WindowsSDKVersion", "VCToolsVersion", "WindowsSdkDir", "VCToolsInstallDir", "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "COMPILER_PATH", "GCC_EXEC_PREFIX" })
             {
                 if (env.Any(e => e.Name == name))
                 {
@@ -187,7 +216,7 @@ public static class NativeDeclarationReader
             }
 
             foreach (string? name in System.Environment.GetEnvironmentVariables().Keys.Cast<string>()
-                .Where(n => n.StartsWith("CARGO_PROFILE_", StringComparison.Ordinal) || n.StartsWith("CARGO_TARGET_", StringComparison.Ordinal)))
+                .Where(n => new[] { "CARGO_PROFILE_", "CARGO_TARGET_", "CC_", "CXX_", "AR_", "CFLAGS_", "CXXFLAGS_", "BINDGEN_EXTRA_CLANG_ARGS_" }.Any(prefix => n.StartsWith(prefix, StringComparison.Ordinal))))
             {
                 if (env.Any(e => e.Name == name))
                 {
@@ -201,20 +230,32 @@ public static class NativeDeclarationReader
                 inputs.Add(new("ToolchainFile", tc, true, [tc]));
             }
 
-            result.Add(new(id, cargo ? "Cargo" : "CMake", root, project, source, Get(item, "Configuration", configuration), rid, options, inputs, env, outputs));
+            var nativeProperties = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (EvaluatedNativeItem extra in items.Where(extra => extra.ItemType == "LumyteNativeOutput" && Get(extra, "Build") == id && Get(extra, "Property").Length > 0))
+            {
+                string property = Get(extra, "Property");
+                if (!property.StartsWith("Lumyte", StringComparison.Ordinal) || property.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_'))
+                { throw new InvalidOperationException("Invalid native output property: " + property); }
+                if (!nativeProperties.TryAdd(property, extra.Include)) { throw new InvalidOperationException("Duplicate native output property: " + property); }
+            }
+            string directoryProperty = Get(item, "DirectoryProperty");
+            if (directoryProperty.Length > 0) { nativeProperties.Add(directoryProperty, "."); }
+            if (nativeProperties.Count > 0) { options["NativeProperties"] = JsonSerializer.Serialize(nativeProperties); }
+            result.Add(new(id, python ? "Python" : cargo ? "Cargo" : "CMake", root, project, source, Get(item, "Configuration", configuration), rid, options, inputs, env, outputs));
         }
         return result;
     }
     static Dictionary<string, string> SemanticMetadata(EvaluatedNativeItem item)
     {
-        string[] common = ["Id", "Configuration", "ArtifactKind", "SupportedRids"];
+        string[] common = ["Id", "Configuration", "ArtifactKind", "SupportedRids", "ToolInputs", "ToolProperties", "DirectoryProperty"];
         string[] allowed = item.ItemType switch
         {
-            "LumyteCargoBuild" => [.. common, "Package", "Profile", "Features", "NoDefaultFeatures", "TargetTriple", "RustToolchain"],
+            "LumyteCargoBuild" => [.. common, "Package", "Binary", "Profile", "Features", "NoDefaultFeatures", "TargetTriple", "RustToolchain", "BuildStd", "RustFlags", "EmscriptenSdk", "EmscriptenCache", "NodeExecutable", "PythonExecutable", "IncludeStandardLibraryNotices", "CargoExecutable", "RustcExecutable"],
+            "LumytePythonBuild" => [.. common, "Arguments", "Artifacts", "PythonExecutable", "RustToolchain", "CargoExecutable", "RustcExecutable"],
             "LumyteCMakeBuild" => [.. common, "CMakeTarget", "Generator", "Definitions", "ToolchainFile"],
             "LumyteNativeInput" => ["Build", "Path", "Required"],
             "LumyteNativeEnvironment" => ["Build", "Required"],
-            "LumyteNativeOutput" => ["Build", "Origin", "Usage", "Required", "Destination"],
+            "LumyteNativeOutput" => ["Build", "Origin", "Usage", "Required", "Destination", "Property"],
             _ => []
         };
         string[] intrinsic = ["Identity", "FullPath", "RootDir", "Filename", "Extension", "RelativeDir", "Directory",

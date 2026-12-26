@@ -42,7 +42,7 @@ public sealed class PlannerTests
     [InlineData("asset", "Opaque native asset")]
     [InlineData("dll", "Opaque native asset")]
     [InlineData("isolated-dll", "Opaque native asset")]
-    [InlineData("import", "Legacy native import")]
+    [InlineData("import", "Declared native requirement")]
     [InlineData("shader", "SlangShader")]
     public async Task SelectedLegacyToolchainsFailClosedAsync(string kind, string diagnostic)
     {
@@ -52,8 +52,8 @@ public sealed class PlannerTests
         if (kind == "import")
         {
             Directory.CreateDirectory(Path.Combine(fixture.Root, "build/Targets"));
-            File.WriteAllText(Path.Combine(fixture.Root, "build/Targets/ParleyNative.targets"), "<Project/>");
-            declaration = "<Import Project='build/Targets/ParleyNative.targets'/>";
+            File.WriteAllText(Path.Combine(fixture.Root, "build/Targets/UnregisteredProducer.targets"), "<Project><ItemGroup><LumyteNativeRequirement Include='unregistered-producer'/></ItemGroup></Project>");
+            declaration = "<Import Project='build/Targets/UnregisteredProducer.targets'/>";
         }
         else if (kind == "isolated-dll")
         {

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Reflection;
 using System.Text.Json;
 using System.Xml.Linq;
 using Lumyte.Build.Native;
@@ -32,7 +31,7 @@ public sealed class EmscriptenPythonHandoffTests
         if (os == "Windows_NT") { Assert.Equal(Path.GetDirectoryName(result.Python) + Path.DirectorySeparatorChar, result.ToolsPath.Trim()); }
     }
 
-    /// <summary>Prepared modes cannot use Setup as a fallback, even when the old global authorization is set.</summary>
+    /// <summary>Missing bound interpreters cannot use Setup as a fallback in any consumption mode.</summary>
     [Theory]
     [InlineData("LumytePlanExecution", false, true)]
     [InlineData("LumytePlanExecution", true, false)]
@@ -43,7 +42,7 @@ public sealed class EmscriptenPythonHandoffTests
         Result result = await RunAsync(mode, "Unix", pathExists, marker, globallyAuthorized: true);
         Assert.NotEqual(0, result.ExitCode);
         Assert.False(result.Setup);
-        Assert.Contains("prepared", result.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("declared native producer", result.Output, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Empty handoffs are rejected before the raw runner can bootstrap in every consumption mode.</summary>
@@ -56,7 +55,7 @@ public sealed class EmscriptenPythonHandoffTests
         Result result = await RunAsync(mode, "Unix", pathExists: false, marker: true, emptyPath: true);
         Assert.NotEqual(0, result.ExitCode);
         Assert.False(result.Setup);
-        Assert.Contains("prepared", result.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("declared native producer", result.Output, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>The target itself enforces cache-only consumption even without the engine guard import.</summary>
@@ -81,69 +80,31 @@ public sealed class EmscriptenPythonHandoffTests
         Assert.DoesNotContain("EMSDK_PYTHON=", result.Environment, StringComparison.Ordinal);
     }
 
-    /// <summary>Ordinary nonprepared builds retain their existing verified Setup route.</summary>
+    /// <summary>Tool-only SDK integration cannot provision an undeclared interpreter.</summary>
     [Fact]
-    public async Task OrdinaryBuildStillInvokesSetupAsync()
+    public async Task OrdinaryBuildCannotInventAnInterpreterAsync()
     {
         Result result = await RunAsync("", "Unix", pathExists: true, marker: false);
         Assert.NotEqual(0, result.ExitCode); // The fixture Setup sentinel deliberately exits 97.
-        Assert.True(result.Setup);
+        Assert.False(result.Setup);
     }
 
-    /// <summary>The actual Wasm adapter records the interpreter already used in its argv and tool identity.</summary>
+    /// <summary>The project-declared Cargo environment uses the same explicit interpreter for every SDK setting.</summary>
     [NativeRunnerFact]
     public async Task WasmDefinitionHandsOffItsIdentityBoundInterpreterAsync()
     {
-        string repository = Repository();
-        string root = Path.Combine(repository, "artifacts/tests/wasm-python-metadata-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        try
-        {
-            string rust = Path.Combine(root, "rust");
-            Directory.CreateDirectory(Path.Combine(rust, "bin"));
-            Directory.CreateDirectory(Path.Combine(rust, "lib/rustlib/src/rust/library"));
-            File.WriteAllText(Path.Combine(rust, "lib/rustlib/src/rust/library/Cargo.toml"), "fixture metadata");
-            string cargo = Path.Combine(rust, "bin", OperatingSystem.IsWindows() ? "cargo.exe" : "cargo");
-            string rustc = Path.Combine(rust, "bin", OperatingSystem.IsWindows() ? "rustc.exe" : "rustc");
-            string python = Path.Combine(root, "python/python");
-            string sdk = Path.Combine(root, "sdk");
-            string cache = Path.Combine(root, "cache");
-            string nodeRoot = Path.Combine(root, "node");
-            string node = Path.Combine(nodeRoot, "bin", OperatingSystem.IsWindows() ? "node.exe" : "node");
-            foreach (string path in new[] { cargo, rustc, python, node })
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, "metadata fixture: must not execute");
-            }
-            Directory.CreateDirectory(sdk);
-            Directory.CreateDirectory(cache);
-            Type type = Assembly.LoadFrom(Path.GetFullPath(Environment.GetEnvironmentVariable("LUMYTE_TEST_NATIVE_RUNNER")!)).GetType("Lumyte.Build.LegacyNativeAdapter", true)!;
-            object adapter = Activator.CreateInstance(type, repository, Dotnet, true)!;
-            JsonElement evaluation = JsonSerializer.SerializeToElement(new
-            {
-                Properties = new Dictionary<string, string>
-                {
-                    ["MSBuildAllProjects"] = Path.Combine(repository, "build/Targets/ParleyBrowser.targets"),
-                    ["RuntimeIdentifier"] = "browser-wasm",
-                    ["LumyteParleyPythonPath"] = python,
-                    ["LumyteWgpuCargo"] = cargo,
-                    ["LumyteWgpuRustc"] = rustc,
-                    ["EmscriptenSdkToolsPath"] = sdk,
-                    ["EmscriptenCacheSdkCacheDir"] = cache,
-                    ["EmscriptenNodeToolsPath"] = nodeRoot,
-                },
-            });
-            var task = (Task<IReadOnlyList<NativeBuildDefinition>>)type.GetMethod("ReadAsync")!.Invoke(adapter,
-                [repository, Path.Combine(repository, "samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj"), new Dictionary<string, string>(), evaluation, CancellationToken.None])!;
-            NativeBuildDefinition definition = Assert.Single(await task);
-            Dictionary<string, string> properties = JsonSerializer.Deserialize<Dictionary<string, string>>(definition.Options["ConstantProperties"])!;
-            Assert.Equal(python, properties["LumyteParleyPythonPath"]);
-            Assert.Equal("true", properties["LumyteNativeAdapterPrepared_parley_wasm"]);
-            string[] arguments = JsonSerializer.Deserialize<string[]>(definition.Options["Arguments"])!;
-            Assert.Equal(python, arguments[Array.IndexOf(arguments, "--python") + 1]);
-            Assert.Contains(Path.GetDirectoryName(python)!, JsonSerializer.Deserialize<string[]>(definition.Options["ToolInputs"])!);
-        }
-        finally { Directory.Delete(root, true); }
+        NativeBuildDefinition definition = Assert.Single(await NativeDeclarationFixture.ReadAsync(
+            "samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj", new Dictionary<string, string> { ["LumyteSamplePlatform"] = "Browser" }), item => item.Id == "text-wasm-library");
+        var options = definition.Options.ToDictionary(pair => pair.Key, pair => pair.Value);
+        options["PythonExecutable"] = Path.Combine(Path.GetTempPath(), "selected-interpreter");
+        IReadOnlyDictionary<string, string?> environment = NativeOutputResolver.Environment(definition with { Options = options }, Path.GetTempPath());
+        foreach (string name in new[] { "PYTHON", "PYTHON3", "EMSDK_PYTHON" })
+        { Assert.Equal(options["PythonExecutable"], environment[name]); }
+        Assert.Equal("1", environment["PYTHONNOUSERSITE"]);
+        Assert.Equal("1", environment["PYTHONDONTWRITEBYTECODE"]);
+        Assert.Null(environment["PYTHONHOME"]);
+        Assert.Null(environment["PYTHONPATH"]);
+        Assert.Equal("Python", JsonSerializer.Deserialize<Dictionary<string, string>>(options["ToolProperties"])!["LumyteEmscriptenPython"]);
     }
 
     private sealed record Result(int ExitCode, string Output, bool Setup, string Python, string Environment, string ObservedPython, string ToolsPath);
@@ -161,19 +122,20 @@ public sealed class EmscriptenPythonHandoffTests
             string pathFile = Path.Combine(root, "stale-path.txt");
             File.WriteAllText(pathFile, "stale interpreter must not replace prepared path");
             var properties = new XElement("PropertyGroup", new XElement("OS", os),
-                new XElement("LumytePlanExecution", "false"), new XElement("LumyteNativeSkip", "false"), new XElement("NoBuild", "false"), new XElement("LumyteParleyPythonPath", emptyPath ? "" : python),
-                new XElement("LumyteParleyPythonPathFile", pathFile), new XElement("LumyteNativeAdapterPrepared_parley_wasm", marker ? "true" : "false"),
+                new XElement("LumytePlanExecution", "false"), new XElement("LumyteNativeSkip", "false"), new XElement("NoBuild", "false"), new XElement("LumyteEmscriptenPython", emptyPath || !marker ? "" : python),
+                new XElement("LumyteEmscriptenPythonFile", pathFile), new XElement("LumyteNativeAdapterPrepared_parley_wasm", marker ? "true" : "false"),
                 new XElement("LumyteNativeActionAuthorized", globallyAuthorized ? "true" : "false"));
             if (mode.Length > 0) { properties.Add(new XElement(mode, "true")); }
             if (inactiveProperty is not null) { properties.Add(new XElement(inactiveProperty, "true")); }
             var projectXml = new XDocument(new XElement("Project", properties,
-                new XElement("Import", new XAttribute("Project", Path.Combine(Repository(), "build/Targets/EmscriptenPython.targets"))),
+                new XElement("Import", new XAttribute("Project", Path.Combine(Repository(), "modules/build/src/Lumyte.Build/MSBuild/Cargo.Emscripten.targets"))),
                 new XElement("PropertyGroup", new XElement("_LumyteParleyBuildCommand", "echo setup > \"" + setup + "\" && exit 97")),
                 new XElement("Import", new XAttribute("Project", Path.Combine(Repository(), "modules/build/src/Lumyte.Build/MSBuild/Lumyte.PlanGuard.targets"))),
+                new XElement("Target", new XAttribute("Name", "BuildLumyteDeclaredNative")),
                 new XElement("Target", new XAttribute("Name", "_SetupEmscripten"), new XElement("ItemGroup", new XElement("EmscriptenEnvVars", new XAttribute("Include", "DOTNET_EMSCRIPTEN_NODE_JS=selected-sdk-node")))),
                 new XElement("Target", new XAttribute("Name", "Inspect"), new XAttribute("DependsOnTargets", "_SetupEmscripten"),
                     new XElement("WriteLinesToFile", new XAttribute("File", Path.Combine(root, "environment")), new XAttribute("Lines", "@(EmscriptenEnvVars)")),
-                    new XElement("WriteLinesToFile", new XAttribute("File", Path.Combine(root, "python")), new XAttribute("Lines", "$(LumyteParleyPythonPath)")),
+                    new XElement("WriteLinesToFile", new XAttribute("File", Path.Combine(root, "python")), new XAttribute("Lines", "$(LumyteEmscriptenPython)")),
                     new XElement("WriteLinesToFile", new XAttribute("File", Path.Combine(root, "tools")), new XAttribute("Lines", "$(EmscriptenPythonToolsPath)")))));
             if (!importGuard)
             {
@@ -193,7 +155,7 @@ public sealed class EmscriptenPythonHandoffTests
     private static string Repository()
     {
         string? path = AppContext.BaseDirectory;
-        while (path is not null && !File.Exists(Path.Combine(path, "build/Targets/EmscriptenPython.targets"))) { path = Path.GetDirectoryName(path); }
+        while (path is not null && !File.Exists(Path.Combine(path, "modules/build/src/Lumyte.Build/MSBuild/Cargo.Emscripten.targets"))) { path = Path.GetDirectoryName(path); }
         return path ?? throw new DirectoryNotFoundException("Keep isolated artifacts beneath the repository.");
     }
     private static string Dotnet => Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")

@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -33,34 +32,18 @@ public sealed class WgpuPreparedPythonHandoffTests
                 Directory.CreateDirectory(Path.GetDirectoryName(python)!);
                 File.CreateSymbolicLink(python, hostPython);
             }
-            string toolRoot = Path.Combine(root, "rust");
-            Directory.CreateDirectory(Path.Combine(toolRoot, "bin"));
-            Directory.CreateDirectory(Path.Combine(toolRoot, "lib/rustlib"));
-            string cargo = Path.Combine(toolRoot, "bin", OperatingSystem.IsWindows() ? "cargo.exe" : "cargo");
-            string rustc = Path.Combine(toolRoot, "bin", OperatingSystem.IsWindows() ? "rustc.exe" : "rustc");
-            // Metadata-only prepared tools: any attempted compiler execution is invalid.
-            File.WriteAllText(cargo, "fixture compiler must never execute");
-            File.WriteAllText(rustc, "fixture compiler must never execute");
-            string runner = Path.GetFullPath(Environment.GetEnvironmentVariable("LUMYTE_TEST_NATIVE_RUNNER")!);
-            Type adapterType = Assembly.LoadFrom(runner).GetType("Lumyte.Build.LegacyNativeAdapter", true)!;
-            object adapter = Activator.CreateInstance(adapterType, repository, Dotnet, true)!;
-            JsonElement evaluation = JsonSerializer.SerializeToElement(new
-            {
-                Properties = new Dictionary<string, string>
-                {
-                    ["MSBuildAllProjects"] = Path.Combine(repository, "build/Targets/WgpuNative.targets"),
-                    ["LumyteWgpuPython"] = python,
-                    ["LumyteWgpuCargo"] = cargo,
-                    ["LumyteWgpuRustc"] = rustc,
-                },
-            });
-            var task = (Task<IReadOnlyList<NativeBuildDefinition>>)adapterType.GetMethod("ReadAsync")!.Invoke(adapter,
-                [repository, Path.Combine(repository, "src/Graphics/Lumyte.Graphics.Wgpu/Lumyte.Graphics.Wgpu.csproj"), new Dictionary<string, string>(), evaluation, CancellationToken.None])!;
-            NativeBuildDefinition definition = Assert.Single(await task);
-            string[] arguments = JsonSerializer.Deserialize<string[]>(definition.Options["Arguments"])!;
-            Assert.Equal(python, arguments[Array.IndexOf(arguments, "--python") + 1]);
-            Assert.Contains(Path.GetDirectoryName(python)!, JsonSerializer.Deserialize<string[]>(definition.Options["ToolInputs"])!);
-
+            string declaringProject = Path.Combine(repository, "src/Graphics/Lumyte.Graphics.Wgpu/Lumyte.Graphics.Wgpu.csproj");
+            string query = await Lumyte.Build.Execution.ProcessRunner.RunAsync(Dotnet,
+                ["msbuild", declaringProject, "-nologo", "-getItem:LumytePythonBuild,LumyteNativeOutput", "-p:LumyteWgpuPython=" + python], repository, default);
+            using var evaluated = JsonDocument.Parse(query);
+            IEnumerable<EvaluatedNativeItem> items = evaluated.RootElement.GetProperty("Items").EnumerateObject().SelectMany(type => type.Value.EnumerateArray()
+                .Select(item => new EvaluatedNativeItem(type.Name, item.GetProperty("Identity").GetString()!, item.EnumerateObject()
+                    .Where(property => property.Name != "Identity").ToDictionary(property => property.Name, property => property.Value.GetString() ?? ""))));
+            NativeBuildDefinition definition = Assert.Single(NativeDeclarationReader.Read(repository, declaringProject, "Release", null, items));
+            var options = definition.Options.ToDictionary(pair => pair.Key, pair => pair.Value);
+            options["Executable"] = python;
+            options["ConstantProperties"] = JsonSerializer.Serialize(new Dictionary<string, string> { ["LumyteWgpuPython"] = python });
+            definition = definition with { Options = options };
             output = NativeBuildWorker.GetOutputDirectory(definition);
             string bundle = Path.Combine(output, "artifacts/bundle");
             Directory.CreateDirectory(bundle);
@@ -112,16 +95,16 @@ public sealed class WgpuPreparedPythonHandoffTests
             WriteConsumer(project, missingProps);
             (int Exit, string Text) missing = await RunAsync(project);
             Assert.NotEqual(0, missing.Exit);
-            Assert.Contains("refused implicit native compilation", missing.Text, StringComparison.Ordinal);
+            Assert.Contains("declared Python tool must be prepared", missing.Text, StringComparison.Ordinal);
             Assert.False(File.Exists(sentinel));
 
             void WriteConsumer(string file, string prepared)
             {
                 new XDocument(new XElement("Project",
                     new XElement("Import", new XAttribute("Project", prepared)),
-                    new XElement("PropertyGroup", new XElement("LumytePlanExecution", "true"), new XElement("LumytePlannedProject", file),
+                    new XElement("PropertyGroup", new XElement("LumytePlanExecution", "true"), new XElement("LumyteNativeSkip", "true"), new XElement("LumytePlannedProject", file),
                         new XElement("NETCoreSdkRuntimeIdentifier", definition.RuntimeIdentifier), new XElement("LumyteWgpuPackageRoot", Path.Combine(root, "package"))),
-                    new XElement("Import", new XAttribute("Project", Path.Combine(repository, "build/Targets/WgpuNative.targets"))),
+                    new XElement("Import", new XAttribute("Project", Path.Combine(repository, "src/Graphics/Lumyte.Graphics.Wgpu/Native.Build.targets"))),
                     new XElement("PropertyGroup", new XElement("_LumyteParleyBuildCommand", "echo setup > \"" + sentinel + "\" && exit 97")),
                     new XElement("Import", new XAttribute("Project", Path.Combine(repository, "modules/build/src/Lumyte.Build/MSBuild/Lumyte.PlanGuard.targets"))),
                     new XElement("Target", new XAttribute("Name", "Verify"), new XAttribute("DependsOnTargets", "ValidateLumyteWgpuNative")))).Save(file);
@@ -138,7 +121,7 @@ public sealed class WgpuPreparedPythonHandoffTests
     private static string Repository()
     {
         string? path = AppContext.BaseDirectory;
-        while (path is not null && !File.Exists(Path.Combine(path, "build/Targets/WgpuNative.targets"))) { path = Path.GetDirectoryName(path); }
+        while (path is not null && !File.Exists(Path.Combine(path, "src/Graphics/Lumyte.Graphics.Wgpu/Native.Build.targets"))) { path = Path.GetDirectoryName(path); }
         return path ?? throw new DirectoryNotFoundException("Keep isolated artifacts beneath the repository.");
     }
     private static string Dotnet => Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")

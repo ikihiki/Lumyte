@@ -18,21 +18,7 @@ public sealed class FullBuildWindowsPreparationIntegrationTests
         Directory.CreateDirectory(root); Directory.CreateDirectory(outside);
         try
         {
-            Type policy = context.LoadFromAssemblyPath(runner).GetType("Lumyte.Build.WindowsProjectPreparationPolicy", throwOnError: true)!;
-            MethodInfo guard = policy.GetMethod("ShouldPrepare", BindingFlags.Static | BindingFlags.Public)!;
-            foreach (bool windows in new[] { false, true })
-            {
-                foreach (bool noRestore in new[] { false, true })
-                {
-                    foreach (bool noBuild in new[] { false, true })
-                    { Assert.Equal(windows && !noRestore && !noBuild, (bool)guard.Invoke(null, [windows, noRestore, noBuild])!); }
-                }
-            }
-            MethodInfo current = policy.GetMethod("IsCurrentWorkingTree", BindingFlags.Static | BindingFlags.Public)!;
-            Assert.True((bool)current.Invoke(null, [true, "HEAD"])!);
-            Assert.False((bool)current.Invoke(null, [false, "HEAD"])!);
-            Assert.False((bool)current.Invoke(null, [true, "HEAD~1"])!);
-            Assert.False((bool)current.Invoke(null, [false, "historical-commit"])!);
+            Type policy = context.LoadFromAssemblyPath(runner).GetType("Lumyte.Build.NativeProjectScope", throwOnError: true)!;
             MethodInfo canonical = policy.GetMethod("CanonicalProject", BindingFlags.Static | BindingFlags.Public)!;
             string project = Path.Combine(root, "Project.csproj");
             File.WriteAllText(project, "<Project/>");

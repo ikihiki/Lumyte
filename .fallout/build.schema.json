@@ -199,10 +199,6 @@
           "type": "string",
           "description": "Agility SDK channel: Stable (default) or Preview"
         },
-        "AgilitySdkRoot": {
-          "type": "string",
-          "description": "Restored Microsoft.Direct3D.D3D12 package directory containing the selected Agility SDK"
-        },
         "ArtifactCache": {
           "type": "string",
           "description": "Local artifact cache directory. Separate caches by trust boundary"
@@ -307,9 +303,9 @@
           "type": "string",
           "description": "Missing artifact policy: BuildMissing or RequirePrebuilt"
         },
-        "NativeBackend": {
+        "NativeDeclarationsFile": {
           "type": "string",
-          "description": "Native backend: parley, parley-wasm, wgpu, usvg, usvg-wasm, direct3d12, or cef-supervisor"
+          "description": "Invocation-private snapshot of the caller's evaluated tool declarations"
         },
         "NativeDefinition": {
           "type": "string",
@@ -327,13 +323,9 @@
           "type": "string",
           "description": "Project containing evaluated native build declarations"
         },
-        "NativeToolEnvironment": {
+        "NativePropertiesJson": {
           "type": "string",
-          "description": "Resolved private native tool environment, passed only to an uncached leaf invocation"
-        },
-        "NativeUncached": {
-          "type": "boolean",
-          "description": "Bypass only native artifact caching; retain all backend validation"
+          "description": "Explicit MSBuild properties for standalone declaration evaluation, as a JSON object"
         },
         "NoBuild": {
           "type": "boolean",
@@ -413,7 +405,7 @@
         },
         "SetupTool": {
           "type": "string",
-          "description": "Setup tool: wasm, parley, parley-wasm, dxc, lavapipe, wasm-python, or packages"
+          "description": "Setup tool: wasm, cargo, cargo-wasm, dxc, lavapipe, wasm-python, or packages"
         },
         "ShaderManifest": {
           "type": "string",

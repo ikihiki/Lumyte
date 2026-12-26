@@ -56,8 +56,8 @@ class ImageKeyTests(unittest.TestCase):
         self.assertNotEqual(before, m.dependency_key(self.root, 'native'))
 
     def test_native_tool_recipe_changes_invalidate_every_profile(self):
-        for name in ('build/Build.Dxc.cs', 'build/Build.Parley.cs',
-                     'build/Build.Usvg.cs', 'build/Build.Wgpu.cs'):
+        for name in ('build/Build.Dxc.cs', 'build/Build.RustTools.cs',
+                     'build/CargoToolchainAdapter.cs', 'build/CMakeToolchainAdapter.cs'):
             with self.subTest(recipe=name):
                 before = {profile: m.dependency_key(self.root, profile)
                           for profile in ('native', 'browser', 'native-arm64')}

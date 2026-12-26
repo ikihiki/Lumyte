@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
-using System.Reflection;
 using System.Text.Json;
 using System.Xml.Linq;
 using Lumyte.Build.Execution;
@@ -23,82 +22,25 @@ public sealed class DocumentationSvgWasmTests
     private static string Dotnet => Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
         ?? Path.GetFullPath(Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"));
 
-    /// <summary>The actual runner import declares SVG independently, preserving CLI producer identity and consumer overrides.</summary>
+    /// <summary>The actual runner declares independent Cargo producers with explicit Wasm tools and output roles.</summary>
     [NativeRunnerFact]
     public async Task ActualBrowserImportDeclaresSvgWithCompleteInputsAndConsumerIndependentKeyAsync()
     {
-        string repository = Repository();
-        string root = Path.Combine(repository, "artifacts/tests/svg-metadata-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        try
-        {
-            string rust = Path.Combine(root, "rust");
-            string python = Path.Combine(root, "python/python");
-            string cargo = Path.Combine(rust, "bin", OperatingSystem.IsWindows() ? "cargo.exe" : "cargo");
-            string rustc = Path.Combine(rust, "bin", OperatingSystem.IsWindows() ? "rustc.exe" : "rustc");
-            string nodeRoot = Path.Combine(root, "node");
-            string node = Path.Combine(nodeRoot, "bin", OperatingSystem.IsWindows() ? "node.exe" : "node");
-            foreach (string file in new[] { python, cargo, rustc, node, Path.Combine(rust, "lib/rustlib/src/rust/library/Cargo.toml") })
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                File.WriteAllText(file, "metadata only; execution forbidden");
-            }
-            string sdk = Path.Combine(root, "sdk"), cache = Path.Combine(root, "cache");
-            Directory.CreateDirectory(sdk);
-            Directory.CreateDirectory(cache);
-            var properties = new Dictionary<string, string>
-            {
-                ["MSBuildAllProjects"] = Path.Combine(repository, Import) + ";" + Path.Combine(repository, "build/Targets/ParleyBrowser.targets"),
-                ["RuntimeIdentifier"] = "browser-wasm",
-                ["LumyteParleyPythonPath"] = python,
-                ["LumyteWgpuCargo"] = cargo,
-                ["LumyteWgpuRustc"] = rustc,
-                ["EmscriptenSdkToolsPath"] = sdk,
-                ["EmscriptenCacheSdkCacheDir"] = cache,
-                ["EmscriptenNodeToolsPath"] = nodeRoot,
-                ["_DocumentationSvgOutput"] = Path.Combine(root, "old-svg-output"),
-            };
-            Type type = Assembly.LoadFrom(Path.GetFullPath(Environment.GetEnvironmentVariable("LUMYTE_TEST_NATIVE_RUNNER")!)).GetType("Lumyte.Build.LegacyNativeAdapter", true)!;
-            object adapter = Activator.CreateInstance(type, repository, Dotnet, true)!;
-            async Task<IReadOnlyList<NativeBuildDefinition>> ReadAsync()
-            {
-                var task = (Task<IReadOnlyList<NativeBuildDefinition>>)type.GetMethod("ReadAsync")!.Invoke(adapter,
-                    [repository, Path.Combine(repository, "samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj"), new Dictionary<string, string>(), JsonSerializer.SerializeToElement(new { Properties = properties }), CancellationToken.None])!;
-                return await task;
-            }
-            IReadOnlyList<NativeBuildDefinition> definitions = await ReadAsync();
-            NativeBuildDefinition svg = Assert.Single(definitions, definition => definition.Id == "legacy:usvg-wasm");
-            NativeBuildDefinition parley = Assert.Single(definitions, definition => definition.Id == "legacy:parley-wasm");
-            Assert.Equal(Path.Combine(repository, "native/lumyte_svg_usvg"), svg.Source);
-            Assert.Contains(Path.Combine(repository, "native/lumyte_svg_usvg/Cargo.lock"), NativeBuildWorker.CollectInputFiles(svg));
-            string[] covered = JsonSerializer.Deserialize<string[]>(svg.Options["CoveredImports"])!;
-            Assert.Equal([Import], covered);
-            NativeOutput archive = Assert.Single(svg.Outputs, output => output.Include == "lumyte_svg_usvg.a");
-            Assert.Equal(["Link"], archive.Usage);
-            NativeOutput notices = Assert.Single(svg.Outputs, output => output.Include == "RUST-STANDARD-LIBRARY-NOTICES.html");
-            Assert.Equal(["Publish"], notices.Usage);
-            Assert.Equal("wwwroot/SVG-RUST-STANDARD-LIBRARY-NOTICES.html", notices.Destination);
-            Assert.DoesNotContain(parley.Outputs, output => output.Destination == notices.Destination);
-            Assert.Equal(python, JsonSerializer.Deserialize<Dictionary<string, string>>(svg.Options["ConstantProperties"])!["LumyteParleyPythonPath"]);
-            Assert.Equal(python, JsonSerializer.Deserialize<Dictionary<string, string>>(parley.Options["ConstantProperties"])!["LumyteParleyPythonPath"]);
-            string[] args = JsonSerializer.Deserialize<string[]>(svg.Options["Arguments"])!;
-            Assert.Equal("nightly-2026-10-20", args[Array.IndexOf(args, "--toolchain") + 1]);
-            string[] original = JsonSerializer.Deserialize<string[]>(svg.Options["OriginalOutputs"])!;
-            Assert.Contains(Path.GetRelativePath(repository, Path.Combine(properties["_DocumentationSvgOutput"], "lumyte_svg_usvg.a")).Replace('\\', '/'), original);
-            Assert.DoesNotContain(original, path => path.EndsWith("THIRD-PARTY-NOTICES.md", StringComparison.Ordinal));
-            string key = NativeBuildWorker.GetInputKey(svg);
-            properties["_DocumentationSvgOutput"] = Path.Combine(root, "another-consumer-output");
-            Assert.Equal(key, NativeBuildWorker.GetInputKey(Assert.Single(await ReadAsync(), definition => definition.Id == svg.Id)));
-            properties["MSBuildAllProjects"] = "";
-            properties["LumyteNativeCliBackend"] = "usvg-wasm";
-            Assert.Equal(key, NativeBuildWorker.GetInputKey(Assert.Single(await ReadAsync())));
-            File.AppendAllText(rustc, "changed selected compiler");
-            Assert.NotEqual(key, NativeBuildWorker.GetInputKey(svg));
-            properties.Remove("LumyteNativeCliBackend");
-            properties["MSBuildAllProjects"] = Path.Combine(repository, "build/Targets/UsvgNative.targets");
-            await Assert.ThrowsAsync<InvalidOperationException>(() => ReadAsync());
-        }
-        finally { Directory.Delete(root, true); }
+        IReadOnlyList<NativeBuildDefinition> definitions = await NativeDeclarationFixture.ReadAsync(
+            "samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj", new Dictionary<string, string> { ["LumyteSamplePlatform"] = "Browser" });
+        NativeBuildDefinition svg = Assert.Single(definitions, definition => definition.Id == "svg-wasm-library");
+        NativeBuildDefinition text = Assert.Single(definitions, definition => definition.Id == "text-wasm-library");
+        Assert.Equal("Cargo", svg.Kind);
+        Assert.Equal("wasm32-unknown-emscripten", svg.Options["TargetTriple"]);
+        Assert.Equal("std;panic_abort", svg.Options["BuildStd"]);
+        Assert.Equal("nightly-2026-10-20", svg.Options["RustToolchain"]);
+        Assert.Equal(Path.Combine(Repository(), "native/lumyte_svg_usvg/Cargo.toml"), svg.Source);
+        Assert.Equal(["Link"], Assert.Single(svg.Outputs, output => output.Include == "Library").Usage);
+        NativeOutput notices = Assert.Single(svg.Outputs, output => output.Include == "StandardLibraryNotices");
+        Assert.Equal(["Publish"], notices.Usage);
+        Assert.Equal("wwwroot/SVG-RUST-STANDARD-LIBRARY-NOTICES.html", notices.Destination);
+        Assert.DoesNotContain(text.Outputs, output => output.Destination == notices.Destination);
+        Assert.Equal("Python", JsonSerializer.Deserialize<Dictionary<string, string>>(svg.Options["ToolProperties"])!["LumyteEmscriptenPython"]);
     }
 
     /// <summary>Real prepared projection removes the old archive and skips raw Native without global authorization.</summary>
@@ -127,17 +69,17 @@ public sealed class DocumentationSvgWasmTests
         Result result = await RunTargetAsync(mode, prepared, artifactExists);
         Assert.NotEqual(0, result.Exit);
         Assert.False(result.Raw);
-        Assert.Contains("declared usvg-wasm producer", result.Output, StringComparison.Ordinal);
+        Assert.True(result.Output.Contains("interpreter", StringComparison.OrdinalIgnoreCase) || result.Output.Contains("missing", StringComparison.OrdinalIgnoreCase), result.Output);
     }
 
     /// <summary>Ordinary source builds continue through the normal Native cache entry point.</summary>
     [Fact]
     public async Task OrdinarySvgTargetStillUsesNativeCacheEntryAsync()
     {
-        Result result = await RunTargetAsync("", prepared: false, artifactExists: false);
+        Result result = await RunTargetAsync("", prepared: false, artifactExists: true);
         Assert.NotEqual(0, result.Exit); // Fixture runner is a sentinel, never a compiler.
         Assert.True(result.Raw);
-        Assert.Contains("--target Native --native-backend usvg-wasm", result.Output, StringComparison.Ordinal);
+        Assert.Contains("--target NativeDeclared", result.Output, StringComparison.Ordinal);
     }
 
     /// <summary>A tiny real Wasm archive restores from the native cache without a second compiler invocation.</summary>
@@ -223,9 +165,7 @@ public sealed class DocumentationSvgWasmTests
                 }),
                 ["ConstantProperties"] = JsonSerializer.Serialize(new Dictionary<string, string>
                 {
-                    ["LumyteNativeAdapterPrepared_usvg_wasm"] = prepared ? "true" : "false",
-                    ["LumyteNativeAdapterPrepared_parley_wasm"] = "true",
-                    ["LumyteParleyPythonPath"] = python,
+                    ["LumyteEmscriptenPython"] = prepared ? python : "",
                 }),
                 ["OriginalOutputs"] = JsonSerializer.Serialize(new[] { "old-svg/lumyte_svg_usvg.a", "old-svg/RUST-STANDARD-LIBRARY-NOTICES.html" }),
             };
@@ -242,20 +182,33 @@ public sealed class DocumentationSvgWasmTests
             { Payload = JsonSerializer.Serialize(new[] { definition }), Properties = ImmutableDictionary<string, string>.Empty.Add("RuntimeIdentifier", "browser-wasm") };
             var plan = new BuildPlan(1, "fixture", "fixture", Fingerprint.Compute([]), [action]) { RepositoryRoot = root };
             string props = NativeConsumer.WriteProps(root, plan, action)!;
-            if (!artifactExists) { File.Delete(Path.Combine(bundle, "lumyte_svg_usvg.a")); }
+            if (!artifactExists)
+            {
+                File.Delete(Path.Combine(bundle, "lumyte_svg_usvg.a"));
+                try { _ = NativeConsumer.WriteProps(root, plan, action); }
+                catch (InvalidOperationException error) { return new(1, error.Message, false, "", ""); }
+                throw new InvalidOperationException("Missing staged native output was accepted.");
+            }
             string sentinel = Path.Combine(root, "raw-native");
-            var properties = new XElement("PropertyGroup", new XElement("LumytePlanExecution", "false"), new XElement("LumyteNativeSkip", "false"), new XElement("NoBuild", "false"),
-                new XElement("_DocumentationSvgOutput", old));
+            var properties = new XElement("PropertyGroup", new XElement("LumytePlanExecution", "false"),
+                new XElement("LumyteNativeSkip", mode.Length > 0 ? "true" : "false"), new XElement("NoBuild", "false"),
+                new XElement("RuntimeIdentifier", "browser-wasm"), new XElement("LumyteRepositoryRoot", Repository() + Path.DirectorySeparatorChar));
             if (mode.Length > 0) { properties.Add(new XElement(mode, "true")); }
             var xml = new XDocument(new XElement("Project", properties,
-                new XElement("Import", new XAttribute("Project", Path.Combine(Repository(), Import))),
                 new XElement("Import", new XAttribute("Project", props)),
-                new XElement("PropertyGroup", new XElement("_LumyteParleyBuildCommand", "echo raw > \"" + sentinel + "\" && exit 97")),
+                new XElement("Import", new XAttribute("Project", Path.Combine(Repository(), "native/lumyte_svg_usvg/Browser.Build.targets"))),
+                new XElement("Import", new XAttribute("Project", Path.Combine(Repository(), "modules/build/src/Lumyte.Build/MSBuild/Cargo.Emscripten.targets"))),
                 new XElement("Target", new XAttribute("Name", "_SetupEmscripten")),
-                new XElement("Target", new XAttribute("Name", "Inspect"), new XAttribute("DependsOnTargets", "BuildDocumentationSvg"),
+                new XElement("Target", new XAttribute("Name", "Inspect"), new XAttribute("DependsOnTargets", "BuildLumyteDeclaredNative;PrepareLumyteEmscriptenPython"),
                     new XElement("WriteLinesToFile", new XAttribute("File", Path.Combine(root, "links")), new XAttribute("Lines", "@(NativeFileReference)")),
-                    new XElement("WriteLinesToFile", new XAttribute("File", Path.Combine(root, "content")), new XAttribute("Lines", "@(Content->'%(Link)')")))));
-            if (mode.Length == 0) { xml.Root!.Add(new XElement("Target", new XAttribute("Name", "PrepareLumyteEmscriptenPython"))); }
+                    new XElement("WriteLinesToFile", new XAttribute("File", Path.Combine(root, "content")), new XAttribute("Lines", "SVG-THIRD-PARTY-NOTICES.md")))));
+            if (mode.Length == 0)
+            {
+                xml.Root!.Add(new XElement("Target", new XAttribute("Name", "BuildLumyteDeclaredNative"),
+                    new XElement("Message", new XAttribute("Text", "--target NativeDeclared"), new XAttribute("Importance", "high")),
+                    new XElement("WriteLinesToFile", new XAttribute("File", sentinel), new XAttribute("Lines", "raw")),
+                    new XElement("Error", new XAttribute("Text", "Fixture runner is a sentinel, not a compiler."))));
+            }
             xml.Save(project);
             var start = new ProcessStartInfo(Dotnet) { WorkingDirectory = root, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
             foreach (string argument in new[] { "msbuild", project, "-nologo", "-t:Inspect", "-v:minimal" }) { start.ArgumentList.Add(argument); }

@@ -173,7 +173,7 @@ internal sealed partial class Build
             }
         }
 
-        string[] supported = ["PlanAffected", "CompileAffected", "NativeDeclared", "Publish", "PublishTestCpu", "PublishTestIntegration", "PublishTestGpu", "Test", "TestCpu", "TestIntegration", "TestGpu", "PublishBrowser", "PublishAot"];
+        string[] supported = ["PlanAffected", "CompileAffected", "Native", "NativeDeclared", "Publish", "PublishTestCpu", "PublishTestIntegration", "PublishTestGpu", "Test", "TestCpu", "TestIntegration", "TestGpu", "PublishBrowser", "PublishAot"];
         if (requested.Count == 0 || requested.SelectMany(name => name.Split(',')).Any(name => !supported.Contains(name, StringComparer.OrdinalIgnoreCase)))
         {
             throw new ArgumentException("--build-plan-file is supported only by explicit affected-build, native, publish, and selected test targets; it cannot be ignored by a legacy target.");

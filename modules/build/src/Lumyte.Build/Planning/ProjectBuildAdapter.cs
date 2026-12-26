@@ -16,6 +16,13 @@ public interface IProjectBuildAdapter
     /// <param name="evaluation">The evaluated MSBuild properties and items.</param>
     IReadOnlyCollection<string> GetInactiveImports(JsonElement evaluation) => InactiveHostImports;
 
+    /// <summary>Resolves tools for explicit native declarations without discovering named product projects.</summary>
+    /// <param name="declarations">Evaluated tool-specific producer declarations.</param>
+    /// <param name="cancellationToken">The cancellation request.</param>
+    /// <returns>The same producers bound to prepared tool identities.</returns>
+    Task<IReadOnlyList<NativeBuildDefinition>> ResolveDeclaredAsync(IReadOnlyList<NativeBuildDefinition> declarations, CancellationToken cancellationToken)
+        => Task.FromResult(declarations);
+
     /// <summary>Reads evaluated project metadata without invoking the consuming project's build.</summary>
     /// <param name="evaluationRoot">The immutable source tree being evaluated.</param>
     /// <param name="project">The absolute project path within that tree.</param>

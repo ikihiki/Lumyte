@@ -1,0 +1,37 @@
+<Project>
+  <PropertyGroup>
+    <LumyteRepositoryRoot Condition="'$(LumyteRepositoryRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '../..'))</LumyteRepositoryRoot>
+    <_LumyteParleyRepositoryRoot>$(LumyteRepositoryRoot)</_LumyteParleyRepositoryRoot>
+    <LumyteParleyWasmToolchain Condition="'$(LumyteParleyWasmToolchain)' == ''">nightly-2026-10-20</LumyteParleyWasmToolchain>
+    <LumyteBuildParleyWasm Condition="'$(LumyteBuildParleyWasm)' == ''">true</LumyteBuildParleyWasm>
+    <WasmBuildNative>true</WasmBuildNative>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(LumyteBuildParleyWasm)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <LumyteCargoBuild Include="$(MSBuildThisFileDirectory)Cargo.toml">
+      <Id>text-wasm-library</Id><Package>lumyte_text_parley</Package><ArtifactKind>staticlib</ArtifactKind><Profile>release</Profile>
+      <TargetTriple>wasm32-unknown-emscripten</TargetTriple><BuildStd>std;panic_abort</BuildStd>
+      <RustToolchain>$(LumyteParleyWasmToolchain)</RustToolchain>
+      <RustFlags>["-Cpanic=abort","-Zllvm-target-feature=-bulk-memory-opt,-call-indirect-overlong"]</RustFlags>
+      <EmscriptenSdk>$(EmscriptenSdkToolsPath)</EmscriptenSdk><EmscriptenCache>$(EmscriptenCacheSdkCacheDir)</EmscriptenCache>
+      <NodeExecutable>$(EmscriptenNodeToolsPath)bin/node$(_ExeExt)</NodeExecutable>
+      <PythonExecutable>$(LumyteEmscriptenPython)</PythonExecutable>
+      <ToolProperties>{"LumyteEmscriptenPython":"Python"}</ToolProperties>
+      <IncludeStandardLibraryNotices>true</IncludeStandardLibraryNotices><SupportedRids>browser-wasm</SupportedRids>
+    </LumyteCargoBuild>
+    <LumyteNativeOutput Include="Library" Build="text-wasm-library" Usage="Link" Property="LumyteParleyWasmPath" />
+    <LumyteNativeOutput Include="StandardLibraryNotices" Build="text-wasm-library" Usage="Publish" Destination="wwwroot/RUST-STANDARD-LIBRARY-NOTICES.html" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="$(_LumyteParleyRepositoryRoot)native/lumyte_text_parley/THIRD-PARTY-NOTICES.md" Link="wwwroot/THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <Content Include="$(_LumyteParleyRepositoryRoot)src/Graphics/Lumyte.Graphics.Text/DistanceFields/THIRD-PARTY-NOTICES.md" Link="wwwroot/DISTANCE-FIELD-THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <!-- Keep .NET's post-link validator aligned with Rust's supported Wasm
+         features; emcc already enables these for the initial link/optimization. -->
+    <WasmOptConfigurationFlags Include="--enable-multivalue" />
+    <WasmOptConfigurationFlags Include="--enable-mutable-globals" />
+    <WasmOptConfigurationFlags Include="--enable-nontrapping-float-to-int" />
+    <WasmOptConfigurationFlags Include="--enable-reference-types" />
+    <WasmOptConfigurationFlags Include="--enable-sign-ext" />
+  </ItemGroup>
+  <Import Project="$(LumyteRepositoryRoot)modules/build/src/Lumyte.Build/MSBuild/Lumyte.Native.targets" Condition="'$(LumyteNativeTargetsImported)' != 'true'" />
+  <Import Project="$(LumyteRepositoryRoot)modules/build/src/Lumyte.Build/MSBuild/Cargo.Emscripten.targets" />
+</Project>

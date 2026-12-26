@@ -52,8 +52,8 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y libopenal1
-    - name: Restore native Cargo compilation
-      uses: ./.github/actions/cache-native
+    - name: Restore validated tool artifacts
+      uses: ./.github/actions/cache-build-artifacts
     - name: Build solution (Linux)
       shell: bash
       run: |
@@ -77,11 +77,7 @@ jobs:
       shell: bash
       run: |
         source tools/setup/activate.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target TestNative --no-build --no-restore
-    - name: Checkpoint verified native Cargo compilation
-      uses: ./.github/actions/cache-native
-      with:
-        mode: save
+        dotnet run --project build -c Release --no-build --no-restore -- --target TestNative --native-project src/UI/Lumyte.UI.WebView.Cef.Supervisor/Native.proj --no-build --no-restore
     - name: Upload native Parley package assets
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:

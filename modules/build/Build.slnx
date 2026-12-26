@@ -16,6 +16,7 @@
       <Property Name="Visibility" Value="Public" />
     </Properties>
   </Project>
+  <Project Path="src/Lumyte.Build.MSBuild/Lumyte.Build.MSBuild.csproj" />
   <Project Path="tests/Lumyte.Build.Tests/Lumyte.Build.Tests.csproj">
     <Properties Name="Lumyte.Project">
       <Property Name="Role" Value="Test" />

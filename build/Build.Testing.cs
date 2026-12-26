@@ -26,7 +26,7 @@ internal sealed partial class Build
 
     private Target TestBrowserContracts => definition => definition.Executes(TestBrowserContractsAsync);
 
-    private Target TestNative => definition => definition.Executes(TestCefSupervisorAsync);
+    private Target TestNative => definition => definition.Executes(TestRustAsync);
 
     private Target TestRust => definition => definition.Executes(TestRustAsync);
 

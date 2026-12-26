@@ -9,13 +9,24 @@ internal sealed class RepositoryBuildAdapters(string canonicalRoot, string dotne
 {
     private readonly IProjectBuildAdapter[] _adapters =
     [
-        new LegacyNativeAdapter(canonicalRoot, dotnetExecutable, requirePreparedTools),
         new ShaderBuildAdapter(canonicalRoot, dotnetExecutable),
     ];
-    public IReadOnlyCollection<string> InactiveHostImports => HostNativeImports.Inactive;
-    public IReadOnlyCollection<string> GetInactiveImports(JsonElement evaluation) => InactiveHostImports
-        .Concat(LegacyNativeInactiveImports.Get(evaluation)).Distinct(StringComparer.Ordinal).ToArray();
-    public IReadOnlyCollection<string> EvaluationPropertyNames => LegacyNativeAdapter.PropertyNames.Concat(ShaderBuildAdapter.PropertyNames).Distinct(StringComparer.Ordinal).ToArray();
+    public IReadOnlyCollection<string> EvaluationPropertyNames => ShaderBuildAdapter.PropertyNames;
+    public async Task<IReadOnlyList<NativeBuildDefinition>> ResolveDeclaredAsync(IReadOnlyList<NativeBuildDefinition> declarations, CancellationToken cancellationToken)
+    {
+        var resolver = new CargoToolchainAdapter(canonicalRoot, requirePreparedTools);
+        var cmake = new CMakeToolchainAdapter();
+        var python = new PythonToolchainAdapter(canonicalRoot, requirePreparedTools);
+        var result = new List<NativeBuildDefinition>();
+        foreach (NativeBuildDefinition declaration in declarations)
+        {
+            NativeBuildDefinition bound = await resolver.ResolveAsync(declaration, cancellationToken).ConfigureAwait(false);
+            bound = await python.ResolveAsync(bound, cancellationToken).ConfigureAwait(false);
+            result.Add(await cmake.ResolveAsync(bound, cancellationToken).ConfigureAwait(false));
+        }
+        return result;
+    }
+
     public async Task<IReadOnlyList<NativeBuildDefinition>> ReadAsync(string evaluationRoot, string project,
         IReadOnlyDictionary<string, string> effectiveProperties, JsonElement evaluation, CancellationToken cancellationToken)
     {
