@@ -46,24 +46,30 @@ class ImageKeyTests(unittest.TestCase):
         self.assertEqual(before, m.dependency_key(self.root, 'native'))
         self.assertNotEqual(before, m.dependency_key(self.root, 'browser'))
 
-    def test_central_packages_native_lock_recipe_and_epoch_changes_invalidate_key(self):
+    def test_product_package_and_native_recipe_changes_do_not_invalidate_environment(self):
         for name in ('native/P/Cargo.lock', 'Directory.Packages.props', 'build/Build.Prefetch.cs'):
             before = m.dependency_key(self.root, 'native')
             self.put(name, 'new inputs')
-            self.assertNotEqual(before, m.dependency_key(self.root, 'native'))
+            self.assertEqual(before, m.dependency_key(self.root, 'native'))
         before = m.dependency_key(self.root, 'native')
         self.put('tools/ci/container/image-policy.json', '{"schema":1,"epoch":2,"platform":"linux/amd64"}')
         self.assertNotEqual(before, m.dependency_key(self.root, 'native'))
 
-    def test_native_tool_recipe_changes_invalidate_every_profile(self):
-        for name in ('build/Build.Dxc.cs', 'build/Build.Parley.cs',
-                     'build/Build.Usvg.cs', 'build/Build.Wgpu.cs'):
+    def test_native_producer_recipe_changes_do_not_invalidate_environment(self):
+        for name in ('build/Build.Dxc.cs', 'build/Build.RustTools.cs',
+                     'build/CargoToolchainAdapter.cs', 'build/CMakeToolchainAdapter.cs'):
             with self.subTest(recipe=name):
                 before = {profile: m.dependency_key(self.root, profile)
                           for profile in ('native', 'browser', 'native-arm64')}
                 self.put(name, 'updated native tool recipe')
                 for profile, key in before.items():
-                    self.assertNotEqual(key, m.dependency_key(self.root, profile))
+                    self.assertEqual(key, m.dependency_key(self.root, profile))
+
+    def test_environment_installer_and_tool_versions_invalidate_every_profile(self):
+        for name in ('mise.toml', 'mise.lock', 'tools/setup/setup.sh', 'tools/setup/setup-os.sh'):
+            before = m.dependency_key(self.root, 'native')
+            self.put(name, 'environment change')
+            self.assertNotEqual(before, m.dependency_key(self.root, 'native'))
 
     def test_arm64_keys_and_repositories_are_architecture_isolated(self):
         self.assertNotEqual(m.dependency_key(self.root, 'native'),
@@ -72,8 +78,8 @@ class ImageKeyTests(unittest.TestCase):
                          'owner/repo/ci-native-arm64-dependencies')
 
     def test_symlink_dependency_input_is_rejected(self):
-        (self.root / 'Directory.Packages.props').unlink()
-        (self.root / 'Directory.Packages.props').symlink_to(self.root / 'src/Product.cs')
+        (self.root / 'global.json').unlink()
+        (self.root / 'global.json').symlink_to(self.root / 'src/Product.cs')
         with self.assertRaises(ValueError):
             m.dependency_key(self.root, 'native')
 

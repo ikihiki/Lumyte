@@ -12,5 +12,5 @@
     <Compile Include="../../src/UI/Lumyte.UI.Application.WebView.Cef/CefHelperProtocol.cs" Link="CefHelperProtocol.cs" />
     <Compile Include="../../src/UI/Lumyte.UI.Application.WebView.Cef/CefHelperPacket.cs" Link="CefHelperPacket.cs" />
   </ItemGroup>
-  <Import Project="../../build/Targets/CefSupervisor.targets" />
+  <Import Project="../../src/UI/Lumyte.UI.WebView.Cef.Supervisor/Native.Build.targets" />
 </Project>

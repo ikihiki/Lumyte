@@ -3,6 +3,7 @@ using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.RenderGraph;
+using Lumyte.Mathematics.Colors;
 using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
 
 namespace Lumyte.Graphics.Effects.Benchmarks;
@@ -33,7 +34,7 @@ internal sealed class EffectFrame : IDisposable
                     Texture = output,
                     Description = description,
                     LoadOp = AttachmentLoadOp.Clear,
-                    ClearColor = new Color2D(0, 0, 1, 1),
+                    ClearColor = new SRgba<float>(0, 0, 1, 1),
                 },
                 new DrawingGraphBindings2D(_graph));
             _graph.ExportTexture(output, TextureState.CopySource, new(PipelineStage.Copy, ResourceAccess.CopyRead));

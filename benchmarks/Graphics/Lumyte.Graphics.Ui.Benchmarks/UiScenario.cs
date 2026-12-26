@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using Lumyte.UI.TextEditing;
@@ -130,17 +131,17 @@ internal sealed class UiScenario : IDisposable
 
         // A fixed analytic sentinel outside every UI/preview region independently checks color/order.
         _canvas.Begin();
-        _canvas.FillRect(new(0, 0, Input.TargetWidth, Input.TargetHeight), new Color2D(0, 0, 0, 1));
-        _canvas.FillRect(new(Input.TargetWidth - 16, Input.TargetHeight - 16, 8, 8), new Color2D(1, 0, 0, 1));
+        _canvas.FillRect(new(0, 0, Input.TargetWidth, Input.TargetHeight), new SRgba<float>(0, 0, 0, 1));
+        _canvas.FillRect(new(Input.TargetWidth - 16, Input.TargetHeight - 16, 8, 8), new SRgba<float>(1, 0, 0, 1));
         _canvas.Save();
         _canvas.ClipRect(new(Input.TargetWidth - 14, Input.TargetHeight - 14, 2, 2));
-        _canvas.FillRect(new(Input.TargetWidth - 16, Input.TargetHeight - 16, 8, 8), new Color2D(0, 0, 1, 1));
+        _canvas.FillRect(new(Input.TargetWidth - 16, Input.TargetHeight - 16, 8, 8), new SRgba<float>(0, 0, 1, 1));
         _canvas.Restore();
         if (Profile.Id == "U01")
         {
             for (int i = 0; i < 128; i++)
             {
-                _canvas.FillRect(new(((i * 67) + ((Input.Frame * 180) / Profile.Hz)) % 1800, 300 + ((i * 43) % 650), 14, 14), new Color2D(0.2f, 0.6f, 0.75f, 1));
+                _canvas.FillRect(new(((i * 67) + ((Input.Frame * 180) / Profile.Hz)) % 1800, 300 + ((i * 43) % 650), 14, 14), new SRgba<float>(0.2f, 0.6f, 0.75f, 1));
             }
         }
 
@@ -155,7 +156,7 @@ internal sealed class UiScenario : IDisposable
         _canvas.ClipRect(new(800, 80, 900, 800));
         for (int i = 0; i < 128; i++)
         {
-            _canvas.FillRect(new(800 + (((i * 31) + (Input.Frame * 2)) % 900), 80 + ((i * 47) % 800), 12, 12), new Color2D(0.25f, 0.7f, 0.9f, 1));
+            _canvas.FillRect(new(800 + (((i * 31) + (Input.Frame * 2)) % 900), 80 + ((i * 47) % 800), 12, 12), new SRgba<float>(0.25f, 0.7f, 0.9f, 1));
         }
 
         return [background,
@@ -279,7 +280,7 @@ internal sealed class UiScenario : IDisposable
         if (Profile.Id == "U01")
         {
             Lumyte.UI.TextEditing.Compose.Definitions.TextBox score = Lumyte.UI.TextEditing.UiEditorTextContext.Provide(_text, Lumyte.UI.TextEditing.Compose.TextBox(text: _score, isReadOnly: true, width: 300, height: 28, key: "score"));
-            Lumyte.UI.CoreCompose.Definitions.Rectangle health = Lumyte.UI.CoreCompose.Rectangle(fill: new Color2D(0.2f, 0.85f, 0.35f, 1), width: _health, height: 14, key: "health");
+            Lumyte.UI.CoreCompose.Definitions.Rectangle health = Lumyte.UI.CoreCompose.Rectangle(fill: new SRgba<float>(0.2f, 0.85f, 0.35f, 1), width: _health, height: 14, key: "health");
             return UiWorkloadText.Backed("hud", UiWorkloadText.Column("hud-column", 600, _text.Label("PILOT / HEALTH", "pilot"), health, score), 600, 120);
         }
 

@@ -13,7 +13,7 @@ public sealed class CargoWorker(string executable = "cargo")
     /// <param name="cancellationToken">The cancellation request for this operation.</param>
     public async Task<NativeBuildResult> ExecuteAsync(NativeBuildDefinition definition, string outputDirectory, CancellationToken cancellationToken = default)
     {
-        NativePaths.ValidateHost(definition.RuntimeIdentifier);
+        if (definition.RuntimeIdentifier != "browser-wasm") { NativePaths.ValidateHost(definition.RuntimeIdentifier); }
         Directory.CreateDirectory(NativeOutputResolver.GeneratedDirectory(outputDirectory));
         Directory.CreateDirectory(outputDirectory);
         IReadOnlyDictionary<string, string> options = definition.Options;
@@ -25,6 +25,7 @@ public sealed class CargoWorker(string executable = "cargo")
             "win-arm64" => "aarch64-pc-windows-msvc",
             "osx-x64" => "x86_64-apple-darwin",
             "osx-arm64" => "aarch64-apple-darwin",
+            "browser-wasm" => "wasm32-unknown-emscripten",
             _ => throw new InvalidOperationException("Unsupported Cargo RID; Browser requires its dedicated Emscripten worker.")
         };
         if (options.TryGetValue("TargetTriple", out string? requested) && requested != triple)
@@ -40,7 +41,7 @@ public sealed class CargoWorker(string executable = "cargo")
 
         if (options.TryGetValue("RustToolchain", out string? toolchain) && System.Text.RegularExpressions.Regex.IsMatch(toolchain, @"^\d+\.\d+\.\d+$"))
         {
-            foreach (string? tool in new[] { executable, "rustc" })
+            foreach (string? tool in new[] { executable, options.GetValueOrDefault("RustcExecutable", "rustc") })
             {
                 string version = await NativeProcess.RunAsync(tool, ["--version"], definition.RepositoryRoot, environment, cancellationToken);
                 if (!version.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(toolchain))
@@ -58,12 +59,25 @@ public sealed class CargoWorker(string executable = "cargo")
         }
 
         JsonElement package = packages[0]; string? packageId = package.GetProperty("id").GetString();
-        if (!package.GetProperty("targets").EnumerateArray().Any(t => t.GetProperty("crate_types").EnumerateArray().Any(k => k.GetString() == options["ArtifactKind"])))
+        if (!package.GetProperty("targets").EnumerateArray().Any(t => t.GetProperty("crate_types").EnumerateArray().Any(k => k.GetString() == options["ArtifactKind"])
+            && (options["ArtifactKind"] != "bin" || t.GetProperty("name").GetString() == options["Binary"])))
         {
-            throw new InvalidOperationException("Cargo package has no requested lib crate kind.");
+            throw new InvalidOperationException("Cargo package has no requested target and crate kind.");
         }
 
         args = [.. prefix, "build", "--manifest-path", definition.Source, "--package", options["Package"], "--profile", options["Profile"], "--target", triple, "--locked", "--target-dir", Path.Combine(outputDirectory, "cargo"), "--message-format=json-render-diagnostics"];
+        if (options["ArtifactKind"] == "bin") { args.AddRange(["--bin", options["Binary"]]); }
+        else
+        {
+            args[prefix.Length] = "rustc";
+            args.AddRange(["--lib", "--crate-type", options["ArtifactKind"]]);
+        }
+        if (options.TryGetValue("BuildStd", out string? buildStd) && buildStd.Length > 0)
+        {
+            if (definition.RuntimeIdentifier != "browser-wasm" || options["ArtifactKind"] != "staticlib")
+            { throw new InvalidOperationException("This Cargo BuildStd adapter requires a Browser static library."); }
+            args.Add("-Zbuild-std=" + buildStd.Replace(';', ','));
+        }
         if (options.TryGetValue("Features", out string? features) && features.Length > 0)
         {
             args.AddRange(["--features", features.Replace(';', ',')]);
@@ -90,6 +104,13 @@ public sealed class CargoWorker(string executable = "cargo")
                 continue;
             }
 
+            if (options["ArtifactKind"] == "bin")
+            {
+                if (m.GetProperty("target").GetProperty("name").GetString() == options["Binary"]
+                    && m.TryGetProperty("executable", out JsonElement executablePath) && executablePath.ValueKind == JsonValueKind.String)
+                { candidates.Add(NativePaths.Resolve(outputDirectory, outputDirectory, executablePath.GetString()!)); }
+                continue;
+            }
             foreach (JsonElement filename in m.GetProperty("filenames").EnumerateArray())
             {
                 string file = filename.GetString()!; string extension = Path.GetExtension(file);
@@ -115,7 +136,18 @@ public sealed class CargoWorker(string executable = "cargo")
             throw new InvalidOperationException("Cargo artifact is missing or ambiguous.");
         }
 
-        auxiliary["Library"] = candidates.Single();
+        auxiliary[options["ArtifactKind"] == "bin" ? "Executable" : "Library"] = candidates.Single();
+        if (options.GetValueOrDefault("IncludeStandardLibraryNotices") == "true")
+        {
+            string sysroot = options.GetValueOrDefault("RustSysroot") ?? (await NativeProcess.RunAsync(options.GetValueOrDefault("RustcExecutable", "rustc"),
+                ["--print", "sysroot"], definition.RepositoryRoot, environment, cancellationToken)).Trim();
+            string notices = Path.Combine(sysroot, "share/doc/rust/COPYRIGHT-library.html");
+            if (!File.Exists(notices)) { throw new FileNotFoundException("The selected Rust toolchain's standard-library notices are missing.", notices); }
+            string destination = Path.Combine(outputDirectory, "legal/COPYRIGHT-library.html");
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(notices, destination, true);
+            auxiliary["StandardLibraryNotices"] = destination;
+        }
         return NativeOutputResolver.Resolve(definition, outputDirectory, auxiliary);
     }
 }

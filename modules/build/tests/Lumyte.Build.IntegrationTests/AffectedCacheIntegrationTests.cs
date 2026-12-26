@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Lumyte.Build.Execution;
+using Lumyte.Build.Hosting;
 using Lumyte.Build.Planning;
 using Xunit;
 
@@ -32,11 +33,11 @@ public sealed class AffectedCacheIntegrationTests
             await CommitAsync("baseline");
             File.AppendAllText(Path.Combine(root, "A/Class.cs"), "\n// changed dependency\n");
             await CommitAsync("change A");
-            var planner = new BuildPlanner(root, dotnet);
+            var planner = new BuildPlanner(root, dotnet, new GitBuildSource(root));
             BuildPlan first = await planner.CreateAsync(new("HEAD~1", "HEAD", false, MissingArtifactPolicy.BuildMissing), default);
             Assert.DoesNotContain(first.Actions, action => action.ProjectPath == "C/C.csproj");
             var worker = new CountingWorker(new MSBuildWorker(root, dotnet));
-            var executor = new PlanExecutor(root, dotnetPath: dotnet, worker: worker);
+            var executor = new PlanExecutor(root, dotnetPath: dotnet, worker: worker, source: new GitBuildSource(root));
             await executor.ExecuteAsync(first, BuildIds(first), default);
             Assert.Equal(new[] { "A/A.csproj", "B/B.csproj" }, worker.Executed);
             byte[] expected = File.ReadAllBytes(Path.Combine(root, "A/bin/Release/net10.0/A.dll"));

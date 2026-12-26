@@ -7,7 +7,11 @@ namespace Lumyte.Build.Artifacts;
 /// <summary>Identifies one repository-relative artifact file and its expected content digest.</summary>
 /// <param name="Path">The path used by this operation.</param>
 /// <param name="Hash">The hash used by this operation.</param>
-public sealed record ArtifactFile(string Path, string Hash);
+public sealed record ArtifactFile(string Path, string Hash)
+{
+    /// <summary>Gets the executable and permission bits on Unix hosts; null on Windows or legacy entries.</summary>
+    public int? UnixMode { get; init; }
+}
 /// <summary>Describes verified files belonging to one content-addressed build result.</summary>
 /// <param name="Key">The key used by this operation.</param>
 /// <param name="Directories">The directories used by this operation.</param>
@@ -138,7 +142,7 @@ public sealed class ArtifactStore
             throw new InvalidDataException("Overlapping output directories");
         }
 
-        ArtifactFile[] files = dirs.SelectMany(d => ArtifactPaths.Files(_root, d)).Order(StringComparer.Ordinal).Select(p => new ArtifactFile(p, ArtifactPaths.Hash(ArtifactPaths.Resolve(_root, p)))).ToArray();
+        ArtifactFile[] files = dirs.SelectMany(d => ArtifactPaths.Files(_root, d)).Order(StringComparer.Ordinal).Select(p => new ArtifactFile(p, ArtifactPaths.Hash(ArtifactPaths.Resolve(_root, p))) { UnixMode = OperatingSystem.IsWindows() ? null : (int)File.GetUnixFileMode(ArtifactPaths.Resolve(_root, p)) }).ToArray();
         if (files.Length == 0)
         {
             throw new InvalidDataException("No output files");
@@ -162,6 +166,7 @@ public sealed class ArtifactStore
                 string target = ArtifactPaths.Resolve(temporary, "files/" + file.Path);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.Copy(ArtifactPaths.Resolve(_root, file.Path), target);
+                if (!OperatingSystem.IsWindows() && file.UnixMode is int mode) { File.SetUnixFileMode(target, (UnixFileMode)mode); }
             }
             File.WriteAllText(Path.Combine(temporary, "manifest.json"), JsonSerializer.Serialize(manifest));
             Validate(manifest, Path.Combine(temporary, "files"), true);
@@ -212,7 +217,8 @@ public sealed class ArtifactStore
             }
 
             string full = ArtifactPaths.Resolve(source, file.Path);
-            if (!File.Exists(full) || ArtifactPaths.Hash(full) != file.Hash)
+            if (file.UnixMode is int permissions && (permissions < 0 || permissions > 4095)) { throw new InvalidDataException("Invalid artifact file mode"); }
+            if (!File.Exists(full) || ArtifactPaths.Hash(full) != file.Hash || (!OperatingSystem.IsWindows() && file.UnixMode is int expectedMode && (int)File.GetUnixFileMode(full) != expectedMode))
             {
                 throw new IOException($"Corrupt artifact: {file.Path}");
             }
@@ -299,6 +305,7 @@ public sealed class ArtifactStore
                     string destination = ArtifactPaths.Resolve(stage, file.Path[(dir.Length + 1)..]);
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     File.Copy(ArtifactPaths.Resolve(Path.Combine(entry, "files"), file.Path), destination);
+                    if (!OperatingSystem.IsWindows() && file.UnixMode is int mode) { File.SetUnixFileMode(destination, (UnixFileMode)mode); }
                 }
             }
             foreach ((string Target, string Stage, string Backup) swap in swaps)

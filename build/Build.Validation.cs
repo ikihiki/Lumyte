@@ -21,14 +21,16 @@ internal sealed partial class Build
         await RunManagedSampleAsync("features/ui/functions.md#workflow").ConfigureAwait(false);
     }
 
-    private Target BenchmarkSignals => definition => definition
-        .DependsOn(Compile)
-        .Executes(async () =>
+    private Target BenchmarkSignals => definition => definition.Executes(async () =>
+    {
+        string original = BenchmarkProject;
+        try
         {
-            await TestSignalsAsync().ConfigureAwait(false);
-            await DotNetAsync("run", "--project", "benchmarks/Core/Lumyte.Signals.Benchmark", "-c", Configuration, "--no-build", "--no-restore",
-                "--", "--filter", "*", "--artifacts", Path.Combine(ArtifactRoot, "signals-benchmarks")).ConfigureAwait(false);
-        });
+            BenchmarkProject = "Lumyte.Signals.Benchmark";
+            await RunUnifiedBenchmarksAsync().ConfigureAwait(false);
+        }
+        finally { BenchmarkProject = original; }
+    });
 
     private async Task TestTextAsync()
     {

@@ -14,5 +14,5 @@
     <PackageReference Include="Ahjo.Wgpu.Native" ExcludeAssets="native" PrivateAssets="native" />
     <None Update="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
-  <Import Project="../../../build/Targets/WgpuNative.targets" />
+  <Import Project="Native.Build.targets" />
 </Project>

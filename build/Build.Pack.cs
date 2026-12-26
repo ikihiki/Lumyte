@@ -1,32 +1,14 @@
-using System.Xml.Linq;
-
 namespace Lumyte.Build;
 
 internal sealed partial class Build
 {
-    private async Task PackAsync()
+    private Task PackAsync() => PackAsync(requirePrebuilt: false);
+
+    private async Task PackAsync(bool requirePrebuilt)
     {
         string output = Path.GetFullPath(Output ?? Path.Combine(ArtifactRoot, "nuget"));
         Directory.CreateDirectory(output);
-        if (Project is string project)
-        {
-            if ((SkipParleyPackage && Path.GetFileName(project) == "Lumyte.Graphics.Text.Parley.csproj")
-                || (SkipWgpuPackage && Path.GetFileName(project) == "Lumyte.Graphics.Wgpu.csproj"))
-            {
-                return;
-            }
-
-            var arguments = new List<string> { "pack", project, "--configuration", Configuration, "--no-build", "--no-restore", "--output", output };
-            if (Runtime is not null)
-            {
-                arguments.Add("-p:RuntimeIdentifier=" + Runtime);
-            }
-
-            await DotNetAsync(arguments.ToArray()).ConfigureAwait(false);
-            return;
-        }
-
-        string[] projects = Directory.EnumerateFiles(Path.Combine(RootDirectory, "src"), "*.csproj", SearchOption.AllDirectories)
+        string[] projects = (Project is not null ? new[] { ResolveManagedProject(Project) } : Directory.EnumerateFiles(Path.Combine(RootDirectory, "src"), "*.csproj", SearchOption.AllDirectories))
             .Where(path => !path.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"))
             .Where(path => !HostOnly || IsHostProject(path))
             .Where(path => !SkipParleyPackage || Path.GetFileName(path) != "Lumyte.Graphics.Text.Parley.csproj")
@@ -38,26 +20,23 @@ internal sealed partial class Build
             return;
         }
 
-        // Keep project evaluation and IsPackable conditions in MSBuild. One
-        // process visits the projects sequentially without restoring or building.
-        var document = new XDocument(new XElement("Project",
-            new XElement("ItemGroup", projects.Select(path => new XElement("PackageProject", new XAttribute("Include", path)))),
-            new XElement("Target", new XAttribute("Name", "Pack"),
-                new XElement("MSBuild", new XAttribute("Projects", "@(PackageProject)"), new XAttribute("Targets", "Pack"),
-                    new XAttribute("BuildInParallel", "false"), new XAttribute("StopOnFirstFailure", "true")))));
-        string traversal = Path.Combine(ArtifactRoot, "ci", "Pack.proj");
-        Directory.CreateDirectory(Path.GetDirectoryName(traversal)!);
-        document.Save(traversal);
-        var batch = new List<string>
+        foreach (string project in projects)
         {
-            "msbuild", traversal, "-nologo", "-target:Pack", "-p:Configuration=" + Configuration,
-            "-p:NoBuild=true", "-p:PackageOutputPath=" + output,
-        };
-        if (Runtime is not null)
-        {
-            batch.Add("-p:RuntimeIdentifier=" + Runtime);
+            string relative = Path.GetRelativePath(RepositoryDirectory, project).Replace('\\', '/');
+            string staging = Path.Combine(ArtifactRoot, "pack", Planning.Fingerprint.Hash(relative));
+            Directory.CreateDirectory(staging);
+            var arguments = new List<string> { "pack", project, "--configuration", Configuration, "--no-build", "--no-restore", "--output", staging };
+            if (Runtime is not null) { arguments.Add("-p:RuntimeIdentifier=" + Runtime); }
+            if (requirePrebuilt || NoBuild)
+            {
+                await PackPreparedProjectAsync(project, staging).ConfigureAwait(false);
+            }
+            else
+            {
+                await CachedProjectDistributionAsync(project, "pack", arguments, staging).ConfigureAwait(false);
+            }
+            foreach (string package in Directory.EnumerateFiles(staging, "*.nupkg").Concat(Directory.EnumerateFiles(staging, "*.snupkg")))
+            { File.Copy(package, Path.Combine(output, Path.GetFileName(package)), true); }
         }
-
-        await DotNetAsync(batch.ToArray()).ConfigureAwait(false);
     }
 }

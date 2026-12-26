@@ -17,7 +17,6 @@ docker run --rm --network none -v "$out:/snapshot:ro" "$image" bash -euc '
     source tools/setup/activate.sh
     export PATH="/opt/lumyte/cargo/bin:$PATH"
     export LUMYTE_PYTHON="$(cat /opt/lumyte/python-path)"
-    export LumyteParleyPythonPath="$LUMYTE_PYTHON"
     mkdir -p artifacts/nuget /opt/lumyte/empty-feed
     export RestoreSources=/opt/lumyte/empty-feed NuGetAudit=false
     dotnet build build -c Release -p:UseSharedCompilation=false
@@ -25,8 +24,6 @@ docker run --rm --network none -v "$out:/snapshot:ro" "$image" bash -euc '
     if [[ "$1" == browser ]]; then
         python3 tools/ci/container/cargo-prebuilt.py seed /opt/lumyte/prebuilt-cargo/browser
     fi
-    mkdir -p artifacts/wgpu-native
-    cp -a /opt/lumyte/prebuilt-wgpu-inputs/. artifacts/wgpu-native/
     CARGO_NET_OFFLINE=true python3 tools/ci/container/precompile-cargo.py "$1" --warm-only --logs /tmp/precompiled-smoke
     # The actual native producer suite needs a private bus, even with no CEF.
     # Keep this offline test in every image publication gate, not only fallback CI.

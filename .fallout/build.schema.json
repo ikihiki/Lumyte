@@ -19,15 +19,20 @@
         "CheckManagedFormat",
         "CheckMarkdown",
         "CheckNativeFormat",
+        "CiCpu",
         "Clean",
         "Compile",
         "CompileAffected",
+        "CompileTestCpu",
+        "CompileTestGpu",
+        "CompileTestIntegration",
         "ComponentScreeningNotify",
         "ComponentScreeningPlan",
         "ComponentScreeningRun",
         "DiagnosticGallery",
         "DiagnosticPreviews",
         "Distribution",
+        "ExportTestCache",
         "Format",
         "FormatManaged",
         "FormatMarkdown",
@@ -46,9 +51,12 @@
         "PublishTestIntegration",
         "PublishWindowSample",
         "Quality",
+        "RestoreTestCache",
         "Samples",
         "Setup",
         "SetupWasm",
+        "ShaderCached",
+        "StageParleyManaged",
         "Test",
         "TestAot",
         "TestAotGroup1",
@@ -187,13 +195,13 @@
           "type": "string",
           "description": "Exact native action ID authorized by a saved build plan"
         },
+        "AffectedOnly": {
+          "type": "boolean",
+          "description": "Run only projects affected between --base and --head (also applies to benchmarks)"
+        },
         "AgilityChannel": {
           "type": "string",
           "description": "Agility SDK channel: Stable (default) or Preview"
-        },
-        "AgilitySdkRoot": {
-          "type": "string",
-          "description": "Restored Microsoft.Direct3D.D3D12 package directory containing the selected Agility SDK"
         },
         "ArtifactCache": {
           "type": "string",
@@ -206,6 +214,10 @@
         "BenchmarkArea": {
           "type": "string",
           "description": "Benchmark area: core, animation, input, audio, graphics, or ui"
+        },
+        "BenchmarkArgumentsJson": {
+          "type": "string",
+          "description": "Literal BenchmarkDotNet arguments as a JSON string array"
         },
         "BenchmarkCategory": {
           "type": "string",
@@ -251,6 +263,10 @@
           "type": "string",
           "description": "Cargo executable override; specify Rustc as well to use an existing compiler directly"
         },
+        "Categories": {
+          "type": "string",
+          "description": "Comma-separated execution category patterns; Test defaults to Cpu and Benchmark uses its area default"
+        },
         "CiNativeBuild": {
           "type": "boolean",
           "description": "Build only the CI native producer roots and their dependencies"
@@ -267,9 +283,21 @@
           "type": "string",
           "description": "Emscripten SDK tools directory from the .NET wasm-tools workload"
         },
+        "ExpectedCacheCategory": {
+          "type": "string",
+          "description": "Test category to select from the common bundle during RestoreTestCache"
+        },
+        "ExpectedCacheCommit": {
+          "type": "string",
+          "description": "Optional exact producer commit required by RestoreTestCache"
+        },
         "GalleryRepository": {
           "type": "string",
           "description": "Repository whose successful diagnostic gallery artifacts are collected"
+        },
+        "GpuBackend": {
+          "type": "string",
+          "description": "Optional GPU backend for authoritative category discovery and build variants"
         },
         "Head": {
           "type": "string",
@@ -287,9 +315,9 @@
           "type": "string",
           "description": "Missing artifact policy: BuildMissing or RequirePrebuilt"
         },
-        "NativeBackend": {
+        "NativeDeclarationsFile": {
           "type": "string",
-          "description": "Native backend: parley, parley-wasm, wgpu, usvg, usvg-wasm, direct3d12, or cef-supervisor"
+          "description": "Invocation-private snapshot of the caller's evaluated tool declarations"
         },
         "NativeDefinition": {
           "type": "string",
@@ -307,6 +335,10 @@
           "type": "string",
           "description": "Project containing evaluated native build declarations"
         },
+        "NativePropertiesJson": {
+          "type": "string",
+          "description": "Explicit MSBuild properties for standalone declaration evaluation, as a JSON object"
+        },
         "NoBuild": {
           "type": "boolean",
           "description": "Skip compilation and use existing outputs"
@@ -323,9 +355,17 @@
           "type": "string",
           "description": "Output directory for native libraries and Cargo intermediates"
         },
+        "PreparedOutputDirectory": {
+          "type": "string",
+          "description": "Explicit directory containing supplied managed package build outputs; defaults to the project's conventional TargetDir"
+        },
         "Project": {
           "type": "string",
           "description": "Optional project for restore, compile, test, pack or publish"
+        },
+        "ProjectsJson": {
+          "type": "string",
+          "description": "JSON array of project path, name, directory or wildcard selections, combined with --project"
         },
         "Python": {
           "type": "string",
@@ -381,7 +421,11 @@
         },
         "SetupTool": {
           "type": "string",
-          "description": "Setup tool: wasm, parley, parley-wasm, dxc, lavapipe, wasm-python, or packages"
+          "description": "Setup tool: wasm, cargo, cargo-wasm, dxc, lavapipe, wasm-python, or packages"
+        },
+        "ShaderManifest": {
+          "type": "string",
+          "description": "Evaluated shader bundle NativeBuildDefinition JSON; never unevaluated project XML"
         },
         "SkipParleyPackage": {
           "type": "boolean",
@@ -394,6 +438,18 @@
         "Solution": {
           "type": "string",
           "description": "Solution to restore, compile and test"
+        },
+        "TestArgumentsJson": {
+          "type": "string",
+          "description": "Literal dotnet test/VSTest arguments as a JSON string array; xUnit adapter runsettings follow --"
+        },
+        "TestCacheBundle": {
+          "type": "string",
+          "description": "Test cache transport directory; required for RestoreTestCache"
+        },
+        "TestCacheCategories": {
+          "type": "string",
+          "description": "Comma-separated test selections included in the common bundle"
         },
         "TestConcurrency": {
           "type": "integer",

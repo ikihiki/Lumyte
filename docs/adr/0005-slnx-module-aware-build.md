@@ -221,7 +221,9 @@ Fixturesと生成物をモジュール・製品・全体ビューの探索から
 
 言語固有の内容はCargoとCMakeを正本とし、C#は実行構成、依存、成果物の受け渡しを管理する。利用側の`.csproj`はMSBuild Itemで必要なnative工程を宣言する。`.slnx`へコマンド列を書かず、共通エンジンにもParleyなどの個別パスを固定しない。
 
-Rustは`LumyteCargoBuild`、CMakeを使うC++は`LumyteCMakeBuild`という独自Itemを提案する。同名のMSBuild Taskクラスを要求するものではない。評価済みItemをC#のReaderが定義へ変換し、Workerが実行する。
+Rustは`LumyteCargoBuild`、CMakeを使うC++は`LumyteCMakeBuild`、Python scriptは`LumytePythonBuild`という独自Itemを使用する。同名のMSBuild Taskクラスを要求するものではない。評価済みItemをC#のReaderが定義へ変換し、Workerが実行する。
+
+共通層はビルドツールでproviderを選び、製品名やbackend名のswitch／登録表を持たない。manifest、script、argv、SDK入力、配布先、provenance検証とpackage要件は各projectの宣言へ置く。通常のhookは呼び出し元の評価済みItemをinvocation専用JSONへ保存し、任意の条件付きプロパティを保持したままReaderへ渡す。NoBuildではそのtaskも事前ビルド済みのDLLを使い、inline compilerやbootstrapを起動しない。
 
 #### RustをCargoでビルドする
 
@@ -299,7 +301,7 @@ SupportedRidsを指定した定義は、セミコロン区切りで許可したR
 
 #### 共通処理と通常のdotnet buildを接続する
 
-定義Reader、CargoWorker、CMakeWorkerと`Lumyte.Native.targets`は`modules/build/src/Lumyte.Build/`に置く。C#側の定義オブジェクトは評価済みItemから生成する内部データであり、利用モジュールに実行可能なC#スクリプトを置く方式は採らない。
+定義Reader、CargoWorker、CMakeWorker、PythonWorkerと`Lumyte.Native.targets`は`modules/build/src/Lumyte.Build/`に置く。評価済み宣言を渡す小さなMSBuild taskだけは`Lumyte.Build.MSBuild`へ分離し、SDKのtask契約をrunnerのruntime依存へ持ち込まない。C#側の定義オブジェクトは評価済みItemから生成する内部データであり、利用モジュールに実行可能なC#スクリプトを置く方式は採らない。
 
 同じmanifestまたはCMake source、構成、toolchain、対象target、features、オプションが一致する工程は共通化する。利用側プロジェクトや呼出し順によってキーを変えない。出力先は正規化した工程キーごとに分離して排他する。
 
@@ -321,7 +323,7 @@ Path内のglobはMSBuildのIncludeで展開させず、Readerが宣言を受け�
 
 Inputの既定範囲はmanifestまたはCMakeソースのディレクトリ全体とし、Cargoのworkspace内path依存などの解決結果も加える。出力ディレクトリと宣言した生成ファイルは入力から除き、同じファイルを入力と生成出力に重複指定した場合は拒否する。importからの相対パスは先の宣言規則に従う。
 
-OutputのOriginは`Artifact`を既定とする。この場合のIncludeは`Library`、`ImportLibrary`、`DebugSymbols`のいずれかで、Cargo JSONまたはCMake File APIで取得した成果物を表す。存在しない種類を必須指定した場合は失敗する。
+OutputのOriginは`Artifact`を既定とする。この場合のIncludeは`Library`、`ImportLibrary`、`DebugSymbols`、Cargo binの`Executable`、明示的に要求した`StandardLibraryNotices`、またはPython宣言のartifact mapのキーであり、toolの検証済み出力を表す。存在しない種類を必須指定した場合は失敗する。
 
 Originが`BuildOutput`ならIncludeは工程固有の出力領域からの相対パスとする。Workerはその場所をCargoの環境変数`LUMYTE_NATIVE_OUTPUT`とCMakeの同名の予約definitionでproducerへ渡す。build.rsやCMake側が生成先として使用する契約であり、生成処理そのものは言語側に残す。
 

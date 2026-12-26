@@ -13,8 +13,7 @@ internal sealed partial class Build
 
     private Target PackPrebuilt => definition => definition.Executes(async () =>
     {
-        await RestoreAsync().ConfigureAwait(false);
-        await PackAsync().ConfigureAwait(false);
+        await PackAsync(requirePrebuilt: true).ConfigureAwait(false);
     });
 
     private Target PublishWindowSample => definition => definition.DependsOn(Compile).Executes(PublishWindowSampleAsync);

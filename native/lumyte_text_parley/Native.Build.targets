@@ -1,0 +1,38 @@
+<Project>
+  <PropertyGroup>
+    <LumyteRepositoryRoot Condition="'$(LumyteRepositoryRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '../..'))</LumyteRepositoryRoot>
+    <_LumyteParleyRepositoryRoot>$(LumyteRepositoryRoot)</_LumyteParleyRepositoryRoot>
+    <LumyteBuildParleyNative Condition="'$(LumyteBuildParleyNative)' == ''">true</LumyteBuildParleyNative>
+    <LumyteParleyNativeToolchain Condition="'$(LumyteParleyNativeToolchain)' == ''">1.99.1</LumyteParleyNativeToolchain>
+    <LumyteParleyNativeOutput Condition="'$(LumyteParleyNativeOutput)' == ''">$(_LumyteParleyRepositoryRoot)artifacts/text-parley/native</LumyteParleyNativeOutput>
+    <LumyteParleyNativePath Condition="'$(LumyteParleyNativePath)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">$(LumyteParleyNativeOutput)/lumyte_text_parley.dll</LumyteParleyNativePath>
+    <LumyteParleyNativePath Condition="'$(LumyteParleyNativePath)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">$(LumyteParleyNativeOutput)/liblumyte_text_parley.dylib</LumyteParleyNativePath>
+    <LumyteParleyNativePath Condition="'$(LumyteParleyNativePath)' == ''">$(LumyteParleyNativeOutput)/liblumyte_text_parley.so</LumyteParleyNativePath>
+    <LumyteParleyRustNoticesPath Condition="'$(LumyteParleyRustNoticesPath)' == ''">$(LumyteParleyNativeOutput)/RUST-STANDARD-LIBRARY-NOTICES.html</LumyteParleyRustNoticesPath>
+    <LumyteParleyPackageRoot Condition="'$(LumyteParleyPackageRoot)' == ''">$(_LumyteParleyRepositoryRoot)artifacts/text-parley/package</LumyteParleyPackageRoot>
+    <LumyteParleyHostRid Condition="'$(LumyteParleyHostRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</LumyteParleyHostRid>
+    <LumyteParleyPackageRid Condition="'$(LumyteParleyPackageRid)' == '' and '$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</LumyteParleyPackageRid>
+    <LumyteParleyPackageRid Condition="'$(LumyteParleyPackageRid)' == ''">$(LumyteParleyHostRid)</LumyteParleyPackageRid>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(LumyteBuildParleyNative)' == 'true' and '$(RuntimeIdentifier)' != 'browser-wasm' and '$(LumyteParleyBrowser)' != 'true' and '$(DesignTimeBuild)' != 'true'">
+    <LumyteCargoBuild Include="$(MSBuildThisFileDirectory)Cargo.toml">
+      <Id>text-library</Id><Package>lumyte_text_parley</Package><ArtifactKind>cdylib</ArtifactKind><Profile>release</Profile>
+      <RustToolchain>$(LumyteParleyNativeToolchain)</RustToolchain><IncludeStandardLibraryNotices>true</IncludeStandardLibraryNotices>
+    </LumyteCargoBuild>
+    <LumyteNativeOutput Include="Library" Build="text-library" Usage="Runtime;Publish" Property="LumyteParleyNativePath" />
+    <LumyteNativeOutput Include="StandardLibraryNotices" Build="text-library" Usage="Runtime;Publish" Destination="RUST-STANDARD-LIBRARY-NOTICES.html" Property="LumyteParleyRustNoticesPath" />
+    <LumyteNativeOutput Include="NativeMethods.g.cs" Build="text-library" Origin="BuildOutput" Usage="Compile" />
+    <Compile Remove="Interop/NativeMethods.g.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(LumyteBuildParleyNative)' != 'true' and '$(RuntimeIdentifier)' != 'browser-wasm' and '$(LumyteParleyBrowser)' != 'true'">
+    <None Include="$(LumyteParleyNativePath)" Link="$([System.IO.Path]::GetFileName('$(LumyteParleyNativePath)'))" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(LumyteParleyRustNoticesPath)" Link="RUST-STANDARD-LIBRARY-NOTICES.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+  <Import Project="$(LumyteRepositoryRoot)modules/build/src/Lumyte.Build/MSBuild/Lumyte.Native.targets" Condition="'$(LumyteNativeTargetsImported)' != 'true'" />
+  <Target Name="BuildLumyteParleyNative" DependsOnTargets="BuildLumyteDeclaredNative" BeforeTargets="BeforeBuild" />
+  <Target Name="StageLumyteParleyNativePackage" AfterTargets="BuildLumyteParleyNative" Condition="'$(DesignTimeBuild)' != 'true' and '$(RuntimeIdentifier)' != 'browser-wasm' and '$(LumyteParleyBrowser)' != 'true' and Exists('$(LumyteParleyNativePath)')">
+    <Error Condition="'$(LumyteParleyPackageRid)' == ''" Text="The target runtime for Parley packaging was not identified." />
+    <Copy SourceFiles="$(LumyteParleyNativePath)" DestinationFolder="$(LumyteParleyPackageRoot)/runtimes/$(LumyteParleyPackageRid)/native" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(LumyteParleyRustNoticesPath)" DestinationFiles="$(LumyteParleyPackageRoot)/runtimes/$(LumyteParleyPackageRid)/native/RUST-STANDARD-LIBRARY-NOTICES.html" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

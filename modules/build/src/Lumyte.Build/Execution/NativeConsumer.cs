@@ -18,25 +18,112 @@ internal static class NativeConsumer
         NativeBuildDefinition[] definitions = JsonSerializer.Deserialize<NativeBuildDefinition[]>(action.Payload) ?? throw new InvalidDataException("Invalid native consumer payload");
         return definitions.Select(definition => NativeBuildWorker.ReadResult(NativeBuildWorker.Rebase(definition, plan.RepositoryRoot))).ToArray();
     }
+    internal static PlannedAction[] DeploymentActions(BuildPlan plan, PlannedAction consumer)
+    {
+        var actions = plan.Actions.ToDictionary(action => action.Id, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var results = new List<PlannedAction>();
+        void Visit(PlannedAction action)
+        {
+            if (!seen.Add(action.Id)) { return; }
+            if (action.Worker != "MSBuild") { throw new InvalidDataException("Invalid managed deployment consumer: " + action.Id); }
+            results.Add(action);
+            foreach (string id in action.DeploymentPrerequisiteIds)
+            {
+                if (!actions.TryGetValue(id, out PlannedAction? dependency)) { throw new InvalidDataException("Missing native deployment prerequisite: " + id); }
+                if (dependency.Worker != "MSBuild" || dependency.Kind is not (ActionKind.Build or ActionKind.Reuse)) { throw new InvalidDataException("Invalid managed deployment prerequisite: " + id); }
+                Visit(dependency);
+            }
+        }
+        Visit(consumer);
+        return results.ToArray();
+    }
+    private static NativeBuildResult[] DeploymentResults(BuildPlan plan, PlannedAction consumer)
+        => DeploymentActions(plan, consumer).SelectMany(action => Results(plan, action)).ToArray();
+
     public static string? WriteProps(string root, BuildPlan plan, PlannedAction action)
     {
         NativeBuildResult[] results = Results(plan, action);
-        if (results.Length == 0)
+        NativeBuildResult[] links = DeploymentResults(plan, action)
+            .Select(result => new NativeBuildResult(result.Outputs.Where(output => output.Usage.Contains("Link"))
+                .Select(output => output with { Usage = new[] { "Link" } }).ToArray())).Where(result => result.Outputs.Count > 0).ToArray();
+        if (results.Length == 0 && links.Length == 0)
         {
             return null;
         }
 
         string path = ArtifactPaths.Resolve(root, "artifacts/build/native-consumers/" + Fingerprint.Hash(action.Id + action.InputKey) + ".props");
-        NativeOutputProjectWriter.Write(path, results.Select(r => new NativeBuildResult(r.Outputs.Select(o => o with { Usage = o.Usage.Where(u => u is "Compile" or "Link").ToArray() }).ToArray())), MSBuildWorker.Runtime(plan, action) is { Length: > 0 } runtime ? runtime : "any");
+        NativeOutputProjectWriter.Write(path, results.Select(r => new NativeBuildResult(r.Outputs.Select(o => o with { Usage = o.Usage.Where(u => u is "Compile" or "Link" or "Resource").ToArray() }).ToArray())).Concat(links), MSBuildWorker.Runtime(plan, action) is { Length: > 0 } runtime ? runtime : "any");
         var document = XDocument.Load(path);
         var group = new XElement("ItemGroup");
         foreach (XElement output in document.Descendants("LumyteResolvedNativeOutput"))
         {
-            group.Add(new XElement(output.Element("Usage")!.Value == "Compile" ? "Compile" : "NativeLibrary", new XAttribute("Include", output.Attribute("Include")!.Value)));
+            string usage = output.Element("Usage")!.Value;
+            string item = usage switch
+            {
+                "Compile" => "Compile",
+                "Resource" => "EmbeddedResource",
+                _ => MSBuildWorker.Runtime(plan, action) == "browser-wasm" ? "NativeFileReference" : "NativeLibrary",
+            };
+            var element = new XElement(item, new XAttribute("Include", output.Attribute("Include")!.Value));
+            if (usage == "Resource")
+            {
+                element.Add(new XElement("LogicalName", output.Element("Destination")!.Value), new XElement("WithCulture", "false"));
+            }
+            group.Add(element);
         }
 
-        document.Root!.Add(group); document.Save(path);
+        var properties = new XElement("PropertyGroup");
+        NativeBuildDefinition[] definitions = action.Payload is null ? [] : JsonSerializer.Deserialize<NativeBuildDefinition[]>(action.Payload) ?? [];
+        for (int index = 0; index < definitions.Length; index++)
+        {
+            NativeBuildDefinition definition = definitions[index];
+            NativeBuildResult result = results[index];
+            foreach ((string property, string selector) in ReadMap(definition, "NativeProperties"))
+            {
+                string? artifact;
+                if (selector == ".")
+                {
+                    NativeBuildDefinition rebased = NativeBuildWorker.Rebase(definition, root);
+                    artifact = NativeBuildWorker.GetArtifactDirectory(rebased);
+                    if (!Directory.Exists(artifact)) { throw new InvalidDataException("Prepared native bundle directory is missing"); }
+                }
+                else if (!result.Artifacts.TryGetValue(selector, out artifact)) { throw new InvalidDataException("Prepared native property artifact is missing: " + selector); }
+                AddProperty(property, artifact);
+            }
+            foreach ((string property, string value) in ReadMap(definition, "ConstantProperties")) { AddProperty(property, value); }
+            if (definition.Options.TryGetValue("OriginalOutputs", out string? original))
+            {
+                foreach (string relative in JsonSerializer.Deserialize<string[]>(original) ?? throw new InvalidDataException("Invalid original output inventory"))
+                {
+                    string file = ArtifactPaths.Resolve(root, relative);
+                    foreach (string item in new[] { "None", "Content", "NativeFileReference" })
+                    {
+                        group.AddFirst(new XElement(item, new XAttribute("Remove", Escape(file))));
+                    }
+                }
+            }
+        }
+        void AddProperty(string name, string value)
+        {
+            if (!name.StartsWith("Lumyte", StringComparison.Ordinal) || name.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_') || name is "LumytePlanExecution" or "LumytePlannedProject" or "LumyteNativeSkip")
+            {
+                throw new InvalidDataException("Reserved or invalid native consumer property: " + name);
+            }
+            XElement? existing = properties.Element(name);
+            string escaped = Escape(value);
+            if (existing is not null && existing.Value != escaped) { throw new InvalidDataException("Conflicting native consumer property: " + name); }
+            if (existing is null) { properties.Add(new XElement(name, escaped)); }
+        }
+        document.Root!.AddFirst(properties); document.Root.Add(group); document.Save(path);
         return path;
+    }
+    private static Dictionary<string, string> ReadMap(NativeBuildDefinition definition, string name) => definition.Options.TryGetValue(name, out string? value)
+        ? JsonSerializer.Deserialize<Dictionary<string, string>>(value) ?? throw new InvalidDataException("Invalid native consumer property map") : [];
+    private static string Escape(string value)
+    {
+        foreach (char character in new[] { '%', '$', '@', '(', ')', ';', '?', '*' }) { value = value.Replace(character.ToString(), "%" + ((int)character).ToString("X2"), StringComparison.Ordinal); }
+        return value;
     }
     public static async Task<string> DeploymentRootAsync(string root, string dotnet, BuildPlan plan, PlannedAction action, CancellationToken token)
     {
@@ -73,7 +160,7 @@ internal static class NativeConsumer
             return;
         }
 
-        NativeBuildResult[] results = Results(plan, action);
+        NativeBuildResult[] results = DeploymentResults(plan, action);
         if (results.Length == 0)
         {
             return;
@@ -99,7 +186,12 @@ internal static class NativeConsumer
             if (remove) { if (File.Exists(destination)) { File.Delete(destination); } continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             string temporary = destination + ".native-" + Guid.NewGuid().ToString("N");
-            try { File.Copy(source, temporary); File.Move(temporary, destination, true); }
+            try
+            {
+                File.Copy(source, temporary);
+                if (!OperatingSystem.IsWindows()) { File.SetUnixFileMode(temporary, File.GetUnixFileMode(source)); }
+                File.Move(temporary, destination, true);
+            }
             finally
             {
                 if (File.Exists(temporary))

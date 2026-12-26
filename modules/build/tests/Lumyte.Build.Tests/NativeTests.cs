@@ -66,6 +66,21 @@ public sealed class NativeTests : IDisposable
             [new([new(a, "Artifact", ["Runtime"], "../outside", true)])], "linux-x64"));
     }
 
+    /// <summary>Cargo executable declarations carry an explicit binary and executable output role.</summary>
+    [Fact]
+    public void CargoExecutableUsesGenericDeclaration()
+    {
+        File.WriteAllText(Path.Combine(_root, "Cargo.toml"), "[package]");
+        NativeBuildDefinition definition = NativeDeclarationReader.Read(_root, "test.csproj", "Release", null,
+            [new("LumyteCargoBuild", "Cargo.toml", new Dictionary<string, string>
+                { ["Id"] = "arbitrary-tool", ["Package"] = "unregistered-package", ["Binary"] = "custom-bin", ["ArtifactKind"] = "bin" }),
+             new("LumyteNativeOutput", "Executable", new Dictionary<string, string>
+                { ["Build"] = "arbitrary-tool", ["Usage"] = "Runtime;Publish", ["Destination"] = "tools/helper" })]).Single();
+        Assert.Equal("Cargo", definition.Kind);
+        Assert.Equal("custom-bin", definition.Options["Binary"]);
+        Assert.Equal("Executable", definition.Outputs.Single().Include);
+    }
+
     /// <summary>Verifies cargo defaults pin toolchain and capture compiler environment.</summary>
     [Fact]
     public void CargoDefaultsPinToolchainAndCaptureCompilerEnvironment()
@@ -86,6 +101,60 @@ public sealed class NativeTests : IDisposable
             Assert.DoesNotContain("PRIVATE_FLAG", System.Text.Json.JsonSerializer.Serialize(definition));
         }
         finally { Environment.SetEnvironmentVariable(Profile, oldProfile); Environment.SetEnvironmentVariable("CPPFLAGS", oldFlags); }
+    }
+
+    /// <summary>Compiler-wrapper and target-specific bindgen flags are hashed rather than serialized in plaintext.</summary>
+    [Theory]
+    [InlineData("RUSTC_WRAPPER")]
+    [InlineData("BINDGEN_EXTRA_CLANG_ARGS")]
+    [InlineData("BINDGEN_EXTRA_CLANG_ARGS_x86_64_unknown_linux_gnu")]
+    public void CargoCapturesCompilerWrapperAndBindgenInputs(string name)
+    {
+        string? original = Environment.GetEnvironmentVariable(name);
+        try
+        {
+            Environment.SetEnvironmentVariable(name, "fixture-compiler-input");
+            File.WriteAllText(Path.Combine(_root, "Cargo.toml"), "[package]");
+            NativeBuildDefinition definition = Read().Single();
+            Assert.Contains(definition.Environment, input => input.Name == name && input.IsSet);
+            Assert.DoesNotContain("fixture-compiler-input", System.Text.Json.JsonSerializer.Serialize(definition));
+        }
+        finally { Environment.SetEnvironmentVariable(name, original); }
+    }
+
+    /// <summary>A consumer-selected link name is a private projection, not a producer inventory mutation.</summary>
+    [Fact]
+    public void LinkProjectionPreservesRequestedModuleNameAndRepairsChangedBytes()
+    {
+        string artifact = Path.Combine(_root, "libunknown.a");
+        File.WriteAllText(artifact, "static archive bytes");
+        var result = new NativeBuildResult([new(artifact, "Artifact", ["Link"], "unknown.a", true)]);
+        string project = Path.Combine(_root, "consumer.proj");
+        NativeOutputProjectWriter.Write(project, [result], "browser-wasm");
+        var xml = System.Xml.Linq.XDocument.Load(project);
+        string projected = (string)Assert.Single(xml.Descendants("LumyteResolvedNativeOutput")).Attribute("Include")!;
+        Assert.Equal("unknown.a", Path.GetFileName(projected));
+        Assert.NotEqual(artifact, projected);
+        Assert.Equal(File.ReadAllBytes(artifact), File.ReadAllBytes(projected));
+        File.WriteAllText(projected, "tampered input");
+        NativeOutputProjectWriter.Write(project, [result], "browser-wasm");
+        Assert.Equal(File.ReadAllBytes(artifact), File.ReadAllBytes(projected));
+        Assert.Equal("libunknown.a", Path.GetFileName(artifact));
+    }
+
+    /// <summary>Literal script arguments must never be treated as paths when constructing producer keys.</summary>
+    [Fact]
+    public void ScriptArgumentBackslashesCannotAliasForwardSlashes()
+    {
+        string script = Path.Combine(_root, "produce.py"); File.WriteAllText(script, "# metadata fixture");
+        string executable = Environment.ProcessPath ?? throw new InvalidOperationException("Test host executable is unavailable.");
+        NativeBuildDefinition Definition(string argument) => new("unregistered-script", "Python", _root, Path.Combine(_root, "consumer.proj"), script,
+            "Release", "linux-x64", new Dictionary<string, string>
+            {
+                ["Executable"] = executable,
+                ["Arguments"] = System.Text.Json.JsonSerializer.Serialize(new[] { argument }),
+            }, [], [], []);
+        Assert.NotEqual(NativeBuildWorker.GetInputKey(Definition(@"a\b")), NativeBuildWorker.GetInputKey(Definition("a//b")));
     }
 
     /// <summary>Performs excluded host is rejected before native execution for the build operation.</summary>

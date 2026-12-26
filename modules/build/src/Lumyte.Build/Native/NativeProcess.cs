@@ -115,11 +115,19 @@ public static class NativeOutputResolver
             values[input.Name] = value;
         }
 
+        if (definition.Options.TryGetValue("ResolvedEnvironment", out string? resolved))
+        {
+            Dictionary<string, string?> bound = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string?>>(resolved)
+                ?? throw new InvalidOperationException("Invalid resolved tool environment.");
+            foreach ((string name, string? value) in bound) { values[name] = value; }
+        }
+
         if (definition.Kind == "Cargo" && definition.Options.TryGetValue("RustToolchain", out string? toolchain))
         {
             values["RUSTUP_TOOLCHAIN"] = toolchain;
         }
 
+        if (definition.Kind == "Cargo") { Cargo.CargoEnvironment.Apply(definition, values); }
         return values;
     }
 }

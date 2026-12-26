@@ -1,0 +1,35 @@
+<Project>
+  <PropertyGroup>
+    <_LumyteCategoryRepositoryRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..'))</_LumyteCategoryRepositoryRoot>
+    <_LumyteCategoryCacheEnabled Condition="'$(_PublishedRunner)' != 'true' and Exists('$(_LumyteCategoryRepositoryRoot)build/_build.csproj') and Exists('$(_LumyteCategoryRepositoryRoot)modules/build/src/Lumyte.Build/Lumyte.Build.csproj')">true</_LumyteCategoryCacheEnabled>
+    <_LumyteCategoryDotnet Condition="Exists('$(MSBuildToolsPath)/../../dotnet')">$([MSBuild]::NormalizePath('$(MSBuildToolsPath)', '..', '..', 'dotnet'))</_LumyteCategoryDotnet>
+    <_LumyteCategoryDotnet Condition="'$(_LumyteCategoryDotnet)' == '' and Exists('$(MSBuildToolsPath)/../../dotnet.exe')">$([MSBuild]::NormalizePath('$(MSBuildToolsPath)', '..', '..', 'dotnet.exe'))</_LumyteCategoryDotnet>
+    <_LumyteCategoryDotnet Condition="'$(_LumyteCategoryDotnet)' == ''">dotnet</_LumyteCategoryDotnet>
+    <_LumyteCategoryAssembly Condition="'$(LUMYTE_BUILD_ASSEMBLY)' != '' and Exists('$(LUMYTE_BUILD_ASSEMBLY)')">$(LUMYTE_BUILD_ASSEMBLY)</_LumyteCategoryAssembly>
+    <_LumyteCategoryAssembly Condition="'$(_LumyteCategoryAssembly)' == '' and Exists('$(_LumyteCategoryRepositoryRoot)build/bin/Release/net10.0/_build.dll')">$(_LumyteCategoryRepositoryRoot)build/bin/Release/net10.0/_build.dll</_LumyteCategoryAssembly>
+    <_LumyteCategoryCommand Condition="'$(_LumyteCategoryAssembly)' != ''">&quot;$(_LumyteCategoryDotnet)&quot; &quot;$(_LumyteCategoryAssembly)&quot;</_LumyteCategoryCommand>
+    <_LumyteCategoryCommand Condition="'$(_LumyteCategoryCommand)' == ''">&quot;$(_LumyteCategoryDotnet)&quot; run --project &quot;$(_LumyteCategoryRepositoryRoot)build/_build.csproj&quot; -c Release --</_LumyteCategoryCommand>
+    <_LumyteCategoryBackend Condition="'$(GpuBackend)' != ''">--gpu-backend &quot;$(GpuBackend)&quot;</_LumyteCategoryBackend>
+    <_LumyteCategoryRuntime Condition="'$(RuntimeIdentifier)' != ''">--runtime &quot;$(RuntimeIdentifier)&quot;</_LumyteCategoryRuntime>
+    <_LumyteCategoryNoBuild Condition="'$(NoBuild)' == 'true'">--no-build</_LumyteCategoryNoBuild>
+    <_LumyteCategoryNoRestore Condition="'$(NoRestore)' == 'true'">--no-restore</_LumyteCategoryNoRestore>
+    <_LumyteCategoryPattern Condition="'$(TestProjectPattern)' != '$(TestsRoot)**/*.Tests.csproj' and '$(TestProjectPattern)' != '$(TestsRoot)**/*.Tests.$(TestCategory).csproj'">--project &quot;$(TestProjectPattern)&quot;</_LumyteCategoryPattern>
+  </PropertyGroup>
+  <Target Name="PrepareLumyteCategoryCoordinator" Condition="'$(_LumyteCategoryCacheEnabled)' == 'true'">
+    <Error Condition="'$(NoBuild)' == 'true' and '$(_LumyteCategoryAssembly)' == ''" Text="The prepared build coordinator is missing; NoBuild cannot bootstrap it." />
+    <MakeDir Directories="$(_LumyteCategoryRepositoryRoot).fallout" />
+    <MakeDir Directories="$(_LumyteCategoryRepositoryRoot)artifacts/nuget" Condition="'$(NoBuild)' != 'true'" />
+  </Target>
+  <Target Name="CompileCachedTestCategory" BeforeTargets="Build"
+          DependsOnTargets="CollectProjects;PrepareLumyteCategoryCoordinator"
+          Condition="'$(_LumyteCategoryCacheEnabled)' == 'true' and '$(NoBuild)' != 'true'">
+    <Exec WorkingDirectory="$(_LumyteCategoryRepositoryRoot)"
+          Command="$(_LumyteCategoryCommand) --target CompileTest$(TestCategory) --configuration &quot;$(Configuration)&quot; $(_LumyteCategoryBackend) $(_LumyteCategoryRuntime) $(_LumyteCategoryPattern) $(_LumyteCategoryNoRestore)" />
+  </Target>
+  <Target Name="PublishCachedTestCategory" BeforeTargets="Publish"
+          DependsOnTargets="CollectProjects;Build;PrepareLumyteCategoryCoordinator"
+          Condition="'$(_LumyteCategoryCacheEnabled)' == 'true'">
+    <Exec WorkingDirectory="$(_LumyteCategoryRepositoryRoot)"
+          Command="$(_LumyteCategoryCommand) --target ExportTestCache --test-cache-categories $(TestCategory) --configuration &quot;$(Configuration)&quot; --output &quot;$(_TestPublishRoot).&quot; $(_LumyteCategoryBackend) $(_LumyteCategoryRuntime) $(_LumyteCategoryPattern) $(_LumyteCategoryNoBuild) $(_LumyteCategoryNoRestore)" />
+  </Target>
+</Project>

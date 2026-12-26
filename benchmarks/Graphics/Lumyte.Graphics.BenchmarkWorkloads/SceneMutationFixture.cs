@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Graphics.BenchmarkWorkloads;
 
@@ -169,7 +170,7 @@ public sealed class SceneMutationFixture : IDisposable
 
     private static Matrix3x2 Placement(int index, int frame) => Matrix3x2.CreateTranslation(((index % 16) * 100) + ((frame & 1) * 4), (index / 16) * 60);
 
-    private static Color2D Color(int index) => index switch { 0 => new(1, 0, 0, 1), 1 => new(0, 1, 0, 1), 2 => new(0, 0, 1, 1), _ => new(1, 1, 0, 1) };
+    private static SRgba<float> Color(int index) => index switch { 0 => new(1, 0, 0, 1), 1 => new(0, 1, 0, 1), 2 => new(0, 0, 1, 1), _ => new(1, 1, 0, 1) };
 
     private static DrawList2D Content(int color)
     {

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using Lumyte.UI.Application;
 using Lumyte.UI.Application.Desktop;
@@ -152,7 +153,7 @@ internal static class ProductHostProbe
         internal Widget MakeRoot(int revision)
         {
             var root = new ProbePanel(this, revision);
-            root.Children.Initialize(Lumyte.UI.CoreCompose.Rectangle(width: 240, height: 160, fill: revision == 0 ? new Color2D(1, 0, 0, 1) : new Color2D(0, 1, 0, 1)));
+            root.Children.Initialize(Lumyte.UI.CoreCompose.Rectangle(width: 240, height: 160, fill: revision == 0 ? new SRgba<float>(1, 0, 0, 1) : new SRgba<float>(0, 1, 0, 1)));
             return root;
         }
 

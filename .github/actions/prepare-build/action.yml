@@ -1,0 +1,13 @@
+name: Prepare build from restored caches
+description: Bootstrap the coordinator and prepare cached shader tools after environment setup and cache restoration.
+runs:
+  using: composite
+  steps:
+    - name: Bootstrap build runner
+      shell: bash
+      run: |
+        mkdir -p artifacts/nuget
+        dotnet build build -c Release -p:UseSharedCompilation=false
+    - name: Prepare cached shader toolchain
+      shell: bash
+      run: dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool dxc

@@ -7,8 +7,16 @@
           Condition="'$(LumytePlanExecution)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(MSBuildProjectFullPath)' != '$(LumytePlannedProject)'">
     <Error Text="Build plan refused unplanned compilation: $(MSBuildProjectFullPath). Allowed project: $(LumytePlannedProject)." />
   </Target>
-  <Target Name="RejectUnplannedNativeCompilation" BeforeTargets="BuildLumyteParleyNative;BuildLumyteParleyWasm;BuildLumyteWgpuNative;BuildLumyteUsvgNative;BuildLumyteDirect3D12Native;CompileSlangShaders"
-          Condition="'$(LumytePlanExecution)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(LumyteNativeActionAuthorized)' != 'true'">
+  <Target Name="RejectUnplannedDeclaredNativeCompilation" BeforeTargets="BuildLumyteDeclaredNative"
+          Condition="'$(LumytePlanExecution)' == 'true' and '$(LumyteNativeSkip)' != 'true' and '$(DesignTimeBuild)' != 'true' and ('@(LumyteCargoBuild)' != '' or '@(LumyteCMakeBuild)' != '' or '@(LumytePythonBuild)' != '')">
+    <CallTarget Targets="RejectUnplannedNativeCompilation" />
+  </Target>
+  <Target Name="RejectUnplannedSlangCompilation" BeforeTargets="CompileSlangShaders"
+          Condition="'$(LumytePlanExecution)' == 'true' and '@(SlangShader)' != '' and '$(NoBuild)' != 'true' and '$(LumyteShaderPrepared)' != 'true'">
+    <CallTarget Targets="RejectUnplannedNativeCompilation" />
+  </Target>
+  <Target Name="RejectUnplannedNativeCompilation"
+          Condition="'$(LumytePlanExecution)' == 'true' and '$(DesignTimeBuild)' != 'true'">
     <Error Text="Build plan refused implicit native compilation for $(MSBuildProjectFullPath). Prepare a declared native action first." />
   </Target>
 </Project>

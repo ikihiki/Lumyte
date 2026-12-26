@@ -1,88 +1,18 @@
 name: Initialize CI job environment
-description: Initialize the existing job image or an explicitly provisioned host once.
+description: Activate installed tools, then restore build cache in a separate step.
 inputs:
   mode:
-    description: Build producers seed dependencies; test consumers never seed or compile.
+    description: Build producers restore artifacts; consumers restore their bundle later.
     required: true
 runs:
   using: composite
   steps:
-    - name: Initialize tools and persist shell activation
+    - name: Activate installed environment
       shell: bash
-      env:
-        LUMYTE_CONTAINER_MODE: ${{ inputs.mode }}
-      run: |
-        case "$LUMYTE_CONTAINER_MODE" in build|test) ;; *) echo 'Expected build or test mode.' >&2; exit 2 ;; esac
-        if [[ -n "${LUMYTE_CI_IMAGE:-}" ]]; then
-          [[ "$LUMYTE_CI_IMAGE" =~ @sha256:[a-f0-9]{64}$ ]] || { echo 'An immutable image digest is required.' >&2; exit 2; }
-          export CARGO_HOME=/opt/lumyte/cargo
-          export RUSTUP_HOME=/opt/lumyte/rustup
-          printf 'CARGO_HOME=%s\nRUSTUP_HOME=%s\n' "$CARGO_HOME" "$RUSTUP_HOME" >> "$GITHUB_ENV"
-          source tools/setup/environment.sh
-          /opt/lumyte/dev-env/mise-bin/mise trust "$GITHUB_WORKSPACE/mise.toml"
-          source tools/setup/activate.sh
-          # Prebuilt assets retain the producer package root; do not silently relocate it.
-          export NUGET_PACKAGES="$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
-          export LD_LIBRARY_PATH="$GITHUB_WORKSPACE/artifacts/dev-env/dxc/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          export MESA_SHADER_CACHE_DIR="$GITHUB_WORKSPACE/artifacts/dev-env/mesa-cache"
-          if [[ "$LUMYTE_CONTAINER_MODE" == build ]]; then
-              marker="$GITHUB_WORKSPACE/artifacts/dev-env/.image-dependencies-ready"
-              if [[ ! -f "$marker" || "$(cat "$marker")" != "$LUMYTE_CI_IMAGE" ]]; then
-                  mkdir -p "$NUGET_PACKAGES"
-                  cp -a --update=none /opt/lumyte/dev-env/nuget-packages/. "$NUGET_PACKAGES/"
-                  # Legacy consumers still require runtime closures in the prebuilt archive.
-                  if [[ -d /opt/lumyte/dev-env/dxc ]]; then
-                      cp -a /opt/lumyte/dev-env/dxc "$GITHUB_WORKSPACE/artifacts/dev-env/"
-                  fi
-                  if [[ -f /opt/lumyte/dev-env/lavapipe.json ]]; then
-                      cp /opt/lumyte/dev-env/lavapipe.json "$GITHUB_WORKSPACE/artifacts/dev-env/lavapipe.json"
-                  fi
-                  printf "%s\n" "$LUMYTE_CI_IMAGE" > "$marker"
-              fi
-              cache=/opt/lumyte/prebuilt-cargo
-              cargo_marker="$GITHUB_WORKSPACE/artifacts/dev-env/.image-cargo-ready"
-              ready=0
-              if [[ -f "$cache/native/manifest.json" ]]; then
-                  if [[ ! -f "$cargo_marker" || "$(cat "$cargo_marker")" != "$LUMYTE_CI_IMAGE" ]]; then
-                      compatible=1
-                      for profile in native browser; do
-                          [[ -f "$cache/$profile/manifest.json" ]] || continue
-                          result=0
-                          python3 tools/ci/container/cargo-prebuilt.py seed "$cache/$profile" || result=$?
-                          if [[ "$result" == 3 ]]; then compatible=0; break; fi
-                          [[ "$result" == 0 ]] || exit "$result"
-                      done
-                      if [[ "$compatible" == 1 ]]; then
-                          mkdir -p artifacts/wgpu-native
-                          cp -a /opt/lumyte/prebuilt-wgpu-inputs/. artifacts/wgpu-native/
-                          printf "%s\n" "$LUMYTE_CI_IMAGE" > "$cargo_marker"
-                      fi
-                  fi
-                  if [[ -f "$cargo_marker" && "$(cat "$cargo_marker")" == "$LUMYTE_CI_IMAGE" ]]; then ready=1; fi
-              fi
-              if [[ -n "${GITHUB_ENV:-}" ]]; then
-                  printf "LUMYTE_IMAGE_CARGO_CACHE_READY=%s\n" "$ready" >> "$GITHUB_ENV"
-              fi
-              printf "LUMYTE_PREINSTALLED_WASM_VERSION=%s\n" "$(dotnet --version)" >> "$GITHUB_ENV"
-          fi
-          if [[ -s /opt/lumyte/python-path ]]; then
-              export LUMYTE_PYTHON="$(cat /opt/lumyte/python-path)"
-              export LumyteParleyPythonPath="$LUMYTE_PYTHON"
-          fi
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-        fi
-        environment="$RUNNER_TEMP/lumyte-job-env.sh"
-        cat > "$environment" <<'ENV'
-        if [[ -n "${LUMYTE_CI_IMAGE:-}" ]]; then
-            export CARGO_HOME=/opt/lumyte/cargo
-            export RUSTUP_HOME=/opt/lumyte/rustup
-        fi
-        source "$GITHUB_WORKSPACE/tools/setup/activate.sh"
-        export NUGET_PACKAGES="$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
-        export MESA_SHADER_CACHE_DIR="$GITHUB_WORKSPACE/artifacts/dev-env/mesa-cache"
-        if [[ -s /opt/lumyte/python-path ]]; then
-            export LUMYTE_PYTHON="$(cat /opt/lumyte/python-path)"
-            export LumyteParleyPythonPath="$LUMYTE_PYTHON"
-        fi
-        ENV
-        printf 'BASH_ENV=%s\n' "$environment" >> "$GITHUB_ENV"
+      run: bash tools/setup/activate-ci.sh
+    - name: Prepare writable cache directories
+      shell: bash
+      run: mkdir -p artifacts/nuget artifacts/dev-env/nuget-packages
+    - name: Restore build artifact cache
+      if: inputs.mode == 'build' && github.job != 'cpu-affected-linux-x64'
+      uses: ./.github/actions/cache-build-artifacts

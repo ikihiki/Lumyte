@@ -24,10 +24,28 @@ public enum ActionKind
 /// <param name="MissingArtifacts">The missing artifacts used by this operation.</param>
 public sealed record PlanningRequest(string BaseRef, string HeadRef, bool IncludeWorkingTree, MissingArtifactPolicy MissingArtifacts)
 {
+    /// <summary>Gets or initializes whether every managed project variant uses stable, repository-local isolated bin and obj directories. Disabled by default.</summary>
+    public bool IsolateVariantOutputs { get; init; }
+    /// <summary>Selects every requested root rather than only changed roots.</summary>
+    public bool BuildAll { get; init; }
+    /// <summary>Verifies all requested test roots, including unchanged ones, instead of affected tests only.</summary>
+    public bool VerifyAllRequestedTests { get; init; }
+    /// <summary>Repository-relative project roots; empty means all owned projects.</summary>
+    public ImmutableArray<string> Roots { get; init; } = [];
+    /// <summary>Optional test category selection, applied before dependency closure and adapter validation.</summary>
+    public string? RequestedCategory { get; init; }
+    /// <summary>Global evaluation properties inherited by project references.</summary>
+    public ImmutableDictionary<string, string> Properties { get; init; } = ImmutableDictionary<string, string>.Empty;
+    /// <summary>Optional distribution profile identity; distinct profiles cannot share publication artifacts.</summary>
+    public string? PublishProfile { get; init; }
+    /// <summary>Distribution properties included in publication identity.</summary>
+    public ImmutableDictionary<string, string> PublishProperties { get; init; } = ImmutableDictionary<string, string>.Empty;
     /// <summary>Gets or initializes the configuration.</summary>
     public string Configuration { get; init; } = "Release";
     /// <summary>Gets or initializes the runtime.</summary>
     public string? Runtime { get; init; }
+    /// <summary>Skips NuGet restoration during worker execution; does not change artifact identity.</summary>
+    public bool NoRestore { get; init; }
 }
 
 /// <summary>Captures a repository-relative input path and its content hash or absence.</summary>
@@ -45,18 +63,26 @@ public sealed record BuildPlan(int SchemaVersion, string BaseCommit, string Head
 {
     /// <summary>Gets whether only native preparation was planned and managed work requires a new plan.</summary>
     public bool RequiresReplanning { get; init; }
+    /// <summary>Requested project roots selected before prerequisite expansion, including preparation-only plans.</summary>
+    public ImmutableArray<string> SelectedRootProjects { get; init; } = [];
+    /// <summary>Gets whether execution requires validation by a repository source; defaults to false for synthetic plans.</summary>
+    public bool RequiresSourceValidation { get; init; }
     /// <summary>Gets or initializes the repository root.</summary>
     public string RepositoryRoot { get; init; } = "";
     /// <summary>Gets or initializes the configuration.</summary>
     public string Configuration { get; init; } = "Release";
     /// <summary>Gets or initializes the runtime.</summary>
     public string? Runtime { get; init; }
+    /// <summary>Skips NuGet restoration during worker execution; does not change artifact identity.</summary>
+    public bool NoRestore { get; init; }
     /// <summary>Gets or initializes the missing artifacts.</summary>
     public MissingArtifactPolicy MissingArtifacts { get; init; }
     /// <summary>Gets or initializes the inputs.</summary>
     public ImmutableArray<InputFile> Inputs { get; init; } = [];
     /// <summary>Gets or initializes the toolchain fingerprint.</summary>
     public string ToolchainFingerprint { get; init; } = "";
+    /// <summary>Gets content identities for active SDK binaries and evaluated external tool inputs, using absolute paths.</summary>
+    public ImmutableArray<InputFile> ToolchainInputs { get; init; } = [];
 }
 
 /// <summary>Describes one authorized variant, prerequisite set, output scope, and selection reasons.</summary>
@@ -71,6 +97,10 @@ public sealed record PlannedAction(string Id, ActionKind Kind, string ProjectPat
 {
     /// <summary>Gets or initializes the worker.</summary>
     public string Worker { get; init; } = "MSBuild";
+    /// <summary>Direct managed prerequisites whose runtime/publication assets flow to this consumer.</summary>
+    public ImmutableArray<string> DeploymentPrerequisiteIds { get; init; } = [];
+    /// <summary>Whether deployment edges were captured by evaluation rather than omitted by a legacy synthetic plan.</summary>
+    public bool HasEvaluatedDeploymentEdges { get; init; }
     /// <summary>Gets or initializes the affected.</summary>
     public bool Affected { get; init; } = true;
     /// <summary>Gets or initializes the output directories.</summary>
@@ -81,6 +111,10 @@ public sealed record PlannedAction(string Id, ActionKind Kind, string ProjectPat
     public string? Category { get; init; }
     /// <summary>Gets or initializes the payload.</summary>
     public string? Payload { get; init; }
+    /// <summary>Literal runner-only arguments for verification; never used by build or restore.</summary>
+    public ImmutableArray<string> RunnerArguments { get; init; } = [];
+    /// <summary>Optional test method concurrency; activates category-specific test environment isolation.</summary>
+    public int? TestConcurrency { get; init; }
 }
 
 /// <summary>Creates deterministic plans from Git changes and evaluated project dependencies.</summary>

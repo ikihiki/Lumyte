@@ -1,0 +1,22 @@
+<Project>
+  <PropertyGroup>
+    <LumyteRepositoryRoot Condition="'$(LumyteRepositoryRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..'))</LumyteRepositoryRoot>
+  </PropertyGroup>
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Linux')) and '$(DesignTimeBuild)' != 'true'">
+    <LumyteCargoBuild Include="$(MSBuildThisFileDirectory)Cargo.toml">
+      <Id>supervisor</Id>
+      <Package>lumyte-cef-supervisor</Package>
+      <Binary>lumyte-cef-supervisor</Binary>
+      <ArtifactKind>bin</ArtifactKind>
+      <Profile>release</Profile>
+      <SupportedRids>linux-x64;linux-arm64</SupportedRids>
+    </LumyteCargoBuild>
+    <LumyteNativeOutput Include="Executable">
+      <Build>supervisor</Build>
+      <Usage>Runtime;Publish</Usage>
+      <Destination>lumyte-cef-supervisor</Destination>
+      <Property>LumyteCefSupervisorPath</Property>
+    </LumyteNativeOutput>
+  </ItemGroup>
+  <Import Project="$(LumyteRepositoryRoot)modules/build/src/Lumyte.Build/MSBuild/Lumyte.Native.targets" Condition="'$(LumyteNativeTargetsImported)' != 'true'" />
+</Project>

@@ -5,12 +5,16 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>false</IsPackable>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
     <FalloutRootDirectory>..</FalloutRootDirectory>
     <FalloutScriptDirectory>..</FalloutScriptDirectory>
     <Description>Repository build, verification, packaging and native tool orchestration.</Description>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../modules/build/src/Lumyte.Build.MSBuild/Lumyte.Build.MSBuild.csproj" ReferenceOutputAssembly="false" OutputItemType="LumyteBuildTaskAssembly" />
     <ProjectReference Include="../modules/build/src/Lumyte.Build/Lumyte.Build.csproj" />
     <Compile Remove="Bootstrap/**/*.cs" />
     <PackageReference Include="Fallout.Build" PrivateAssets="all" />
@@ -22,4 +26,7 @@
     <EmbeddedResource Include="PythonRuntimes.json" LogicalName="Lumyte.Build.PythonRuntimes.json" />
     <EmbeddedResource Include="RustBootstrap.json" LogicalName="Lumyte.Build.RustBootstrap.json" />
   </ItemGroup>
+  <Target Name="CopyNativeTaskAssembly" AfterTargets="CopyFilesToOutputDirectory">
+    <Copy SourceFiles="@(LumyteBuildTaskAssembly)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>
