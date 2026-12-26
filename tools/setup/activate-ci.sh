@@ -2,9 +2,9 @@
 set -euo pipefail
 if [[ -n "${LUMYTE_CI_IMAGE:-}" ]]; then
   export LUMYTE_ENV_ROOT=/opt/lumyte/dev-env
-  printf 'LUMYTE_ENV_ROOT=%s\n' "$LUMYTE_ENV_ROOT" >> "$GITHUB_ENV"
 fi
 source tools/setup/environment.sh
+printf 'LUMYTE_ENV_ROOT=%s\n' "$LUMYTE_ENV_ROOT" >> "$GITHUB_ENV"
 "$LUMYTE_ENV_ROOT/mise-bin/mise" trust "$GITHUB_WORKSPACE/mise.toml"
 source tools/setup/activate.sh
 git config --global --add safe.directory "$GITHUB_WORKSPACE"

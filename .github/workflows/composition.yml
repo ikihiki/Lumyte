@@ -93,6 +93,8 @@ jobs:
     - name: Bootstrap build runner after cache restore
       shell: bash
       run: dotnet build build -c Release -p:UseSharedCompilation=false
+    - name: Prepare cached shader toolchain
+      run: dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool dxc
     - name: Build solution (Linux)
       shell: bash
       run: |
@@ -330,7 +332,7 @@ jobs:
         mode: build
     - name: Bootstrap build runner
       run: dotnet build build -c Release -p:UseSharedCompilation=false
-    - name: Prepare verified DXC for selected shader producers
+    - name: Prepare cached shader toolchain
       run: dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool dxc
     - name: Restore PR-scoped engine artifact entries (never receipts)
       id: engine-cache
@@ -638,6 +640,8 @@ jobs:
     - name: Build Quality workspace independently
       shell: bash
       run: |
+        dotnet build build -c Release -p:UseSharedCompilation=false
+        dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool dxc
         dotnet run --project build -c Release -- --target Compile --configuration Release --host-only
     - name: Quality / format and lint (Linux)
       shell: bash
@@ -696,6 +700,8 @@ jobs:
     - name: Bootstrap build runner after cache restore
       shell: bash
       run: dotnet build build -c Release -p:UseSharedCompilation=false
+    - name: Prepare cached shader toolchain
+      run: dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool dxc
     - name: Build solution (Linux)
       shell: bash
       run: |
@@ -1101,6 +1107,8 @@ jobs:
     - name: Bootstrap build runner after cache restore
       shell: bash
       run: dotnet build build -c Release -p:UseSharedCompilation=false
+    - name: Prepare cached shader toolchain
+      run: dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool dxc
     - name: Publish all browser outputs once
       shell: bash
       run: dotnet run --project build -c Release --no-build --no-restore --
@@ -1412,6 +1420,8 @@ jobs:
         profile: native
     - name: Bootstrap AOT build runner after cache restore
       run: dotnet build build -c Release -p:UseSharedCompilation=false
+    - name: Prepare cached shader toolchain
+      run: dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool dxc
     - name: Publish all aot outputs once
       shell: bash
       run: |-
