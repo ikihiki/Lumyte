@@ -30,6 +30,12 @@ def build(project, log, browser=False, prepared=False):
     return run(arguments, log)
 
 
+def normalize_tool_environment():
+    """Use identical tool precedence in build stages and fresh runtime shells."""
+    paths = ['/opt/lumyte/cargo/bin', *os.environ.get('PATH', '').split(os.pathsep)]
+    os.environ['PATH'] = os.pathsep.join(dict.fromkeys(paths))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('profile', choices=('native', 'browser'))
@@ -38,6 +44,7 @@ def main():
     args = parser.parse_args()
     if Path.cwd() != ROOT:
         raise ValueError('Use the exact CI workspace path: ' + str(ROOT))
+    normalize_tool_environment()
     args.logs.mkdir(parents=True, exist_ok=True)
     os.environ['LUMYTE_PYTHON'] = Path('/opt/lumyte/python-path').read_text().strip()
     projects = sorted(set(ROOT.glob('native/**/Native.proj')) | set(ROOT.glob('src/**/Native.proj')))

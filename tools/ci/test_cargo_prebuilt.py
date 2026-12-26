@@ -91,6 +91,20 @@ class CargoPrebuiltTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Symlink'):
             p.seed(self.dest, self.cache)
 
+    def test_stage_and_fresh_container_paths_have_identical_tool_identity(self):
+        tools = '/mise/bin:/vcpkg:/sysroot/bin'
+        cargo = '/opt/lumyte/cargo/bin'
+        base = '/usr/local/bin:/usr/bin:/bin'
+        results = []
+        for path in (tools + ':' + cargo + ':' + base,
+                     cargo + ':' + tools + ':' + cargo + ':' + base):
+            with self.subTest(path=path), patch.dict(recipe.os.environ, {'PATH': path}):
+                recipe.normalize_tool_environment()
+                results.append(recipe.os.environ['PATH'])
+                recipe.normalize_tool_environment()
+                self.assertEqual(recipe.os.environ['PATH'], results[-1])
+        self.assertEqual(results, [cargo + ':' + tools + ':' + base] * 2)
+
     def test_warm_probe_requires_cache_hit_and_rejects_every_build(self):
         project = self.root / 'src/arbitrary/Native.proj'
         project.parent.mkdir(parents=True)
