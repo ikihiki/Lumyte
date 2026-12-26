@@ -86,4 +86,4 @@ dotnet test modules/build/tests/Lumyte.Build.ArchitectureTests/Lumyte.Build.Arch
 
 See [unified Test and Benchmark selection](../../docs/development/verification-entrypoints.md) for category, project, affected-only and runner argument options.
 
-ビルド成果物の再利用索引は`artifacts/build/cache/commits/<git-hash>/`に置く。payloadは従来と同じ`entries/<input-key>/`に一つだけ保持する。GitHub CacheはHEADから到達可能な履歴をtopological順に調べ、最も近い利用可能なアーカイブを復元する。兄弟ブランチや更新時刻では検索しない。アーカイブ内に必要entryがない場合は通常のmissing-artifactポリシーに従い、厳密モードではコンパイルせず失敗する。
+ビルド成果物の再利用索引は`artifacts/build/cache/commits/<git-hash>/`に置く。payloadは従来と同じ`entries/<input-key>/`に一つだけ保持する。GitHub CacheはHEADから到達可能な履歴をtopological順に調べ、最も近い利用可能なアーカイブを復元する。GitHubの読み取り専用キャッシュ一覧から復元可能なref内の候補を取得して履歴順で一つに絞るため、Actions Cacheの最大10キー制限を超えない。兄弟ブランチや更新時刻では検索しない。アーカイブ内に必要entryがない場合は通常のmissing-artifactポリシーに従い、厳密モードではコンパイルせず失敗する。

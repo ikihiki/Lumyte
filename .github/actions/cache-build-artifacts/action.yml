@@ -5,10 +5,13 @@ runs:
   steps:
     - name: Order cache candidates by Git ancestry
       id: history
-      shell: bash
+      uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
       env:
         CACHE_PREFIX: build-artifacts-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json') }}
-      run: bash tools/ci/artifact-cache-history.sh
+      with:
+        script: |
+          const select = require(`${process.env.GITHUB_WORKSPACE}/tools/ci/artifact-cache-history.cjs`);
+          await select({github, context, core});
     - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
       with:
         path: |

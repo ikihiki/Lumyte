@@ -1,5 +1,6 @@
 name: CI
 permissions:
+  actions: read
   contents: read
 env:
   LUMYTE_CI_APT: '1'
@@ -68,6 +69,7 @@ jobs:
         shell: bash
     timeout-minutes: 120
     permissions:
+      actions: read
       contents: read
       packages: read
     env:
@@ -619,6 +621,7 @@ jobs:
         shell: bash
     timeout-minutes: 90
     permissions:
+      actions: read
       contents: read
       packages: read
     steps:
@@ -678,6 +681,7 @@ jobs:
         shell: bash
     timeout-minutes: 120
     permissions:
+      actions: read
       contents: read
       packages: read
     env:
@@ -1094,6 +1098,7 @@ jobs:
         shell: bash
     timeout-minutes: 120
     permissions:
+      actions: read
       contents: read
       packages: read
     env:
@@ -1410,6 +1415,7 @@ jobs:
       run:
         shell: bash
     permissions:
+      actions: read
       contents: read
       packages: read
     env:

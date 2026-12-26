@@ -4,6 +4,7 @@ on:
     paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'Directory.Packages.props', 'native/**', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_cache.py', 'tools/ci/documentation_cache.py', '.github/workflows/documentation-checks.yml', 'tools/graphics/browser-gpu.mjs', 'tools/ci/container/chrome.json']
   workflow_call:
 permissions:
+  actions: read
   contents: read
 concurrency:
   group: documentation-checks-${{ github.event.pull_request.number || github.ref }}
@@ -45,6 +46,7 @@ jobs:
         shell: bash
     timeout-minutes: 30
     permissions:
+      actions: read
       contents: read
       packages: read
     env:
@@ -91,7 +93,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     permissions:
-      actions: read
       contents: read
     env:
       LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'

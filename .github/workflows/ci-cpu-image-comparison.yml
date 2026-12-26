@@ -2,6 +2,7 @@ name: CPU image comparison (manual)
 'on':
   workflow_dispatch: null
 permissions:
+  actions: read
   contents: read
 env:
   LUMYTE_CI_APT: '1'
