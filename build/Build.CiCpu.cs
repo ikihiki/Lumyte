@@ -18,8 +18,17 @@ internal sealed partial class Build
         {
             throw new ArgumentException("CiCpu requires committed inputs, Release configuration, and no runtime override.");
         }
-        BuildPlan plan = await new BuildPlanner(RepositoryDirectory, DotNetExecutable, new Hosting.GitBuildSource(RepositoryDirectory), new RepositoryBuildAdapters(RepositoryDirectory, DotNetExecutable)).CreateAsync(
-            new PlanningRequest(Base, Head, false, MissingArtifactPolicy.BuildMissing) { Configuration = "Release", IsolateVariantOutputs = true, RequestedCategory = "Cpu" }, token).ConfigureAwait(false);
+        var planner = new BuildPlanner(RepositoryDirectory, DotNetExecutable, new Hosting.GitBuildSource(RepositoryDirectory), new RepositoryBuildAdapters(RepositoryDirectory, DotNetExecutable));
+        var request = new PlanningRequest(Base, Head, false, MissingArtifactPolicy.BuildMissing) { Configuration = "Release", IsolateVariantOutputs = true, RequestedCategory = "Cpu" };
+        BuildPlan plan = await planner.CreateAsync(request, token).ConfigureAwait(false);
+        if (plan.RequiresReplanning)
+        {
+            await WriteCpuPlanAsync(planPath, plan, token).ConfigureAwait(false);
+            await CreatePlanExecutor().ExecuteAsync(plan,
+                plan.Actions.Where(action => action.Kind is ActionKind.Build or ActionKind.Reuse).Select(action => action.Id).ToImmutableArray(), token).ConfigureAwait(false);
+            plan = await planner.CreateAsync(request, token).ConfigureAwait(false);
+            if (plan.RequiresReplanning) { throw UnpreparedNativeInputs(plan, "Native preparation did not produce required CPU inputs."); }
+        }
         plan = plan with
         {
             Actions = plan.Actions.Select(action => action.Kind == ActionKind.Verify && string.Equals(action.Category, "Cpu", StringComparison.OrdinalIgnoreCase)

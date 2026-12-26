@@ -31,8 +31,19 @@ public sealed class CiCpuIntegrationTests
                 </ItemGroup></Project>
                 """);
             Directory.CreateDirectory(Path.Combine(root, "Dependency"));
-            File.WriteAllText(Path.Combine(root, "Dependency", "Lib.csproj"), "<Project Sdk='Microsoft.NET.Sdk'><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>");
-            File.WriteAllText(Path.Combine(root, "Dependency", "Lib.cs"), "public static class Library { public static int Answer => 42; }");
+            File.WriteAllText(Path.Combine(root, "Dependency", "Lib.csproj"), "<Project Sdk='Microsoft.NET.Sdk'><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><LumyteCMakeBuild Include='native' Id='generated' CMakeTarget='tiny' ArtifactKind='SharedLibrary'/><LumyteNativeOutput Include='Bindings.cs' Origin='BuildOutput' Build='generated' Usage='Compile'/></ItemGroup></Project>");
+            Directory.CreateDirectory(Path.Combine(root, "Dependency", "native"));
+            File.WriteAllText(Path.Combine(root, "Dependency", "native", "CMakeLists.txt"), """
+                cmake_minimum_required(VERSION 3.20)
+                project(tiny LANGUAGES CXX)
+                add_library(tiny SHARED tiny.cpp)
+                set_target_properties(tiny PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+                file(MAKE_DIRECTORY "$ENV{LUMYTE_NATIVE_OUTPUT}")
+                configure_file("${CMAKE_CURRENT_SOURCE_DIR}/Bindings.cs.in" "$ENV{LUMYTE_NATIVE_OUTPUT}/Bindings.cs" COPYONLY)
+                """);
+            File.WriteAllText(Path.Combine(root, "Dependency", "native", "tiny.cpp"), "extern \"C\" int answer(){return 42;}\n");
+            File.WriteAllText(Path.Combine(root, "Dependency", "native", "Bindings.cs.in"), "public static class GeneratedBinding { public static int Answer => 42; }");
+            File.WriteAllText(Path.Combine(root, "Dependency", "Lib.cs"), "public static class Library { public static int Answer => GeneratedBinding.Answer; }");
             string source = Path.Combine(root, "Cpu.cs");
             File.WriteAllText(source, "public class Tests { [Xunit.Fact] public void Check() { Xunit.Assert.Equal(42, Library.Answer); Xunit.Assert.True(true); } }");
             await GitAsync("init", "-q");
