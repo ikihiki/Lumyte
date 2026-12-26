@@ -171,6 +171,7 @@ jobs:
   release-tests:
     if: github.event_name == 'push'
     permissions:
+      actions: read
       contents: read
       packages: read
     uses: ./.github/workflows/documentation-checks.yml
