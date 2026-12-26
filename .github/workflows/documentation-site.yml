@@ -91,10 +91,6 @@ jobs:
         if: needs.images.outputs.available != 'true'
         with:
           global-json-file: global.json
-      - uses: ./.github/actions/cache-dependencies
-        if: needs.images.outputs.available != 'true'
-        with:
-          profile: browser
       - uses: ./.github/actions/setup-linux
         if: needs.images.outputs.available != 'true'
       - name: Provision virtual-display runtime for Canvas presentation on host fallback
@@ -104,6 +100,11 @@ jobs:
         uses: ./.github/actions/initialize-ci
         with:
           mode: build
+      - uses: ./.github/actions/cache-dependencies
+        with:
+          profile: browser
+      - name: Prepare build from restored caches
+        uses: ./.github/actions/prepare-build
       - name: Prepare the repository's verified Wasm workload
         if: steps.cached.outputs.reuse != 'true'
         run: |

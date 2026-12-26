@@ -60,10 +60,6 @@ jobs:
         if: needs.images.outputs.available != 'true'
         with:
           global-json-file: global.json
-      - uses: ./.github/actions/cache-dependencies
-        if: needs.images.outputs.available != 'true'
-        with:
-          profile: browser
       - uses: ./.github/actions/setup-linux
         if: needs.images.outputs.available != 'true'
       - name: Provision virtual-display runtime for Canvas presentation on host fallback
@@ -73,6 +69,11 @@ jobs:
         uses: ./.github/actions/initialize-ci
         with:
           mode: build
+      - uses: ./.github/actions/cache-dependencies
+        with:
+          profile: browser
+      - name: Prepare build from restored caches
+        uses: ./.github/actions/prepare-build
       - name: Prepare cached documentation test deployments
         run: dotnet run --project build -c Release -- --target ExportTestCache --test-cache-categories Cpu,Integration --project tests/Tools/Lumyte.Documentation.Tests
       - name: Run documentation CPU tests without rebuilding

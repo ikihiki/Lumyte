@@ -54,6 +54,8 @@ jobs:
         sudo apt-get install -y libopenal1
     - name: Restore validated tool artifacts
       uses: ./.github/actions/cache-build-artifacts
+    - name: Prepare build from restored caches
+      uses: ./.github/actions/prepare-build
     - name: Build solution (Linux)
       shell: bash
       run: |

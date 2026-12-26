@@ -90,11 +90,8 @@ jobs:
       uses: ./.github/actions/cache-dependencies
       with:
         profile: native
-    - name: Bootstrap build runner after cache restore
-      shell: bash
-      run: dotnet build build -c Release -p:UseSharedCompilation=false
-    - name: Prepare cached shader toolchain
-      run: dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool dxc
+    - name: Prepare build from restored caches
+      uses: ./.github/actions/prepare-build
     - name: Build solution (Linux)
       shell: bash
       run: |
@@ -330,10 +327,8 @@ jobs:
       uses: ./.github/actions/initialize-ci
       with:
         mode: build
-    - name: Bootstrap build runner
-      run: dotnet build build -c Release -p:UseSharedCompilation=false
-    - name: Prepare cached shader toolchain
-      run: dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool dxc
+    - name: Prepare build from restored caches
+      uses: ./.github/actions/prepare-build
     - name: Restore PR-scoped engine artifact entries (never receipts)
       id: engine-cache
       uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809
@@ -637,11 +632,11 @@ jobs:
       uses: ./.github/actions/initialize-ci
       with:
         mode: build
+    - name: Prepare build from restored caches
+      uses: ./.github/actions/prepare-build
     - name: Build Quality workspace independently
       shell: bash
       run: |
-        dotnet build build -c Release -p:UseSharedCompilation=false
-        dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool dxc
         dotnet run --project build -c Release -- --target Compile --configuration Release --host-only
     - name: Quality / format and lint (Linux)
       shell: bash
@@ -697,11 +692,8 @@ jobs:
       uses: ./.github/actions/cache-dependencies
       with:
         profile: native
-    - name: Bootstrap build runner after cache restore
-      shell: bash
-      run: dotnet build build -c Release -p:UseSharedCompilation=false
-    - name: Prepare cached shader toolchain
-      run: dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool dxc
+    - name: Prepare build from restored caches
+      uses: ./.github/actions/prepare-build
     - name: Build solution (Linux)
       shell: bash
       run: |
@@ -1104,11 +1096,8 @@ jobs:
       uses: ./.github/actions/cache-dependencies
       with:
         profile: browser
-    - name: Bootstrap build runner after cache restore
-      shell: bash
-      run: dotnet build build -c Release -p:UseSharedCompilation=false
-    - name: Prepare cached shader toolchain
-      run: dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool dxc
+    - name: Prepare build from restored caches
+      uses: ./.github/actions/prepare-build
     - name: Publish all browser outputs once
       shell: bash
       run: dotnet run --project build -c Release --no-build --no-restore --
@@ -1418,10 +1407,8 @@ jobs:
       uses: ./.github/actions/cache-dependencies
       with:
         profile: native
-    - name: Bootstrap AOT build runner after cache restore
-      run: dotnet build build -c Release -p:UseSharedCompilation=false
-    - name: Prepare cached shader toolchain
-      run: dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool dxc
+    - name: Prepare build from restored caches
+      uses: ./.github/actions/prepare-build
     - name: Publish all aot outputs once
       shell: bash
       run: |-

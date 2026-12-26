@@ -40,6 +40,8 @@ jobs:
 
       - uses: ./.github/actions/cache-build-artifacts
 
+      - name: Prepare build from restored caches
+        uses: ./.github/actions/prepare-build
       - name: Prepare cached screening test publications
         run: |
           dotnet run --project build -c Release -- --target ExportTestCache --test-cache-categories Cpu,Integration --project tests/Tools/Lumyte.Build.Tests
