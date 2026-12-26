@@ -64,11 +64,11 @@ jobs:
       shell: bash
       run: |
         source tools/setup/activate.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target ExportTestCacheCpu --configuration Release --no-build --no-restore
+        dotnet run --project build -c Release --no-build --no-restore -- --target ExportTestCache --test-cache-categories Cpu --configuration Release --no-build --no-restore
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: test-cache-Cpu-linux-x64
-        path: artifacts/test-cache/Cpu/
+        name: test-cache-linux-x64
+        path: artifacts/test-cache/
         if-no-files-found: error
         retention-days: 1
         overwrite: true
@@ -113,7 +113,7 @@ jobs:
         global-json-file: global.json
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
-        name: test-cache-Cpu-linux-x64
+        name: test-cache-linux-x64
         path: ${{ runner.temp }}/prebuilt
     - name: Provision tools and runtime only (no product compilation)
       shell: bash
@@ -183,7 +183,7 @@ jobs:
         '
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
-        name: test-cache-Cpu-linux-x64
+        name: test-cache-linux-x64
         path: ${{ runner.temp }}/prebuilt
     - name: Restore Cpu test cache
       shell: bash

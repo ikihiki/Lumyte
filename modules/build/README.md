@@ -62,7 +62,7 @@ Publish、Browser/AOT publish、Packは管理対象ビルドと別のstage成果
 
 CIのbuild producerは`cache-build-artifacts`からentryだけを復元・保存する。workflow・job・OS/architecture・PR/ref・SDKで保存領域を分け、receiptを転送しない。テスト専用consumerへtool bootstrapやコンパイルを持ち込まない。
 
-テスト対象のジョブ間転送には`ExportTestCacheCpu`、`ExportTestCacheIntegration`、`ExportTestCacheGpu`を使う。カテゴリの`CollectProjects`を基準に準備済みDLL・依存DLL・runtimeconfig/deps・native実行時資産を配置し、必要なentry・manifest・復元clientだけを`artifacts/test-cache/<Category>/`へ出力する。この配置にSDK publishは使わない。GitHub Cacheは再利用用であり、そのrunに必須のbundleはrun artifactとして渡す。consumerはbundle内のclientで`RestoreTestCache --test-cache-bundle <bundle> --expected-cache-category <Category> --expected-cache-commit <SHA> --no-build --no-restore`を実行する。全entryの整合性・ホストRID・カテゴリ・commit・出力境界を検証してから従来のテスト実行layoutへ復元し、コンパイラやnative toolchainは起動しない。テストは復元後に毎回実行する。Browser/AOTの実際のpublish処理とは別である。
+テスト対象のジョブ間転送には`ExportTestCache --test-cache-categories Cpu,Integration,Gpu`を使う。同一producer・OS/RIDではカテゴリ別bundleを作らず、共通のentryストア・索引・復元clientを`artifacts/test-cache/`へ一度だけ出力する。カテゴリの`CollectProjects`から必要な依存closureを選択し、共通依存を一括準備する。各entryのpayloadはキーごとに一つだけ保持する。GitHub Cacheは再利用用であり、そのrunに必須のbundleは一つのrun artifactとして渡す。consumerは同じbundle内のclientで`RestoreTestCache --test-cache-bundle <bundle> --expected-cache-category <Category> --expected-cache-commit <SHA> --no-build --no-restore`を実行する。カテゴリは別キャッシュの種類ではなく復元対象の選択条件であり、索引の境界とhost/commitを検証したうえで選択対象のentryだけを検証・復元する。不要なカテゴリのDLLや支援資産は配置せず、ソースやコンパイラも要求しない。テストは復元後に毎回実行する。転送にSDK publishは使わず、Browser/AOTの実際のpublishとは分離する。
 
 対応工程の実装と全環境の実行検証は区別する。Windows/D3D12、Browser workload、各RIDのnative配布は、その環境のtoolchainと実行結果で検証する。Linux上のfixture成功を他環境の成功とは扱わない。
 

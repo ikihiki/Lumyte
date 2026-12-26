@@ -17,14 +17,14 @@ internal sealed partial class Build
     [Parameter("Optional exact producer commit required by RestoreTestCache.")]
     public string? ExpectedCacheCommit { get; set; }
 
-    [Parameter("Optional category required by RestoreTestCache.")]
+    [Parameter("Test category to select from the common bundle during RestoreTestCache.")]
     public string? ExpectedCacheCategory { get; set; }
 
-    private Target ExportDocumentationTestCaches => definition => definition.Executes(() => ExportTestCachesAsync(["Cpu", "Integration"]));
+    [Parameter("Comma-separated test selections included in the common bundle.")]
+    public string TestCacheCategories { get; set; } = "Cpu,Integration,Gpu";
 
-    private Target ExportTestCacheCpu => definition => definition.Executes(() => ExportTestCacheAsync("Cpu"));
-    private Target ExportTestCacheIntegration => definition => definition.Executes(() => ExportTestCacheAsync("Integration"));
-    private Target ExportTestCacheGpu => definition => definition.Executes(() => ExportTestCacheAsync("Gpu"));
+    private Target ExportTestCache => definition => definition.Executes(() => ExportTestCachesAsync(
+        TestCacheCategories.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
     private Target RestoreTestCache => definition => definition.Executes(() =>
     {
         if (TestCacheBundle is null) { throw new ArgumentException("RestoreTestCache requires --test-cache-bundle."); }
@@ -32,8 +32,6 @@ internal sealed partial class Build
             Path.GetFullPath(TestCacheBundle, RepositoryDirectory), ExpectedCacheCommit, ExpectedCacheCategory);
         MaterializeTestCacheMetadata(manifest.Category);
     });
-
-    private Task ExportTestCacheAsync(string category) => ExportTestCachesAsync([category]);
 
     private async Task ExportTestCachesAsync(IReadOnlyList<string> categories)
     {
@@ -109,7 +107,7 @@ internal sealed partial class Build
         }
         foreach (string category in categories)
         {
-            string? bundle = TestCacheBundle is null ? null : categories.Count == 1 ? TestCacheBundle : Path.Combine(TestCacheBundle, category);
+            string? bundle = TestCacheBundle;
             await ExportPreparedTestCacheAsync(category, discovery[category], PreparedRoot, TargetAsync, PublishItemsAsync, bundle).ConfigureAwait(false);
         }
         await CreatePlanExecutor().ExecuteAsync(prepared.Plan, [], CancellationToken.None).ConfigureAwait(false);
@@ -236,7 +234,7 @@ internal sealed partial class Build
         string commit = (await DotNetGitCommitAsync().ConfigureAwait(false)).Trim();
         string fingerprint = Artifacts.TestCacheBundle.EntriesFingerprint(entries);
         var manifest = new TestCacheManifest(1, RuntimeInformation.RuntimeIdentifier, commit, fingerprint, category, entries.ToArray(), assemblies.ToArray());
-        string bundle = Path.GetFullPath(transportBundle ?? "artifacts/test-cache/" + category, RepositoryDirectory);
+        string bundle = Path.GetFullPath(transportBundle ?? "artifacts/test-cache", RepositoryDirectory);
         Artifacts.TestCacheBundle.Export(RepositoryDirectory, cacheRoot, bundle, manifest);
         string client = Path.Combine(bundle, "client");
         if (Directory.Exists(client)) { Directory.Delete(client, true); }

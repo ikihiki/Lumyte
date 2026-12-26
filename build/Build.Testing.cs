@@ -79,7 +79,7 @@ internal sealed partial class Build
             return;
         }
 
-        await ExportTestCacheAsync(category).ConfigureAwait(false);
+        await ExportTestCachesAsync([category]).ConfigureAwait(false);
     }
 
     private async Task RunTestLaneAsync(string category)

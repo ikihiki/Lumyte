@@ -42,8 +42,7 @@ jobs:
 
       - name: Prepare cached screening test publications
         run: |
-          dotnet run --project build -c Release -- --target ExportTestCacheCpu --project tests/Tools/Lumyte.Build.Tests
-          dotnet run --project build -c Release --no-build --no-restore -- --target ExportTestCacheIntegration --project tests/Tools/Lumyte.Build.Tests
+          dotnet run --project build -c Release -- --target ExportTestCache --test-cache-categories Cpu,Integration --project tests/Tools/Lumyte.Build.Tests
 
       - name: Validate screening tooling without compilation
         run: |

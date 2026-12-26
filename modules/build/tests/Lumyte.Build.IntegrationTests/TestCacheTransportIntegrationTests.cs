@@ -107,7 +107,7 @@ public sealed class TestCacheTransportIntegrationTests
                 byte[] native = File.ReadAllBytes(Path.Combine(deployment, "native/current.so"));
                 byte[] publishNative = File.ReadAllBytes(Path.Combine(deployment, "native/publish-only.so"));
                 Write("tests/" + testName + "/native/fixture.cpp", "extern \"C\" int value(){return 200;}\n");
-                (int Code, string Output) updated = await CommandAsync(dotnet, [runner, "--target", "ExportTestCacheGpu", "--repository-root", root]);
+                (int Code, string Output) updated = await CommandAsync(dotnet, [runner, "--target", "ExportTestCache", "--test-cache-categories", "Gpu", "--repository-root", root]);
                 Assert.True(updated.Code == 0, updated.Output);
                 Assert.Contains("Cache hit: build:tests/" + testName + "/" + testName + ".csproj", updated.Output, StringComparison.OrdinalIgnoreCase);
                 Assert.Equal(managed, File.ReadAllBytes(Path.Combine(deployment, testName + ".dll")));
@@ -115,14 +115,14 @@ public sealed class TestCacheTransportIntegrationTests
                 Assert.Equal(publishNative, File.ReadAllBytes(Path.Combine(deployment, "native/publish-only.so")));
                 byte[] runtimeAfter = File.ReadAllBytes(Path.Combine(deployment, "native/current.so"));
                 Write("tests/" + testName + "/publishnative/fixture.cpp", "extern \"C\" int value(){return 700;}\n");
-                (int Code, string Output) publishUpdated = await CommandAsync(dotnet, [runner, "--target", "ExportTestCacheGpu", "--repository-root", root]);
+                (int Code, string Output) publishUpdated = await CommandAsync(dotnet, [runner, "--target", "ExportTestCache", "--test-cache-categories", "Gpu", "--repository-root", root]);
                 Assert.True(publishUpdated.Code == 0, publishUpdated.Output);
                 Assert.Contains("Cache hit: build:tests/" + testName + "/" + testName + ".csproj", publishUpdated.Output, StringComparison.OrdinalIgnoreCase);
                 Assert.Equal(managed, File.ReadAllBytes(Path.Combine(deployment, testName + ".dll")));
                 Assert.Equal(runtimeAfter, File.ReadAllBytes(Path.Combine(deployment, "native/current.so")));
                 Assert.NotEqual(publishNative, File.ReadAllBytes(Path.Combine(deployment, "native/publish-only.so")));
             }
-            string bundle = Path.Combine(root, "artifacts/test-cache/" + category);
+            string bundle = Path.Combine(root, "artifacts/test-cache");
             string consumer = Path.Combine(root, "consumer");
             Directory.CreateDirectory(consumer);
             (int Code, string Output) restored = await CommandAsync(dotnet,

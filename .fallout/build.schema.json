@@ -32,10 +32,7 @@
         "DiagnosticGallery",
         "DiagnosticPreviews",
         "Distribution",
-        "ExportDocumentationTestCaches",
-        "ExportTestCacheCpu",
-        "ExportTestCacheGpu",
-        "ExportTestCacheIntegration",
+        "ExportTestCache",
         "Format",
         "FormatManaged",
         "FormatMarkdown",
@@ -280,7 +277,7 @@
         },
         "ExpectedCacheCategory": {
           "type": "string",
-          "description": "Optional category required by RestoreTestCache"
+          "description": "Test category to select from the common bundle during RestoreTestCache"
         },
         "ExpectedCacheCommit": {
           "type": "string",
@@ -437,6 +434,10 @@
         "TestCacheBundle": {
           "type": "string",
           "description": "Test cache transport directory; required for RestoreTestCache"
+        },
+        "TestCacheCategories": {
+          "type": "string",
+          "description": "Comma-separated test selections included in the common bundle"
         },
         "TestConcurrency": {
           "type": "integer",

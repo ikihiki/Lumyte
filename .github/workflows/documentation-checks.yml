@@ -74,7 +74,7 @@ jobs:
         with:
           mode: build
       - name: Prepare cached documentation test deployments
-        run: dotnet run --project build -c Release -- --target ExportDocumentationTestCaches --project tests/Tools/Lumyte.Documentation.Tests
+        run: dotnet run --project build -c Release -- --target ExportTestCache --test-cache-categories Cpu,Integration --project tests/Tools/Lumyte.Documentation.Tests
       - name: Run documentation CPU tests without rebuilding
         run: dotnet msbuild artifacts/test-publish/Cpu/_runner/TestCpu.proj -target:Test -p:TestProjectName=Lumyte.Documentation.Tests
       - name: Run documentation integration tests without rebuilding

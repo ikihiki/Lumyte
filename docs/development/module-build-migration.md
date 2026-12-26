@@ -100,3 +100,7 @@ Publish/Packは依存DLLと配布profileを入力とする別stageで保存す�
 ## テスト対象のキャッシュ転送
 
 テスト対象の転送だけを目的としたSDK publishと公開ディレクトリのtar転送は、カテゴリ別のcache bundleへ置き換える。producerは`ExportTestCacheCpu/Integration/Gpu`で選択された成果物とrunnerメタデータをentry化し、manifestと復元clientをrun artifactに含める。consumerは`RestoreTestCache`で期待するcommit・カテゴリ・ホストRID・内容hash・出力境界を検証し、既存の`artifacts/test-publish/<Category>/_runner/Test<Category>.proj`から実行する。復元失敗をコンパイルで補わず、receiptやproducerのソース・コンパイラをconsumerへ持ち込まない。GitHub Cacheの退避やmissに同一runのテストが依存しないよう、必要entryの転送にはrun artifactを用いる。Browser/AOT公開成果物を生成する本来のpublishは保持する。
+
+### テスト転送ストアの統一
+
+同じproducer実行・OS/RIDのCPU・Integration・GPU成果物は、単一の`artifacts/test-cache/`とrun artifactで渡す。カテゴリ別export入口とbundleは設けず、`ExportTestCache --test-cache-categories Cpu,Integration,Gpu`で一括準備する。復元側は共通索引から対象テストのentryだけを検証・配置する。ビルド依存の共有とカテゴリ別の実行選択を混同しない。OS/RID・producer commit・ファイル整合性の検証は維持する。

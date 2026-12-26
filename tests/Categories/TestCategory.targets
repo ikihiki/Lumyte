@@ -103,7 +103,7 @@
   </Target>
 
   <Target Name="Publish" DependsOnTargets="CollectProjects" Condition="'$(_LumyteCategoryCacheEnabled)' != 'true'">
-    <Error Text="Test category deployment requires the cached coordinator. Use ExportTestCache$(TestCategory), or RestoreTestCache for a transferred bundle; SDK Publish is not a test transport." />
+    <Error Text="Test category deployment requires the cached coordinator. Use ExportTestCache --test-cache-categories $(TestCategory), or RestoreTestCache for a transferred bundle; SDK Publish is not a test transport." />
   </Target>
 
   <Target Name="Test">

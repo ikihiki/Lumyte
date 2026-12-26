@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text.Json;
 using Lumyte.Build.Artifacts;
 using Xunit;
 
@@ -73,7 +72,7 @@ public sealed class CoherentTestCacheExportTests
             File.SetUnixFileMode(wrapper, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             foreach (string[] command in new[] { new[] { "init", "-q" }, new[] { "add", "." }, new[] { "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "coherent export fixture" } })
             { Assert.Equal(0, (await CommandAsync("git", command, root)).Code); }
-            (int Code, string Output) exported = await CommandAsync(dotnet, [runner, "--target", "ExportDocumentationTestCaches", "--project", "tests/Tools/Fixture.Tests", "--repository-root", root, "--dotnet-path", wrapper], root);
+            (int Code, string Output) exported = await CommandAsync(dotnet, [runner, "--target", "ExportTestCache", "--test-cache-categories", "Cpu,Integration", "--project", "tests/Tools/Fixture.Tests", "--repository-root", root, "--dotnet-path", wrapper], root);
             Assert.True(exported.Code == 0, exported.Output);
             Assert.Single(File.ReadAllLines(Path.Combine(root, "artifacts/counts/shared")));
             string[] queries = File.ReadAllLines(trace);
@@ -86,6 +85,14 @@ public sealed class CoherentTestCacheExportTests
             Assert.Equal(1, exported.Output.Split("Execute Build: build:src/Shared/Shared.csproj", StringSplitOptions.None).Length - 1);
             string bundles = Path.Combine(parent, "bundles");
             Directory.CreateDirectory(bundles);
+            string bundle = Path.Combine(bundles, "common");
+            TestCacheBundle.CopyDirectory(Path.Combine(root, "artifacts/test-cache"), bundle);
+            TestCacheIndex index = TestCacheBundle.ReadIndex(root, bundle);
+            Assert.Equal(2, index.Selections.Length);
+            Assert.False(Directory.Exists(Path.Combine(bundle, "Cpu")));
+            Assert.False(Directory.Exists(Path.Combine(bundle, "Integration")));
+            Assert.Equal(index.Selections.SelectMany(selection => selection.Entries).Select(entry => entry.Key).Distinct().Count(),
+                Directory.GetDirectories(Path.Combine(bundle, "entries")).Length);
             var modes = new Dictionary<string, UnixFileMode>();
             foreach (string category in new[] { "Cpu", "Integration" })
             {
@@ -97,9 +104,7 @@ public sealed class CoherentTestCacheExportTests
                 Assert.False(File.Exists(Path.Combine(deployment, "support-only.txt")));
                 Assert.Equal(category == "Integration", Directory.Exists(Path.Combine(root, "artifacts/test-publish", category, "_support")));
                 modes[category] = File.GetUnixFileMode(Path.Combine(deployment, "native", selected + "-only.so"));
-                string bundle = Path.Combine(bundles, category);
-                TestCacheBundle.CopyDirectory(Path.Combine(root, "artifacts/test-cache", category), bundle);
-                TestCacheManifest manifest = JsonSerializer.Deserialize<TestCacheManifest>(File.ReadAllText(Path.Combine(bundle, "manifest.json")))!;
+                TestCacheManifest manifest = Assert.Single(index.Selections, selection => selection.Category == category);
                 Assert.Equal(category, manifest.Category);
                 Assert.Equal(RuntimeInformation.RuntimeIdentifier, manifest.HostRID);
                 Assert.Single(manifest.TestAssemblies);
@@ -110,7 +115,6 @@ public sealed class CoherentTestCacheExportTests
             {
                 string consumer = Path.Combine(parent, "consumer-" + category);
                 Directory.CreateDirectory(Path.Combine(consumer, ".fallout"));
-                string bundle = Path.Combine(bundles, category);
                 string client = Path.Combine(bundle, "client/_build.dll");
                 (int Code, string Output) restored = await CommandAsync(dotnet, [client, "--target", "RestoreTestCache", "--test-cache-bundle", bundle, "--expected-cache-category", category, "--repository-root", consumer, "--root", consumer, "--no-build", "--no-restore"], consumer, sourceFree: true);
                 Assert.True(restored.Code == 0, restored.Output);
@@ -126,11 +130,11 @@ public sealed class CoherentTestCacheExportTests
                 Assert.True(tested.Code == 0, tested.Output);
                 Assert.Contains("Passed", tested.Output);
             }
-            string damaged = Directory.EnumerateFiles(Path.Combine(bundles, "Cpu", "entries"), "*", SearchOption.AllDirectories).First(file => !file.EndsWith(".json", StringComparison.Ordinal));
+            string damaged = Directory.EnumerateFiles(Path.Combine(bundle, "entries", index.Selections.Single(selection => selection.Category == "Cpu").Entries[0].Key), "*", SearchOption.AllDirectories).First(file => !file.EndsWith(".json", StringComparison.Ordinal));
             File.AppendAllText(damaged, "corrupt fixture payload");
             string rejected = Path.Combine(parent, "rejected-consumer");
             Directory.CreateDirectory(Path.Combine(rejected, ".fallout"));
-            (int Code, string Output) corrupt = await CommandAsync(dotnet, [Path.Combine(bundles, "Cpu/client/_build.dll"), "--target", "RestoreTestCache", "--test-cache-bundle", Path.Combine(bundles, "Cpu"), "--repository-root", rejected, "--root", rejected, "--no-build", "--no-restore"], rejected, sourceFree: true);
+            (int Code, string Output) corrupt = await CommandAsync(dotnet, [Path.Combine(bundle, "client/_build.dll"), "--target", "RestoreTestCache", "--test-cache-bundle", bundle, "--expected-cache-category", "Cpu", "--repository-root", rejected, "--root", rejected, "--no-build", "--no-restore"], rejected, sourceFree: true);
             Assert.NotEqual(0, corrupt.Code);
             Assert.False(Directory.Exists(Path.Combine(rejected, "artifacts/test-publish/Cpu")));
         }

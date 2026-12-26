@@ -30,6 +30,6 @@
           DependsOnTargets="CollectProjects;Build;PrepareLumyteCategoryCoordinator"
           Condition="'$(_LumyteCategoryCacheEnabled)' == 'true'">
     <Exec WorkingDirectory="$(_LumyteCategoryRepositoryRoot)"
-          Command="$(_LumyteCategoryCommand) --target ExportTestCache$(TestCategory) --configuration &quot;$(Configuration)&quot; --output &quot;$(_TestPublishRoot).&quot; $(_LumyteCategoryBackend) $(_LumyteCategoryRuntime) $(_LumyteCategoryPattern) $(_LumyteCategoryNoBuild) $(_LumyteCategoryNoRestore)" />
+          Command="$(_LumyteCategoryCommand) --target ExportTestCache --test-cache-categories $(TestCategory) --configuration &quot;$(Configuration)&quot; --output &quot;$(_TestPublishRoot).&quot; $(_LumyteCategoryBackend) $(_LumyteCategoryRuntime) $(_LumyteCategoryPattern) $(_LumyteCategoryNoBuild) $(_LumyteCategoryNoRestore)" />
   </Target>
 </Project>
