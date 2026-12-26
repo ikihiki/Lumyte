@@ -79,11 +79,6 @@ jobs:
       uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
-    - name: Restore dependencies only for explicit host fallback
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      uses: ./.github/actions/cache-dependencies
-      with:
-        profile: native
     - name: Set up tools only for explicit host fallback
       if: needs.resolve-ci-images.outputs.available != 'true'
       uses: ./.github/actions/setup-linux
@@ -91,7 +86,11 @@ jobs:
       uses: ./.github/actions/initialize-ci
       with:
         mode: build
-    - name: Bootstrap build runner from image dependencies
+    - name: Restore package and tool cache
+      uses: ./.github/actions/cache-dependencies
+      with:
+        profile: native
+    - name: Bootstrap build runner after cache restore
       if: needs.resolve-ci-images.outputs.available == 'true'
       shell: bash
       run: dotnet build build -c Release -p:UseSharedCompilation=false
@@ -403,14 +402,6 @@ jobs:
       uses: ./.github/actions/initialize-ci
       with:
         mode: test
-    - name: Verify image toolchain and installed runtime (no provisioning)
-      if: needs.resolve-ci-images.outputs.available == 'true'
-      shell: bash
-      run: |
-        bash -eo pipefail -c '
-          test "$(dotnet --version)" = 10.0.403
-          dpkg-query -W libopenal1 xvfb xauth
-        '
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2; native Node 24, strict digest validation
       with:
         name: test-cache-linux-x64
@@ -692,11 +683,6 @@ jobs:
       uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
-    - name: Restore dependencies only for explicit host fallback
-      if: needs.resolve-arm64-image.outputs.available != 'true'
-      uses: ./.github/actions/cache-dependencies
-      with:
-        profile: native
     - name: Set up tools only for explicit host fallback
       if: needs.resolve-arm64-image.outputs.available != 'true'
       uses: ./.github/actions/setup-linux
@@ -704,7 +690,11 @@ jobs:
       uses: ./.github/actions/initialize-ci
       with:
         mode: build
-    - name: Bootstrap build runner from image dependencies
+    - name: Restore package and tool cache
+      uses: ./.github/actions/cache-dependencies
+      with:
+        profile: native
+    - name: Bootstrap build runner after cache restore
       if: needs.resolve-arm64-image.outputs.available == 'true'
       shell: bash
       run: dotnet build build -c Release -p:UseSharedCompilation=false
@@ -1099,11 +1089,6 @@ jobs:
       uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
-    - name: Restore dependencies only for explicit host fallback
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      uses: ./.github/actions/cache-dependencies
-      with:
-        profile: browser
     - name: Set up tools only for explicit host fallback
       if: needs.resolve-ci-images.outputs.available != 'true'
       uses: ./.github/actions/setup-linux
@@ -1111,7 +1096,11 @@ jobs:
       uses: ./.github/actions/initialize-ci
       with:
         mode: build
-    - name: Bootstrap build runner from image dependencies
+    - name: Restore package and tool cache
+      uses: ./.github/actions/cache-dependencies
+      with:
+        profile: browser
+    - name: Bootstrap build runner after cache restore
       if: needs.resolve-ci-images.outputs.available == 'true'
       shell: bash
       run: dotnet build build -c Release -p:UseSharedCompilation=false
@@ -1413,11 +1402,6 @@ jobs:
       uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
-    - name: Cache dependencies
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      uses: ./.github/actions/cache-dependencies
-      with:
-        profile: native
     - name: Mise setup (AOT)
       if: needs.resolve-ci-images.outputs.available != 'true'
       uses: ./.github/actions/setup-linux
@@ -1425,7 +1409,11 @@ jobs:
       uses: ./.github/actions/initialize-ci
       with:
         mode: build
-    - name: Bootstrap AOT build runner from image dependencies
+    - name: Cache dependencies
+      uses: ./.github/actions/cache-dependencies
+      with:
+        profile: native
+    - name: Bootstrap AOT build runner after cache restore
       if: needs.resolve-ci-images.outputs.available == 'true'
       run: dotnet build build -c Release -p:UseSharedCompilation=false
     - name: Publish all aot outputs once

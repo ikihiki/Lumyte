@@ -18,9 +18,6 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[3]
 PROFILES = ('native', 'browser')
-HELPERS = {'Dependencies.Dockerfile', 'build-dependencies.sh', 'install-browser.sh',
-           'chrome.json', 'nuget-base.py', 'cargo-prebuilt.py', 'precompile-cargo.py',
-           'prepare-precompiled.sh', 'image-policy.json', 'prefetch-nuget.py'}
 ACCEPT = ', '.join(('application/vnd.oci.image.index.v1+json',
                     'application/vnd.oci.image.manifest.v1+json',
                     'application/vnd.docker.distribution.manifest.list.v2+json',
@@ -29,19 +26,14 @@ ACCEPT = ', '.join(('application/vnd.oci.image.index.v1+json',
 
 def is_input(name):
     p = Path(name)
-    # NuGet versions are a repository-wide contract, not project/build metadata.
-    return (name in {'global.json', 'mise.toml', 'mise.lock', 'NuGet.config', 'Directory.Packages.props',
-                     'build/Build.Prefetch.cs', 'build/Build.Tools.cs', 'build/Build.Environment.cs',
-                     'build/Build.Dxc.cs', 'build/Build.RustTools.cs', 'build/NativeToolResolver.cs',
-                     'build/PythonRuntimes.json', 'build/RustBootstrap.json', 'build/packages.lock.json'}
-            or (name.startswith('build/') and p.name.endswith('ToolchainAdapter.cs'))
-            or (name.startswith('modules/build/src/') and p.suffix in {'.cs', '.csproj', '.props', '.targets'})
+    return (name in {'global.json', 'mise.toml', 'mise.lock'}
             or name.startswith('.mise/locks/')
-            or p.name in {'Cargo.toml', 'Cargo.lock'}
-            or (name.startswith('tools/setup/') and p.suffix in {'.sh', '.ps1', '.json', '.cmake'})
-            or (name.startswith('native/') and p.suffix in {'.py', '.json', '.h', '.targets', '.proj'})
-            or (name.startswith('src/') and p.name in {'Native.Build.targets', 'Native.proj'})
-            or (name.startswith('tools/ci/container/') and p.name in HELPERS))
+            or name.startswith('tools/setup/')
+            or name in {'tools/ci/container/Dependencies.Dockerfile',
+                        'tools/ci/container/build-dependencies.sh',
+                        'tools/ci/container/install-browser.sh',
+                        'tools/ci/container/chrome.json',
+                        'tools/ci/container/image-policy.json'})
 
 
 def dependency_key(root, profile):
