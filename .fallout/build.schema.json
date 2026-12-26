@@ -195,6 +195,10 @@
           "type": "string",
           "description": "Exact native action ID authorized by a saved build plan"
         },
+        "AffectedOnly": {
+          "type": "boolean",
+          "description": "Run only projects affected between --base and --head (also applies to benchmarks)"
+        },
         "AgilityChannel": {
           "type": "string",
           "description": "Agility SDK channel: Stable (default) or Preview"
@@ -210,6 +214,10 @@
         "BenchmarkArea": {
           "type": "string",
           "description": "Benchmark area: core, animation, input, audio, graphics, or ui"
+        },
+        "BenchmarkArgumentsJson": {
+          "type": "string",
+          "description": "Literal BenchmarkDotNet arguments as a JSON string array"
         },
         "BenchmarkCategory": {
           "type": "string",
@@ -254,6 +262,10 @@
         "Cargo": {
           "type": "string",
           "description": "Cargo executable override; specify Rustc as well to use an existing compiler directly"
+        },
+        "Categories": {
+          "type": "string",
+          "description": "Comma-separated execution category patterns; Test defaults to Cpu and Benchmark uses its area default"
         },
         "CiNativeBuild": {
           "type": "boolean",
@@ -351,6 +363,10 @@
           "type": "string",
           "description": "Optional project for restore, compile, test, pack or publish"
         },
+        "ProjectsJson": {
+          "type": "string",
+          "description": "JSON array of project path, name, directory or wildcard selections, combined with --project"
+        },
         "Python": {
           "type": "string",
           "description": "Explicit Python executable; otherwise a private verified runtime is provisioned"
@@ -422,6 +438,10 @@
         "Solution": {
           "type": "string",
           "description": "Solution to restore, compile and test"
+        },
+        "TestArgumentsJson": {
+          "type": "string",
+          "description": "Literal dotnet test/VSTest arguments as a JSON string array; xUnit adapter runsettings follow --"
         },
         "TestCacheBundle": {
           "type": "string",

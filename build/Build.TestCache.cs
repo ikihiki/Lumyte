@@ -33,7 +33,7 @@ internal sealed partial class Build
         MaterializeTestCacheMetadata(manifest.Category);
     });
 
-    private async Task ExportTestCachesAsync(IReadOnlyList<string> categories)
+    private async Task ExportTestCachesAsync(IReadOnlyList<string> categories, IReadOnlySet<string>? selectedProjects = null)
     {
         if (BuildPlanFile is not null) { throw new ArgumentException("Test cache export requires authoritative category discovery, not --build-plan-file."); }
         if (categories.Count == 0 || categories.Distinct(StringComparer.Ordinal).Count() != categories.Count
@@ -45,12 +45,15 @@ internal sealed partial class Build
         var discovery = new Dictionary<string, JsonElement[]>(StringComparer.Ordinal);
         foreach (string category in categories)
         {
-            var query = new List<string> { "msbuild", "tests/Categories/Test" + category + ".proj", "-nologo", "-target:CollectProjects", "-getItem:ProjectReference", "-p:Configuration=" + Configuration };
+            var query = new List<string> { "msbuild", Path.Combine(RepositoryDirectory, "tests/Categories/Test" + category + ".proj"), "-nologo", "-target:CollectProjects", "-getItem:ProjectReference", "-p:Configuration=" + Configuration };
             if (GpuBackend is not null) { query.Add("-p:GpuBackend=" + GpuBackend); }
             if (Runtime is not null) { query.Add("-p:RuntimeIdentifier=" + Runtime); }
             if (Project is not null) { query.Add("-p:TestProjectPattern=" + ResolveTestCategoryProject(category)); }
             using var data = JsonDocument.Parse(await DotNetAsync(query.ToArray()).ConfigureAwait(false));
-            JsonElement[] items = data.RootElement.GetProperty("Items").GetProperty("ProjectReference").EnumerateArray().Select(item => item.Clone()).ToArray();
+            JsonElement[] items = data.RootElement.GetProperty("Items").GetProperty("ProjectReference").EnumerateArray()
+                .Where(item => selectedProjects is null || item.GetProperty("TestAssembly").GetString() != "true"
+                    || selectedProjects.Contains(Path.GetRelativePath(RepositoryDirectory, item.GetProperty("FullPath").GetString()!).Replace('\\', '/')))
+                .Select(item => item.Clone()).ToArray();
             if (!items.Any(item => item.GetProperty("TestAssembly").GetString() == "true")) { throw new InvalidDataException("No selected test assemblies for " + category); }
             string[] publications = items.Select(item => item.GetProperty("Publication").GetString()!).ToArray();
             if (publications.Distinct(StringComparer.OrdinalIgnoreCase).Count() != publications.Length) { throw new InvalidDataException("Duplicate category publication destination: " + category); }
@@ -157,7 +160,8 @@ internal sealed partial class Build
                 content[relative] = file;
                 projections.Add(provenance + "=" + relative + "=" + Path.GetRelativePath(RepositoryDirectory, file).Replace('\\', '/'));
             }
-            foreach (PlannedAction action in prepared.Plan.Actions.Where(a => a.Kind == ActionKind.Build && a.Worker == "MSBuild" && a.Payload is not null))
+            IReadOnlyList<PlannedAction> deployment = Execution.NativeDeployment.ManagedClosure(prepared.Plan, prepared.Root);
+            foreach (PlannedAction action in deployment.Where(action => action.Payload is not null))
             {
                 NativeBuildDefinition[] definitions = JsonSerializer.Deserialize<NativeBuildDefinition[]>(action.Payload!)
                     ?? throw new InvalidDataException("Invalid native deployment inventory");
@@ -172,7 +176,7 @@ internal sealed partial class Build
                     }
                 }
             }
-            foreach (PlannedAction action in prepared.Plan.Actions.Where(a => a.Kind == ActionKind.Build && a.Worker == "MSBuild"))
+            foreach (PlannedAction action in deployment)
             {
                 foreach (JsonElement asset in await publishItems(prepared.Plan, action).ConfigureAwait(false))
                 {

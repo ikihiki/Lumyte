@@ -18,16 +18,42 @@ internal static class NativeConsumer
         NativeBuildDefinition[] definitions = JsonSerializer.Deserialize<NativeBuildDefinition[]>(action.Payload) ?? throw new InvalidDataException("Invalid native consumer payload");
         return definitions.Select(definition => NativeBuildWorker.ReadResult(NativeBuildWorker.Rebase(definition, plan.RepositoryRoot))).ToArray();
     }
+    internal static PlannedAction[] DeploymentActions(BuildPlan plan, PlannedAction consumer)
+    {
+        var actions = plan.Actions.ToDictionary(action => action.Id, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var results = new List<PlannedAction>();
+        void Visit(PlannedAction action)
+        {
+            if (!seen.Add(action.Id)) { return; }
+            if (action.Worker != "MSBuild") { throw new InvalidDataException("Invalid managed deployment consumer: " + action.Id); }
+            results.Add(action);
+            foreach (string id in action.DeploymentPrerequisiteIds)
+            {
+                if (!actions.TryGetValue(id, out PlannedAction? dependency)) { throw new InvalidDataException("Missing native deployment prerequisite: " + id); }
+                if (dependency.Worker != "MSBuild" || dependency.Kind is not (ActionKind.Build or ActionKind.Reuse)) { throw new InvalidDataException("Invalid managed deployment prerequisite: " + id); }
+                Visit(dependency);
+            }
+        }
+        Visit(consumer);
+        return results.ToArray();
+    }
+    private static NativeBuildResult[] DeploymentResults(BuildPlan plan, PlannedAction consumer)
+        => DeploymentActions(plan, consumer).SelectMany(action => Results(plan, action)).ToArray();
+
     public static string? WriteProps(string root, BuildPlan plan, PlannedAction action)
     {
         NativeBuildResult[] results = Results(plan, action);
-        if (results.Length == 0)
+        NativeBuildResult[] links = DeploymentResults(plan, action)
+            .Select(result => new NativeBuildResult(result.Outputs.Where(output => output.Usage.Contains("Link"))
+                .Select(output => output with { Usage = new[] { "Link" } }).ToArray())).Where(result => result.Outputs.Count > 0).ToArray();
+        if (results.Length == 0 && links.Length == 0)
         {
             return null;
         }
 
         string path = ArtifactPaths.Resolve(root, "artifacts/build/native-consumers/" + Fingerprint.Hash(action.Id + action.InputKey) + ".props");
-        NativeOutputProjectWriter.Write(path, results.Select(r => new NativeBuildResult(r.Outputs.Select(o => o with { Usage = o.Usage.Where(u => u is "Compile" or "Link" or "Resource").ToArray() }).ToArray())), MSBuildWorker.Runtime(plan, action) is { Length: > 0 } runtime ? runtime : "any");
+        NativeOutputProjectWriter.Write(path, results.Select(r => new NativeBuildResult(r.Outputs.Select(o => o with { Usage = o.Usage.Where(u => u is "Compile" or "Link" or "Resource").ToArray() }).ToArray())).Concat(links), MSBuildWorker.Runtime(plan, action) is { Length: > 0 } runtime ? runtime : "any");
         var document = XDocument.Load(path);
         var group = new XElement("ItemGroup");
         foreach (XElement output in document.Descendants("LumyteResolvedNativeOutput"))
@@ -48,7 +74,7 @@ internal static class NativeConsumer
         }
 
         var properties = new XElement("PropertyGroup");
-        NativeBuildDefinition[] definitions = JsonSerializer.Deserialize<NativeBuildDefinition[]>(action.Payload!) ?? [];
+        NativeBuildDefinition[] definitions = action.Payload is null ? [] : JsonSerializer.Deserialize<NativeBuildDefinition[]>(action.Payload) ?? [];
         for (int index = 0; index < definitions.Length; index++)
         {
             NativeBuildDefinition definition = definitions[index];
@@ -134,7 +160,7 @@ internal static class NativeConsumer
             return;
         }
 
-        NativeBuildResult[] results = Results(plan, action);
+        NativeBuildResult[] results = DeploymentResults(plan, action);
         if (results.Length == 0)
         {
             return;

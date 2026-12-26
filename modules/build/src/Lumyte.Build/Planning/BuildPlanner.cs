@@ -19,12 +19,13 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
     public async Task CheckBoundariesAsync(CancellationToken token = default) => _ = await ReadBoundaryGraphAsync(token);
     /// <summary>Evaluates all owned project variants and checks module boundaries without building products or reading Git.</summary>
     /// <param name="token">The cancellation request for this operation.</param>
+    /// <param name="evaluationRequest">Optional configuration, runtime, properties and restoration policy for discovery.</param>
     /// <returns>The evaluated project variants, including test categories and resolved dependency identities.</returns>
-    public async Task<IReadOnlyList<BoundaryProject>> ReadBoundaryGraphAsync(CancellationToken token = default)
+    public async Task<IReadOnlyList<BoundaryProject>> ReadBoundaryGraphAsync(CancellationToken token = default, PlanningRequest? evaluationRequest = null)
     {
         var catalog = ModuleCatalog.Load(_root);
         var diagnostics = new List<string>();
-        Dictionary<string, Node> graph = await EvaluateAsync(_root, catalog, new("HEAD", "HEAD", false, MissingArtifactPolicy.BuildMissing), token, true, diagnostics);
+        Dictionary<string, Node> graph = await EvaluateAsync(_root, catalog, evaluationRequest ?? new("HEAD", "HEAD", false, MissingArtifactPolicy.BuildMissing), token, true, diagnostics);
         diagnostics.AddRange(BoundaryValidator.GetViolations(catalog, References(graph)));
         if (diagnostics.Count > 0)
         {
@@ -285,12 +286,13 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
 
             string? consumerPayload = node.Native.Count == 0 ? null : JsonSerializer.Serialize(node.Native.Select(n => NativeBuildWorker.Rebase(BindNative(node, n), _root)).ToArray());
             actions.Add(new(buildId, ActionKind.Build, node.Project, node.Variant, Key(id), node.Dependencies.Order(StringComparer.Ordinal).Select(d => "build:" + d).Concat(node.Native.Select(n => nativeIds[NativeBuildWorker.GetInputKey(BindNative(node, n))])).Distinct().ToImmutableArray(), [affected.Contains(id) ? "Changed input or downstream consumer" : "Required upstream dependency"])
-            { Affected = compileAffected.Contains(id), Properties = props, OutputDirectories = node.Outputs, Payload = consumerPayload });
-            if (!requiresReplanning && (node.IsTest && affected.Contains(id) || request.PublishProfile is not null && selectedRoots.Contains(id)))
+            { Affected = compileAffected.Contains(id), Properties = props, OutputDirectories = node.Outputs, Payload = consumerPayload, HasEvaluatedDeploymentEdges = true, DeploymentPrerequisiteIds = node.DeploymentDependencies.Order(StringComparer.Ordinal).Select(dependency => "build:" + dependency).ToImmutableArray() });
+            bool verifySelected = node.IsTest && (affected.Contains(id) || request.VerifyAllRequestedTests && selectedRoots.Contains(id));
+            if (!requiresReplanning && (verifySelected || request.PublishProfile is not null && selectedRoots.Contains(id)))
             {
                 string publishId = "publish:" + id;
-                actions.Add(new(publishId, ActionKind.Publish, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\npublish" + (request.PublishProfile is null ? "" : "\n" + request.PublishProfile + "\n" + PropertyKey(request.PublishProperties))), [buildId], ["Prepare selected test deployment without compilation"]) { Payload = consumerPayload, Category = node.Category, Properties = props.SetItems(request.PublishProperties).SetItem("NoBuild", "true").SetItem("NoRestore", "true"), OutputDirectories = node.Outputs.Select(p => p + "/publish").Take(1).ToImmutableArray() });
-                if (node.IsTest && affected.Contains(id))
+                actions.Add(new(publishId, ActionKind.Publish, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\npublish" + (request.PublishProfile is null ? "" : "\n" + request.PublishProfile + "\n" + PropertyKey(request.PublishProperties))), [buildId], ["Prepare selected test deployment without compilation"]) { Payload = consumerPayload, Category = node.Category, HasEvaluatedDeploymentEdges = true, DeploymentPrerequisiteIds = [buildId], Properties = props.SetItems(request.PublishProperties).SetItem("NoBuild", "true").SetItem("NoRestore", "true"), OutputDirectories = node.Outputs.Select(p => p + "/publish").Take(1).ToImmutableArray() });
+                if (verifySelected)
                 {
                     actions.Add(new("verify:" + id, ActionKind.Verify, node.Project, node.Variant, Fingerprint.Hash(Key(id) + "\nverify"), [publishId], ["Affected test must execute"]) { Payload = consumerPayload, Category = node.Category, Properties = props });
                 }
@@ -300,7 +302,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
         // unknown/new inputs must invalidate execution as well as evaluated project inputs.
         IEnumerable<string> paths = snapshot.Inventory.Where(p => !ModuleCatalog.Excluded(p)).Concat(graph.Values.SelectMany(n => n.Inputs));
         ImmutableArray<InputFile> captured = Fingerprint.Capture(evaluationRoot, paths.Where(p => !p.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(p)));
-        return new(1, @base, head, Fingerprint.Compute(captured), actions.ToImmutable()) { RepositoryRoot = _root, Configuration = request.Configuration, Runtime = request.Runtime, NoRestore = request.NoRestore, MissingArtifacts = request.MissingArtifacts, Inputs = captured, ToolchainFingerprint = toolchain, ToolchainInputs = toolchainInputs, RequiresReplanning = requiresReplanning, RequiresSourceValidation = true };
+        return new(1, @base, head, Fingerprint.Compute(captured), actions.ToImmutable()) { RepositoryRoot = _root, Configuration = request.Configuration, Runtime = request.Runtime, NoRestore = request.NoRestore, MissingArtifacts = request.MissingArtifacts, Inputs = captured, ToolchainFingerprint = toolchain, ToolchainInputs = toolchainInputs, RequiresReplanning = requiresReplanning, SelectedRootProjects = selectedRoots.Select(id => graph[id].Project).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToImmutableArray(), RequiresSourceValidation = true };
     }
     private static bool IsManagedAssembly(string path)
     {
@@ -371,7 +373,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
             return request.IsolateVariantOutputs ? properties.Remove("OutputPath").Remove("IntermediateOutputPath")
                 .Remove("AppendTargetFrameworkToOutputPath").Remove("AppendRuntimeIdentifierToOutputPath") : properties;
         }
-        var referenceVariants = new Dictionary<string, List<(string Path, ImmutableDictionary<string, string> Properties)>>();
+        var referenceVariants = new Dictionary<string, List<(string Path, ImmutableDictionary<string, string> Properties, bool Deploy)>>();
         while (pending.TryDequeue(out (string Path, ImmutableDictionary<string, string> Properties) work))
         {
             ModuleProject project = catalog.Projects[work.Path]; ImmutableDictionary<string, string> properties = work.Properties;
@@ -422,7 +424,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                     try { data = await EvaluateProjectAsync(evaluationRoot, project.Path, effective, token); }
                     catch (Exception error) when (diagnostics is not null && error is not OperationCanceledException) { diagnostics.Add($"Evaluation failed: {project.Path} [{PropertyKey(effective)}]: {error.Message}"); continue; }
                     string projectPath = Relative(project.Path); string variant = PropertyKey(effective);
-                    var referenceProperties = new List<(string Path, ImmutableDictionary<string, string> Properties)>();
+                    var referenceProperties = new List<(string Path, ImmutableDictionary<string, string> Properties, bool Deploy)>();
                     var inputs = new HashSet<string>(StringComparer.Ordinal) { projectPath };
                     var noneInputs = new HashSet<string>(StringComparer.Ordinal);
                     var opaqueNativeInputs = new List<string>();
@@ -512,7 +514,9 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                                 }
 
                                 inherited = IsolateBuildOutputs(path, inherited);
-                                referenceProperties.Add((path, inherited)); pending.Enqueue((path, inherited));
+                                referenceProperties.Add((path, inherited, !Metadata("ReferenceOutputAssembly").Trim().Equals("false", StringComparison.OrdinalIgnoreCase)
+                                    && !Metadata("Private").Trim().Equals("false", StringComparison.OrdinalIgnoreCase)
+                                    && !Metadata("OutputItemType").Trim().Equals("Analyzer", StringComparison.OrdinalIgnoreCase))); pending.Enqueue((path, inherited));
                                 refs.Add(path);
                             }
                             else if (managedAsset || restoredAsset || packOnly || !ModuleCatalog.Excluded(Relative(path)))
@@ -597,6 +601,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                                 coveredNativePaths.Add(path);
                             }
                         }
+                        if (purpose == EvaluationPurpose.Historical) { continue; }
                         NativeBuildDefinition prepared = NativeBuildWorker.Rebase(native, _root);
                         if (File.Exists(Path.Combine(NativeBuildWorker.GetOutputDirectory(prepared), "native-outputs.json")))
                         {
@@ -626,10 +631,23 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                     {
                         node.UnsupportedReasons.Add("SlangShader requires a declared shader toolchain adapter");
                     }
-                    node.CompilerIdentity = string.Join("\n", _compilerProperties.Select(name => name + "=" + Prop(data, name)));
+                    string referencesIdentity = JsonSerializer.Serialize(Items(data, "ProjectReference").Select(item => new
+                    {
+                        Path = Relative(Path.GetFullPath(item.GetProperty("FullPath").GetString()!)),
+                        Metadata = item.EnumerateObject().Where(property => !_builtinMetadata.Contains(property.Name))
+                            .OrderBy(property => property.Name, StringComparer.Ordinal).ToDictionary(property => property.Name,
+                                property => (property.Value.GetString() ?? "").Replace(evaluationRoot, "{root}", StringComparison.Ordinal)),
+                    }));
+                    node.CompilerIdentity = string.Join("\n", _compilerProperties.Select(name => name + "=" + Prop(data, name))) + "\nProjectReferences=" + referencesIdentity;
                     node.EvaluationItems = data.GetProperty("Items").GetRawText(); node.Properties = effective; node.WorkerProperties = effective.SetItem("Configuration", Prop(data, "Configuration")).SetItem("RuntimeIdentifier", Prop(data, "RuntimeIdentifier")); node.Native.AddRange(natives);
                     foreach (NativeBuildDefinition native in natives.Where(definition => definition.Outputs.Any(output => output.Usage.Any(usage => usage is "Compile" or "Link" or "Resource"))))
                     {
+                        if (purpose == EvaluationPurpose.Historical)
+                        {
+                            // Only the presence of a compiler input is needed for old-side impact propagation.
+                            node.NativeCompilationKeys.Add("historical:" + native.Id);
+                            continue;
+                        }
                         string nativeKey = NativeBuildWorker.GetInputKey(native);
                         node.NativeCompilationKeys.Add(nativeKey);
                         if (!native.Outputs.Any(output => output.Usage.Any(usage => usage is "Compile" or "Link"))) { continue; }
@@ -663,7 +681,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
         }
         foreach (Node node in graph.Values)
         {
-            foreach ((string Path, ImmutableDictionary<string, string> Properties) reference in referenceVariants[node.Id])
+            foreach ((string Path, ImmutableDictionary<string, string> Properties, bool Deploy) reference in referenceVariants[node.Id])
             {
                 Node[] candidates = graph.Values.Where(n => n.AbsoluteProject == reference.Path && PropertyKey(ReferenceProperties(n.Properties)) == PropertyKey(ReferenceProperties(reference.Properties)) && (!reference.Properties.TryGetValue("TargetFramework", out string? explicitTfm) || n.Tfm == explicitTfm)).ToArray();
                 Node? match = candidates.SingleOrDefault(n => n.Tfm == node.Tfm) ?? (candidates.Length == 1 ? candidates[0] : null);
@@ -678,6 +696,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                     diagnostics.Add(message); continue;
                 }
                 node.Dependencies.Add(match.Id);
+                if (reference.Deploy) { node.DeploymentDependencies.Add(match.Id); }
             }
         }
 
@@ -699,10 +718,14 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                 }
 
                 Node node = graph[id]; var dependencies = new List<string>();
+                var deployment = new HashSet<string>(StringComparer.Ordinal);
                 foreach (string dependency in node.Dependencies)
                 {
-                    dependencies.Add(await CanonicalizeAsync(dependency));
+                    string canonical = await CanonicalizeAsync(dependency);
+                    dependencies.Add(canonical);
+                    if (node.DeploymentDependencies.Contains(dependency)) { deployment.Add(canonical); }
                 }
+                node.DeploymentDependencies.Clear(); node.DeploymentDependencies.UnionWith(deployment);
 
                 node.Dependencies.Clear(); node.Dependencies.AddRange(dependencies.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
                 string[] collisions = node.Outputs.Where(outputs.ContainsKey).Select(p => outputs[p]).Distinct(StringComparer.Ordinal).ToArray();
@@ -711,7 +734,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                     Node owner = graph[collisions[0]];
                     bool equivalent = collisions.Length == 1 && owner.AbsoluteProject == node.AbsoluteProject && owner.Tfm == node.Tfm
                         && owner.Outputs.SequenceEqual(node.Outputs) && owner.Inputs.SetEquals(node.Inputs)
-                        && owner.Dependencies.SequenceEqual(node.Dependencies) && owner.IsTest == node.IsTest && owner.Category == node.Category
+                        && owner.Dependencies.SequenceEqual(node.Dependencies) && owner.DeploymentDependencies.SetEquals(node.DeploymentDependencies) && owner.IsTest == node.IsTest && owner.Category == node.Category
                         && owner.CompilerIdentity == node.CompilerIdentity && owner.EvaluationItems == node.EvaluationItems && JsonSerializer.Serialize(owner.Native) == JsonSerializer.Serialize(node.Native);
                     string[] differing = node.Properties.Keys.Union(owner.Properties.Keys, StringComparer.OrdinalIgnoreCase)
                         .Where(p => node.Properties.GetValueOrDefault(p) != owner.Properties.GetValueOrDefault(p)).Order(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -796,6 +819,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
     private sealed record Node(string Id, string Project, string AbsoluteProject, string Variant, string Tfm, HashSet<string> Inputs, List<string> AbsoluteReferences, List<string> Dependencies, ImmutableArray<string> Outputs, bool IsTest, string Category)
     {
         public List<string> UnsupportedReasons { get; } = [];
+        public HashSet<string> DeploymentDependencies { get; } = new(StringComparer.Ordinal);
         public bool NeedsPreparation => PreparationKeys.Count > 0;
         public HashSet<string> PreparationKeys { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, string> PreparationFailures { get; } = new(StringComparer.Ordinal);

@@ -33,48 +33,49 @@ internal sealed partial class Build
     [Parameter("Evaluate Core in isolated serial method partitions.")]
     public bool BenchmarkEvaluate { get; set; }
 
-    private Target Benchmark => definition => definition.Executes(async () =>
+    private Target Benchmark => definition => definition.Executes(RunUnifiedBenchmarksAsync);
+
+    private async Task RunUnifiedBenchmarksAsync()
     {
-        string area = BenchmarkArea switch
-        {
-            "core" => "Core",
-            "animation" => "Animation",
-            "input" => "Input",
-            "audio" => "Audio",
-            "graphics" => "Graphics",
-            "ui" => "UI",
-            _ => throw new ArgumentException("Invalid --benchmark-area. Expected core, animation, input, audio, graphics, or ui."),
-        };
-        if (BenchmarkIntegrated && area is not ("Graphics" or "UI"))
-        {
-            throw new ArgumentException("--benchmark-integrated requires graphics or ui.");
-        }
-
-        if (BenchmarkEvaluate && (area != "Core" || BenchmarkIntegrated))
-        {
-            throw new ArgumentException("--benchmark-evaluate requires non-integrated core.");
-        }
-
-        if (BenchmarkEvaluate)
-        {
-            await EvaluateCoreAsync().ConfigureAwait(false);
-        }
+        string[] available = ["Core", "Animation", "Input", "Audio", "Graphics", "UI"];
+        string[] patterns = (Categories ?? BenchmarkArea).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (patterns.Length == 0 || patterns.Any(pattern => !available.Any(area => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(pattern, area, true))))
+        { throw new ArgumentException("No benchmark category matches; select Core, Animation, Input, Audio, Graphics, UI or wildcard patterns."); }
+        string[] areas = available.Where(area => patterns.Any(pattern => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(pattern, area, true))).ToArray();
+        if (BenchmarkIntegrated && !areas.Any(area => area is "Graphics" or "UI"))
+        { throw new ArgumentException("--benchmark-integrated requires graphics or ui."); }
+        if (BenchmarkEvaluate && BenchmarkInformational) { throw new ArgumentException("Core evaluation does not accept informational runner options; use Benchmark without --benchmark-evaluate."); }
+        if (BenchmarkEvaluate && (areas.Length != 1 || areas[0] != "Core" || BenchmarkIntegrated))
+        { throw new ArgumentException("--benchmark-evaluate requires non-integrated core."); }
+        _benchmarkScopeHasMatches = false;
+        if (BenchmarkEvaluate) { await EvaluateCoreAsync().ConfigureAwait(false); }
         else
         {
-            await RunBenchmarksAsync(area, integratedGraphics: BenchmarkIntegrated, integratedUI: BenchmarkIntegrated).ConfigureAwait(false);
+            string? originalOutput = Output;
+            try
+            {
+                foreach (string area in areas)
+                {
+                    Output = originalOutput is null || areas.Length == 1 ? originalOutput : Path.Combine(originalOutput, area);
+                    await RunBenchmarksAsync(area, integratedGraphics: BenchmarkIntegrated, integratedUI: BenchmarkIntegrated).ConfigureAwait(false);
+                }
+            }
+            finally { Output = originalOutput; }
         }
-    });
+        if (!_benchmarkScopeHasMatches) { throw new ArgumentException("No benchmark projects match the requested categories and projects."); }
+    }
 
     private async Task EvaluateCoreAsync()
     {
         CoreBenchmarkEvaluation.Validate(Configuration, BenchmarkFilter, BenchmarkTimeoutSeconds, BenchmarkCategory);
-        string? mode = BenchmarkList && string.IsNullOrWhiteSpace(BenchmarkMode) ? null : BenchmarkCatalog.NormalizeMode(BenchmarkMode);
+        string? mode = (BenchmarkList || BenchmarkInformational) && string.IsNullOrWhiteSpace(BenchmarkMode) ? null : BenchmarkCatalog.NormalizeMode(BenchmarkMode);
         if (NoBuild)
         {
             throw new ArgumentException("Benchmark --benchmark-area core --benchmark-evaluate owns fresh isolated builds; --no-build is not supported.");
         }
 
-        string[] projects = BenchmarkCatalog.SelectProjects(RepositoryDirectory, BenchmarkProject);
+        string[] projects = await SelectBenchmarkProjectsAsync(BenchmarkCatalog.SelectProjects(RepositoryDirectory, BenchmarkProject)).ConfigureAwait(false);
+        if (projects.Length == 0) { Console.WriteLine("No selected benchmark projects in this category."); return; }
         string root = Path.GetFullPath(Output ?? Path.Combine(ArtifactRoot, "core-evaluation", Guid.NewGuid().ToString("N")));
         if (Directory.Exists(root) && Directory.EnumerateFileSystemEntries(root).Any())
         {
@@ -319,7 +320,7 @@ internal sealed partial class Build
                 Directory.CreateDirectory(output);
                 partition["status"] = "running";
                 Save();
-                await CallAsync(BenchmarkCatalog.Arguments(entry.Binary, mode, partition["filter"]!.GetValue<string>(), BenchmarkCategory, output, false),
+                await CallAsync(BenchmarkRunnerArguments(entry.Binary, mode, partition["filter"]!.GetValue<string>(), BenchmarkCategory, output, false),
                     "partition-" + id, Path.GetDirectoryName(entry.Project)!, BenchmarkEnvironment(environment, entry.Project)).ConfigureAwait(false);
                 JsonArray observed = CoreBenchmarkEvaluation.ParseReports(Directory.GetFiles(output, "*-report-full.json", SearchOption.AllDirectories), mode);
                 foreach (JsonNode? row in observed)
@@ -376,7 +377,7 @@ internal sealed partial class Build
 
     private async Task RunBenchmarksAsync(string area, bool integratedGraphics = false, bool integratedUI = false)
     {
-        string? mode = BenchmarkList && string.IsNullOrWhiteSpace(BenchmarkMode) ? null : BenchmarkCatalog.NormalizeMode(BenchmarkMode);
+        string? mode = (BenchmarkList || BenchmarkInformational) && string.IsNullOrWhiteSpace(BenchmarkMode) ? null : BenchmarkCatalog.NormalizeMode(BenchmarkMode);
         if (Configuration != "Release")
         {
             throw new ArgumentException("Benchmarks require Release configuration.");
@@ -387,7 +388,8 @@ internal sealed partial class Build
             throw new ArgumentOutOfRangeException(nameof(BenchmarkTimeoutSeconds), "The shared deadline must be positive and at most 900 seconds.");
         }
 
-        string[] projects = BenchmarkCatalog.SelectProjects(RepositoryDirectory, BenchmarkProject, area, area == "Graphics" ? integratedGraphics : null, area == "UI" ? integratedUI : null);
+        string[] projects = await SelectBenchmarkProjectsAsync(BenchmarkCatalog.SelectProjects(RepositoryDirectory, BenchmarkProject, area, area == "Graphics" ? integratedGraphics : null, area == "UI" ? integratedUI : null, allowEmpty: true)).ConfigureAwait(false);
+        if (projects.Length == 0) { Console.WriteLine("No selected benchmark projects in this category."); return; }
         string root = Path.GetFullPath(Output ?? Path.Combine(ArtifactRoot, area.ToLowerInvariant() + "-benchmarks", DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffffff", System.Globalization.CultureInfo.InvariantCulture)));
         Directory.CreateDirectory(root);
         Directory.CreateDirectory(Path.Combine(RepositoryDirectory, "artifacts", "nuget"));
@@ -401,7 +403,8 @@ internal sealed partial class Build
             ["schema"] = area.ToLowerInvariant() + "-benchmark-run-v1",
             ["execution_kind"] = area == "Graphics" ? (integratedGraphics ? "gpu-integrated" : "cpu-only") : area == "UI" ? (integratedUI ? "ui-hardware-integrated" : "cpu-only") : "component",
             ["area"] = area,
-            ["mode"] = BenchmarkList ? "catalog" : mode,
+            ["mode"] = BenchmarkList ? "catalog" : BenchmarkInformational ? "runner-information" : mode,
+            ["runner_arguments"] = System.Text.Json.JsonSerializer.SerializeToNode(Lumyte.Build.Planning.RunSelection.Arguments(BenchmarkArgumentsJson)),
             ["project_filter"] = BenchmarkProject,
             ["method_filter"] = BenchmarkFilter,
             ["category"] = BenchmarkCategory,
@@ -522,7 +525,7 @@ internal sealed partial class Build
                 if (!BenchmarkList || record["catalog"] is null)
                 {
                     string result = await process.CallAsync(DotNetExecutable,
-                        BenchmarkCatalog.Arguments(binary, mode, BenchmarkFilter, BenchmarkCategory, Path.Combine(root, name), BenchmarkList),
+                        BenchmarkRunnerArguments(binary, mode, BenchmarkFilter, BenchmarkCategory, Path.Combine(root, name), BenchmarkList),
                         Path.GetDirectoryName(project)!, name + (BenchmarkList ? "-catalog" : "-" + mode), BenchmarkEnvironment(childEnvironment, project)).ConfigureAwait(false);
                     if (BenchmarkList)
                     {
@@ -535,7 +538,7 @@ internal sealed partial class Build
                     throw new InvalidOperationException("Benchmark execution dependencies changed during the run.");
                 }
 
-                record["status"] = BenchmarkList ? "catalogued" : "completed";
+                record["status"] = BenchmarkList ? "catalogued" : BenchmarkInformational ? "runner-information" : "completed";
             }
 
             manifest["status"] = "completed";

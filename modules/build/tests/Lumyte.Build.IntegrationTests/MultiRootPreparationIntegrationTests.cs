@@ -20,7 +20,11 @@ public sealed class MultiRootPreparationIntegrationTests
         Directory.CreateDirectory(root);
         var context = new AssemblyLoadContext("multi-root-api-" + Guid.NewGuid().ToString("N"), isCollectible: true);
         var resolver = new AssemblyDependencyResolver(runner);
-        context.Resolving += (load, name) => resolver.ResolveAssemblyToPath(name) is { } path ? load.LoadFromAssemblyPath(path) : null;
+        Assembly? Resolve(AssemblyLoadContext load, AssemblyName name)
+            => resolver.ResolveAssemblyToPath(name) is { } path ? load.LoadFromAssemblyPath(path) : null;
+        context.Resolving += Resolve;
+        // Fallout scans all loaded assemblies, including runner types inspected by other tests.
+        AssemblyLoadContext.Default.Resolving += Resolve;
         string dotnet = Environment.GetEnvironmentVariable("DOTNET_ROOT") is { Length: > 0 } sdk ? Path.Combine(sdk, "dotnet") : "dotnet";
         try
         {
@@ -68,6 +72,6 @@ public sealed class MultiRootPreparationIntegrationTests
             Exception missing = await Assert.ThrowsAnyAsync<Exception>(() => PrepareAsync(noBuild: true));
             Assert.Contains("RequirePrebuilt", missing.ToString());
         }
-        finally { context.Unload(); Directory.Delete(root, true); }
+        finally { AssemblyLoadContext.Default.Resolving -= Resolve; context.Unload(); Directory.Delete(root, true); }
     }
 }

@@ -29,6 +29,28 @@ public sealed class HistoricalAdapterTests
         Assert.Equal(fixture.Root, Assert.Single(adapter.EvaluationRoots));
     }
 
+    /// <summary>Removed Python declarations contribute old inputs without resolving a current executable or inventory.</summary>
+    [Theory]
+    [InlineData("Runtime")]
+    [InlineData("Compile")]
+    public async Task RemovedHistoricalPythonDoesNotResolveExecutableAsync(string usage)
+    {
+        using var fixture = new ModuleTests.ModuleFixture();
+        WriteProject(fixture.Root, test: false, shader: false);
+        string project = Path.Combine(fixture.Root, "a.csproj");
+        File.WriteAllText(Path.Combine(fixture.Root, "native/generate.py"), "# historical generator");
+        File.WriteAllText(project, File.ReadAllText(project).Replace("</Project>",
+            "<ItemGroup><LumytePythonBuild Include='native/generate.py' Id='generator' Artifacts='{&quot;payload&quot;:&quot;generated.bin&quot;}'/>"
+            + "<LumyteNativeOutput Include='payload' Build='generator' Origin='Artifact' Usage='" + usage + "'/></ItemGroup></Project>", StringComparison.Ordinal));
+        await InitializeAsync(fixture.Root);
+        WriteProject(fixture.Root, test: false, shader: false);
+        await CommitAsync(fixture.Root, "remove Python declaration");
+        BuildPlan plan = await new BuildPlanner(fixture.Root, Dotnet, new GitBuildSource(fixture.Root))
+            .CreateAsync(new PlanningRequest("HEAD~1", "HEAD", true, MissingArtifactPolicy.BuildMissing), default);
+        Assert.DoesNotContain(plan.Actions, action => action.Worker is "Python" or "Command");
+        Assert.Contains(plan.Actions, action => action.ProjectPath == "a.csproj");
+    }
+
     /// <summary>Malformed current metadata remains an error even with a valid historical baseline.</summary>
     [Fact]
     public async Task CurrentMalformedShaderRemainsStrictAsync()

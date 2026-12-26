@@ -92,8 +92,10 @@ public sealed class CommandProducerTests
     }
 
     /// <summary>Restores an executable producer without running it and rejects changed tools before reuse.</summary>
-    [Fact]
-    public async Task CommandCacheRestoresInventoryAndChecksActualToolsAsync()
+    [Theory]
+    [InlineData("Command")]
+    [InlineData("Python")]
+    public async Task CommandCacheRestoresInventoryAndChecksActualToolsAsync(string kind)
     {
         if (OperatingSystem.IsWindows()) { return; }
         string root = Path.Combine(Path.GetTempPath(), "lumyte-command-" + Guid.NewGuid().ToString("N"));
@@ -110,7 +112,7 @@ public sealed class CommandProducerTests
                 ["OutputFiles"] = JsonSerializer.Serialize(new Dictionary<string, string> { ["helper"] = "helper" }),
                 ["ConstantProperties"] = JsonSerializer.Serialize(new Dictionary<string, string> { ["LumyteShaderPrepared"] = "true" })
             };
-            var definition = new NativeBuildDefinition("helper", "Command", root, Path.Combine(root, "src/consumer.csproj"), Path.Combine(root, "src"), "Release", "", options, [], [],
+            var definition = new NativeBuildDefinition("helper", kind, root, Path.Combine(root, "src/consumer.csproj"), Path.Combine(root, "src"), "Release", "", options, [], [],
                 [new("helper", "Artifact", ["Runtime", "Resource", "Link"], true, "helper")]);
             string key = NativeBuildWorker.GetInputKey(definition);
             var consumerOptions = options.ToDictionary(pair => pair.Key, pair => pair.Value);
@@ -119,7 +121,7 @@ public sealed class CommandProducerTests
             string output = Path.GetRelativePath(root, NativeBuildWorker.GetOutputDirectory(definition)).Replace('\\', '/');
             var action = new PlannedAction("native:" + key, ActionKind.Build, "src/consumer.csproj", "Release", key, [], [])
             {
-                Worker = "Command",
+                Worker = kind,
                 Payload = JsonSerializer.Serialize(definition),
                 OutputDirectories = [output]
             };
@@ -142,6 +144,20 @@ public sealed class CommandProducerTests
             Assert.Single(props.Descendants("NativeFileReference"));
             Assert.Equal("helper", Assert.Single(props.Descendants("EmbeddedResource")).Element("LogicalName")!.Value);
             Assert.Equal("true", Assert.Single(props.Descendants("LumyteShaderPrepared")).Value);
+            PlannedAction parent = managed with
+            {
+                Id = "parent",
+                Payload = null,
+                PrerequisiteIds = [managed.Id],
+                DeploymentPrerequisiteIds = [managed.Id],
+                OutputDirectories = ["parent-bin"],
+            };
+            BuildPlan transitive = plan with { Actions = [action, managed, parent] };
+            var inherited = XDocument.Load(NativeConsumer.WriteProps(root, transitive, parent)!);
+            Assert.Single(inherited.Descendants("NativeFileReference"));
+            Assert.Empty(inherited.Descendants("EmbeddedResource"));
+            Assert.Empty(inherited.Descendants("Compile"));
+            Assert.Empty(inherited.Descendants("LumyteShaderPrepared"));
 
             await File.AppendAllTextAsync(tool, "# changed tool\n");
             await Assert.ThrowsAsync<InvalidDataException>(() => executor.ExecuteAsync(plan, [action.Id], default));

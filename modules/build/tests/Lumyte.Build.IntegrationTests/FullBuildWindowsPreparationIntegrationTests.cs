@@ -13,6 +13,8 @@ public sealed class FullBuildWindowsPreparationIntegrationTests
     {
         string runner = Path.GetFullPath(Environment.GetEnvironmentVariable("LUMYTE_TEST_NATIVE_RUNNER")!);
         var context = new AssemblyLoadContext("windows-preparation-guards-" + Guid.NewGuid().ToString("N"), isCollectible: true);
+        var resolver = new AssemblyDependencyResolver(runner);
+        context.Resolving += (load, name) => resolver.ResolveAssemblyToPath(name) is { } path ? load.LoadFromAssemblyPath(path) : null;
         string root = Path.Combine(Path.GetTempPath(), "windows-preparation-" + Guid.NewGuid().ToString("N"));
         string outside = root + "-historical";
         Directory.CreateDirectory(root); Directory.CreateDirectory(outside);

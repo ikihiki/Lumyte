@@ -96,6 +96,9 @@ public sealed class PlanExecutor : IPlanExecutor
                 throw new InvalidDataException("Duplicate or empty action ID");
             }
 
+            if (a.DeploymentPrerequisiteIds.IsDefault || a.DeploymentPrerequisiteIds.Any(id => !a.PrerequisiteIds.Contains(id, StringComparer.Ordinal)))
+            { throw new InvalidDataException("Deployment prerequisites must be declared build prerequisites."); }
+
             if (!Enum.IsDefined(a.Kind))
             {
                 throw new InvalidDataException("Invalid action kind");
@@ -219,7 +222,7 @@ public sealed class PlanExecutor : IPlanExecutor
                 }
             }
             // Native tool and environment identities must be revalidated even when artifacts are cached.
-            foreach (PlannedAction action in plan.Actions.Where(action => action.Worker is "Cargo" or "CMake" or "Command"))
+            foreach (PlannedAction action in plan.Actions.Where(action => action.Worker is "Cargo" or "CMake" or "Python" or "Command"))
             {
                 if (action.Payload is null && _nativeWorker is null) { throw new NotSupportedException("No native worker registered for " + action.Worker); }
                 Native.NativeBuildDefinition definition = JsonSerializer.Deserialize<Native.NativeBuildDefinition>(action.Payload ?? throw new InvalidDataException("Native payload missing")) ?? throw new InvalidDataException("Invalid native payload");
@@ -315,13 +318,29 @@ public sealed class MSBuildWorker(string root, string dotnetPath = "dotnet", boo
     /// <param name="cancellationToken">The cancellation request for this operation.</param>
     public async Task ExecuteAsync(BuildPlan plan, PlannedAction action, CancellationToken cancellationToken)
     {
+        if (action.Kind == ActionKind.Verify) { RunSelection.ValidateTestArguments(action.RunnerArguments); }
         (IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> Environment) invocation = await PrepareInvocationAsync(plan, action, cancellationToken);
         IReadOnlyList<string> common = invocation.Arguments;
         IReadOnlyDictionary<string, string> environment = invocation.Environment;
 
         if (action.Kind == ActionKind.Verify)
         {
-            await ProcessRunner.RunAsync(dotnetPath, new[] { "test" }.Concat(common).Concat(["--no-build", "--no-restore"]), root, cancellationToken, environment); return;
+            if (action.TestConcurrency is int concurrency)
+            {
+                if (concurrency is < 1 or > 64) { throw new ArgumentOutOfRangeException(nameof(action), "Test concurrency must be 1-64."); }
+                bool cpu = string.Equals(action.Category, "Cpu", StringComparison.OrdinalIgnoreCase);
+                var testEnvironment = environment.ToDictionary(pair => pair.Key, pair => pair.Value);
+                testEnvironment["LUMYTE_CPU_METHOD_PARALLELISM"] = cpu ? concurrency.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+                testEnvironment["LUMYTE_TEST_SERIAL"] = cpu ? "" : "1";
+                if (cpu)
+                {
+                    foreach (string name in new[] { "LUMYTE_GRAPHICS_GPU_TESTS", "LUMYTE_OPENAL_TESTS", "LUMYTE_UI_BENCHMARK_GPU" }) { testEnvironment[name] = ""; }
+                }
+                else if (OperatingSystem.IsLinux())
+                { testEnvironment["LD_LIBRARY_PATH"] = Path.Combine(root, "artifacts/test-publish", action.Category ?? "Tests", "_runtime/dxc/lib") + ":" + System.Environment.GetEnvironmentVariable("LD_LIBRARY_PATH"); }
+                environment = testEnvironment;
+            }
+            await ProcessRunner.RunAsync(dotnetPath, new[] { "test" }.Concat(common).Concat(["--no-build", "--no-restore"]).Concat(action.RunnerArguments), root, cancellationToken, environment); return;
         }
         if (action.Kind == ActionKind.Publish)
         {

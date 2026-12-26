@@ -83,3 +83,5 @@ dotnet test modules/build/tests/Lumyte.Build.ArchitectureTests/Lumyte.Build.Arch
 ```
 
 `.slnx`の所有者・公開境界・例外宣言と、CPUテストが他カテゴリのテストを参照しないこと、明示的にhost-freeとしたMaps/Inputの推移依存、fakeの参照先、既存ソース配置の回帰条件をxUnitで検証する。Test/Sampleによる製品内部への参照は従来どおり許可し、CPU以外のテストやnative全般を一律に禁止しない。集約ゲートはこのjobの成功を要求する。
+
+See [unified Test and Benchmark selection](../../docs/development/verification-entrypoints.md) for category, project, affected-only and runner argument options.

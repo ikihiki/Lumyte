@@ -202,6 +202,7 @@ internal static class PlannedReferences
         references[build.Id] = new(directReferences);
         var updates = new XElement("ItemGroup");
         var preparedTools = new XElement("PropertyGroup");
+        var deploying = new HashSet<string>(StringComparer.Ordinal);
         foreach (JsonElement reference in evaluation.GetProperty("Items").GetProperty("ProjectReference").EnumerateArray())
         {
             string Metadata(string name) => reference.TryGetProperty(name, out JsonElement value) ? value.GetString() ?? "" : "";
@@ -236,6 +237,9 @@ internal static class PlannedReferences
                 : candidates.Length == 1 ? candidates[0]
                 : throw new InvalidDataException((candidates.Length == 0 ? "Missing" : "Ambiguous") + " planned reference: " + path + " for owner " + build.ProjectPath);
             directReferences.Add(new(selected.Id, !Metadata("ReferenceOutputAssembly").Trim().Equals("false", StringComparison.OrdinalIgnoreCase)));
+            if (!Metadata("ReferenceOutputAssembly").Trim().Equals("false", StringComparison.OrdinalIgnoreCase)
+                && !Metadata("Private").Trim().Equals("false", StringComparison.OrdinalIgnoreCase)
+                && !Metadata("OutputItemType").Trim().Equals("Analyzer", StringComparison.OrdinalIgnoreCase)) { deploying.Add(selected.Id); }
             string? toolProperty = Path.GetFileName(path) switch
             {
                 "Lumyte.Documentation.Compiler.csproj" => "LumyteDocumentationCompilerAssembly",
@@ -261,6 +265,8 @@ internal static class PlannedReferences
                 new XElement("LumytePreparedOutputDirectory", new XAttribute("Condition", "'%(ProjectReference.AdditionalProperties)' == '" + original + "'"), MSBuildWorker.EscapeProperty(Path.GetFullPath(selected.OutputDirectories[0], root))),
                 new XElement("AdditionalProperties", new XAttribute("Condition", "'%(ProjectReference.AdditionalProperties)' == '" + original + "'"), original + ";" + properties)));
         }
+        if (build.HasEvaluatedDeploymentEdges && !deploying.SetEquals(build.DeploymentPrerequisiteIds))
+        { throw new InvalidDataException("ProjectReference deployment metadata changed; replan required: " + build.ProjectPath); }
         string generated = ProjectionPath(root, "artifacts/build/planned-references/" + Fingerprint.Hash(action.Id) + ".targets");
         Directory.CreateDirectory(Path.GetDirectoryName(generated)!);
         var project = new XElement("Project");

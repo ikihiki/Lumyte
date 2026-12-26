@@ -14,13 +14,13 @@ internal sealed partial class Build
     [Parameter("Enable managed VSTest diagnostics and a 90-second per-test hang timeout without dumps.")]
     public bool TestDiagnostics { get; set; }
 
-    private Target Test => definition => definition.DependsOn(TestCpu);
+    private Target Test => definition => definition.Executes(RunUnifiedTestsAsync);
 
-    private Target TestCpu => definition => definition.Executes(() => RunTestLaneAsync("Cpu"));
+    private Target TestCpu => definition => definition.Executes(() => BuildPlanFile is null ? RunUnifiedTestsAsync("Cpu") : RunTestLaneAsync("Cpu"));
 
-    private Target TestIntegration => definition => definition.Executes(() => RunTestLaneAsync("Integration"));
+    private Target TestIntegration => definition => definition.Executes(() => BuildPlanFile is null ? RunUnifiedTestsAsync("Integration") : RunTestLaneAsync("Integration"));
 
-    private Target TestGpu => definition => definition.Executes(() => RunTestLaneAsync("Gpu"));
+    private Target TestGpu => definition => definition.Executes(() => BuildPlanFile is null ? RunUnifiedTestsAsync("Gpu") : RunTestLaneAsync("Gpu"));
 
     private Target TestGpuValidation => definition => definition.DependsOn(TestGpu).Executes(PipelineValidationAsync);
 
@@ -54,7 +54,7 @@ internal sealed partial class Build
     {
         if (NoBuild) { return; }
         if (BuildPlanFile is not null) { throw new ArgumentException("Category compilation cannot ignore --build-plan-file."); }
-        var query = new List<string> { "msbuild", "tests/Categories/Test" + category + ".proj", "-nologo", "-target:CollectProjects", "-getItem:ProjectReference", "-p:Configuration=" + Configuration };
+        var query = new List<string> { "msbuild", Path.Combine(RepositoryDirectory, "tests/Categories/Test" + category + ".proj"), "-nologo", "-target:CollectProjects", "-getItem:ProjectReference", "-p:Configuration=" + Configuration };
         if (GpuBackend is not null) { query.Add("-p:GpuBackend=" + GpuBackend); }
         if (Runtime is not null) { query.Add("-p:RuntimeIdentifier=" + Runtime); }
         if (Project is not null) { query.Add("-p:TestProjectPattern=" + ResolveTestCategoryProject(category)); }
@@ -97,7 +97,7 @@ internal sealed partial class Build
 
         var arguments = new List<string>
         {
-            "msbuild", "tests/Categories/Test" + category + ".proj", "-target:Test",
+            "msbuild", Path.Combine(RepositoryDirectory, "tests/Categories/Test" + category + ".proj"), "-target:Test",
             "-p:Configuration=" + Configuration, "-p:TestConcurrency=" + TestConcurrency.ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
         if (Project is not null)

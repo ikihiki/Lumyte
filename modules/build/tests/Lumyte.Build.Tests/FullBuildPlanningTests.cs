@@ -37,6 +37,85 @@ public sealed class FullBuildPlanningTests
         Assert.Equal("b.csproj", Assert.Single(selected.Actions).ProjectPath);
     }
 
+    /// <summary>Explicit all-tests selection verifies unchanged test roots without changing ordinary compile-only plans.</summary>
+    [Fact]
+    public async Task FullTestSelectionVerifiesUnchangedRootsAsync()
+    {
+        using var fixture = new ModuleTests.ModuleFixture();
+        File.WriteAllText(Path.Combine(fixture.Root, "a.csproj"), Project("A.cs").Replace("</PropertyGroup>", "<IsTestProject>true</IsTestProject></PropertyGroup>", StringComparison.Ordinal));
+        File.WriteAllText(Path.Combine(fixture.Root, "A.cs"), "public class A {} ");
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "init", "-q");
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "add", ".");
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "-c", "user.name=Fixture", "-c", "user.email=f@example.invalid", "commit", "-qm", "baseline");
+        var planner = new BuildPlanner(fixture.Root, Dotnet, new GitBuildSource(fixture.Root));
+        var request = new PlanningRequest("HEAD", "HEAD", true, MissingArtifactPolicy.BuildMissing) { BuildAll = true, Roots = ["a.csproj"] };
+        BuildPlan compileOnly = await planner.CreateAsync(request, default);
+        Assert.DoesNotContain(compileOnly.Actions, action => action.Kind == ActionKind.Verify);
+        BuildPlan tests = await planner.CreateAsync(request with { VerifyAllRequestedTests = true }, default);
+        Assert.Equal("a.csproj", Assert.Single(tests.Actions.Where(action => action.Kind == ActionKind.Verify)).ProjectPath);
+        Assert.Equal(new[] { "a.csproj" }, tests.SelectedRootProjects.ToArray());
+    }
+
+    /// <summary>Runtime deployment edges follow evaluated reference intent, not every build prerequisite.</summary>
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("ReferenceOutputAssembly='false'", false)]
+    [InlineData("Private='false'", false)]
+    [InlineData("OutputItemType='Analyzer'", false)]
+    public async Task DeploymentEdgesExcludeToolOnlyReferencesAsync(string metadata, bool deploy)
+    {
+        using var fixture = new ModuleTests.ModuleFixture();
+        File.WriteAllText(Path.Combine(fixture.Root, "a.csproj"), Project("A.cs").Replace("</Project>", "<ItemGroup><ProjectReference Include='b.csproj' " + metadata + "/></ItemGroup></Project>", StringComparison.Ordinal));
+        File.WriteAllText(Path.Combine(fixture.Root, "b.csproj"), Project("B.cs"));
+        File.WriteAllText(Path.Combine(fixture.Root, "A.cs"), "public class A {} ");
+        File.WriteAllText(Path.Combine(fixture.Root, "B.cs"), "public class B {} ");
+        string solution = Path.Combine(fixture.Root, "A.slnx");
+        File.WriteAllText(solution, File.ReadAllText(solution).Replace("</Solution>", "<Project Path='b.csproj'/></Solution>", StringComparison.Ordinal));
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "init", "-q");
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "add", ".");
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "-c", "user.name=Fixture", "-c", "user.email=f@example.invalid", "commit", "-qm", "baseline");
+        BuildPlan plan = await new BuildPlanner(fixture.Root, Dotnet, new GitBuildSource(fixture.Root)).CreateAsync(
+            new PlanningRequest("HEAD", "HEAD", true, MissingArtifactPolicy.BuildMissing) { BuildAll = true, Roots = ["a.csproj"], IsolateVariantOutputs = true }, default);
+        PlannedAction root = Assert.Single(plan.Actions.Where(action => action.ProjectPath == "a.csproj"));
+        PlannedAction dependency = Assert.Single(plan.Actions.Where(action => action.ProjectPath == "b.csproj"));
+        Assert.Contains(dependency.Id, root.PrerequisiteIds);
+        Assert.Equal(deploy, root.DeploymentPrerequisiteIds.Contains(dependency.Id));
+    }
+
+    /// <summary>Evaluated copy-local changes invalidate consumer identity even when no source file changes.</summary>
+    [Fact]
+    public async Task EvaluatedDeploymentMetadataInvalidatesConsumerKeyAsync()
+    {
+        using var fixture = new ModuleTests.ModuleFixture();
+        string variable = "LUMYTE_REFERENCE_" + Guid.NewGuid().ToString("N");
+        File.WriteAllText(Path.Combine(fixture.Root, "a.csproj"), Project("A.cs").Replace("</Project>", "<ItemGroup><ProjectReference Include='b.csproj' Private='$(" + variable + ")'/></ItemGroup></Project>", StringComparison.Ordinal));
+        File.WriteAllText(Path.Combine(fixture.Root, "b.csproj"), Project("B.cs"));
+        File.WriteAllText(Path.Combine(fixture.Root, "A.cs"), "public class A {} ");
+        File.WriteAllText(Path.Combine(fixture.Root, "B.cs"), "public class B {} ");
+        string solution = Path.Combine(fixture.Root, "A.slnx");
+        File.WriteAllText(solution, File.ReadAllText(solution).Replace("</Solution>", "<Project Path='b.csproj'/></Solution>", StringComparison.Ordinal));
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "init", "-q");
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "add", ".");
+        await BuildPlanner.RunAsync("git", fixture.Root, default, "-c", "user.name=Fixture", "-c", "user.email=f@example.invalid", "commit", "-qm", "baseline");
+        var planner = new BuildPlanner(fixture.Root, Dotnet, new GitBuildSource(fixture.Root));
+        var request = new PlanningRequest("HEAD", "HEAD", true, MissingArtifactPolicy.BuildMissing) { BuildAll = true, Roots = ["a.csproj"], IsolateVariantOutputs = true };
+        try
+        {
+            Environment.SetEnvironmentVariable(variable, "true");
+            BuildPlan before = await planner.CreateAsync(request, default);
+            Environment.SetEnvironmentVariable(variable, "false");
+            BuildPlan after = await planner.CreateAsync(request, default);
+            Assert.NotEqual(Key(before, "a.csproj"), Key(after, "a.csproj"));
+            Assert.NotEmpty(Assert.Single(before.Actions.Where(action => action.ProjectPath == "a.csproj")).DeploymentPrerequisiteIds);
+            Assert.Empty(Assert.Single(after.Actions.Where(action => action.ProjectPath == "a.csproj")).DeploymentPrerequisiteIds);
+            PlannedAction oldRoot = Assert.Single(before.Actions.Where(action => action.ProjectPath == "a.csproj"));
+            InvalidDataException error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+                new Lumyte.Build.Execution.MSBuildWorker(fixture.Root, Dotnet).PrepareInvocationAsync(before, oldRoot));
+            Assert.Contains("deployment metadata changed", error.Message, StringComparison.Ordinal);
+        }
+        finally { Environment.SetEnvironmentVariable(variable, null); }
+    }
+
     /// <summary>Only explicit adapter properties are queried; ambient environment values stay out of evaluation JSON.</summary>
     [Fact]
     public async Task EvaluationQueriesOnlyDeclaredPropertiesAsync()

@@ -46,11 +46,30 @@ public sealed class CiCpuIntegrationTests
             File.WriteAllText(Path.Combine(root, "Dependency", "Lib.cs"), "public static class Library { public static int Answer => GeneratedBinding.Answer; }");
             string source = Path.Combine(root, "Cpu.cs");
             File.WriteAllText(source, "public class Tests { [Xunit.Fact] public void Check() { Xunit.Assert.Equal(42, Library.Answer); Xunit.Assert.True(true); } }");
+            Directory.CreateDirectory(Path.Combine(root, "Other"));
+            File.WriteAllText(Path.Combine(root, "Other", "Other.Tests.Integration.csproj"), File.ReadAllText(project)
+                .Replace("<LumyteTestCategory>Cpu</LumyteTestCategory>", "<LumyteTestCategory>Integration</LumyteTestCategory>", StringComparison.Ordinal)
+                .Replace("Include=\"Dependency/Lib.csproj\"", "Include=\"../Dependency/Lib.csproj\"", StringComparison.Ordinal));
+            File.WriteAllText(Path.Combine(root, "Other", "Cpu.cs"), File.ReadAllText(source));
+            string module = Path.Combine(root, "Module.slnx");
+            File.WriteAllText(module, File.ReadAllText(module).Replace("</Solution>", "<Project Path='Other/Other.Tests.Integration.csproj'/></Solution>", StringComparison.Ordinal));
             await GitAsync("init", "-q");
             await CommitAsync("baseline");
             File.AppendAllText(source, "\n// affected CPU\n");
             await CommitAsync("CPU edit");
             Assert.Equal(0, await RunCiAsync());
+            Assert.Equal(0, await RunUnifiedAsync());
+            Assert.Equal(0, await RunUnifiedAsync(both: true));
+            using (var both = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "artifacts/plans/test.json"))))
+            {
+                Assert.Equal(2, both.RootElement.GetProperty("Actions").EnumerateArray().Count(action => action.GetProperty("Kind").GetString() == "Verify"));
+            }
+            Assert.Equal(0, await RunUnifiedAsync(noBuild: true));
+            Assert.Equal(0, await RunUnifiedAsync(affected: true));
+            using (var noAffected = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "artifacts/plans/test.json"))))
+            {
+                Assert.DoesNotContain(noAffected.RootElement.GetProperty("Actions").EnumerateArray(), action => action.GetProperty("Kind").GetString() == "Verify");
+            }
             using (var success = JsonDocument.Parse(File.ReadAllText(planPath)))
             {
                 Assert.Single(success.RootElement.GetProperty("Actions").EnumerateArray(), action => action.GetProperty("Kind").GetString() == "Verify");
@@ -90,7 +109,7 @@ public sealed class CiCpuIntegrationTests
                     "<Project Sdk='Microsoft.NET.Sdk'><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><ProjectReference Include='../Cpu.csproj'" + metadata + "/></ItemGroup></Project>");
             }
             File.WriteAllText(Path.Combine(root, "Module.slnx"),
-                "<Solution><Properties Name='Lumyte.Module'><Property Name='Id' Value='fixture'/><Property Name='SchemaVersion' Value='1'/></Properties><Project Path='Cpu.csproj'/><Project Path='Dependency/Lib.csproj'/><Project Path='Default/Default.csproj'/><Project Path='Native/Native.csproj'/></Solution>");
+                "<Solution><Properties Name='Lumyte.Module'><Property Name='Id' Value='fixture'/><Property Name='SchemaVersion' Value='1'/></Properties><Project Path='Cpu.csproj'/><Project Path='Dependency/Lib.csproj'/><Project Path='Default/Default.csproj'/><Project Path='Native/Native.csproj'/><Project Path='Other/Other.Tests.Integration.csproj'/></Solution>");
             await CommitAsync("isolated variant output layout");
             Assert.Equal(0, await RunCiAsync());
             using var variant = JsonDocument.Parse(File.ReadAllText(planPath));
@@ -107,6 +126,14 @@ public sealed class CiCpuIntegrationTests
         {
             await GitAsync("add", ".");
             await GitAsync("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", message);
+        }
+        Task<int> RunUnifiedAsync(bool affected = false, bool noBuild = false, bool both = false)
+        {
+            var arguments = new List<string> { runner, "--target", "Test", "--repository-root", root, "--projects-json", JsonSerializer.Serialize(both ? new[] { "Cpu.csproj", "Other/*.csproj" } : new[] { "Cpu.csproj" }), "--categories", both ? "Cpu,Integration" : "Cpu", "--base", "HEAD",
+                "--test-arguments-json", JsonSerializer.Serialize(new[] { "--filter", "FullyQualifiedName~Check", "--", "xUnit.MaxParallelThreads=1" }) };
+            if (affected) { arguments.Add("--affected-only"); }
+            if (noBuild) { arguments.Add("--no-build"); }
+            return RunAsync(dotnet, arguments.ToArray());
         }
         Task<int> RunCiAsync(string baseline = "HEAD~1") => RunAsync(dotnet,
             [runner, "--target", "CiCpu", "--repository-root", root, "--base", baseline, "--head", "HEAD"]);

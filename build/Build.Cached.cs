@@ -95,6 +95,10 @@ internal sealed partial class Build
             // targets may perform their explicit browser packaging / AOT linking work.
             command.AddRange(["--no-build", "--no-restore"]);
             await Execution.ProcessRunner.RunAsync(DotNetExecutable, command, RepositoryDirectory, token, invocation.Environment).ConfigureAwait(false);
+            if (arguments[0].Equals("publish", StringComparison.OrdinalIgnoreCase))
+            {
+                await Execution.NativeDeployment.PlacePublicationAsync(RepositoryDirectory, DotNetExecutable, plan, root, outputDirectory, token).ConfigureAwait(false);
+            }
             await CreatePlanExecutor().ExecuteAsync(plan, [], token).ConfigureAwait(false);
             DistributionToolchain.Inputs currentTools = await DistributionToolchain.CaptureAsync(RepositoryDirectory, DotNetExecutable, selectedTools,
                 plan.ToolchainInputs.Where(input => input.ContentHash is not null).Select(input => input.Path), [], token).ConfigureAwait(false);
