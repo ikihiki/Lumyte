@@ -42,7 +42,13 @@
   </ItemGroup>
   <Import Project="$(LumyteRepositoryRoot)modules/build/src/Lumyte.Build/MSBuild/Lumyte.Native.targets" Condition="'$(LumyteNativeTargetsImported)' != 'true'" />
   <Target Name="PrepareLumyteWgpuPython" DependsOnTargets="BuildLumyteDeclaredNative" Condition="'$(DesignTimeBuild)' != 'true'">
-    <Error Condition="'$(LumyteWgpuPython)' == '' or !Exists('$(LumyteWgpuPython)')" Text="The declared Python tool must be prepared before provenance validation. For externally supplied native assets, set LumyteWgpuPython explicitly. Project=$(MSBuildProjectFullPath); PreparedProperties=$(CustomBeforeMicrosoftCommonTargets); PlannedProject=$(LumytePlannedProject); NativeSkip=$(LumyteNativeSkip); DeclaredProducer=$(LumyteBuildWgpuNative)." />
+    <PropertyGroup>
+      <_LumyteWgpuPythonSpecified>false</_LumyteWgpuPythonSpecified>
+      <_LumyteWgpuPythonSpecified Condition="'$(LumyteWgpuPython)' != ''">true</_LumyteWgpuPythonSpecified>
+      <_LumyteWgpuPythonExists>false</_LumyteWgpuPythonExists>
+      <_LumyteWgpuPythonExists Condition="Exists('$(LumyteWgpuPython)')">true</_LumyteWgpuPythonExists>
+    </PropertyGroup>
+    <Error Condition="'$(LumyteWgpuPython)' == '' or !Exists('$(LumyteWgpuPython)')" Text="The declared Python tool must be prepared before provenance validation. For externally supplied native assets, set LumyteWgpuPython explicitly. Project=$(MSBuildProjectFullPath); PreparedProperties=$(CustomBeforeMicrosoftCommonTargets); PlannedProject=$(LumytePlannedProject); NativeSkip=$(LumyteNativeSkip); DeclaredProducer=$(LumyteBuildWgpuNative); PythonSpecified=$(_LumyteWgpuPythonSpecified); PythonFileExists=$(_LumyteWgpuPythonExists)." />
   </Target>
   <Target Name="ValidateLumyteWgpuNative" BeforeTargets="GetCopyToOutputDirectoryItems" DependsOnTargets="PrepareLumyteWgpuPython" Condition="'$(DesignTimeBuild)' != 'true'">
     <Error Condition="!Exists('$(LumyteWgpuNativePath)')" Text="Missing corrected wgpu-native binary $(LumyteWgpuNativePath). Build the declared producer or provide a tested corrected binary; the defective Ahjo runtime is not a fallback." />
