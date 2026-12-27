@@ -136,7 +136,8 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                 throw new ArgumentException("Unknown planning root: " + requestedRoot);
             }
         }
-        bool IsRequestedRoot(Node node) => (request.Roots.IsDefaultOrEmpty || request.Roots.Contains(node.Project, StringComparer.Ordinal))
+        bool IsRequestedRoot(Node node) => (!request.BuildAll || request.Roots.IsDefaultOrEmpty || node.IsEntryRoute)
+            && (request.Roots.IsDefaultOrEmpty || request.Roots.Contains(node.Project, StringComparer.Ordinal))
             && (request.RequestedCategory is null || node.IsTest && string.Equals(node.Category, request.RequestedCategory, StringComparison.OrdinalIgnoreCase));
         var selected = graph.Values.Where(node => IsRequestedRoot(node) && (request.BuildAll || affected.Contains(node.Id)))
             .Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
@@ -302,7 +303,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
         // unknown/new inputs must invalidate execution as well as evaluated project inputs.
         IEnumerable<string> paths = snapshot.Inventory.Where(p => !ModuleCatalog.Excluded(p)).Concat(graph.Values.SelectMany(n => n.Inputs));
         ImmutableArray<InputFile> captured = Fingerprint.Capture(evaluationRoot, paths.Where(p => !p.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(p)));
-        return new(1, @base, head, Fingerprint.Compute(captured), actions.ToImmutable()) { RepositoryRoot = _root, Configuration = request.Configuration, Runtime = request.Runtime, NoRestore = request.NoRestore, MissingArtifacts = request.MissingArtifacts, Inputs = captured, ToolchainFingerprint = toolchain, ToolchainInputs = toolchainInputs, RequiresReplanning = requiresReplanning, SelectedRootProjects = selectedRoots.Select(id => graph[id].Project).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToImmutableArray(), RequiresSourceValidation = true };
+        return new(1, @base, head, Fingerprint.Compute(captured), actions.ToImmutable()) { RepositoryRoot = _root, Configuration = request.Configuration, Runtime = request.Runtime, NoRestore = request.NoRestore, MissingArtifacts = request.MissingArtifacts, Inputs = captured, ToolchainFingerprint = toolchain, ToolchainInputs = toolchainInputs, RequiresReplanning = requiresReplanning, SelectedRootActionIds = selectedRoots.Select(id => "build:" + id).Order(StringComparer.Ordinal).ToImmutableArray(), SelectedRootProjects = selectedRoots.Select(id => graph[id].Project).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToImmutableArray(), RequiresSourceValidation = true };
     }
     private static bool IsManagedAssembly(string path)
     {
@@ -334,6 +335,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
         var graph = new Dictionary<string, Node>(StringComparer.Ordinal);
         var pending = new Queue<(string Path, ImmutableDictionary<string, string> Properties)>();
         var evaluated = new HashSet<string>(StringComparer.Ordinal);
+        var entryRoutes = new HashSet<string>(StringComparer.Ordinal);
         ImmutableDictionary<string, string> defaults = request.Properties.WithComparers(StringComparer.OrdinalIgnoreCase).SetItem("Configuration", request.Configuration);
         if (request.Runtime is not null)
         {
@@ -364,7 +366,9 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
             .Where(project => !request.BuildAll || request.Roots.IsDefaultOrEmpty || request.Roots.Contains(Relative(project.Path), StringComparer.Ordinal))
             .OrderBy(p => p.Path, StringComparer.Ordinal))
         {
-            pending.Enqueue((project.Path, IsolateBuildOutputs(project.Path, defaults)));
+            ImmutableDictionary<string, string> entryProperties = IsolateBuildOutputs(project.Path, defaults);
+            entryRoutes.Add(project.Path + "|" + PropertyKey(entryProperties));
+            pending.Enqueue((project.Path, entryProperties));
         }
 
         ImmutableDictionary<string, string> ReferenceProperties(ImmutableDictionary<string, string> properties)
@@ -588,6 +592,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
                     inputs.ExceptWith(runtimeOnlyInputs.Where(p => noneInputs.Contains(p) && !explicitInputs.Contains(p) && !compilationNativeInputs.Contains(p)));
                     var outputs = new[] { Prop(data, "TargetDir"), Prop(data, "IntermediateOutputPath") }.Where(p => p.Length > 0).Select(p => Relative(Path.GetFullPath(p, Path.GetDirectoryName(project.Path)!)).TrimEnd('/')).Distinct().ToImmutableArray();
                     var node = new Node(projectPath + "|" + variant, projectPath, project.Path, variant, tfm, inputs, refs, [], outputs, Prop(data, "IsTestProject").Equals("true", StringComparison.OrdinalIgnoreCase), Prop(data, "LumyteTestCategory") is { Length: > 0 } category ? category : "Cpu");
+                    node.IsEntryRoute = entryRoutes.Contains(evaluationId);
                     var coveredNativePaths = new HashSet<string>(StringComparer.Ordinal);
                     foreach (NativeBuildDefinition native in natives)
                     {
@@ -851,6 +856,7 @@ public sealed class BuildPlanner(string root, string dotnetPath, IRepositorySour
     private enum EvaluationPurpose { Current, Historical }
     private sealed record Node(string Id, string Project, string AbsoluteProject, string Variant, string Tfm, HashSet<string> Inputs, List<string> AbsoluteReferences, List<string> Dependencies, ImmutableArray<string> Outputs, bool IsTest, string Category)
     {
+        public bool IsEntryRoute { get; set; }
         public List<string> UnsupportedReasons { get; } = [];
         public HashSet<string> DeploymentDependencies { get; } = new(StringComparer.Ordinal);
         public bool NeedsPreparation => PreparationKeys.Count > 0;

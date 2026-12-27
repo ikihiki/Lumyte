@@ -65,6 +65,8 @@ public sealed record BuildPlan(int SchemaVersion, string BaseCommit, string Head
     public bool RequiresReplanning { get; init; }
     /// <summary>Requested project roots selected before prerequisite expansion, including preparation-only plans.</summary>
     public ImmutableArray<string> SelectedRootProjects { get; init; } = [];
+    /// <summary>Gets the exact managed build actions selected as roots before dependency expansion.</summary>
+    public ImmutableArray<string> SelectedRootActionIds { get; init; } = [];
     /// <summary>Gets whether execution requires validation by a repository source; defaults to false for synthetic plans.</summary>
     public bool RequiresSourceValidation { get; init; }
     /// <summary>Gets or initializes the repository root.</summary>

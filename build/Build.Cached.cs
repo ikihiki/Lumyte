@@ -186,7 +186,8 @@ internal sealed partial class Build
         foreach (string relativeProject in roots)
         {
             PlannedAction[] managedRoots = plan.Actions.Where(action => action.Kind == ActionKind.Build
-            && action.Worker == "MSBuild" && action.ProjectPath == relativeProject)
+            && action.Worker == "MSBuild" && action.ProjectPath == relativeProject
+            && plan.SelectedRootActionIds.Contains(action.Id, StringComparer.Ordinal))
             .Where(action => request.Properties.All(property => action.Properties.TryGetValue(property.Key, out string? value)
                 ? value == property.Value : property.Key switch
                 {
