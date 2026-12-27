@@ -78,8 +78,7 @@ internal static class NativeConsumer
         }
 
         string path = ArtifactPaths.Resolve(root, "artifacts/build/native-consumers/" + Fingerprint.Hash(action.Id + action.InputKey) + ".props");
-        NativeOutputProjectWriter.Write(path, results.Select(r => new NativeBuildResult(r.Outputs.Select(o => o with { Usage = o.Usage.Where(u => u is "Compile" or "Link" or "Resource").ToArray() }).ToArray())).Concat(links), MSBuildWorker.Runtime(plan, action) is { Length: > 0 } runtime ? runtime : "any");
-        var document = XDocument.Load(path);
+        XDocument document = NativeOutputProjectWriter.CreateDocument(path, results.Select(r => new NativeBuildResult(r.Outputs.Select(o => o with { Usage = o.Usage.Where(u => u is "Compile" or "Link" or "Resource").ToArray() }).ToArray())).Concat(links), MSBuildWorker.Runtime(plan, action) is { Length: > 0 } runtime ? runtime : "any");
         var group = new XElement("ItemGroup");
         foreach (XElement output in document.Descendants("LumyteResolvedNativeOutput"))
         {
@@ -140,7 +139,19 @@ internal static class NativeConsumer
             if (existing is not null && existing.Value != escaped) { throw new InvalidDataException("Conflicting native consumer property: " + name); }
             if (existing is null) { properties.Add(new XElement(name, escaped)); }
         }
-        document.Root!.AddFirst(properties); document.Root.Add(group); document.Save(path);
+        document.Root!.AddFirst(properties); document.Root.Add(group);
+        using var buffer = new MemoryStream();
+        document.Save(buffer);
+        byte[] bytes = buffer.ToArray();
+        // Never expose the output-only document before its tool bindings are attached.
+        // A concurrent SDK reader must see either complete version, not a missing-property window.
+        if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            string temporary = ArtifactPaths.Resolve(root, Path.GetRelativePath(root, path).Replace('\\', '/') + "." + Guid.NewGuid().ToString("N") + ".tmp");
+            try { File.WriteAllBytes(temporary, bytes); File.Move(temporary, path, true); }
+            finally { if (File.Exists(temporary)) { File.Delete(temporary); } }
+        }
         return path;
     }
     private static Dictionary<string, string> ReadMap(NativeBuildDefinition definition, string name) => definition.Options.TryGetValue(name, out string? value)

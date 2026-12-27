@@ -15,6 +15,22 @@ public static class NativeOutputProjectWriter
     /// <param name="definitions">Optional declarations carrying explicit output and tool property bindings.</param>
     public static void Write(string file, IEnumerable<NativeBuildResult> results, string rid, IReadOnlyList<NativeBuildDefinition>? definitions = null)
     {
+        XDocument document = CreateDocument(file, results, rid, definitions);
+        string path = Path.GetFullPath(file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try { document.Save(temporary); File.Move(temporary, path, true); }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
+        }
+    }
+
+    internal static XDocument CreateDocument(string file, IEnumerable<NativeBuildResult> results, string rid, IReadOnlyList<NativeBuildDefinition>? definitions = null)
+    {
         if (string.IsNullOrWhiteSpace(rid) || rid.IndexOfAny(['/', '\\']) >= 0 || rid is "." or "..")
         {
             throw new InvalidOperationException("A valid output RID is required.");
@@ -109,17 +125,7 @@ public static class NativeOutputProjectWriter
         var document = new XDocument(new XElement("Project", items, properties,
             new XElement("Target", new XAttribute("Name", "GetNativeOutputs"), new XAttribute("Returns", "@(LumyteResolvedNativeOutput)")),
             new XElement("Target", new XAttribute("Name", "GetNativeProperties"), new XAttribute("Returns", "@(LumyteResolvedNativeProperty)"))));
-        string path = Path.GetFullPath(file);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try { document.Save(temporary); File.Move(temporary, path, true); }
-        finally
-        {
-            if (File.Exists(temporary))
-            {
-                File.Delete(temporary);
-            }
-        }
+        return document;
     }
 
     static string Escape(string value)
