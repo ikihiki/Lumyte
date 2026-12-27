@@ -651,17 +651,13 @@ jobs:
         mode: build
     - name: Prepare build from restored caches
       uses: ./.github/actions/prepare-build
-    - name: Build Quality workspace independently
-      shell: bash
-      run: |
-        dotnet run --project build -c Release -- --target Compile --configuration Release --host-only
-    - name: Restore SDK outputs for the Quality workspace
+    - name: Prepare Quality workspace and SDK outputs once
       shell: bash
       run: |
         client="$RUNNER_TEMP/quality-sdk-client"
         mkdir -p "$client"
         cp -a build/bin/Release/net10.0/. "$client/"
-        dotnet "$client/_build.dll" --root "$GITHUB_WORKSPACE" --repository-root "$GITHUB_WORKSPACE" --target RestoreBuildCache --project artifacts/ci/Linux.slnx --configuration Release --host-only --no-build
+        dotnet "$client/_build.dll" --root "$GITHUB_WORKSPACE" --repository-root "$GITHUB_WORKSPACE" --target PrepareBuildCache --configuration Release --host-only
     - name: Quality / format and lint (Linux)
       shell: bash
       run: |
@@ -971,19 +967,15 @@ jobs:
         .\tools\setup\setup.ps1
         . ./tools/setup/activate.ps1
         if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
-    - name: Build Quality workspace independently
+    - name: Prepare Quality workspace and SDK outputs once
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--', '--target', 'Compile', '--configuration', 'Release', '--host-only')
-    - name: Restore SDK outputs for the Quality workspace
-      shell: powershell
-      run: |
-        . ./tools/setup/activate.ps1
+        Invoke-LumyteCommand dotnet @('build', 'build', '-c', 'Release', '-p:UseSharedCompilation=false')
         $client = Join-Path $env:RUNNER_TEMP 'quality-sdk-client'
         New-Item -ItemType Directory -Force -Path $client | Out-Null
         Copy-Item 'build/bin/Release/net10.0/*' $client -Recurse -Force
-        Invoke-LumyteCommand dotnet @((Join-Path $client '_build.dll'), '--root', $env:GITHUB_WORKSPACE, '--repository-root', $env:GITHUB_WORKSPACE, '--target', 'RestoreBuildCache', '--project', 'artifacts/ci/Windows.slnx', '--configuration', 'Release', '--host-only', '--no-build')
+        Invoke-LumyteCommand dotnet @((Join-Path $client '_build.dll'), '--root', $env:GITHUB_WORKSPACE, '--repository-root', $env:GITHUB_WORKSPACE, '--target', 'PrepareBuildCache', '--configuration', 'Release', '--host-only')
     - name: Quality / format (Windows)
       shell: powershell
       run: |

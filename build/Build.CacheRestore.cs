@@ -29,6 +29,8 @@ internal sealed partial class Build
         _sdkCacheScopes.Clear();
         ImmutableArray<string> patterns = SelectedProjectPatterns();
         string[] categories = (Categories ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (patterns.IsEmpty && categories.Length == 0 && HostOnly)
+        { patterns = [Path.GetRelativePath(RepositoryDirectory, BuildSolution).Replace('\\', '/')]; }
         if (patterns.IsEmpty && categories.Length == 0) { throw new ArgumentException("RestoreBuildCache requires --project, --projects-json or --categories."); }
         if (AffectedOnly) { throw new ArgumentException("RestoreBuildCache restores selected outputs; affected selection belongs to the build/test plan."); }
         string[] projects;

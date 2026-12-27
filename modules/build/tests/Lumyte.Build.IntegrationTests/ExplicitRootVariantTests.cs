@@ -55,6 +55,9 @@ public sealed class ExplicitRootVariantTests
                 "--repository-root", root, "--root", root, "--no-build"], root, default);
             Assert.Equal(File.ReadAllBytes(Path.Combine(root, "B/bin/Release/net10.0/B.dll")),
                 File.ReadAllBytes(Path.Combine(root, "artifacts/staged/B.dll")));
+            await ProcessRunner.RunAsync(dotnet, [runner, "--target", "PrepareBuildCache", "--solution", "Module.slnx",
+                "--host-only", "--repository-root", root, "--root", root], root, default);
+            Assert.True(File.Exists(Path.Combine(root, "artifacts/ci", OperatingSystem.IsWindows() ? "Windows.slnx" : "Linux.slnx")));
         }
         finally { Directory.Delete(root, true); }
     }
