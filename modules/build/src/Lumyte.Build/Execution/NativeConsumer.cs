@@ -8,16 +8,31 @@ namespace Lumyte.Build.Execution;
 
 internal static class NativeConsumer
 {
-    public static NativeBuildResult[] Results(BuildPlan plan, PlannedAction action)
+    // This scope lasts for one projection/copy only. Do not retain producer keys across
+    // calls: source, tool and environment changes must still be observed next time.
+    private sealed class ResultReader(BuildPlan plan)
     {
-        if (action.Payload == null)
+        private readonly Dictionary<string, string> _keys = new(StringComparer.Ordinal);
+        internal NativeBuildResult[] Read(PlannedAction action)
         {
-            return [];
+            if (action.Payload is null) { return []; }
+            NativeBuildDefinition[] definitions = JsonSerializer.Deserialize<NativeBuildDefinition[]>(action.Payload)
+                ?? throw new InvalidDataException("Invalid native consumer payload");
+            return definitions.Select(definition =>
+            {
+                NativeBuildDefinition consumer = NativeBuildWorker.Rebase(definition, plan.RepositoryRoot);
+                string declaration = NativeBuildWorker.GetDeclarationKey(consumer);
+                if (!_keys.TryGetValue(declaration, out string? key))
+                {
+                    key = NativeBuildWorker.GetInputKey(consumer);
+                    _keys.Add(declaration, key);
+                }
+                // Keep each alias's output roles/destinations and read live inventories.
+                return NativeBuildWorker.ReadCachedResult(consumer, key);
+            }).ToArray();
         }
-
-        NativeBuildDefinition[] definitions = JsonSerializer.Deserialize<NativeBuildDefinition[]>(action.Payload) ?? throw new InvalidDataException("Invalid native consumer payload");
-        return definitions.Select(definition => NativeBuildWorker.ReadResult(NativeBuildWorker.Rebase(definition, plan.RepositoryRoot))).ToArray();
     }
+    public static NativeBuildResult[] Results(BuildPlan plan, PlannedAction action) => new ResultReader(plan).Read(action);
     internal static NativeBuildResult[] CachedResults(BuildPlan plan, PlannedAction action)
     {
         if (action.Payload is null) { return []; }
@@ -63,13 +78,14 @@ internal static class NativeConsumer
         Visit(consumer);
         return results.ToArray();
     }
-    private static NativeBuildResult[] DeploymentResults(BuildPlan plan, PlannedAction consumer)
-        => DeploymentActions(plan, consumer).SelectMany(action => Results(plan, action)).ToArray();
+    private static NativeBuildResult[] DeploymentResults(BuildPlan plan, PlannedAction consumer, ResultReader reader)
+        => DeploymentActions(plan, consumer).SelectMany(reader.Read).ToArray();
 
     public static string? WriteProps(string root, BuildPlan plan, PlannedAction action)
     {
-        NativeBuildResult[] results = Results(plan, action);
-        NativeBuildResult[] links = DeploymentResults(plan, action)
+        var reader = new ResultReader(plan);
+        NativeBuildResult[] results = reader.Read(action);
+        NativeBuildResult[] links = DeploymentResults(plan, action, reader)
             .Select(result => new NativeBuildResult(result.Outputs.Where(output => output.Usage.Contains("Link"))
                 .Select(output => output with { Usage = new[] { "Link" } }).ToArray())).Where(result => result.Outputs.Count > 0).ToArray();
         if (results.Length == 0 && links.Length == 0)
@@ -196,7 +212,7 @@ internal static class NativeConsumer
             return;
         }
 
-        NativeBuildResult[] results = readResults is null ? DeploymentResults(plan, action)
+        NativeBuildResult[] results = readResults is null ? DeploymentResults(plan, action, new ResultReader(plan))
             : DeploymentActions(plan, action).SelectMany(readResults).ToArray();
         if (results.Length == 0)
         {
