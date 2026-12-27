@@ -48,10 +48,29 @@ public static class NativeProcess
         // Tool output may contain declared secrets; callers never put it in persisted diagnostics.
         if (process.ExitCode != 0)
         {
-            throw new InvalidOperationException($"Native tool {Path.GetFileName(executable)} failed with exit code {process.ExitCode}.");
+            string output = (await stderr) + "\n" + (await stdout);
+            string category = FailureCategory(output);
+            throw new InvalidOperationException($"Native tool {Path.GetFileName(executable)} failed with exit code {process.ExitCode}. Diagnostic category: {category} (advisory; tool output withheld).");
         }
 
         return await stdout;
+    }
+
+    // Return only fixed labels. Never persist snippets, paths, arguments or environment values.
+    private static string FailureCategory(string output)
+    {
+        if (output.Contains("HTTPError", StringComparison.Ordinal) || output.Contains("URLError", StringComparison.Ordinal)
+            || output.Contains("TimeoutError", StringComparison.Ordinal)) { return "network-or-http"; }
+        if (output.Contains("ModuleNotFoundError", StringComparison.Ordinal)) { return "python-module-missing"; }
+        if (output.Contains("ImportError", StringComparison.Ordinal)) { return "python-import"; }
+        if (output.Contains("cannot open shared object file", StringComparison.Ordinal)
+            || output.Contains("wrong ELF class", StringComparison.Ordinal)
+            || output.Contains("DLL load failed", StringComparison.Ordinal)) { return "dynamic-library-load"; }
+        if (output.Contains("SHA-256 mismatch", StringComparison.Ordinal)) { return "source-integrity"; }
+        if (output.Contains("Host C SDK", StringComparison.Ordinal)) { return "host-c-sdk"; }
+        if (output.Contains("FileNotFoundError", StringComparison.Ordinal)) { return "file-or-tool-missing"; }
+        if (output.Contains("CalledProcessError", StringComparison.Ordinal)) { return "child-process"; }
+        return "unclassified";
     }
 }
 
