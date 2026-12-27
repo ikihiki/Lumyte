@@ -57,6 +57,7 @@
         "Setup",
         "SetupWasm",
         "ShaderCached",
+        "StagePackageAssets",
         "StageParleyManaged",
         "Test",
         "TestAot",
