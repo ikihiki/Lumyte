@@ -132,6 +132,10 @@ jobs:
       shell: bash
       run: |
         dotnet run --project build -c Release --no-build --no-restore -- --target TestNative --native-project src/UI/Lumyte.UI.WebView.Cef.Supervisor/Native.proj --no-build --no-restore
+    - name: Stage prepared native package assets
+      shell: bash
+      run: |
+        dotnet run --project build -c Release --no-build --no-restore -- --target StagePackageAssets --project src/Graphics/Lumyte.Graphics.Text.Parley/Lumyte.Graphics.Text.Parley.csproj --configuration Release --host-only --no-build
     - name: Upload native Parley package assets
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -651,6 +655,13 @@ jobs:
       shell: bash
       run: |
         dotnet run --project build -c Release -- --target Compile --configuration Release --host-only
+    - name: Restore SDK outputs for the Quality workspace
+      shell: bash
+      run: |
+        client="$RUNNER_TEMP/quality-sdk-client"
+        mkdir -p "$client"
+        cp -a build/bin/Release/net10.0/. "$client/"
+        dotnet "$client/_build.dll" --root "$GITHUB_WORKSPACE" --repository-root "$GITHUB_WORKSPACE" --target RestoreBuildCache --project artifacts/ci/Linux.slnx --configuration Release --host-only --no-build
     - name: Quality / format and lint (Linux)
       shell: bash
       run: |
@@ -729,6 +740,10 @@ jobs:
       shell: bash
       run: |
         dotnet run --project build -c Release --no-build --no-restore -- --target TestNative --native-project src/UI/Lumyte.UI.WebView.Cef.Supervisor/Native.proj --no-build --no-restore
+    - name: Stage prepared native package assets
+      shell: bash
+      run: |
+        dotnet run --project build -c Release --no-build --no-restore -- --target StagePackageAssets --project src/Graphics/Lumyte.Graphics.Text.Parley/Lumyte.Graphics.Text.Parley.csproj --configuration Release --host-only --no-build
     - name: Upload native Parley package assets
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -878,6 +893,11 @@ jobs:
         if-no-files-found: error
         retention-days: 7
         overwrite: true
+    - name: Stage prepared native package assets
+      shell: powershell
+      run: |
+        . ./tools/setup/activate.ps1
+        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'StagePackageAssets', '--project', 'src/Graphics/Lumyte.Graphics.Text.Parley/Lumyte.Graphics.Text.Parley.csproj', '--configuration', 'Release', '--host-only', '--no-build')
     - name: Upload native Parley package assets
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -956,6 +976,14 @@ jobs:
       run: |
         . ./tools/setup/activate.ps1
         Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--', '--target', 'Compile', '--configuration', 'Release', '--host-only')
+    - name: Restore SDK outputs for the Quality workspace
+      shell: powershell
+      run: |
+        . ./tools/setup/activate.ps1
+        $client = Join-Path $env:RUNNER_TEMP 'quality-sdk-client'
+        New-Item -ItemType Directory -Force -Path $client | Out-Null
+        Copy-Item 'build/bin/Release/net10.0/*' $client -Recurse -Force
+        Invoke-LumyteCommand dotnet @((Join-Path $client '_build.dll'), '--root', $env:GITHUB_WORKSPACE, '--repository-root', $env:GITHUB_WORKSPACE, '--target', 'RestoreBuildCache', '--project', 'artifacts/ci/Windows.slnx', '--configuration', 'Release', '--host-only', '--no-build')
     - name: Quality / format (Windows)
       shell: powershell
       run: |
@@ -1026,6 +1054,11 @@ jobs:
         retention-days: 1
         overwrite: true
         compression-level: 0
+    - name: Stage prepared native package assets
+      shell: powershell
+      run: |
+        . ./tools/setup/activate.ps1
+        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'StagePackageAssets', '--project', 'src/Graphics/Lumyte.Graphics.Text.Parley/Lumyte.Graphics.Text.Parley.csproj', '--configuration', 'Release', '--host-only', '--no-build')
     - name: Upload native Parley package assets
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:

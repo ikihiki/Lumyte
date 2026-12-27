@@ -25,7 +25,7 @@ public sealed class ExplicitRootVariantTests
             const string Properties = "<PropertyGroup><TargetFramework>net10.0</TargetFramework><UseSharedCompilation>false</UseSharedCompilation></PropertyGroup>";
             Write("A/A.csproj", "<Project Sdk='Microsoft.NET.Sdk'>" + Properties + "<ItemGroup><ProjectReference Include='../B/B.csproj' AdditionalProperties='LumyteFlavor=Alternate'/></ItemGroup></Project>");
             Write("A/Api.cs", "public class A { public B Value => new(); }");
-            Write("B/B.csproj", "<Project Sdk='Microsoft.NET.Sdk'>" + Properties + "<PropertyGroup><DefineConstants>$(DefineConstants);$(LumyteFlavor)</DefineConstants></PropertyGroup></Project>");
+            Write("B/B.csproj", "<Project Sdk='Microsoft.NET.Sdk'>" + Properties + "<PropertyGroup><DefineConstants>$(DefineConstants);$(LumyteFlavor)</DefineConstants></PropertyGroup><Target Name='StagePackageAssets'><Copy SourceFiles='$(TargetPath)' DestinationFiles='../artifacts/staged/B.dll'/></Target></Project>");
             Write("B/Api.cs", "public class B {}");
             Write("Module.slnx", "<Solution><Properties Name='Lumyte.Module'><Property Name='Id' Value='fixture'/><Property Name='SchemaVersion' Value='1'/></Properties><Project Path='A/A.csproj'/><Project Path='B/B.csproj'/></Solution>");
             await ProcessRunner.RunAsync("git", ["init", "-q"], root, default);
@@ -39,10 +39,22 @@ public sealed class ExplicitRootVariantTests
             PlannedAction selected = Assert.Single(plan.Actions, action => action.ProjectPath == "B/B.csproj" && plan.SelectedRootActionIds.Contains(action.Id));
             Assert.False(selected.Properties.ContainsKey("LumyteFlavor"));
             Assert.Contains(plan.Actions, action => action.ProjectPath == "B/B.csproj" && action.Properties.GetValueOrDefault("LumyteFlavor") == "Alternate");
+            await Assert.ThrowsAsync<InvalidOperationException>(() => ProcessRunner.RunAsync(dotnet,
+                [runner, "--target", "StagePackageAssets", "--project", "B/B.csproj", "--repository-root", root, "--root", root, "--no-build"], root, default));
+            Assert.False(File.Exists(Path.Combine(root, "artifacts/staged/B.dll")));
             await ProcessRunner.RunAsync(dotnet, [runner, "--target", "ExportBuildCache", "--projects-json", "[\"A/A.csproj\",\"B/B.csproj\"]", "--repository-root", root, "--root", root], root, default);
             using var snapshot = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "artifacts/build-transfer/metadata/plan.json")));
             Assert.Equal(2, snapshot.RootElement.GetProperty("Roots").GetArrayLength());
             Assert.Equal(3, snapshot.RootElement.GetProperty("Plan").GetProperty("Actions").GetArrayLength());
+            await ProcessRunner.RunAsync(dotnet, [runner, "--target", "RestoreBuildCache", "--project", "Module.slnx",
+                "--repository-root", root, "--root", root, "--no-build"], root, default);
+            Assert.True(File.Exists(Path.Combine(root, "A/bin/Release/net10.0/A.dll")));
+            Assert.True(File.Exists(Path.Combine(root, "B/bin/Release/net10.0/B.dll")));
+            Assert.True(File.Exists(Path.Combine(root, "B/obj/project.assets.json")));
+            await ProcessRunner.RunAsync(dotnet, [runner, "--target", "StagePackageAssets", "--project", "B/B.csproj",
+                "--repository-root", root, "--root", root, "--no-build"], root, default);
+            Assert.Equal(File.ReadAllBytes(Path.Combine(root, "B/bin/Release/net10.0/B.dll")),
+                File.ReadAllBytes(Path.Combine(root, "artifacts/staged/B.dll")));
         }
         finally { Directory.Delete(root, true); }
     }

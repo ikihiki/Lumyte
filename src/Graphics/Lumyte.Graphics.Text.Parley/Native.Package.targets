@@ -14,4 +14,5 @@
     <Error Condition="!Exists('%(_ParleyPackageBinary.Identity)')" Text="Missing tested Parley native asset: %(_ParleyPackageBinary.Identity). Collect the four CI runtime artifacts before packing Parley, or select --skip-parley-package when packing other libraries." />
     <Error Condition="!Exists('$(LumyteParleyPackageRoot)/runtimes/%(_ParleyPackageRid.Identity)/native/RUST-STANDARD-LIBRARY-NOTICES.html')" Text="Missing Rust standard-library notices for %(_ParleyPackageRid.Identity)." />
   </Target>
+  <Target Name="StagePackageAssets" DependsOnTargets="StageLumyteParleyNativePackage" />
 </Project>

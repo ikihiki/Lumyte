@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Text.Json;
+using System.Xml.Linq;
 using Fallout.Common;
 using Lumyte.Build.Artifacts;
 using Lumyte.Build.Execution;
@@ -31,7 +32,18 @@ internal sealed partial class Build
         if (patterns.IsEmpty && categories.Length == 0) { throw new ArgumentException("RestoreBuildCache requires --project, --projects-json or --categories."); }
         if (AffectedOnly) { throw new ArgumentException("RestoreBuildCache restores selected outputs; affected selection belongs to the build/test plan."); }
         string[] projects;
-        if (categories.Length == 0 && patterns.All(pattern => pattern.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
+        if (categories.Length == 0 && patterns.All(pattern => pattern.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase)
+            && File.Exists(Path.GetFullPath(pattern, RepositoryDirectory))))
+        {
+            projects = patterns.SelectMany(pattern =>
+            {
+                string solution = Path.GetFullPath(pattern, RepositoryDirectory);
+                return XDocument.Load(solution).Descendants("Project").Select(element => (string?)element.Attribute("Path"))
+                    .Where(path => path is not null).Select(path => Path.GetRelativePath(RepositoryDirectory,
+                        Path.GetFullPath(path!, Path.GetDirectoryName(solution)!)).Replace('\\', '/'));
+            }).Distinct(StringComparer.Ordinal).ToArray();
+        }
+        else if (categories.Length == 0 && patterns.All(pattern => pattern.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
             && File.Exists(Path.GetFullPath(pattern, RepositoryDirectory))))
         { projects = patterns.Distinct(StringComparer.Ordinal).ToArray(); }
         else if (categories.Length > 0 && Directory.Exists(Path.Combine(RepositoryDirectory, "tests/Categories")))
