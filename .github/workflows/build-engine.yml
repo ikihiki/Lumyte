@@ -8,6 +8,8 @@ on:
       - 'Directory.Packages.props'
       - 'global.json'
       - '.github/workflows/build-engine.yml'
+      - 'tools/ci/shard-engine-integration.py'
+      - 'tools/ci/test_engine_integration_shards.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,15 +18,22 @@ concurrency:
   cancel-in-progress: true
 jobs:
   suite:
-    name: Engine ${{ matrix.suite }}
+    name: Engine ${{ matrix.suite }} ${{ matrix.shard }}
     strategy:
       fail-fast: false
       matrix:
-        suite: [unit, integration]
+        include:
+          - {suite: unit, shard: 0}
+          - {suite: integration, shard: 0}
+          - {suite: integration, shard: 1}
+          - {suite: integration, shard: 2}
+          - {suite: integration, shard: 3}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       RUSTUP_TOOLCHAIN: 1.99.1
+      MSBUILDDISABLENODEREUSE: 1
+      DOTNET_CLI_USE_MSBUILD_SERVER: 0
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
@@ -47,6 +56,9 @@ jobs:
         run: |
           mkdir -p artifacts/nuget
           dotnet build build -c Release
+      - name: Verify discovery-derived integration shard selection
+        if: matrix.suite == 'unit'
+        run: python3 -m unittest discover -s tools/ci -p test_engine_integration_shards.py
       - name: Build and run engine unit tests
         if: matrix.suite == 'unit'
         run: dotnet test modules/build/tests/Lumyte.Build.Tests -c Release --logger 'trx;LogFileName=unit.trx' --logger 'console;verbosity=normal'
@@ -54,13 +66,15 @@ jobs:
         if: matrix.suite == 'integration'
         env:
           LUMYTE_TEST_NATIVE_RUNNER: ${{ github.workspace }}/build/bin/Release/net10.0/_build.dll
-        run: dotnet test modules/build/tests/Lumyte.Build.IntegrationTests -c Release --logger 'trx;LogFileName=integration.trx' --logger 'console;verbosity=normal'
+        run: python3 tools/ci/shard-engine-integration.py --index ${{ matrix.shard }} --count 4
       - name: Preserve test results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: build-engine-tests-${{ matrix.suite }}
-          path: modules/build/tests/**/TestResults/*.trx
+          name: build-engine-tests-${{ matrix.suite }}-${{ matrix.shard }}
+          path: |
+            modules/build/tests/**/TestResults/*.trx
+            modules/build/tests/**/TestResults/shard-*.json
           if-no-files-found: ignore
   test:
     if: always()
