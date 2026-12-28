@@ -111,6 +111,7 @@ jobs:
       with:
         name: build-cache-linux-x64
         path: artifacts/build-transfer/
+        include-hidden-files: true
         if-no-files-found: error
         retention-days: 1
         compression-level: 0
@@ -728,6 +729,7 @@ jobs:
       with:
         name: build-cache-linux-arm64
         path: artifacts/build-transfer/
+        include-hidden-files: true
         if-no-files-found: error
         retention-days: 1
         overwrite: true
@@ -864,6 +866,7 @@ jobs:
       with:
         name: build-cache-win-x64
         path: artifacts/build-transfer/
+        include-hidden-files: true
         if-no-files-found: error
         retention-days: 1
         compression-level: 0
@@ -1042,6 +1045,7 @@ jobs:
       with:
         name: build-cache-win-arm64
         path: artifacts/build-transfer/
+        include-hidden-files: true
         if-no-files-found: error
         retention-days: 1
         overwrite: true

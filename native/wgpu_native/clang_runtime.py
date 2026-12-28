@@ -13,6 +13,8 @@ import urllib.request
 import uuid
 import zipfile
 
+import net_fetch
+
 MAXIMUM_ARCHIVE = 100 * 1024 * 1024
 
 
@@ -30,8 +32,7 @@ def resolve_library(root, rid):
     if not archive.exists():
         package = "libclang.runtime." + rid
         url = "https://api.nuget.org/v3-flatcontainer/" + package + "/" + spec["version"] + "/" + package + "." + spec["version"] + ".nupkg"
-        with urllib.request.urlopen(url, timeout=90) as response:
-            data = response.read(MAXIMUM_ARCHIVE + 1)
+        data = net_fetch.read_url(url, timeout=90, maximum=MAXIMUM_ARCHIVE + 1)
         if len(data) > MAXIMUM_ARCHIVE:
             raise RuntimeError("libclang package exceeds download limit")
         verify_digest(data, spec["sha256"])

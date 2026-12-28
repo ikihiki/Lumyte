@@ -81,7 +81,7 @@ public static class ArtifactBundle
         var store = new ArtifactStore(root, bundle);
         foreach (ArtifactEntry entry in verifyEntries ? manifest.Entries : [])
         {
-            if (!store.TryRead(entry.Key, entry.Directories, out _)) { throw new InvalidDataException("Missing or corrupt transferred artifact: " + entry.Key); }
+            if (!store.TryReadTransfer(entry.Key, entry.Directories, out _)) { throw new InvalidDataException("Missing or corrupt transferred artifact: " + entry.Key); }
         }
         return manifest;
     }
@@ -94,9 +94,11 @@ public static class ArtifactBundle
         { throw new InvalidDataException("Unknown selected artifact entry."); }
         ArtifactEntry[] selected = manifest.Entries.Where(entry => selectedKeys is null || selectedKeys.Contains(entry.Key)).ToArray();
         var source = new ArtifactStore(root, bundle);
+        var verified = new Dictionary<string, ArtifactManifest>(StringComparer.Ordinal);
         foreach (ArtifactEntry entry in selected)
         {
-            if (!source.TryRead(entry.Key, entry.Directories, out _)) { throw new InvalidDataException("Missing or corrupt transferred artifact: " + entry.Key); }
+            if (!source.TryReadTransfer(entry.Key, entry.Directories, out ArtifactManifest? payload)) { throw new InvalidDataException("Missing or corrupt transferred artifact: " + entry.Key); }
+            verified.Add(entry.Key, payload);
         }
         var destination = new ArtifactStore(root, cache);
         foreach (ArtifactEntry entry in selected)
@@ -108,6 +110,15 @@ public static class ArtifactBundle
             {
                 string stagedEntry = ArtifactPaths.Resolve(stage, "entries/" + entry.Key);
                 CopyDirectory(ArtifactPaths.Resolve(bundle, "entries/" + entry.Key), stagedEntry);
+                if (!OperatingSystem.IsWindows())
+                {
+                    foreach (ArtifactFile file in verified[entry.Key].Files)
+                    {
+                        string stagedFile = ArtifactPaths.Resolve(stagedEntry, "files/" + file.Path);
+                        if (ArtifactPaths.Hash(stagedFile) != file.Hash) { throw new InvalidDataException("Transferred artifact changed during import: " + entry.Key); }
+                        if (file.UnixMode is int mode) { File.SetUnixFileMode(stagedFile, (UnixFileMode)mode); }
+                    }
+                }
                 if (!new ArtifactStore(root, stage).TryRead(entry.Key, entry.Directories, out _))
                 { throw new InvalidDataException("Transferred artifact changed during import: " + entry.Key); }
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);

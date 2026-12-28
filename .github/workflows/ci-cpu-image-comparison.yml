@@ -75,6 +75,7 @@ jobs:
       with:
         name: build-cache-linux-x64
         path: artifacts/build-transfer/
+        include-hidden-files: true
         if-no-files-found: error
         retention-days: 1
         overwrite: true

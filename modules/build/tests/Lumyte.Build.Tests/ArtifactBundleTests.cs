@@ -113,6 +113,51 @@ public sealed class ArtifactBundleTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_root, "other-consumer")));
     }
 
+    /// <summary>ZIP transfer keeps hidden SDK files and reconstructs declared modes only after content validation.</summary>
+    [Fact]
+    public void ZipTransferRestoresHiddenSdkInputsAndExecutableModes()
+    {
+        ArtifactEntry entry = Save('b');
+        string hidden = entry.Directories[0] + "/.NETCoreApp,Version=v10.0.AssemblyAttributes.cs";
+        File.WriteAllText(Path.Combine(_root, hidden), "generated SDK attributes");
+        var original = new ArtifactStore(_root, Cache);
+        original.Save(original.Capture(entry.Key, entry.Directories));
+        ArtifactBundle.Export(_root, Cache, Bundle, Commit, [entry]);
+        string zip = Path.Combine(_root, "transport.zip"), downloaded = Path.Combine(_root, "downloaded");
+        System.IO.Compression.ZipFile.CreateFromDirectory(Bundle, zip);
+        System.IO.Compression.ZipFile.ExtractToDirectory(zip, downloaded);
+        if (!OperatingSystem.IsWindows())
+        {
+            foreach (string file in Directory.GetFiles(downloaded, "*", SearchOption.AllDirectories))
+            { File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead); }
+            string originalBinary = Path.Combine(Cache, "entries", entry.Key, "files", entry.Directories[0], "binary");
+            File.SetUnixFileMode(originalBinary, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            Assert.False(original.TryRead(entry.Key, entry.Directories, out _));
+        }
+        _ = ArtifactBundle.Read(_root, downloaded, Commit);
+        _ = ArtifactBundle.Import(_root, downloaded, Consumer, Commit);
+        Directory.Delete(Path.Combine(_root, "artifacts"), true);
+        Assert.True(new ArtifactStore(_root, Consumer).TryRestore(entry.Key, entry.Directories, out _));
+        Assert.Equal("generated SDK attributes", File.ReadAllText(Path.Combine(_root, hidden)));
+        if (!OperatingSystem.IsWindows())
+        { Assert.True((File.GetUnixFileMode(Path.Combine(_root, entry.Directories[0], "binary")) & UnixFileMode.UserExecute) != 0); }
+    }
+
+    /// <summary>Transport permission normalization cannot hide missing SDK metadata or changed bytes.</summary>
+    [Fact]
+    public void HiddenSdkFileOmissionIsStillRejectedBeforeImport()
+    {
+        ArtifactEntry entry = Save('b');
+        string hidden = entry.Directories[0] + "/.NETCoreApp,Version=v10.0.AssemblyAttributes.cs";
+        File.WriteAllText(Path.Combine(_root, hidden), "generated SDK attributes");
+        var store = new ArtifactStore(_root, Cache);
+        store.Save(store.Capture(entry.Key, entry.Directories));
+        ArtifactBundle.Export(_root, Cache, Bundle, Commit, [entry]);
+        File.Delete(Path.Combine(Bundle, "entries", entry.Key, "files", hidden));
+        Assert.Throws<InvalidDataException>(() => ArtifactBundle.Import(_root, Bundle, Consumer, Commit));
+        Assert.False(Directory.Exists(Consumer));
+    }
+
     private ArtifactEntry Save(char identity)
     {
         string directory = "artifacts/variant-" + identity;

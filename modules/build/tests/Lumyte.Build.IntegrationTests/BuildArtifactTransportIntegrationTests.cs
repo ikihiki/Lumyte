@@ -126,7 +126,16 @@ public sealed class BuildArtifactTransportIntegrationTests
             (int Code, string Output) exported = await CommandAsync(dotnet, [runner, "--target", "ExportBuildCache", "--categories", category, "--repository-root", root, "--root", root, "--no-build"]);
             Assert.True(exported.Code == 0, exported.Output);
             Assert.DoesNotContain("Execute Build:", exported.Output);
-            string bundle = Path.Combine(root, "artifacts/build-transfer");
+            string originalBundle = Path.Combine(root, "artifacts/build-transfer");
+            string archive = Path.Combine(root, "artifacts/build-transfer.zip");
+            string bundle = Path.Combine(root, "artifacts/downloaded-transfer");
+            System.IO.Compression.ZipFile.CreateFromDirectory(originalBundle, archive);
+            System.IO.Compression.ZipFile.ExtractToDirectory(archive, bundle);
+            if (!OperatingSystem.IsWindows())
+            {
+                foreach (string file in Directory.GetFiles(bundle, "*", SearchOption.AllDirectories))
+                { File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead); }
+            }
             string consumer = root + "-consumer";
             try
             {

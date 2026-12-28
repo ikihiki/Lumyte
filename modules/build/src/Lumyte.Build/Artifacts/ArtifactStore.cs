@@ -185,7 +185,7 @@ public sealed class ArtifactStore
             }
         }
     }
-    void Validate(ArtifactManifest manifest, string source, bool cacheFiles)
+    void Validate(ArtifactManifest manifest, string source, bool cacheFiles, bool verifyModes = true)
     {
         ArtifactPaths.ValidateHash(manifest.Key);
         if (manifest.Directories.Length == 0 || manifest.Files.Length == 0)
@@ -218,7 +218,7 @@ public sealed class ArtifactStore
 
             string full = ArtifactPaths.Resolve(source, file.Path);
             if (file.UnixMode is int permissions && (permissions < 0 || permissions > 4095)) { throw new InvalidDataException("Invalid artifact file mode"); }
-            if (!File.Exists(full) || ArtifactPaths.Hash(full) != file.Hash || (!OperatingSystem.IsWindows() && file.UnixMode is int expectedMode && (int)File.GetUnixFileMode(full) != expectedMode))
+            if (!File.Exists(full) || ArtifactPaths.Hash(full) != file.Hash || (verifyModes && !OperatingSystem.IsWindows() && file.UnixMode is int expectedMode && (int)File.GetUnixFileMode(full) != expectedMode))
             {
                 throw new IOException($"Corrupt artifact: {file.Path}");
             }
@@ -332,6 +332,13 @@ public sealed class ArtifactStore
     /// <param name="directories">The expected output inventory.</param>
     /// <param name="manifest">The verified manifest, when the entry is usable.</param>
     public bool TryRead(string key, IEnumerable<string> directories, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ArtifactManifest? manifest)
+        => TryReadCore(key, directories, out manifest, true);
+
+    // ZIP transport loses Unix modes. Content, paths and declared modes remain validated.
+    internal bool TryReadTransfer(string key, IEnumerable<string> directories, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ArtifactManifest? manifest)
+        => TryReadCore(key, directories, out manifest, false);
+
+    private bool TryReadCore(string key, IEnumerable<string> directories, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ArtifactManifest? manifest, bool verifyModes)
     {
         manifest = null;
         string entry = Entry(key);
@@ -372,7 +379,7 @@ public sealed class ArtifactStore
                 throw new InvalidDataException("Manifest directories differ from plan");
             }
 
-            Validate(manifest, Path.Combine(entry, "files"), true);
+            Validate(manifest, Path.Combine(entry, "files"), true, verifyModes);
         }
         catch (Exception error) when (!checkingPaths && (error is IOException or JsonException or InvalidDataException))
         {
