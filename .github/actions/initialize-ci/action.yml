@@ -4,6 +4,13 @@ inputs:
   mode:
     description: Build producers restore artifacts; consumers restore their bundle later.
     required: true
+  save-build-cache:
+    description: Automatically save build cache at job completion.
+    default: 'true'
+outputs:
+  build-cache-key:
+    description: Primary key for an explicit cache checkpoint.
+    value: ${{ steps.artifacts.outputs.primary-key }}
 runs:
   using: composite
   steps:
@@ -14,5 +21,8 @@ runs:
       shell: bash
       run: mkdir -p artifacts/nuget artifacts/dev-env/nuget-packages
     - name: Restore build artifact cache
+      id: artifacts
       if: inputs.mode == 'build' && github.job != 'cpu-affected-linux-x64'
       uses: ./.github/actions/cache-build-artifacts
+      with:
+        save: ${{ inputs.save-build-cache }}
