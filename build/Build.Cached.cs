@@ -72,7 +72,8 @@ internal sealed partial class Build
         var stage = new Stages.CachedBuildStage(operation + ":" + relativeProject, new[] { typeof(Build).Assembly.Location }.Concat(distributionTools.Files).Distinct(StringComparer.Ordinal).ToArray(), [relativeOutput], identity)
         {
             ToolDirectories = plan.Actions.Where(action => action.Kind == ActionKind.Build && action.Worker == "MSBuild")
-                .SelectMany(action => action.OutputDirectories.Take(1)).Concat(distributionTools.Directories).Distinct(StringComparer.Ordinal).ToArray(),
+                .SelectMany(action => action.OutputDirectories.Take(1)).Distinct(StringComparer.Ordinal).ToArray(),
+            SdkToolDirectories = distributionTools.Directories,
             EnvironmentNames = DistributionToolchain.ActiveEnvironmentNames,
         };
         var cache = new Stages.BuildStageCache(RepositoryDirectory,
@@ -106,7 +107,8 @@ internal sealed partial class Build
             {
                 InputFiles = new[] { typeof(Build).Assembly.Location }.Concat(currentTools.Files).Distinct(StringComparer.Ordinal).ToArray(),
                 ToolDirectories = plan.Actions.Where(action => action.Kind == ActionKind.Build && action.Worker == "MSBuild")
-                    .SelectMany(action => action.OutputDirectories.Take(1)).Concat(currentTools.Directories).Distinct(StringComparer.Ordinal).ToArray(),
+                    .SelectMany(action => action.OutputDirectories.Take(1)).Distinct(StringComparer.Ordinal).ToArray(),
+                SdkToolDirectories = currentTools.Directories,
                 EnvironmentNames = DistributionToolchain.ActiveEnvironmentNames,
             };
             if (cache.GetKey(currentStage) != cache.GetKey(stage)) { throw new InvalidDataException("Distribution tool membership changed during execution; result was not cached."); }

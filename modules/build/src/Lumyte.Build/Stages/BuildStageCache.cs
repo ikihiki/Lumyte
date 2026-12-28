@@ -19,6 +19,8 @@ public sealed record CachedBuildStage(string Id, IReadOnlyList<string> InputFile
     public IReadOnlyList<string> InputDirectories { get; init; } = [];
     /// <summary>Gets complete immutable tool or prepared-artifact payload directories, including nested bin, obj, and package files.</summary>
     public IReadOnlyList<string> ToolDirectories { get; init; } = [];
+    /// <summary>Gets SDK tool payloads excluding only transient cache/temp/VCS directories and Python bytecode.</summary>
+    public IReadOnlyList<string> SdkToolDirectories { get; init; } = [];
     /// <summary>Gets environment variable names; only presence and value hashes are persisted.</summary>
     public IReadOnlyList<string> EnvironmentNames { get; init; } = [];
 }
@@ -37,24 +39,28 @@ public sealed class BuildStageCache(string repositoryRoot, string? cacheRoot = n
     {
         Validate(stage);
         var files = stage.InputFiles.Select(path => Path.GetFullPath(path, _root)).ToHashSet(StringComparer.Ordinal);
-        foreach (string directory in stage.InputDirectories) { AddDirectory(directory, true); }
-        foreach (string directory in stage.ToolDirectories) { AddDirectory(directory, false); }
-        void AddDirectory(string directory, bool excludeGenerated)
+        foreach (string directory in stage.InputDirectories) { AddDirectory(directory, true, false); }
+        foreach (string directory in stage.ToolDirectories) { AddDirectory(directory, false, false); }
+        foreach (string directory in stage.SdkToolDirectories) { AddDirectory(directory, false, true); }
+        void AddDirectory(string directory, bool excludeGenerated, bool excludeSdkCaches)
         {
             string full = Path.GetFullPath(directory, _root);
             if (!Directory.Exists(full)) { throw new DirectoryNotFoundException("Declared stage input directory is missing: " + directory); }
-            Visit(full, full, excludeGenerated);
+            Visit(full, full, excludeGenerated, excludeSdkCaches);
         }
-        void Visit(string directory, string inputRoot, bool excludeGenerated)
+        void Visit(string directory, string inputRoot, bool excludeGenerated, bool excludeSdkCaches)
         {
             foreach (string entry in Directory.EnumerateFileSystemEntries(directory).Order(StringComparer.Ordinal))
             {
+                if (excludeSdkCaches && (Directory.Exists(entry) && Path.GetFileName(entry) is "cache" or ".cache" or "__pycache__" or "tmp" or "temp" or ".git"
+                    || Path.GetExtension(entry).Equals(".pyc", StringComparison.OrdinalIgnoreCase)
+                    || Path.GetExtension(entry).Equals(".pyo", StringComparison.OrdinalIgnoreCase))) { continue; }
                 string relative = Path.GetRelativePath(_root, entry).Replace('\\', '/');
                 if (!relative.StartsWith("../", StringComparison.Ordinal) && ((excludeGenerated && ModuleCatalog.Excluded(Path.GetRelativePath(inputRoot, entry).Replace('\\', '/'))) || stage.OutputDirectories.Any(output => relative == output || relative.StartsWith(output + "/", StringComparison.Ordinal)))) { continue; }
                 if (Directory.Exists(entry))
                 {
                     if (new DirectoryInfo(entry).LinkTarget is not null) { throw new InvalidDataException("Stage directory symlinks must be declared as explicit tool inputs."); }
-                    Visit(entry, inputRoot, excludeGenerated);
+                    Visit(entry, inputRoot, excludeGenerated, excludeSdkCaches);
                 }
                 else { files.Add(entry); }
             }
@@ -177,7 +183,7 @@ public sealed class BuildStageCache(string repositoryRoot, string? cacheRoot = n
         {
             if (Directory.Exists(Path.GetFullPath(input, _root))) { throw new InvalidDataException("Directory inputs must use InputDirectories or ToolDirectories: " + input); }
         }
-        foreach (string directory in stage.ToolDirectories)
+        foreach (string directory in stage.ToolDirectories.Concat(stage.SdkToolDirectories))
         {
             string tool = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory, _root));
             StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;

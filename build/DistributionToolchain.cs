@@ -321,19 +321,13 @@ internal static class DistributionToolchain
         string resolved = new DirectoryInfo(directory).ResolveLinkTarget(true)?.FullName ?? directory;
         if (!visited.Add(resolved)) { return; }
         string[] children = Directory.GetDirectories(resolved);
-        bool hasMutable = children.Any(path => Mutable(Path.GetFileName(path))) || children.Any(ContainsMutable) || Directory.GetFiles(resolved).Any(path => Path.GetExtension(path).Equals(".pyc", StringComparison.OrdinalIgnoreCase) || Path.GetExtension(path).Equals(".pyo", StringComparison.OrdinalIgnoreCase));
-        if (!hasMutable && new DirectoryInfo(directory).LinkTarget is null && !Directory.EnumerateDirectories(resolved, "*", SearchOption.AllDirectories).Any(path => new DirectoryInfo(path).LinkTarget is not null))
+        if (new DirectoryInfo(directory).LinkTarget is null && !Directory.EnumerateDirectories(resolved, "*", SearchOption.AllDirectories).Any(path => new DirectoryInfo(path).LinkTarget is not null))
         {
             trees.Add(resolved);
             return;
         }
         foreach (string file in Directory.GetFiles(resolved).Where(path => Path.GetExtension(path) is not ".pyc" and not ".pyo")) { files.Add(file); }
         foreach (string child in children.Where(path => !Mutable(Path.GetFileName(path)))) { CollectStableTrees(child, files, trees, visited, token); }
-    }
-    private static bool ContainsMutable(string directory)
-    {
-        if (new DirectoryInfo(directory).LinkTarget is not null) { return true; }
-        return Directory.GetDirectories(directory).Any(path => Mutable(Path.GetFileName(path)) || ContainsMutable(path));
     }
     private static void RejectBroadDirectory(string path, string dotnet)
     {
