@@ -6,6 +6,46 @@ namespace Lumyte.Build.IntegrationTests;
 /// <summary>Quality workspaces must prepare SDK metadata for references outside the solution.</summary>
 public sealed class QualityIndirectReferenceTests
 {
+    /// <summary>The public prepare and formatter entries accept the same exhaustive workspace shard selection.</summary>
+    [NativeRunnerFact]
+    public async Task PublicQualityEntriesUseMatchingWorkspaceShardsAsync()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "quality-shards-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        string runner = Path.GetFullPath(Environment.GetEnvironmentVariable("LUMYTE_TEST_NATIVE_RUNNER")!);
+        string dotnet = Environment.GetEnvironmentVariable("DOTNET_ROOT") is { Length: > 0 } sdk ? Path.Combine(sdk, "dotnet") : "dotnet";
+        try
+        {
+            File.WriteAllText(Path.Combine(root, ".gitignore"), "artifacts/\n**/bin/\n**/obj/\n.fallout/\n");
+            string[] projects = Enumerable.Range(0, 4).Select(index => "P" + index).ToArray();
+            foreach (string project in projects)
+            {
+                Directory.CreateDirectory(Path.Combine(root, project));
+                File.WriteAllText(Path.Combine(root, project, project + ".csproj"), "<Project Sdk='Microsoft.NET.Sdk'><PropertyGroup><TargetFramework>net10.0</TargetFramework><UseSharedCompilation>false</UseSharedCompilation></PropertyGroup></Project>");
+                File.WriteAllText(Path.Combine(root, project, "Api.cs"), "public class " + project + "\n{\n}\n");
+            }
+            File.WriteAllText(Path.Combine(root, "Module.slnx"), "<Solution><Properties Name='Lumyte.Module'><Property Name='Id' Value='fixture'/><Property Name='SchemaVersion' Value='1'/></Properties>" + string.Concat(projects.Select(project => "<Project Path='" + project + "/" + project + ".csproj'/>")) + "</Solution>");
+            await ProcessRunner.RunAsync("git", ["init", "-q"], root, default);
+            await ProcessRunner.RunAsync("git", ["add", "."], root, default);
+            await ProcessRunner.RunAsync("git", ["-c", "user.name=Fixture", "-c", "user.email=f@example.invalid", "commit", "-qm", "workspace shards"], root, default);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int index = 0; index < 2; index++)
+            {
+                string[] common = ["--solution", "Module.slnx", "--host-only", "--repository-root", root, "--root", root,
+                    "--workspace-shard-count", "2", "--workspace-shard-index", index.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+                string output = await ProcessRunner.RunAsync(dotnet, [runner, "--target", "PrepareBuildCache", .. common], root, default);
+                Assert.Contains($"Host workspace shard {index + 1}/2: 2/4", output);
+                string name = (OperatingSystem.IsWindows() ? "Windows" : "Linux") + ".quality-" + index + "-of-2.slnx";
+                var selected = System.Xml.Linq.XDocument.Load(Path.Combine(root, "artifacts/ci", name));
+                foreach (System.Xml.Linq.XElement project in selected.Descendants("Project"))
+                { Assert.True(seen.Add(project.Attribute("Path")!.Value)); }
+                await ProcessRunner.RunAsync(dotnet, [runner, "--target", "CheckManagedFormat", .. common, "--no-build", "--no-restore"], root, default);
+            }
+            Assert.Equal(4, seen.Count);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     /// <summary>Cold host preparation supplies metadata and outputs for an indirect project, not just solution entries.</summary>
     [NativeRunnerFact]
     public async Task ColdHostWorkspaceRestoresIndirectReferencesAsync()

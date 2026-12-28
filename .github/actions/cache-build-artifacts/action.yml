@@ -17,5 +17,5 @@ runs:
         path: |
           artifacts/build/cache/entries
           artifacts/build/cache/commits
-        key: build-artifacts-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json') }}-${{ steps.history.outputs.head }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+        key: build-artifacts-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json') }}-${{ steps.history.outputs.head }}-${{ github.job }}-${{ strategy.job-index || 'single' }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: ${{ steps.history.outputs.restore-keys }}

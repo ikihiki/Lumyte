@@ -457,6 +457,16 @@
         "VerifyScope": {
           "type": "string",
           "description": "Verification scope: environment, sdk, or native"
+        },
+        "WorkspaceShardCount": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Number of disjoint host workspace shards; defaults to one complete workspace"
+        },
+        "WorkspaceShardIndex": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Zero-based host workspace shard index"
         }
       }
     },
