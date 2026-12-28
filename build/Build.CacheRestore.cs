@@ -108,7 +108,16 @@ internal sealed partial class Build
     {
         (BuildPlan Plan, IReadOnlyDictionary<string, PlannedAction> Roots) prepared = await PrepareCachedProjectsCoreAsync(
             projects, RunProperties, requirePrebuilt, !NoRestore, token).ConfigureAwait(false);
-        await MaterializeSdkProjectsAsync(prepared.Plan, prepared.Roots.Values, token,
+        IEnumerable<PlannedAction> sdkProjects = prepared.Roots.Values;
+        if (HostOnly)
+        {
+            // A design-time workspace loads project references outside its solution too.
+            // Keep explicitly selected variants, but do not omit indirect SDK metadata.
+            var explicitProjects = prepared.Roots.Keys.ToHashSet(StringComparer.Ordinal);
+            sdkProjects = sdkProjects.Concat(prepared.Plan.Actions.Where(action => action.Kind == ActionKind.Build
+                && action.Worker == "MSBuild" && !explicitProjects.Contains(action.ProjectPath)));
+        }
+        await MaterializeSdkProjectsAsync(prepared.Plan, sdkProjects, token,
             prepared.Roots.Values.Where(action => _sdkCacheScopes.TryGetValue(action.ProjectPath, out (HashSet<string> Categories, string? RuntimeOutput) scope) && scope.RuntimeOutput is not null)
                 .ToDictionary(action => action.Id, action => _sdkCacheScopes[action.ProjectPath].RuntimeOutput!, StringComparer.Ordinal)).ConfigureAwait(false);
         await CreatePlanExecutor().ExecuteAsync(prepared.Plan, [], token).ConfigureAwait(false);
