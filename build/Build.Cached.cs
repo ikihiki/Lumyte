@@ -157,7 +157,7 @@ internal sealed partial class Build
         => PrepareCachedProjectsCoreAsync(projects, properties, invocationNoBuild, false, token);
 
     private async Task<(BuildPlan Plan, IReadOnlyDictionary<string, PlannedAction> Roots)> PrepareCachedProjectsCoreAsync(IReadOnlyCollection<string> projects,
-        IReadOnlyDictionary<string, string>? properties, bool invocationNoBuild, bool restoreMetadata, CancellationToken token)
+        IReadOnlyDictionary<string, string>? properties, bool invocationNoBuild, bool restoreMetadata, CancellationToken token, bool sdkWorkspace = false)
     {
         bool requirePrebuilt = NoBuild || invocationNoBuild;
         var roots = projects.Select(project => Path.GetRelativePath(RepositoryDirectory, ResolveManagedProject(project)).Replace('\\', '/'))
@@ -176,11 +176,11 @@ internal sealed partial class Build
                 .SetItems(GpuBackend is null ? [] : new Dictionary<string, string> { ["GpuBackend"] = GpuBackend }),
         };
         var planner = new BuildPlanner(RepositoryDirectory, DotNetExecutable, new Hosting.GitBuildSource(RepositoryDirectory), new RepositoryBuildAdapters(RepositoryDirectory, DotNetExecutable, requirePreparedTools: requirePrebuilt));
-        BuildPlan plan = await planner.CreateAsync(request, token).ConfigureAwait(false);
+        BuildPlan plan = await CreatePlanAsync().ConfigureAwait(false);
         await PrepareAsync().ConfigureAwait(false);
         if (plan.RequiresReplanning)
         {
-            plan = await planner.CreateAsync(request, token).ConfigureAwait(false);
+            plan = await CreatePlanAsync().ConfigureAwait(false);
             if (plan.RequiresReplanning) { throw UnpreparedNativeInputs(plan, "Distribution prerequisites remain unprepared."); }
             await PrepareAsync().ConfigureAwait(false);
         }
@@ -204,6 +204,24 @@ internal sealed partial class Build
             managed.Add(relativeProject, managedRoots[0]);
         }
         return (plan, managed);
+
+        async Task<BuildPlan> CreatePlanAsync()
+        {
+            while (true)
+            {
+                BuildPlan candidate = await planner.CreateAsync(request, token).ConfigureAwait(false);
+                if (!sdkWorkspace) { return candidate; }
+                // A workspace loads every project with its own root globals. A reference
+                // can also require other variants; keep those isolated, never select one
+                // of them arbitrarily for the project's conventional SDK output.
+                var expanded = roots.Concat(candidate.Actions
+                    .Where(action => action.Kind == ActionKind.Build && action.Worker == "MSBuild")
+                    .Select(action => action.ProjectPath)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToImmutableArray();
+                if (expanded.Length == roots.Length) { return candidate; }
+                roots = expanded;
+                request = request with { Roots = roots };
+            }
+        }
 
         Task PrepareAsync()
         {
