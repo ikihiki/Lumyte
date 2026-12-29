@@ -19,17 +19,20 @@ public sealed class ParallelExecutorTests : IDisposable
     private static BuildPlan Plan(params PlannedAction[] actions) => new(1, "base", "head", Fingerprint.Compute([]), actions.ToImmutableArray());
 
     /// <summary>Runs independent managed roots concurrently but respects bounds and prerequisite completion.</summary>
-    [Fact]
-    public async Task IndependentBuildsOverlapWithinBoundAndDependenciesWaitAsync()
+    /// <param name="parallelism">The maximum number of independent managed builds.</param>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public async Task IndependentBuildsOverlapWithinBoundAndDependenciesWaitAsync(int parallelism)
     {
         var worker = new ObservedWorker(_root);
-        BuildPlan plan = Plan(Action("a"), Action("b"), Action("c"), Action("d", "a", "b", "c"));
-        await new PlanExecutor(_root, worker: worker, maxBuildParallelism: 2).ExecuteAsync(plan, ["a", "b", "c", "d"], default);
-        Assert.Equal(2, worker.Maximum);
-        Assert.Equal(4, worker.Completed.Count);
+        BuildPlan plan = Plan(Action("a"), Action("b"), Action("c"), Action("d"), Action("e", "a", "b", "c", "d"));
+        await new PlanExecutor(_root, worker: worker, maxBuildParallelism: parallelism).ExecuteAsync(plan, ["a", "b", "c", "d", "e"], default);
+        Assert.Equal(parallelism, worker.Maximum);
+        Assert.Equal(5, worker.Completed.Count);
         Directory.Delete(Path.Combine(_root, "artifacts/outputs"), true);
-        await new PlanExecutor(_root, worker: worker, maxBuildParallelism: 2).ExecuteAsync(plan, ["a", "b", "c", "d"], default);
-        Assert.Equal(4, worker.Calls);
+        await new PlanExecutor(_root, worker: worker, maxBuildParallelism: parallelism).ExecuteAsync(plan, ["a", "b", "c", "d", "e"], default);
+        Assert.Equal(5, worker.Calls);
         Assert.All(plan.Actions, action => Assert.True(File.Exists(Path.Combine(_root, action.OutputDirectories[0], action.Id))));
     }
 

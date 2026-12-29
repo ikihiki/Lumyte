@@ -309,6 +309,11 @@
           "type": "boolean",
           "description": "Include index, working-tree and untracked inputs at HEAD"
         },
+        "ManagedBuildParallelism": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Maximum independent managed builds (1-32); native actions and tests remain serial"
+        },
         "MissingArtifacts": {
           "type": "string",
           "description": "Missing artifact policy: BuildMissing or RequirePrebuilt"

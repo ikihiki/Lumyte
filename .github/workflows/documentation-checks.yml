@@ -81,7 +81,7 @@ jobs:
       - name: Prepare build from restored caches
         uses: ./.github/actions/prepare-build
       - name: Prepare documentation build artifacts in SDK output paths
-        run: dotnet run --project build -c Release -- --target PrepareBuildCache --projects-json '["tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj","tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj"]'
+        run: dotnet run --project build -c Release -- --target PrepareBuildCache --managed-build-parallelism 4 --projects-json '["tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj","tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj"]'
       - name: Run documentation CPU tests without rebuilding
         run: dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj -c Release --no-build --no-restore
       - name: Run documentation integration tests without rebuilding

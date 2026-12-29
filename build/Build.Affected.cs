@@ -29,6 +29,9 @@ internal sealed partial class Build
     [Parameter("Local artifact cache directory. Separate caches by trust boundary.")]
     public string? ArtifactCache { get; set; }
 
+    [Parameter("Maximum independent managed builds (1-32); native actions and tests remain serial.")]
+    public int ManagedBuildParallelism { get; set; } = 2;
+
     private static readonly JsonSerializerOptions _planJson = new()
     {
         WriteIndented = true,
@@ -147,7 +150,7 @@ internal sealed partial class Build
     });
 
     private PlanExecutor CreatePlanExecutor() => new(RepositoryDirectory,
-        ArtifactCache is null ? null : Path.GetFullPath(ArtifactCache, RepositoryDirectory), DotNetExecutable, worker: new MSBuildWorker(RepositoryDirectory, DotNetExecutable, noRestore: NoRestore), nativeWorker: new NativeBuildWorker(), source: new Hosting.GitBuildSource(RepositoryDirectory), maxBuildParallelism: 2);
+        ArtifactCache is null ? null : Path.GetFullPath(ArtifactCache, RepositoryDirectory), DotNetExecutable, worker: new MSBuildWorker(RepositoryDirectory, DotNetExecutable, noRestore: NoRestore), nativeWorker: new NativeBuildWorker(), source: new Hosting.GitBuildSource(RepositoryDirectory), maxBuildParallelism: ManagedBuildParallelism);
 
     private static void ValidatePlanCommandLine()
     {

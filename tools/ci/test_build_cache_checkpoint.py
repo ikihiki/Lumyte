@@ -36,6 +36,8 @@ class BuildCacheCheckpointTests(unittest.TestCase):
         steps = job["steps"]
         initialize = next(step for step in steps if step.get("id") == "initialize")
         self.assertEqual(initialize["with"]["save-build-cache"], "false")
+        prepare = next(step for step in steps if step.get("name") == "Prepare documentation build artifacts in SDK output paths")
+        self.assertIn("--managed-build-parallelism 4", prepare["run"])
         tests = [step for step in steps if step.get("name", "").startswith("Run documentation ")]
         self.assertEqual(len(tests), 2)
         for step in tests:
