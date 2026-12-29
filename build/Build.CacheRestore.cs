@@ -113,10 +113,10 @@ internal sealed partial class Build
         await MaterializeSdkProjectsAsync(prepared.Plan, prepared.Roots.Values, token,
             prepared.Roots.Values.Where(action => _sdkCacheScopes.TryGetValue(action.ProjectPath, out (HashSet<string> Categories, string? RuntimeOutput) scope) && scope.RuntimeOutput is not null)
                 .ToDictionary(action => action.Id, action => _sdkCacheScopes[action.ProjectPath].RuntimeOutput!, StringComparer.Ordinal)).ConfigureAwait(false);
-        Console.WriteLine($"Build preparation SDK projection finished: {projectionTimer.Elapsed.TotalSeconds:F1}s.");
+        ReportPreparationTiming($"Build preparation SDK projection finished: {projectionTimer.Elapsed.TotalSeconds:F1}s.");
         var validationTimer = System.Diagnostics.Stopwatch.StartNew();
         await CreatePlanExecutor().ExecuteAsync(prepared.Plan, [], token).ConfigureAwait(false);
-        Console.WriteLine($"Build preparation final validation finished: {validationTimer.Elapsed.TotalSeconds:F1}s.");
+        ReportPreparationTiming($"Build preparation final validation finished: {validationTimer.Elapsed.TotalSeconds:F1}s.");
     }
 
     private async Task MaterializeSdkProjectsAsync(BuildPlan plan, IEnumerable<PlannedAction> roots, CancellationToken token, IReadOnlyDictionary<string, string>? runtimeOutputs = null, bool cachedNativeResults = false)

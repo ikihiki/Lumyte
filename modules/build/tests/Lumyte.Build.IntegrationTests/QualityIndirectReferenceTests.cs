@@ -131,8 +131,10 @@ public sealed class QualityIndirectReferenceTests
             await ProcessRunner.RunAsync("git", ["init", "-q"], root, default);
             await ProcessRunner.RunAsync("git", ["add", "."], root, default);
             await ProcessRunner.RunAsync("git", ["-c", "user.name=Fixture", "-c", "user.email=f@example.invalid", "commit", "-qm", "cold indirect references"], root, default);
-            await ProcessRunner.RunAsync(dotnet, [runner, "--target", "PrepareBuildCache", "--solution", "Selected.slnx",
-                "--host-only", "--repository-root", root, "--root", root], root, default);
+            string preparation = await ProcessRunner.RunAsync(dotnet, [runner, "--target", "PrepareBuildCache", "--solution", "Selected.slnx",
+                "--host-only", "--repository-root", root, "--root", root], root, default, new Dictionary<string, string> { ["GITHUB_ACTIONS"] = "true" });
+            foreach (string phase in new[] { "planning", "execution", "SDK projection", "final validation" })
+            { Assert.Contains("::notice title=Build preparation::Build preparation " + phase + " finished:", preparation); }
             foreach (string project in new[] { "A", "B", "C" })
             {
                 Assert.True(File.Exists(Path.Combine(root, project, "obj/project.assets.json")), "Missing SDK assets: " + project);

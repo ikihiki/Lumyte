@@ -212,7 +212,7 @@ internal sealed partial class Build
                 Console.WriteLine("Build preparation planning started.");
                 var planningTimer = System.Diagnostics.Stopwatch.StartNew();
                 BuildPlan candidate = await planner.CreateAsync(request, token).ConfigureAwait(false);
-                Console.WriteLine($"Build preparation planning finished: {planningTimer.Elapsed.TotalSeconds:F1}s; actions={candidate.Actions.Length}; requires-native-replan={candidate.RequiresReplanning}.");
+                ReportPreparationTiming($"Build preparation planning finished: {planningTimer.Elapsed.TotalSeconds:F1}s; actions={candidate.Actions.Length}; requires-native-replan={candidate.RequiresReplanning}.");
                 if (!sdkWorkspace) { return candidate; }
                 // A workspace loads every project with its own root globals. A reference
                 // can also require other variants; keep those isolated, never select one
@@ -240,7 +240,17 @@ internal sealed partial class Build
             var executionTimer = System.Diagnostics.Stopwatch.StartNew();
             await CreatePlanExecutor().ExecuteAsync(plan,
                 plan.Actions.Where(action => action.Kind == ActionKind.Build).Select(action => action.Id).ToImmutableArray(), token).ConfigureAwait(false);
-            Console.WriteLine($"Build preparation execution finished: {executionTimer.Elapsed.TotalSeconds:F1}s; requires-native-replan={plan.RequiresReplanning}.");
+            ReportPreparationTiming($"Build preparation execution finished: {executionTimer.Elapsed.TotalSeconds:F1}s; requires-native-replan={plan.RequiresReplanning}.");
+        }
+    }
+
+    private static void ReportPreparationTiming(string message)
+    {
+        Console.WriteLine(message);
+        if (string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("::notice title=Build preparation::" + message.Replace("%", "%25", StringComparison.Ordinal)
+                .Replace("\r", "%0D", StringComparison.Ordinal).Replace("\n", "%0A", StringComparison.Ordinal));
         }
     }
 
