@@ -38,6 +38,8 @@ class BuildCacheCheckpointTests(unittest.TestCase):
         self.assertEqual(initialize["with"]["save-build-cache"], "false")
         prepare = next(step for step in steps if step.get("name") == "Prepare documentation build artifacts in SDK output paths")
         self.assertIn("--managed-build-parallelism 4", prepare["run"])
+        self.assertTrue(prepare["run"].startswith("dotnet build/bin/Release/net10.0/_build.dll "))
+        self.assertNotIn("dotnet run", prepare["run"])
         tests = [step for step in steps if step.get("name", "").startswith("Run documentation ")]
         self.assertEqual(len(tests), 2)
         for step in tests:
