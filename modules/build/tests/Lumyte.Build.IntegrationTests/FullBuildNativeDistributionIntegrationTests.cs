@@ -107,5 +107,54 @@ public sealed class FullBuildNativeDistributionIntegrationTests
         }
         finally { Directory.Delete(root, true); }
     }
+    /// <summary>Normal prebuilt Pack consumes the isolated build artifact rather than conventional bin outputs.</summary>
+    [NativeRunnerFact]
+    public async Task DirectoryProjectCompilesThenPacksCachedWithoutConventionalOutputsAsync()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "lumyte-directory-project-" + Guid.NewGuid().ToString("N"));
+        string runner = Path.GetFullPath(Environment.GetEnvironmentVariable("LUMYTE_TEST_NATIVE_RUNNER")!);
+        string dotnet = Environment.GetEnvironmentVariable("DOTNET_ROOT") is { Length: > 0 } sdk ? Path.Combine(sdk, "dotnet") : "dotnet";
+        Directory.CreateDirectory(root);
+        try
+        {
+            File.WriteAllText(Path.Combine(root, ".gitignore"), "artifacts/\n**/bin/\n**/obj/\n.fallout/\n");
+            File.WriteAllText(Path.Combine(root, "Tiny.csproj"), "<Project Sdk='Microsoft.NET.Sdk'><PropertyGroup><TargetFramework>net10.0</TargetFramework><DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**</DefaultItemExcludes></PropertyGroup></Project>");
+            File.WriteAllText(Path.Combine(root, "Tiny.slnx"), "<Solution><Properties Name='Lumyte.Module'><Property Name='SchemaVersion' Value='1'/><Property Name='Id' Value='tiny'/></Properties><Project Path='Tiny.csproj'/></Solution>");
+            File.WriteAllText(Path.Combine(root, "Class.cs"), "public class Tiny {}");
+            await ProcessRunner.RunAsync("git", ["init", "-q"], root, default);
+            await ProcessRunner.RunAsync("git", ["add", "."], root, default);
+            await ProcessRunner.RunAsync("git", ["-c", "user.name=Fixture", "-c", "user.email=f@example.invalid", "commit", "-qm", "fixture"], root, default);
+            string[] common = ["--root", root, "--repository-root", root, "--project", root, "--dotnet-path", dotnet, "--host-only"];
+            await ProcessRunner.RunAsync(dotnet, new[] { runner, "--target", "Compile" }.Concat(common), root, default);
+            Assert.False(Directory.Exists(Path.Combine(root, "bin")));
+            foreach (string directory in Directory.GetDirectories(Path.Combine(root, "artifacts/build/variants")))
+            {
+                foreach (string child in new[] { "bin", "obj/Release" })
+                {
+                    string outputs = Path.Combine(directory, child);
+                    if (Directory.Exists(outputs)) { Directory.Delete(outputs, true); }
+                }
+            }
+            string output = Path.Combine(root, "artifacts/nuget");
+            string pack = await ProcessRunner.RunAsync(dotnet, new[] { runner, "--target", "Pack" }.Concat(common)
+                .Concat(["--no-build", "--no-restore", "--output", output]), root, default);
+            Assert.DoesNotContain("Execute Build:", pack);
+            Assert.Single(Directory.GetFiles(output, "*.nupkg"));
+            Directory.Delete(output, true);
+            Directory.Delete(Path.Combine(root, "artifacts/pack"), true);
+            string warm = await ProcessRunner.RunAsync(dotnet, new[] { runner, "--target", "Pack" }.Concat(common)
+                .Concat(["--no-build", "--no-restore", "--output", output]), root, default);
+            Assert.Contains("Stage cache hit: pack:Tiny.csproj", warm);
+            Assert.DoesNotContain("Execute Build:", warm);
+            Assert.Single(Directory.GetFiles(output, "*.nupkg"));
+            Directory.Delete(Path.Combine(root, "artifacts/build/cache/entries"), true);
+            Directory.Delete(Path.Combine(root, "artifacts/build/variants"), true);
+            InvalidOperationException missing = await Assert.ThrowsAsync<InvalidOperationException>(() => ProcessRunner.RunAsync(dotnet,
+                new[] { runner, "--target", "Pack" }.Concat(common).Concat(["--no-build", "--no-restore", "--output", output]), root, default));
+            Assert.Contains("RequirePrebuilt", missing.Message);
+            Assert.DoesNotContain("Execute Build:", missing.Message);
+        }
+        finally { Directory.Delete(root, true); }
+    }
 
 }
