@@ -209,7 +209,10 @@ internal sealed partial class Build
         {
             while (true)
             {
+                Console.WriteLine("Build preparation planning started.");
+                var planningTimer = System.Diagnostics.Stopwatch.StartNew();
                 BuildPlan candidate = await planner.CreateAsync(request, token).ConfigureAwait(false);
+                Console.WriteLine($"Build preparation planning finished: {planningTimer.Elapsed.TotalSeconds:F1}s; actions={candidate.Actions.Length}; requires-native-replan={candidate.RequiresReplanning}.");
                 if (!sdkWorkspace) { return candidate; }
                 // A workspace loads every project with its own root globals. A reference
                 // can also require other variants; keep those isolated, never select one
@@ -223,7 +226,7 @@ internal sealed partial class Build
             }
         }
 
-        Task PrepareAsync()
+        async Task PrepareAsync()
         {
             if (requirePrebuilt)
             {
@@ -233,8 +236,11 @@ internal sealed partial class Build
                     Actions = plan.Actions.Select(action => action.Kind == ActionKind.Build ? action with { Affected = false } : action).ToImmutableArray()
                 };
             }
-            return CreatePlanExecutor().ExecuteAsync(plan,
-            plan.Actions.Where(action => action.Kind == ActionKind.Build).Select(action => action.Id).ToImmutableArray(), token);
+            Console.WriteLine($"Build preparation execution started: requires-native-replan={plan.RequiresReplanning}.");
+            var executionTimer = System.Diagnostics.Stopwatch.StartNew();
+            await CreatePlanExecutor().ExecuteAsync(plan,
+                plan.Actions.Where(action => action.Kind == ActionKind.Build).Select(action => action.Id).ToImmutableArray(), token).ConfigureAwait(false);
+            Console.WriteLine($"Build preparation execution finished: {executionTimer.Elapsed.TotalSeconds:F1}s; requires-native-replan={plan.RequiresReplanning}.");
         }
     }
 
