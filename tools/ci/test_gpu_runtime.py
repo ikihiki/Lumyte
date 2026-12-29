@@ -79,15 +79,6 @@ class GpuRuntimeTests(unittest.TestCase):
         self.assertEqual(output.read_bytes(), self.payload)
         self.assertFalse((self.root / "libunwanted.so").exists())
 
-    def test_workflow_overrides_only_gpu_lane_after_extract(self):
-        workflow = (RUNTIME.ROOT / ".github/workflows/composition.yml").read_text()
-        before, remaining = workflow.split("  gpu-linux-x64:\n", 1)
-        gpu, after = remaining.split("  quality-linux-x64:\n", 1)
-        provision = gpu.index("python3 tools/ci/gpu-runtime.py")
-        extract = gpu.index('tar -xzf "$archive"')
-        self.assertGreater(provision, extract)
-        self.assertEqual(gpu.count("source tools/ci/activate-gpu-runtime.sh"), 3)
-        self.assertNotIn("activate-gpu-runtime.sh", before + after)
 
 
 if __name__ == "__main__":

@@ -16,15 +16,13 @@ case "$(uname -m)" in
     aarch64) mise_arch=arm64 ;;
     *) echo 'Unsupported CPU architecture.' >&2; exit 1 ;;
 esac
-# Parse the verified tool metadata with the available .NET SDK. Run outside the
-# checkout so its pinned SDK can be installed by mise before global.json applies.
-bootstrap_root="$(mktemp -d)"
-trap 'rm -rf -- "$bootstrap_root"' EXIT
-cp "$repo_root/build/Bootstrap/ReadMise.cs" "$bootstrap_root/ReadMise.cs"
-bootstrap_data="$(cd "$bootstrap_root" && XDG_DATA_HOME="$LUMYTE_ENV_ROOT/dotnet-bootstrap" dotnet run --file ReadMise.cs --verbosity quiet --no-launch-profile -- "$script_dir/mise-bootstrap.json" "linux-$mise_arch")"
-read -r LUMYTE_MISE_VERSION mise_hash <<< "$bootstrap_data"
-rm -rf -- "$bootstrap_root"
-trap - EXIT
+# Read pinned mise distribution metadata without compiling a bootstrap program.
+read -r LUMYTE_MISE_VERSION mise_hash < <(python3 - "$script_dir/mise-bootstrap.json" "linux-$mise_arch" <<'META'
+import json,sys
+spec=json.load(open(sys.argv[1]))
+print(spec['version'],spec['platforms'][sys.argv[2]]['sha256'])
+META
+)
 mise_bin="$LUMYTE_ENV_ROOT/mise-bin/mise"
 if [[ ! -x "$mise_bin" ]] || [[ "$("$mise_bin" --version | cut -d ' ' -f 1)" != "$LUMYTE_MISE_VERSION" ]]; then
     archive="$LUMYTE_ENV_ROOT/mise-$LUMYTE_MISE_VERSION-$mise_arch.tar.gz"
@@ -39,14 +37,8 @@ cd "$repo_root"
 mise trust "$repo_root/mise.toml"
 mise install --locked
 mise reshim
-# CI can checkpoint DXC immediately after its own successful setup, before
-# unrelated native verification. Local setup remains the complete default.
-if [[ "${LUMYTE_SETUP_TOOLS_ONLY:-0}" == 1 ]]; then
-    exit 0
+# Environment preparation ends here; restore/build/verification belong to later steps.
+bash "$script_dir/install-ci-runtime.sh" native
+if [[ "${LUMYTE_ENV_PROFILE:-native}" == browser ]]; then
+    bash "$repo_root/tools/ci/container/install-browser.sh"
 fi
-mise run setup-native
-source "$script_dir/activate.sh"
-dotnet run --project build -c Release -- --target Verify --verify-scope sdk
-mise ls --current
-echo 'Setup complete. Run: source tools/setup/activate.sh'
-echo 'Then validate with: mise run verify'

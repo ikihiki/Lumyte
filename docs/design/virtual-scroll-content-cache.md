@@ -244,4 +244,4 @@ CPU fakeの成功をshader実行や画素一致の証拠にしない。
 `Lumyte.Graphics.Virtualization.Tests.Gpu`はWgpu deviceでdirect描画とcache画像の
 画素を比較し、cache退避後もUI frameのpinが有効なことを確認する。
 software Vulkanでも同じGPU API経路を通す。
-依存境界は`tools/ci/test_virtual_scroll_boundaries.py`でproduction参照の推移閉包を検査する。
+依存境界は`modules/build/tests/Lumyte.Build.ArchitectureTests`のxUnitテストでproduction参照の推移閉包を検査する。

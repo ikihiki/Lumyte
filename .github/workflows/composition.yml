@@ -1,5 +1,6 @@
 name: CI
 permissions:
+  actions: read
   contents: read
 env:
   LUMYTE_CI_APT: '1'
@@ -23,6 +24,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - name: Resolve dependency-key tags to immutable digests
       id: images
@@ -43,6 +45,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - name: Resolve dependency-key tags to immutable digests
       id: images
@@ -66,6 +69,7 @@ jobs:
         shell: bash
     timeout-minutes: 120
     permissions:
+      actions: read
       contents: read
       packages: read
     env:
@@ -73,17 +77,13 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - name: Prepare SDK only when dependency images are unavailable
       if: needs.resolve-ci-images.outputs.available != 'true'
       uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
-    - name: Restore dependencies only for explicit host fallback
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      uses: ./.github/actions/cache-dependencies
-      with:
-        profile: native
     - name: Set up tools only for explicit host fallback
       if: needs.resolve-ci-images.outputs.available != 'true'
       uses: ./.github/actions/setup-linux
@@ -91,32 +91,27 @@ jobs:
       uses: ./.github/actions/initialize-ci
       with:
         mode: build
-    - name: Bootstrap build runner from image dependencies
-      if: needs.resolve-ci-images.outputs.available == 'true'
-      shell: bash
-      run: dotnet build build -c Release -p:UseSharedCompilation=false
-    - name: Restore native Cargo compilation
-      if: env.LUMYTE_IMAGE_CARGO_CACHE_READY != '1'
-      uses: ./.github/actions/cache-native
+    - name: Restore package and tool cache
+      uses: ./.github/actions/cache-dependencies
+      with:
+        profile: native
+    - name: Prepare build from restored caches
+      uses: ./.github/actions/prepare-build
     - name: Build solution (Linux)
       shell: bash
       run: |
         dotnet run --project build -c Release --no-build --no-restore -- --target Compile --configuration Release --host-only --ci-native-build
         dotnet build tests/Categories/TestGpu.proj -c Release -p:GpuBackend=Linux
-        dotnet build tests/Categories/TestCpu.proj -c Release
-        dotnet build tests/Categories/TestIntegration.proj -c Release
-    - name: Publish the RID GPU reference graph
+        dotnet build tests/Categories/TestCpu.proj -c Release -p:GpuBackend=Linux
+        dotnet build tests/Categories/TestIntegration.proj -c Release -p:GpuBackend=Linux
+    - name: Export common test cache
       shell: bash
-      run: |
-        dotnet publish tests/Categories/TestGpu.proj -c Release --no-build --no-restore -p:GpuBackend=Linux
-        mkdir -p "$RUNNER_TEMP/prebuilt"
-        archive="$RUNNER_TEMP/prebuilt/gpu-linux-x64.tar.gz"
-        tar -C artifacts/test-publish -czf "$archive" Gpu
-        sha256sum "$archive" | cut -d ' ' -f 1 > "$archive.sha256"
+      run: dotnet run --project build -c Release --no-build --no-restore -- --target ExportBuildCache --categories Gpu,Cpu,Integration --configuration Release --no-build --no-restore --gpu-backend Linux
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: gpu-published-linux-x64
-        path: ${{ runner.temp }}/prebuilt/gpu-linux-x64.tar.gz*
+        name: build-cache-linux-x64
+        path: artifacts/build-transfer/
+        include-hidden-files: true
         if-no-files-found: error
         retention-days: 1
         compression-level: 0
@@ -134,50 +129,14 @@ jobs:
         if-no-files-found: error
         retention-days: 7
         overwrite: true
-    - name: Publish Cpu test category
-      shell: bash
-      run: |
-        dotnet publish tests/Categories/TestCpu.proj -c Release --no-build --no-restore
-        mkdir -p "$RUNNER_TEMP/prebuilt"
-        bash -eo pipefail -c '
-          archive="$RUNNER_TEMP/prebuilt/test-Cpu-linux-x64.tar.gz"
-          tar -C artifacts/test-publish -czf "$archive.partial" Cpu
-          gzip -t "$archive.partial"
-          mv -- "$archive.partial" "$archive"
-          cd "$RUNNER_TEMP/prebuilt"
-          sha256sum test-Cpu-linux-x64.tar.gz > test-Cpu-linux-x64.tar.gz.sha256
-        '
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: tests-Cpu-linux-x64
-        path: ${{ runner.temp }}/prebuilt/test-Cpu-linux-x64.tar.gz*
-        if-no-files-found: error
-        retention-days: 1
-        overwrite: true
-        compression-level: 0
-    - name: Publish Integration test category
-      shell: bash
-      run: |
-        dotnet publish tests/Categories/TestIntegration.proj -c Release --no-build --no-restore
-        mkdir -p "$RUNNER_TEMP/prebuilt"
-        tar -C artifacts/test-publish -czf "$RUNNER_TEMP/prebuilt/test-Integration-linux-x64.tar.gz" Integration
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: tests-Integration-linux-x64
-        path: ${{ runner.temp }}/prebuilt/test-Integration-linux-x64.tar.gz
-        if-no-files-found: error
-        retention-days: 1
-        overwrite: true
-        compression-level: 0
     - name: Browser cleanup supervisor contracts (CEF-free)
       shell: bash
       run: |
-        dotnet run --project build -c Release --no-build --no-restore -- --target TestNative --no-build --no-restore
-    - name: Checkpoint verified native Cargo compilation
-      if: env.LUMYTE_IMAGE_CARGO_CACHE_READY != '1'
-      uses: ./.github/actions/cache-native
-      with:
-        mode: save
+        dotnet run --project build -c Release --no-build --no-restore -- --target TestNative --native-project src/UI/Lumyte.UI.WebView.Cef.Supervisor/Native.proj --no-build --no-restore
+    - name: Stage prepared native package assets
+      shell: bash
+      run: |
+        dotnet run --project build -c Release --no-build --no-restore -- --target StagePackageAssets --project src/Graphics/Lumyte.Graphics.Text.Parley/Lumyte.Graphics.Text.Parley.csproj --configuration Release --host-only --no-build
     - name: Upload native Parley package assets
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -186,11 +145,13 @@ jobs:
         if-no-files-found: error
         retention-days: 7
         overwrite: true
+    - name: Stage validated managed Parley package assets
+      run: dotnet run --project build -c Release --no-build --no-restore -- --target StageParleyManaged --configuration Release --host-only --no-build --no-restore
     - name: Upload managed Parley package assets
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: parley-managed
-        path: src/Graphics/Lumyte.Graphics.Text.Parley/bin/Release/net10.0/
+        path: artifacts/text-parley/managed/
         if-no-files-found: error
         retention-days: 7
         overwrite: true
@@ -216,6 +177,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -231,23 +193,21 @@ jobs:
         LUMYTE_CI_CHROME=1 bash tools/setup/install-ci-runtime.sh native
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
-        name: tests-Integration-linux-x64
+        name: build-cache-linux-x64
         path: ${{ runner.temp }}/prebuilt
     - name: Initialize job environment
       uses: ./.github/actions/initialize-ci
       with:
         mode: test
-    - name: Extract published Integration tests
+    - name: Restore Integration test cache
       shell: bash
-      run: |
-        mkdir -p artifacts/test-publish
-        tar -xzf "$RUNNER_TEMP/prebuilt/test-Integration-linux-x64.tar.gz" -C artifacts/test-publish --no-same-owner
+      run: dotnet "$RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$RUNNER_TEMP/prebuilt" --categories Integration --repository-root "$GITHUB_WORKSPACE" --no-build
     - name: Run integration tests (Linux)
       shell: bash
       run: |
         bash -eo pipefail -c 'export LUMYTE_OPENAL_TESTS=1
         export ALSOFT_DRIVERS=null
-        dotnet msbuild artifacts/test-publish/Integration/_runner/TestIntegration.proj -target:Test -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Integration
+        dotnet msbuild tests/Categories/TestIntegration.proj -target:Test -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Integration
         '
     - name: Host-side browser bridge contracts (Node mocks, no browser)
       run: |
@@ -257,15 +217,15 @@ jobs:
       run: |
         bash -eo pipefail -c '        command -v xvfb-run
         command -v xauth
-        xvfb-run -a dotnet msbuild artifacts/test-publish/Integration/_runner/TestIntegration.proj -target:Test -p:TestProjectName=Lumyte.Platform.Tests.Integration -p:TestFilter=FullyQualifiedName~LinuxNativeTests -p:TestResultsRoot=artifacts/test-results/X11'
+        xvfb-run -a dotnet msbuild tests/Categories/TestIntegration.proj -target:Test -p:TestProjectName=Lumyte.Platform.Tests.Integration -p:TestFilter=FullyQualifiedName~LinuxNativeTests -p:TestResultsRoot=artifacts/test-results/X11'
     - name: Distribution / published sample scenarios
       shell: bash
       run: |
-        bash -eo pipefail -c '        python3 tools/ci/run_published_samples.py --published-root artifacts/test-publish/Integration/_support'
+        bash -eo pipefail -c '        python3 tools/ci/run_published_samples.py --published-root artifacts/runtime-support'
     - name: Verify diagnostic server and game processes
       shell: bash
       run: |
-        bash -eo pipefail -c '        python3 tools/diagnostics/communication-smoke.py --published-root artifacts/test-publish/Integration/_support --output artifacts/test-results/diagnostics-communication/processes'
+        bash -eo pipefail -c '        python3 tools/diagnostics/communication-smoke.py --published-root artifacts/runtime-support --output artifacts/test-results/diagnostics-communication/processes'
     - name: Install pinned Chrome for diagnostic UI
       if: needs.resolve-ci-images.outputs.available != 'true'
       id: diagnostics-chrome
@@ -279,7 +239,7 @@ jobs:
         CHROME: ${{ steps.diagnostics-chrome.outputs.chrome-path || '/opt/lumyte/chrome/chrome-linux64/chrome' }}
       run: |
         bash -eo pipefail -c '        "$CHROME" --version
-        LUMYTE_DIAGNOSTICS_PUBLISHED_ROOT=artifacts/test-publish/Integration/_support node tools/diagnostics/verify-browser.mjs'
+        LUMYTE_DIAGNOSTICS_PUBLISHED_ROOT=artifacts/runtime-support node tools/diagnostics/verify-browser.mjs'
     - name: Generate diagnostic gallery
       shell: bash
       env:
@@ -315,6 +275,103 @@ jobs:
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
       LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
+  architecture-linux-x64:
+    name: Architecture boundaries (linux-x64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+    - name: Verify project and test dependency boundaries with xUnit
+      run: |
+        mkdir -p artifacts/nuget
+        dotnet test modules/build/tests/Lumyte.Build.ArchitectureTests/Lumyte.Build.ArchitectureTests.csproj -c Release --logger trx --results-directory artifacts/test-results/Architecture -p:UseSharedCompilation=false
+    - name: Upload architecture results
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: test-results-architecture-linux-x64
+        path: artifacts/test-results/Architecture/
+        if-no-files-found: ignore
+  cpu-affected-linux-x64:
+    name: Affected CPU (linux-x64)
+    if: github.event_name == 'pull_request'
+    needs: resolve-ci-images
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ needs.resolve-ci-images.outputs.native }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init --shm-size=1g
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: read
+    env:
+      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.native }}
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Prepare SDK only when dependency images are unavailable
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+    - name: Provision explicit host fallback tools
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      run: |
+        LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
+        bash tools/setup/install-ci-runtime.sh native
+    - name: Initialize job environment
+      uses: ./.github/actions/initialize-ci
+      with:
+        mode: build
+    - name: Prepare build from restored caches
+      uses: ./.github/actions/prepare-build
+    - name: Restore PR-scoped engine artifact entries (never receipts)
+      id: engine-cache
+      uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809
+      with:
+        path: artifacts/build/cache/entries
+        key: cpu-engine-v1-${{ runner.os }}-${{ runner.arch }}-sdk-${{ hashFiles('global.json') }}-pr-${{ github.event.pull_request.number }}-${{ hashFiles('modules/build/src/**/*.cs', 'modules/build/src/**/*.csproj', 'modules/build/*.props', 'modules/build/*.targets', 'build/*.cs', 'build/*.csproj', 'tools/setup/**', 'mise.toml', 'mise.lock', 'Directory.Build.*', 'Directory.Packages.props', 'NuGet.config', '!**/bin/**', '!**/obj/**') }}-${{ github.sha }}
+        restore-keys: |
+          cpu-engine-v1-${{ runner.os }}-${{ runner.arch }}-sdk-${{ hashFiles('global.json') }}-pr-${{ github.event.pull_request.number }}-${{ hashFiles('modules/build/src/**/*.cs', 'modules/build/src/**/*.csproj', 'modules/build/*.props', 'modules/build/*.targets', 'build/*.cs', 'build/*.csproj', 'tools/setup/**', 'mise.toml', 'mise.lock', 'Directory.Build.*', 'Directory.Packages.props', 'NuGet.config', '!**/bin/**', '!**/obj/**') }}-
+    - name: Plan and execute affected CPU closure
+      env:
+        CPU_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        mkdir -p artifacts/plans
+        set -o pipefail
+        dotnet run --project build -c Release --no-build --no-restore -- --target CiCpu --configuration Release --base "$CPU_BASE_SHA" --head HEAD 2>&1 | tee artifacts/plans/cpu-execution.log
+    - name: Save successful PR-scoped engine artifact entries
+      if: steps.engine-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809
+      with:
+        path: artifacts/build/cache/entries
+        key: ${{ steps.engine-cache.outputs.cache-primary-key }}
+    - name: Upload affected CPU diagnostics
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: affected-cpu-linux-x64
+        path: |
+          artifacts/plans/
+          artifacts/test-results/
+        if-no-files-found: ignore
+        retention-days: 7
   cpu-linux-x64:
     name: Cpu (linux-x64)
     needs:
@@ -337,6 +394,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - name: Prepare SDK only when dependency images are unavailable
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -353,34 +411,18 @@ jobs:
       uses: ./.github/actions/initialize-ci
       with:
         mode: test
-    - name: Verify image toolchain and installed runtime (no provisioning)
-      if: needs.resolve-ci-images.outputs.available == 'true'
-      shell: bash
-      run: |
-        bash -eo pipefail -c '
-          test "$(dotnet --version)" = 10.0.403
-          dpkg-query -W libopenal1 xvfb xauth
-        '
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2; native Node 24, strict digest validation
       with:
-        name: tests-Cpu-linux-x64
+        name: build-cache-linux-x64
         digest-mismatch: error
         path: ${{ runner.temp }}/prebuilt
-    - name: Extract published Cpu tests
+    - name: Restore Cpu test cache
       shell: bash
-      run: |
-        mkdir -p artifacts/test-publish
-        bash -eo pipefail -c '
-          (cd "$RUNNER_TEMP/prebuilt" && sha256sum --check --strict test-Cpu-linux-x64.tar.gz.sha256)
-          gzip -t "$RUNNER_TEMP/prebuilt/test-Cpu-linux-x64.tar.gz"
-          tar -xzf "$RUNNER_TEMP/prebuilt/test-Cpu-linux-x64.tar.gz" -C artifacts/test-publish --no-same-owner
-        '
-    - name: Verify virtual drawing dependency boundaries
-      run: python3 -m unittest tools/ci/test_virtual_scroll_boundaries.py tools/ci/test_ui_test_boundaries.py tools/ci/test_fake_input_boundaries.py
+      run: dotnet "$RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$RUNNER_TEMP/prebuilt" --categories Cpu --repository-root "$GITHUB_WORKSPACE" --no-build
     - name: Run CPU tests
       shell: bash
       run: |
-        bash -eo pipefail -c 'dotnet msbuild artifacts/test-publish/Cpu/_runner/TestCpu.proj -target:Test -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Cpu
+        bash -eo pipefail -c 'dotnet msbuild tests/Categories/TestCpu.proj -target:Test -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Cpu
         '
     - name: Upload cpu results
       if: always()
@@ -419,6 +461,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -434,19 +477,16 @@ jobs:
         bash tools/setup/install-ci-runtime.sh native
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
-        name: gpu-published-linux-x64
+        name: build-cache-linux-x64
         path: ${{ runner.temp }}/prebuilt
         digest-mismatch: error
     - name: Initialize job environment
       uses: ./.github/actions/initialize-ci
       with:
         mode: test
-    - name: Verify and extract published GPU tests
-      run: |
-        archive="$RUNNER_TEMP/prebuilt/gpu-linux-x64.tar.gz"
-        test "$(sha256sum "$archive" | cut -d ' ' -f 1)" = "$(cat "$archive.sha256")"
-        mkdir -p artifacts/test-publish
-        tar -xzf "$archive" -C artifacts/test-publish --no-same-owner
+    - name: Restore Gpu test cache
+      shell: bash
+      run: dotnet "$RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$RUNNER_TEMP/prebuilt" --categories Gpu --repository-root "$GITHUB_WORKSPACE" --no-build
     - name: Cache verified process-local software GPU runtime
       uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
       with:
@@ -463,7 +503,7 @@ jobs:
         source tools/ci/activate-gpu-runtime.sh
         # A unique empty driver cache prevents a previous shader binary from hiding the regression.
         export MESA_SHADER_CACHE_DIR="$(mktemp -d "$RUNNER_TEMP/lumyte-capacity-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-XXXXXX")"
-        dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:Test -p:TestProjectName=Lumyte.Graphics.Tests.Gpu -p:TestFilter=FullyQualifiedName~ContractProgramCapacitiesAsync -p:TestResultsRoot=artifacts/test-results/gpu/cold-capacity'
+        dotnet msbuild tests/Categories/TestGpu.proj -target:Test -p:TestProjectName=Lumyte.Graphics.Tests.Gpu -p:TestFilter=FullyQualifiedName~ContractProgramCapacitiesAsync -p:TestResultsRoot=artifacts/test-results/gpu/cold-capacity'
       if: matrix.backend == 'Vulkan'
     - name: Fingerprint software GPU compiler and driver
       id: gpu-cache
@@ -473,7 +513,7 @@ jobs:
         source tools/ci/activate-gpu-runtime.sh
         driver_hash=$(find artifacts/dev-env/gpu-runtime/lib /usr/lib/x86_64-linux-gnu -maxdepth 1 -type f \( -name '"'"'libvulkan*'"'"' -o -name '"'"'libLLVM*'"'"' -o -name '"'"'libgallium*'"'"' -o -path '"'"'artifacts/dev-env/gpu-runtime/lib/*'"'"' \) -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d '"'"' '"'"' -f 1)
         echo "driver=$driver_hash" >> "$GITHUB_OUTPUT"
-        source_hash=$(find artifacts/test-publish/Gpu -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d '"'"' '"'"' -f 1)
+        source_hash=$(find tests/Graphics -path "*/bin/*" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d '"'"' '"'"' -f 1)
         echo "source=$source_hash" >> "$GITHUB_OUTPUT"
         dpkg-query -W > artifacts/gpu-package-versions.txt
         package_hash=$(sha256sum artifacts/gpu-package-versions.txt | cut -d '"'"' '"'"' -f 1)
@@ -491,9 +531,9 @@ jobs:
         bash -eo pipefail -c '
         export LUMYTE_GRAPHICS_GPU_TESTS=1
         source tools/ci/activate-gpu-runtime.sh
-        dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:Test -p:Configuration=Release "-p:TestProjectName=$GPU_TEST_PROJECT" "-p:TestProjectExcludeName=$GPU_TEST_EXCLUDE" "-p:TestFilter=$GPU_TEST_FILTER" "-p:TestResultsRoot=artifacts/test-results/Gpu/$GPU_TEST_SHARD"
+        dotnet msbuild tests/Categories/TestGpu.proj -target:Test -p:Configuration=Release "-p:TestProjectName=$GPU_TEST_PROJECT" "-p:TestProjectExcludeName=$GPU_TEST_EXCLUDE" "-p:TestFilter=$GPU_TEST_FILTER" "-p:TestResultsRoot=artifacts/test-results/Gpu/$GPU_TEST_SHARD"
         if [[ "$GPU_TEST_SHARD" == Vulkan ]]; then
-          dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:ValidatePipeline -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Gpu/pipeline
+          dotnet msbuild tests/Categories/TestGpu.proj -target:ValidatePipeline -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Gpu/pipeline
         fi
         '
     - name: Upload gpu results
@@ -528,6 +568,8 @@ jobs:
     timeout-minutes: 90
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
@@ -538,24 +580,20 @@ jobs:
         .\tools\setup\setup.ps1
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
-        name: gpu-published-win-x64-warp
+        name: build-cache-win-x64
         path: ${{ runner.temp }}/prebuilt
         digest-mismatch: error
-    - name: Verify and extract published WARP tests
+    - name: Restore Gpu test cache
       shell: powershell
       run: |
-        $archive = "$env:RUNNER_TEMP/prebuilt/gpu-win-x64-warp.tar.gz"
-        $expected = (Get-Content "$archive.sha256" -Raw).Trim()
-        if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw 'GPU archive checksum mismatch' }
-        New-Item -ItemType Directory -Force artifacts/test-publish | Out-Null
-        tar -xzf $archive -C artifacts/test-publish
-        if ($LASTEXITCODE -ne 0) { throw 'GPU archive extraction failed' }
+        dotnet "$env:RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$env:RUNNER_TEMP/prebuilt" --categories Gpu --repository-root "$env:GITHUB_WORKSPACE" --no-build
+        if ($LASTEXITCODE -ne 0) { throw 'Test cache restoration failed' }
     - name: Run Direct3D12 WARP contracts
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('msbuild', 'artifacts/test-publish/Gpu/_runner/TestGpu.proj', '-target:Test', '-p:Configuration=Release', '-p:TestProjectName=Lumyte.Graphics.Tests.Gpu', '-p:TestFilter=GpuContract=Common', '-p:TestResultsRoot=artifacts/test-results/Gpu/Direct3D12/common')
-        Invoke-LumyteCommand dotnet @('msbuild', 'artifacts/test-publish/Gpu/_runner/TestGpu.proj', '-target:Test', '-p:Configuration=Release', '-p:TestProjectName=Lumyte.Graphics.Direct3D12.Tests.Gpu', '-p:TestFilter=FullyQualifiedName!~HardwareMeshTriangleAsync', '-p:TestResultsRoot=artifacts/test-results/Gpu/Direct3D12/implementation')
+        Invoke-LumyteCommand dotnet @('msbuild', 'tests/Categories/TestGpu.proj', '-target:Test', '-p:Configuration=Release', '-p:TestProjectName=Lumyte.Graphics.Tests.Gpu', '-p:TestFilter=GpuContract=Common', '-p:TestResultsRoot=artifacts/test-results/Gpu/Direct3D12/common')
+        Invoke-LumyteCommand dotnet @('msbuild', 'tests/Categories/TestGpu.proj', '-target:Test', '-p:Configuration=Release', '-p:TestProjectName=Lumyte.Graphics.Direct3D12.Tests.Gpu', '-p:TestFilter=FullyQualifiedName!~HardwareMeshTriangleAsync', '-p:TestResultsRoot=artifacts/test-results/Gpu/Direct3D12/implementation')
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       if: always()
       with:
@@ -573,7 +611,7 @@ jobs:
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
   quality-linux-x64:
-    name: Quality (linux-x64)
+    name: Quality (linux-x64, shard ${{ matrix.shard }})
     needs:
     - resolve-ci-images
     runs-on: ubuntu-24.04
@@ -587,12 +625,19 @@ jobs:
       run:
         shell: bash
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0, 1, 2, 3]
     permissions:
+      actions: read
       contents: read
       packages: read
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -610,19 +655,24 @@ jobs:
       uses: ./.github/actions/initialize-ci
       with:
         mode: build
-    - name: Build Quality workspace independently
+    - name: Prepare build from restored caches
+      uses: ./.github/actions/prepare-build
+    - name: Prepare Quality workspace and SDK outputs once
       shell: bash
       run: |
-        dotnet run --project build -c Release -- --target Compile --configuration Release --host-only
+        client="$RUNNER_TEMP/quality-sdk-client"
+        mkdir -p "$client"
+        cp -a build/bin/Release/net10.0/. "$client/"
+        dotnet "$client/_build.dll" --root "$GITHUB_WORKSPACE" --repository-root "$GITHUB_WORKSPACE" --target PrepareBuildCache --configuration Release --host-only --workspace-shard-count 4 --workspace-shard-index ${{ matrix.shard }}
     - name: Quality / format and lint (Linux)
       shell: bash
       run: |
-        bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target Quality --configuration Release --host-only --no-build --no-restore'
+        bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target Quality --configuration Release --host-only --workspace-shard-count 4 --workspace-shard-index ${{ matrix.shard }} --no-build --no-restore'
     - name: Upload quality results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: test-results-quality-linux-x64
+        name: test-results-quality-linux-x64-${{ matrix.shard }}
         path: artifacts/test-results/
         if-no-files-found: ignore
         overwrite: true
@@ -644,6 +694,7 @@ jobs:
         shell: bash
     timeout-minutes: 120
     permissions:
+      actions: read
       contents: read
       packages: read
     env:
@@ -651,17 +702,13 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - name: Prepare SDK only when dependency images are unavailable
       if: needs.resolve-arm64-image.outputs.available != 'true'
       uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
-    - name: Restore dependencies only for explicit host fallback
-      if: needs.resolve-arm64-image.outputs.available != 'true'
-      uses: ./.github/actions/cache-dependencies
-      with:
-        profile: native
     - name: Set up tools only for explicit host fallback
       if: needs.resolve-arm64-image.outputs.available != 'true'
       uses: ./.github/actions/setup-linux
@@ -669,28 +716,25 @@ jobs:
       uses: ./.github/actions/initialize-ci
       with:
         mode: build
-    - name: Bootstrap build runner from image dependencies
-      if: needs.resolve-arm64-image.outputs.available == 'true'
-      shell: bash
-      run: dotnet build build -c Release -p:UseSharedCompilation=false
-    - name: Restore native Cargo compilation
-      if: env.LUMYTE_IMAGE_CARGO_CACHE_READY != '1'
-      uses: ./.github/actions/cache-native
+    - name: Restore package and tool cache
+      uses: ./.github/actions/cache-dependencies
+      with:
+        profile: native
+    - name: Prepare build from restored caches
+      uses: ./.github/actions/prepare-build
     - name: Build solution (Linux)
       shell: bash
       run: |
         dotnet run --project build -c Release --no-build --no-restore -- --target Compile --configuration Release --host-only --ci-native-build
         dotnet build tests/Categories/TestIntegration.proj -c Release
-    - name: Publish Integration test category
+    - name: Export Integration test cache
       shell: bash
-      run: |
-        dotnet publish tests/Categories/TestIntegration.proj -c Release --no-build --no-restore
-        mkdir -p "$RUNNER_TEMP/prebuilt"
-        tar -C artifacts/test-publish -czf "$RUNNER_TEMP/prebuilt/test-Integration-linux-arm64.tar.gz" Integration
+      run: dotnet run --project build -c Release --no-build --no-restore -- --target ExportBuildCache --categories Integration --configuration Release --no-build --no-restore
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: tests-Integration-linux-arm64
-        path: ${{ runner.temp }}/prebuilt/test-Integration-linux-arm64.tar.gz
+        name: build-cache-linux-arm64
+        path: artifacts/build-transfer/
+        include-hidden-files: true
         if-no-files-found: error
         retention-days: 1
         overwrite: true
@@ -698,12 +742,11 @@ jobs:
     - name: Browser cleanup supervisor contracts (CEF-free)
       shell: bash
       run: |
-        dotnet run --project build -c Release --no-build --no-restore -- --target TestNative --no-build --no-restore
-    - name: Checkpoint verified native Cargo compilation
-      if: env.LUMYTE_IMAGE_CARGO_CACHE_READY != '1'
-      uses: ./.github/actions/cache-native
-      with:
-        mode: save
+        dotnet run --project build -c Release --no-build --no-restore -- --target TestNative --native-project src/UI/Lumyte.UI.WebView.Cef.Supervisor/Native.proj --no-build --no-restore
+    - name: Stage prepared native package assets
+      shell: bash
+      run: |
+        dotnet run --project build -c Release --no-build --no-restore -- --target StagePackageAssets --project src/Graphics/Lumyte.Graphics.Text.Parley/Lumyte.Graphics.Text.Parley.csproj --configuration Release --host-only --no-build
     - name: Upload native Parley package assets
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -734,6 +777,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       if: needs.resolve-arm64-image.outputs.available != 'true'
@@ -749,32 +793,30 @@ jobs:
         bash tools/setup/install-ci-runtime.sh native
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
-        name: tests-Integration-linux-arm64
+        name: build-cache-linux-arm64
         path: ${{ runner.temp }}/prebuilt
     - name: Initialize job environment
       uses: ./.github/actions/initialize-ci
       with:
         mode: test
-    - name: Extract published Integration tests
+    - name: Restore Integration test cache
       shell: bash
-      run: |
-        mkdir -p artifacts/test-publish
-        tar -xzf "$RUNNER_TEMP/prebuilt/test-Integration-linux-arm64.tar.gz" -C artifacts/test-publish --no-same-owner
+      run: dotnet "$RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$RUNNER_TEMP/prebuilt" --categories Integration --repository-root "$GITHUB_WORKSPACE" --no-build
     - name: Run integration tests (Linux)
       shell: bash
       run: |
-        bash -eo pipefail -c 'dotnet msbuild artifacts/test-publish/Integration/_runner/TestIntegration.proj -target:Test -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Integration
+        bash -eo pipefail -c 'dotnet msbuild tests/Categories/TestIntegration.proj -target:Test -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Integration
         '
     - name: Native / X11 windowing
       shell: bash
       run: |
         bash -eo pipefail -c 'command -v xvfb-run
         command -v xauth
-        xvfb-run -a dotnet msbuild artifacts/test-publish/Integration/_runner/TestIntegration.proj -target:Test -p:TestProjectName=Lumyte.Platform.Tests.Integration -p:TestFilter=FullyQualifiedName~LinuxNativeTests -p:TestResultsRoot=artifacts/test-results/X11'
+        xvfb-run -a dotnet msbuild tests/Categories/TestIntegration.proj -target:Test -p:TestProjectName=Lumyte.Platform.Tests.Integration -p:TestFilter=FullyQualifiedName~LinuxNativeTests -p:TestResultsRoot=artifacts/test-results/X11'
     - name: Verify diagnostic server and game processes
       shell: bash
       run: |
-        bash -eo pipefail -c 'python3 tools/diagnostics/communication-smoke.py --published-root artifacts/test-publish/Integration/_support --output artifacts/test-results/diagnostics-communication/processes'
+        bash -eo pipefail -c 'python3 tools/diagnostics/communication-smoke.py --published-root artifacts/runtime-support --output artifacts/test-results/diagnostics-communication/processes'
     - name: Upload test results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -796,6 +838,8 @@ jobs:
     timeout-minutes: 120
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
@@ -809,32 +853,25 @@ jobs:
         .\tools\setup\setup.ps1
         . ./tools/setup/activate.ps1
         Invoke-LumyteCommand dotnet @('build', 'build', '-c', 'Release')
-    - name: Restore native Cargo compilation
-      uses: ./.github/actions/cache-native
+    - name: Restore validated tool artifacts
+      uses: ./.github/actions/cache-build-artifacts
     - name: Build solution (Windows)
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
         Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'Compile', '--configuration', 'Release', '--host-only', '--ci-native-build')
         Invoke-LumyteCommand dotnet @('build', 'tests/Categories/TestGpu.proj', '-c', 'Release', '-p:GpuBackend=Direct3D12')
-        Invoke-LumyteCommand dotnet @('build', 'tests/Categories/TestIntegration.proj', '-c', 'Release')
-    - name: Publish the RID WARP reference graph
+        Invoke-LumyteCommand dotnet @('build', 'tests/Categories/TestIntegration.proj', '-c', 'Release', '-p:GpuBackend=Direct3D12')
+    - name: Export common test cache
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('publish', 'tests/Categories/TestGpu.proj', '-c', 'Release', '--no-build', '--no-restore', '-p:GpuBackend=Direct3D12')
-    - name: Archive published WARP test closure
-      shell: powershell
-      run: |
-        New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/prebuilt" | Out-Null
-        $archive = "$env:RUNNER_TEMP/prebuilt/gpu-win-x64-warp.tar.gz"
-        tar -czf $archive -C artifacts/test-publish Gpu
-        if ($LASTEXITCODE -ne 0) { throw 'GPU archive creation failed' }
-        (Get-FileHash $archive -Algorithm SHA256).Hash | Set-Content "$archive.sha256" -Encoding ascii
+        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'ExportBuildCache', '--categories', 'Gpu,Integration', '--configuration', 'Release', '--no-build', '--no-restore', '--gpu-backend', 'Direct3D12')
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: gpu-published-win-x64-warp
-        path: ${{ runner.temp }}/prebuilt/gpu-win-x64-warp.tar.gz*
+        name: build-cache-win-x64
+        path: artifacts/build-transfer/
+        include-hidden-files: true
         if-no-files-found: error
         retention-days: 1
         compression-level: 0
@@ -860,25 +897,11 @@ jobs:
         if-no-files-found: error
         retention-days: 7
         overwrite: true
-    - name: Publish Integration test category
+    - name: Stage prepared native package assets
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('publish', 'tests/Categories/TestIntegration.proj', '-c', 'Release', '--no-build', '--no-restore')
-        New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/prebuilt" | Out-Null
-        Invoke-LumyteCommand tar @('-C', 'artifacts/test-publish', '-czf', "$env:RUNNER_TEMP/prebuilt/test-Integration-win-x64.tar.gz", 'Integration')
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: tests-Integration-win-x64
-        path: ${{ runner.temp }}/prebuilt/test-Integration-win-x64.tar.gz
-        if-no-files-found: error
-        retention-days: 1
-        overwrite: true
-        compression-level: 0
-    - name: Checkpoint verified native Cargo compilation
-      uses: ./.github/actions/cache-native
-      with:
-        mode: save
+        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'StagePackageAssets', '--project', 'src/Graphics/Lumyte.Graphics.Text.Parley/Lumyte.Graphics.Text.Parley.csproj', '--configuration', 'Release', '--host-only', '--no-build')
     - name: Upload native Parley package assets
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -895,6 +918,8 @@ jobs:
     timeout-minutes: 90
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
@@ -907,19 +932,18 @@ jobs:
         if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
-        name: tests-Integration-win-x64
+        name: build-cache-win-x64
         path: ${{ runner.temp }}/prebuilt
-    - name: Extract published Integration tests
+    - name: Restore Integration test cache
       shell: powershell
       run: |
-        New-Item -ItemType Directory -Force artifacts/test-publish | Out-Null
-        tar -xzf "$env:RUNNER_TEMP/prebuilt/test-Integration-win-x64.tar.gz" -C artifacts/test-publish
-        if ($LASTEXITCODE -ne 0) { throw 'Test category extraction failed' }
+        dotnet "$env:RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$env:RUNNER_TEMP/prebuilt" --categories Integration --repository-root "$env:GITHUB_WORKSPACE" --no-build
+        if ($LASTEXITCODE -ne 0) { throw 'Test cache restoration failed' }
     - name: Run integration tests (Windows)
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('msbuild', 'artifacts/test-publish/Integration/_runner/TestIntegration.proj', '-target:Test', '-p:TestResultsRoot=artifacts/test-results/Integration', '-p:Configuration=Release')
+        Invoke-LumyteCommand dotnet @('msbuild', 'tests/Categories/TestIntegration.proj', '-target:Test', '-p:TestResultsRoot=artifacts/test-results/Integration', '-p:Configuration=Release')
     - name: Upload test results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -935,11 +959,18 @@ jobs:
       LumyteBuildUsvgNative: 'false'
       LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
   quality-windows-x64:
-    name: Quality (win-x64)
+    name: Quality (win-x64, shard ${{ matrix.shard }})
     runs-on: windows-2022
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0, 1, 2, 3]
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
@@ -949,21 +980,27 @@ jobs:
         .\tools\setup\setup.ps1
         . ./tools/setup/activate.ps1
         if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
-    - name: Build Quality workspace independently
+    - name: Restore validated build artifacts
+      uses: ./.github/actions/cache-build-artifacts
+    - name: Prepare Quality workspace and SDK outputs once
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--', '--target', 'Compile', '--configuration', 'Release', '--host-only')
+        Invoke-LumyteCommand dotnet @('build', 'build', '-c', 'Release', '-p:UseSharedCompilation=false')
+        $client = Join-Path $env:RUNNER_TEMP 'quality-sdk-client'
+        New-Item -ItemType Directory -Force -Path $client | Out-Null
+        Copy-Item 'build/bin/Release/net10.0/*' $client -Recurse -Force
+        Invoke-LumyteCommand dotnet @((Join-Path $client '_build.dll'), '--root', $env:GITHUB_WORKSPACE, '--repository-root', $env:GITHUB_WORKSPACE, '--target', 'PrepareBuildCache', '--configuration', 'Release', '--host-only', '--workspace-shard-count', '4', '--workspace-shard-index', '${{ matrix.shard }}')
     - name: Quality / format (Windows)
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'CheckManagedFormat', '--configuration', 'Release', '--host-only', '--no-build', '--no-restore')
+        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'CheckManagedFormat', '--configuration', 'Release', '--host-only', '--workspace-shard-count', '4', '--workspace-shard-index', '${{ matrix.shard }}', '--no-build', '--no-restore')
     - name: Upload quality results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: test-results-quality-windows-x64
+        name: test-results-quality-windows-x64-${{ matrix.shard }}
         path: artifacts/test-results/
         if-no-files-found: ignore
         overwrite: true
@@ -973,6 +1010,8 @@ jobs:
     timeout-minutes: 120
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
@@ -986,8 +1025,8 @@ jobs:
         .\tools\setup\setup.ps1
         . ./tools/setup/activate.ps1
         Invoke-LumyteCommand dotnet @('build', 'build', '-c', 'Release')
-    - name: Restore native Cargo compilation
-      uses: ./.github/actions/cache-native
+    - name: Restore validated tool artifacts
+      uses: ./.github/actions/cache-build-artifacts
     - name: Build solution (Windows)
       shell: powershell
       run: |
@@ -1009,25 +1048,25 @@ jobs:
         if-no-files-found: error
         retention-days: 7
         overwrite: true
-    - name: Publish Integration test category
+    - name: Export Integration test cache
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('publish', 'tests/Categories/TestIntegration.proj', '-c', 'Release', '--no-build', '--no-restore')
-        New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/prebuilt" | Out-Null
-        Invoke-LumyteCommand tar @('-C', 'artifacts/test-publish', '-czf', "$env:RUNNER_TEMP/prebuilt/test-Integration-win-arm64.tar.gz", 'Integration')
+        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'ExportBuildCache', '--categories', 'Integration', '--configuration', 'Release', '--no-build', '--no-restore')
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: tests-Integration-win-arm64
-        path: ${{ runner.temp }}/prebuilt/test-Integration-win-arm64.tar.gz
+        name: build-cache-win-arm64
+        path: artifacts/build-transfer/
+        include-hidden-files: true
         if-no-files-found: error
         retention-days: 1
         overwrite: true
         compression-level: 0
-    - name: Checkpoint verified native Cargo compilation
-      uses: ./.github/actions/cache-native
-      with:
-        mode: save
+    - name: Stage prepared native package assets
+      shell: powershell
+      run: |
+        . ./tools/setup/activate.ps1
+        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'StagePackageAssets', '--project', 'src/Graphics/Lumyte.Graphics.Text.Parley/Lumyte.Graphics.Text.Parley.csproj', '--configuration', 'Release', '--host-only', '--no-build')
     - name: Upload native Parley package assets
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -1044,6 +1083,8 @@ jobs:
     timeout-minutes: 90
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
@@ -1056,19 +1097,18 @@ jobs:
         if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
-        name: tests-Integration-win-arm64
+        name: build-cache-win-arm64
         path: ${{ runner.temp }}/prebuilt
-    - name: Extract published Integration tests
+    - name: Restore Integration test cache
       shell: powershell
       run: |
-        New-Item -ItemType Directory -Force artifacts/test-publish | Out-Null
-        tar -xzf "$env:RUNNER_TEMP/prebuilt/test-Integration-win-arm64.tar.gz" -C artifacts/test-publish
-        if ($LASTEXITCODE -ne 0) { throw 'Test category extraction failed' }
+        dotnet "$env:RUNNER_TEMP/prebuilt/metadata/client/_build.dll" --target RestoreBuildCache --build-cache-bundle "$env:RUNNER_TEMP/prebuilt" --categories Integration --repository-root "$env:GITHUB_WORKSPACE" --no-build
+        if ($LASTEXITCODE -ne 0) { throw 'Test cache restoration failed' }
     - name: Run integration tests (Windows)
       shell: powershell
       run: |
         . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('msbuild', 'artifacts/test-publish/Integration/_runner/TestIntegration.proj', '-target:Test', '-p:TestResultsRoot=artifacts/test-results/Integration', '-p:Configuration=Release')
+        Invoke-LumyteCommand dotnet @('msbuild', 'tests/Categories/TestIntegration.proj', '-target:Test', '-p:TestResultsRoot=artifacts/test-results/Integration', '-p:Configuration=Release')
     - name: Upload test results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -1099,6 +1139,7 @@ jobs:
         shell: bash
     timeout-minutes: 120
     permissions:
+      actions: read
       contents: read
       packages: read
     env:
@@ -1106,17 +1147,13 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - name: Prepare SDK only when dependency images are unavailable
       if: needs.resolve-ci-images.outputs.available != 'true'
       uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
-    - name: Restore dependencies only for explicit host fallback
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      uses: ./.github/actions/cache-dependencies
-      with:
-        profile: browser
     - name: Set up tools only for explicit host fallback
       if: needs.resolve-ci-images.outputs.available != 'true'
       uses: ./.github/actions/setup-linux
@@ -1124,10 +1161,12 @@ jobs:
       uses: ./.github/actions/initialize-ci
       with:
         mode: build
-    - name: Bootstrap build runner from image dependencies
-      if: needs.resolve-ci-images.outputs.available == 'true'
-      shell: bash
-      run: dotnet build build -c Release -p:UseSharedCompilation=false
+    - name: Restore package and tool cache
+      uses: ./.github/actions/cache-dependencies
+      with:
+        profile: browser
+    - name: Prepare build from restored caches
+      uses: ./.github/actions/prepare-build
     - name: Publish all browser outputs once
       shell: bash
       run: dotnet run --project build -c Release --no-build --no-restore --
@@ -1167,6 +1206,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -1313,6 +1353,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -1415,6 +1456,7 @@ jobs:
       run:
         shell: bash
     permissions:
+      actions: read
       contents: read
       packages: read
     env:
@@ -1422,15 +1464,12 @@ jobs:
     timeout-minutes: 120
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - if: needs.resolve-ci-images.outputs.available != 'true'
       uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
-    - name: Cache dependencies
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      uses: ./.github/actions/cache-dependencies
-      with:
-        profile: native
     - name: Mise setup (AOT)
       if: needs.resolve-ci-images.outputs.available != 'true'
       uses: ./.github/actions/setup-linux
@@ -1438,9 +1477,12 @@ jobs:
       uses: ./.github/actions/initialize-ci
       with:
         mode: build
-    - name: Bootstrap AOT build runner from image dependencies
-      if: needs.resolve-ci-images.outputs.available == 'true'
-      run: dotnet build build -c Release -p:UseSharedCompilation=false
+    - name: Cache dependencies
+      uses: ./.github/actions/cache-dependencies
+      with:
+        profile: native
+    - name: Prepare build from restored caches
+      uses: ./.github/actions/prepare-build
     - name: Publish all aot outputs once
       shell: bash
       run: |-
@@ -1486,6 +1528,7 @@ jobs:
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
       with:
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       if: needs.resolve-ci-images.outputs.available != 'true'
@@ -1544,6 +1587,8 @@ jobs:
     timeout-minutes: 10
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
@@ -1573,9 +1618,12 @@ jobs:
         overwrite: true
   ci-success:
     name: All build and test checks
+    if: always()
     needs:
     - integration-linux-x64
     - cpu-linux-x64
+    - cpu-affected-linux-x64
+    - architecture-linux-x64
     - gpu-linux-x64
     - gpu-windows-x64
     - quality-linux-x64
@@ -1589,7 +1637,22 @@ jobs:
     - aot-all
     runs-on: ubuntu-24.04
     steps:
-    - run: echo 'All build and test jobs succeeded.'
+    - name: Require successful checks
+      env:
+        CI_NEEDS: ${{ toJSON(needs) }}
+        CI_EVENT: ${{ github.event_name }}
+      run: |
+        python3 - <<'PYTHON'
+        import json, os
+        needs = json.loads(os.environ['CI_NEEDS'])
+        affected = needs.pop('cpu-affected-linux-x64')
+        assert all(job['result'] == 'success' for job in needs.values()), 'A required check did not succeed'
+        if os.environ['CI_EVENT'] == 'pull_request':
+            assert affected['result'] == 'success', 'Affected CPU failed or did not run'
+        else:
+            assert affected['result'] == 'skipped', 'Affected CPU must be skipped outside PRs'
+        print('All build and test jobs succeeded.')
+        PYTHON
 'on':
   push:
     branches:

@@ -26,13 +26,19 @@ internal sealed record RustToolchain(string CargoPath, string RustcPath, string 
         string tools = Path.Combine(root, "artifacts", "build", "tools");
         string? configuredCargo = Environment.GetEnvironmentVariable("CARGO_HOME");
         string? configuredRustup = Environment.GetEnvironmentVariable("RUSTUP_HOME");
+        // Explicit homes remain part of the resolved invocation even when an
+        // already-installed toolchain takes the fast path. Do not invent the
+        // other home here: an intentionally ambient toolchain must stay ambient.
+        var existingEnvironment = new Dictionary<string, string>();
+        if (!string.IsNullOrWhiteSpace(configuredRustup)) { existingEnvironment["RUSTUP_HOME"] = Path.GetFullPath(configuredRustup); }
+        if (!string.IsNullOrWhiteSpace(configuredCargo)) { existingEnvironment["CARGO_HOME"] = Path.GetFullPath(configuredCargo); }
         string? existing = FindRustup(configuredCargo);
         if (existing is not null)
         {
-            string? sysroot = await ProbeAsync(existing, toolchain, root, null).ConfigureAwait(false);
+            string? sysroot = await ProbeAsync(existing, toolchain, root, existingEnvironment).ConfigureAwait(false);
             if (sysroot is not null && (!wasm || HasSources(sysroot)))
             {
-                return await CreateAsync(existing, toolchain, tools, root, new Dictionary<string, string>()).ConfigureAwait(false);
+                return await CreateAsync(existing, toolchain, tools, root, existingEnvironment).ConfigureAwait(false);
             }
         }
 

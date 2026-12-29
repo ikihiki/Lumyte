@@ -97,7 +97,8 @@ public sealed class NativeIntegrationTests
             await RunDotnetAsync(root, Path.Combine(publish, "Consumer.dll"));
             Assert.False(File.Exists(Path.Combine(publish, "runtime-only.txt")));
             Assert.True(File.Exists(Path.Combine(publish, "publish-only.txt")));
-            Assert.NotEmpty(Directory.GetDirectories(Path.Combine(root, "obj/Release/net10.0/native-invocations")));
+            string invocations = Assert.Single(Directory.GetDirectories(Path.Combine(root, "obj"), "native-invocations", SearchOption.AllDirectories));
+            Assert.NotEmpty(Directory.GetDirectories(invocations));
         }
         finally { Directory.Delete(root, true); }
     }
@@ -265,6 +266,7 @@ public sealed class NativeIntegrationTests
             NativeBuildResult result = await new Lumyte.Build.Cargo.CargoWorker(cargo).ExecuteAsync(definition, Path.Combine(root, "artifacts"));
             Assert.True(File.Exists(result.Outputs.Single().Path));
             Assert.DoesNotContain(".a", result.Outputs.Single().Path!);
+            Assert.Empty(Directory.GetFiles(Path.Combine(root, "artifacts/cargo"), OperatingSystem.IsWindows() ? "tiny_native.lib" : "libtiny_native.a", SearchOption.AllDirectories));
         }
         finally { Directory.Delete(root, true); }
     }

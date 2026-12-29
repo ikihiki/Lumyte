@@ -58,8 +58,8 @@ if (publish)
         Directory.Delete(publication, true);
     }
 
-    var start = new ProcessStartInfo("dotnet") { WorkingDirectory = root, UseShellExecute = false };
-    foreach (string value in new[] { "publish", "samples/Lumyte.Documentation.Runner", "-c", "Release", "-p:LumyteSamplePlatform=Browser", "-m:1", "-o", publication })
+    var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet") { WorkingDirectory = root, UseShellExecute = false };
+    foreach (string value in new[] { "run", "--project", Path.Combine(root, "build"), "-c", "Release", "--", "--target", "Publish", "--output", publication })
     {
         start.ArgumentList.Add(value);
     }

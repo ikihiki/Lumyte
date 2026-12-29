@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Lumyte.Build.Artifacts;
 using Lumyte.Build.Execution;
+using Lumyte.Build.Hosting;
 using Lumyte.Build.Planning;
 using Xunit;
 namespace Lumyte.Build.Tests;
@@ -29,6 +30,47 @@ public sealed class ExecutorTests : IDisposable
         var w = new Worker(_root); var executor = new PlanExecutor(_root, worker: w); BuildPlan p = Plan(Action());
         await executor.ExecuteAsync(p, ["a"], default); Directory.Delete(Path.Combine(_root, "bin"), true); await executor.ExecuteAsync(p, ["a"], default); Assert.Equal(1, w.Count);
     }
+    /// <summary>Allows a caller to forbid restore for a saved plan without changing its receipt identity.</summary>
+    [Fact]
+    public async Task InvocationNoRestoreDoesNotStartSdkOnCacheHitAsync()
+    {
+        BuildPlan plan = Plan(Action());
+        await new PlanExecutor(_root, worker: new Worker(_root)).ExecuteAsync(plan, ["a"], default);
+        Directory.Delete(Path.Combine(_root, "bin"), true);
+        string forbidden = Path.Combine(_root, "sdk-must-not-be-started");
+        var worker = new MSBuildWorker(_root, forbidden, noRestore: true);
+        await new PlanExecutor(_root, dotnetPath: forbidden, worker: worker).ExecuteAsync(plan, ["a"], default);
+        Assert.Equal("output", File.ReadAllText(Path.Combine(_root, "bin/Release/a")));
+    }
+    /// <summary>Rechecks input state after waiting for the cache lock, before restoring any output.</summary>
+    [Fact]
+    public async Task InputChangedWhileWaitingCannotReplaceOutputsAsync()
+    {
+        File.WriteAllText(Path.Combine(_root, "source"), "original");
+        ImmutableArray<InputFile> inputs = Fingerprint.Capture(_root, ["source"]);
+        BuildPlan plan = Plan(Action()) with { Inputs = inputs, InputFingerprint = Fingerprint.Compute(inputs) };
+        await new PlanExecutor(_root, worker: new Worker(_root)).ExecuteAsync(plan, ["a"], default);
+        File.WriteAllText(Path.Combine(_root, "bin/Release/a"), "prior output");
+        var source = new LockObservedSource();
+        using IDisposable lease = await new ArtifactStore(_root).AcquireAsync(default);
+        Task execution = new PlanExecutor(_root, worker: new Worker(_root), source: source).ExecuteAsync(plan, ["a"], default);
+        await source.Observed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        File.WriteAllText(Path.Combine(_root, "source"), "changed while waiting");
+        lease.Dispose();
+        await Assert.ThrowsAsync<InvalidDataException>(() => execution);
+        Assert.Equal("prior output", File.ReadAllText(Path.Combine(_root, "bin/Release/a")));
+    }
+    private sealed class LockObservedSource : IRepositorySource
+    {
+        public TaskCompletionSource Observed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<RepositorySnapshot> PrepareAsync(PlanningRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<RepositoryState> ReadStateAsync(CancellationToken cancellationToken)
+        {
+            Observed.TrySetResult();
+            return Task.FromResult(new RepositoryState("head", ["source"]));
+        }
+    }
+
     /// <summary>Verifies verify never reused.</summary>
     [Fact]
     public async Task VerifyNeverReusedAsync()
@@ -59,6 +101,29 @@ public sealed class ExecutorTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_root, "source"), "before"); ImmutableArray<InputFile> inputs = Fingerprint.Capture(_root, ["source"]); BuildPlan p = Plan(Action()) with { Inputs = inputs, InputFingerprint = Fingerprint.Compute(inputs) }; File.WriteAllText(Path.Combine(_root, "source"), "after"); var w = new Worker(_root); await Assert.ThrowsAsync<InvalidDataException>(() => new PlanExecutor(_root, worker: w).ExecuteAsync(p, ["a"], default)); Assert.Equal(0, w.Count);
     }
+    /// <summary>Rejects inputs changed during a build before the original key can be populated.</summary>
+    /// <param name="newInput">Whether the worker adds an input rather than editing an existing one.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MutationDuringBuildCannotPopulateCacheAsync(bool newInput)
+    {
+        BuildPlan plan = await GitPlanAsync();
+        string source = Path.Combine(_root, newInput ? "new-source.cs" : "source");
+        var mutating = new MutatingWorker(_root, source);
+        await Assert.ThrowsAsync<InvalidDataException>(() => new PlanExecutor(_root, worker: mutating, source: new GitBuildSource(_root)).ExecuteAsync(plan, ["a"], default));
+        Assert.False(Directory.Exists(Path.Combine(_root, "artifacts/build/cache/entries", plan.Actions[0].InputKey)));
+    }
+    sealed class MutatingWorker(string root, string input) : IBuildActionWorker
+    {
+        public Task ExecuteAsync(BuildPlan plan, PlannedAction action, CancellationToken cancellationToken)
+        {
+            Directory.CreateDirectory(Path.Combine(root, "bin/Release"));
+            File.WriteAllText(Path.Combine(root, "bin/Release/a"), "output");
+            File.WriteAllText(input, "changed during compilation");
+            return Task.CompletedTask;
+        }
+    }
     sealed class FailingWorker : IBuildActionWorker
     {
         public Task ExecuteAsync(BuildPlan plan, PlannedAction action, CancellationToken cancellationToken) => throw new InvalidOperationException("failed build");
@@ -78,6 +143,24 @@ public sealed class ExecutorTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => new PlanExecutor(_root, worker: w).ExecuteAsync(Plan(Action()) with { InputFingerprint = Fingerprint.Hash("tampered") }, ["a"], default));
         Assert.Equal(0, w.Count);
     }
+    /// <summary>Verifies a Git-identified plan cannot execute without a repository reader.</summary>
+    [Fact]
+    public async Task GitPlanWithoutReaderFailsBeforeEffectsAsync()
+    {
+        BuildPlan plan = await GitPlanAsync(); var worker = new Worker(_root);
+        await Assert.ThrowsAnyAsync<Exception>(() => new PlanExecutor(_root, worker: worker).ExecuteAsync(plan, ["a"], default));
+        Assert.Equal(0, worker.Count);
+        Assert.False(Directory.Exists(Path.Combine(_root, "artifacts")));
+    }
+    /// <summary>Verifies a non-Git manual plan remains executable with the root source adapter.</summary>
+    [Fact]
+    public async Task NonGitManualPlanWithRootSourceExecutesAsync()
+    {
+        var worker = new Worker(_root);
+        BuildPlan plan = Plan(Action()) with { HeadCommit = "" };
+        await new PlanExecutor(_root, worker: worker, source: new GitBuildSource(_root)).ExecuteAsync(plan, ["a"], default);
+        Assert.Equal(1, worker.Count);
+    }
     async Task<BuildPlan> GitPlanAsync()
     {
         await ProcessRunner.RunAsync("git", ["init", "--quiet"], _root, default);
@@ -93,7 +176,7 @@ public sealed class ExecutorTests : IDisposable
     public async Task NewUntrackedInputFailsBeforeEffectsAsync()
     {
         BuildPlan plan = await GitPlanAsync(); File.WriteAllText(Path.Combine(_root, "new-source.cs"), "new"); var w = new Worker(_root);
-        await Assert.ThrowsAsync<InvalidDataException>(() => new PlanExecutor(_root, worker: w).ExecuteAsync(plan, ["a"], default)); Assert.Equal(0, w.Count);
+        await Assert.ThrowsAsync<InvalidDataException>(() => new PlanExecutor(_root, worker: w, source: new GitBuildSource(_root)).ExecuteAsync(plan, ["a"], default)); Assert.Equal(0, w.Count);
         Assert.False(Directory.Exists(Path.Combine(_root, "artifacts")));
     }
     /// <summary>Verifies changed head fails before effects.</summary>
@@ -102,7 +185,7 @@ public sealed class ExecutorTests : IDisposable
     {
         BuildPlan plan = await GitPlanAsync();
         await ProcessRunner.RunAsync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--quiet", "--allow-empty", "-m", "changed"], _root, default);
-        var w = new Worker(_root); await Assert.ThrowsAsync<InvalidDataException>(() => new PlanExecutor(_root, worker: w).ExecuteAsync(plan, ["a"], default)); Assert.Equal(0, w.Count);
+        var w = new Worker(_root); await Assert.ThrowsAsync<InvalidDataException>(() => new PlanExecutor(_root, worker: w, source: new GitBuildSource(_root)).ExecuteAsync(plan, ["a"], default)); Assert.Equal(0, w.Count);
         Assert.False(Directory.Exists(Path.Combine(_root, "artifacts")));
     }
     /// <summary>Verifies native action cannot fall back to managed worker.</summary>
@@ -141,11 +224,11 @@ public sealed class ExecutorTests : IDisposable
         await ProcessRunner.RunAsync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "initial"], fixture.Root, default);
         string dotnet = Environment.GetEnvironmentVariable("DOTNET_ROOT") is { } sdk ? Path.Combine(sdk, "dotnet") : "dotnet";
         File.AppendAllText(Path.Combine(fixture.Root, "consumer.csproj"), "\n");
-        BuildPlan plan = await new BuildPlanner(fixture.Root, dotnet).CreateAsync(new("HEAD", "HEAD", true, MissingArtifactPolicy.BuildMissing), default);
+        BuildPlan plan = await new BuildPlanner(fixture.Root, dotnet, new GitBuildSource(fixture.Root)).CreateAsync(new("HEAD", "HEAD", true, MissingArtifactPolicy.BuildMissing), default);
         PlannedAction dependency = Assert.Single(plan.Actions.Where(a => a.ProjectPath == "a.csproj" && a.Properties.ContainsKey("Flavor")));
         Assert.Equal("Debug", dependency.Properties["Configuration"]);
         PlannedAction consumer = Assert.Single(plan.Actions.Where(a => a.ProjectPath == "consumer.csproj"));
-        await new PlanExecutor(fixture.Root, dotnetPath: dotnet).ExecuteAsync(plan, [dependency.Id, consumer.Id], default);
+        await new PlanExecutor(fixture.Root, dotnetPath: dotnet, source: new GitBuildSource(fixture.Root)).ExecuteAsync(plan, [dependency.Id, consumer.Id], default);
         Assert.True(File.Exists(Path.Combine(fixture.Root, "bin/Chosen/Debug/net10.0/a.dll")));
         Assert.True(File.Exists(Path.Combine(fixture.Root, "bin/consumer/Release/net10.0/consumer.dll")));
     }

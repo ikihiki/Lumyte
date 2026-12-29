@@ -13,8 +13,7 @@ internal sealed partial class Build
 
     private Target PackPrebuilt => definition => definition.Executes(async () =>
     {
-        await RestoreAsync().ConfigureAwait(false);
-        await PackAsync().ConfigureAwait(false);
+        await PackAsync(requirePrebuilt: true).ConfigureAwait(false);
     });
 
     private Target PublishWindowSample => definition => definition.DependsOn(Compile).Executes(PublishWindowSampleAsync);
@@ -26,12 +25,19 @@ internal sealed partial class Build
 
     // Derive the host solution from the canonical list so new shared projects
     // automatically participate without maintaining multiple project inventories.
+    [Fallout.Common.Parameter("Number of disjoint host workspace shards; defaults to one complete workspace.")]
+    public int WorkspaceShardCount { get; set; } = 1;
+
+    [Fallout.Common.Parameter("Zero-based host workspace shard index.")]
+    public int WorkspaceShardIndex { get; set; }
+
     private string BuildSolution
     {
         get
         {
             if (!HostOnly)
             {
+                if (WorkspaceShardCount != 1 || WorkspaceShardIndex != 0) { throw new ArgumentException("Workspace sharding requires --host-only."); }
                 return Solution;
             }
 
@@ -52,7 +58,11 @@ internal sealed partial class Build
                 project.SetAttributeValue("Path", path);
             }
 
-            string destination = Path.Combine(ArtifactRoot, "ci", OperatingSystem.IsWindows() ? "Windows.slnx" : "Linux.slnx");
+            (int Total, int Selected) partition = HostWorkspacePartition.Apply(document, WorkspaceShardIndex, WorkspaceShardCount);
+            string platform = OperatingSystem.IsWindows() ? "Windows" : "Linux";
+            string name = WorkspaceShardCount == 1 ? platform + ".slnx" : platform + ".quality-" + WorkspaceShardIndex + "-of-" + WorkspaceShardCount + ".slnx";
+            string destination = Path.Combine(ArtifactRoot, "ci", name);
+            Console.WriteLine($"Host workspace shard {WorkspaceShardIndex + 1}/{WorkspaceShardCount}: {partition.Selected}/{partition.Total} explicit projects.");
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             string content = document.ToString();
             if (!File.Exists(destination) || File.ReadAllText(destination) != content)

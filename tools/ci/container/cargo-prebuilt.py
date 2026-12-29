@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Create/seed standard Cargo target caches. Cargo still validates every build.
-No staged native library is treated as a build bypass. Source changes are allowed;
-compiler/SDK/recipe changes reject the seed. Every cache byte is hashed before writes.
+"""Transfer content-addressed tool artifact entries, never per-project intermediates or receipts.
+The C# executor validates each selected key and every restored output. Source changes
+select different entries; a seed is never authorization to bypass producer validation.
 """
 import argparse
 import hashlib
@@ -13,10 +13,12 @@ import shutil
 import subprocess
 import sys
 
-TARGETS = ('artifacts/wgpu-native/target', 'artifacts/text-parley/native/cargo',
-           'artifacts/svg-usvg/native/cargo', 'artifacts/text-parley/wasm/cargo')
-RECIPES = ('build/Build.Parley.cs', 'build/Build.Usvg.cs', 'build/Build.Wgpu.cs',
-           'native/wgpu_native/build.py', 'native/wgpu_native/source-info.json')
+CACHE_ENTRIES = 'artifacts/build/cache/entries'
+RECIPE_PATTERNS = ('build/*ToolchainAdapter.cs', 'build/NativeToolResolver.cs',
+                   'modules/build/src/Lumyte.Build/Native/*.cs',
+                   'modules/build/src/Lumyte.Build/Cargo/*.cs',
+                   'modules/build/src/Lumyte.Build/CMake/*.cs',
+                   'modules/build/src/Lumyte.Build/Python/*.cs')
 
 
 class Incompatible(ValueError):
@@ -38,7 +40,7 @@ def output(*args):
 def identity(root, profile):
     tools = {'native': output('rustc', '+1.99.1', '-vV'), 'cc': output('cc', '--version'),
              'sdk': output('dotnet', '--version'), 'host': [platform.system(), platform.machine(), list(platform.libc_ver())],
-             'recipes': {name: sha(root / name) for name in RECIPES},
+             'recipes': {path.relative_to(root).as_posix(): sha(path) for pattern in RECIPE_PATTERNS for path in sorted(root.glob(pattern))},
              'flags': {key: os.environ.get(key, '') for key in
                        ('RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS', 'CFLAGS', 'CXXFLAGS', 'CC', 'CXX')}}
     if profile == 'browser':
@@ -59,7 +61,7 @@ def safe(root, rel):
 def create(root, cache, profile):
     cache.mkdir(parents=True, exist_ok=False)
     entries = {}
-    targets = TARGETS[3:] if profile == 'browser' else TARGETS[:3]
+    targets = (CACHE_ENTRIES,)
     for target in targets:
         if not (root / target).is_dir():
             raise ValueError('Missing precompiled target: ' + target)
@@ -73,23 +75,23 @@ def create(root, cache, profile):
                 shutil.copy2(file, dest)
                 entries[name] = {'sha256': sha(dest), 'size': dest.stat().st_size,
                                  'mode': dest.stat().st_mode & 0o777}
-    manifest = {'version': 1, 'profile': profile, 'identity': identity(root, profile), 'entries': entries}
+    manifest = {'version': 2, 'profile': profile, 'identity': identity(root, profile), 'entries': entries}
     if not entries:
         raise ValueError('Empty Cargo cache')
     (cache / 'manifest.json').write_text(json.dumps(manifest, sort_keys=True) + '\n')
-    print('Precompiled Cargo files:', len(entries), flush=True)
+    print('Precompiled tool artifact files:', len(entries), flush=True)
 
 
 def seed(root, cache):
     manifest = json.loads((cache / 'manifest.json').read_text())
-    if manifest.get('version') != 1 or manifest.get('profile') not in ('native', 'browser'):
-        raise ValueError('Unsupported Cargo prebuild manifest')
+    if manifest.get('version') != 2 or manifest.get('profile') not in ('native', 'browser'):
+        raise Incompatible('Old intermediary-cache format; build declared tool artifacts to populate the current cache')
     if manifest['identity'] != identity(root, manifest['profile']):
         raise Incompatible('Precompiled Cargo toolchain/SDK/recipe mismatch; a fresh build is required')
     entries = manifest['entries']
     if not isinstance(entries, dict) or not entries:
         raise ValueError('Invalid Cargo prebuild entries')
-    targets = TARGETS[3:] if manifest['profile'] == 'browser' else TARGETS[:3]
+    targets = (CACHE_ENTRIES,)
     # Complete validation (including existing destinations) before any writes.
     for name, entry in entries.items():
         if not any(name.startswith(target + '/') for target in targets):
@@ -104,7 +106,7 @@ def seed(root, cache):
         if not dest.exists():
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, dest)
-    print('Verified precompiled Cargo files reused:', len(entries), flush=True)
+    print('Verified tool artifact files reused:', len(entries), flush=True)
 
 
 def main():

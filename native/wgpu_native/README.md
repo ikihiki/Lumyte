@@ -26,7 +26,7 @@ The build inputs include the runner, script, patch and source metadata.
 
 ## Build and prerequisites
 
-The Wgpu project's default source-build target reuses Build.Wgpu.cs and the
+The Wgpu project's source-build target declares a Python producer and uses the
 existing private PythonRuntime / RustToolchain provisioning. No global Python
 or Cargo installation is required. The pinned compiler is Rust/Cargo 1.99.1;
 private CPython is selected by the repository's existing checksum-verified

@@ -107,22 +107,7 @@ internal sealed partial class Build : FalloutBuild
             return;
         }
 
-        await RestoreAsync().ConfigureAwait(false);
-        var arguments = new List<string> { "build", Project ?? BuildSolution, "--configuration", Configuration, "--no-restore" };
-        if (HostOnly)
-        {
-            // A host projection can omit platform-specific roots that shared
-            // projects still reference. Keep SDK-owned dependencies in the
-            // same configuration rather than silently falling back to Debug.
-            arguments.Add("-p:ShouldUnsetParentConfigurationAndPlatform=false");
-        }
-
-        if (Runtime is not null)
-        {
-            arguments.AddRange(["--runtime", Runtime]);
-        }
-
-        await DotNetAsync(arguments.ToArray()).ConfigureAwait(false);
+        await CompileCachedAsync().ConfigureAwait(false);
     }
 
     private Target Clean => definition => definition
@@ -171,7 +156,10 @@ internal sealed partial class Build : FalloutBuild
                 arguments.AddRange(["--output", Path.GetFullPath(Output)]);
             }
 
-            await DotNetAsync(arguments.ToArray()).ConfigureAwait(false);
+            string output = Path.GetFullPath(Output ?? Path.Combine(ArtifactRoot, "publish", Path.GetFileNameWithoutExtension(Project ?? DocumentationRunnerProject)));
+            if (Output is null) { arguments.AddRange(["--output", output]); }
+            await CachedProjectDistributionAsync(Project ?? DocumentationRunnerProject, "publish", arguments, output,
+                Project is null ? new Dictionary<string, string> { ["LumyteSamplePlatform"] = "Browser" } : null).ConfigureAwait(false);
         });
 
     public static int Main()
@@ -235,6 +223,8 @@ internal sealed partial class Build : FalloutBuild
         var overrides = new Dictionary<string, string?>(environment)
         {
             ["LUMYTE_BUILD_ASSEMBLY"] = Assembly.GetExecutingAssembly().Location,
+            ["LumyteBuildCacheAssembly"] = typeof(Planning.BuildPlan).Assembly.Location,
+            ["LumyteBuildRepositoryRoot"] = RepositoryDirectory,
             ["LumyteAgilityChannel"] = SelectedAgilityChannel,
             ["LUMYTE_PREBUILT_ROOT"] = Environment.GetEnvironmentVariable("LUMYTE_PREBUILT_CONSUMER") == "1" ? RepositoryDirectory : null,
         };

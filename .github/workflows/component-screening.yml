@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -28,20 +29,29 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Bootstrap local feed
-        run: mkdir -p artifacts/nuget
+      - name: Install shared environment
+        uses: ./.github/actions/setup-linux
 
-      - name: Cache downloaded NuGet packages
-        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+      - name: Activate environment and restore build cache
+        uses: ./.github/actions/initialize-ci
         with:
-          path: ~/.nuget/packages
-          key: component-nuget-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', '**/*.csproj', '**/packages.lock.json') }}
-          restore-keys: component-nuget-v2-${{ runner.os }}-${{ runner.arch }}-
+          mode: build
 
-      - name: Validate screening tooling
+      - name: Restore package and tool cache
+        uses: ./.github/actions/cache-dependencies
+        with:
+          profile: native
+
+      - name: Prepare build from restored caches
+        uses: ./.github/actions/prepare-build
+      - name: Prepare screening build artifacts in SDK output paths
         run: |
-          dotnet test tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.csproj -c Release --filter FullyQualifiedName~ComponentScreening
-          dotnet test tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.Integration.csproj -c Release --filter FullyQualifiedName~ComponentScreening
+          dotnet run --project build -c Release -- --target PrepareBuildCache --projects-json '["tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.csproj","tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.Integration.csproj"]'
+
+      - name: Validate screening tooling without compilation
+        run: |
+          dotnet test tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.csproj -c Release --no-build --no-restore --filter FullyQualifiedName~ComponentScreening
+          dotnet test tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.Integration.csproj -c Release --no-build --no-restore --filter FullyQualifiedName~ComponentScreening
 
       - name: Select bounded component cases
         id: plan

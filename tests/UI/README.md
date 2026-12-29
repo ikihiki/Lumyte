@@ -35,7 +35,7 @@ composition no longer uses that graph: it records retained Draw2D segments and
 direct image batches into one command buffer. Tests of the complete application
 assembly still inherit its separate resource-runtime dependency.
 
-Run `python3 -m unittest tools/ci/test_ui_test_boundaries.py` to check the direct
+Run `dotnet test modules/build/tests/Lumyte.Build.ArchitectureTests -c Release` to check the direct
 reference, fixture and fake-device boundaries.
 
 ## Input acquisition and CPU ownership

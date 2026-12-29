@@ -13,6 +13,7 @@ import tarfile
 import urllib.request
 
 import clang_runtime
+import net_fetch
 
 COMMIT = "d2e3330ade4ae1bb238d76b485926f067e7ee64c"
 ARCHIVE_SHA = "78b8cb2e756f8ef4e2bc5d127c5f1cf345915ceb81830c5382f807adaaab3394"
@@ -31,8 +32,7 @@ def write_if_changed(path, data):
 
 def fetch(url, path, expected):
     if not path.exists():
-        with urllib.request.urlopen(url, timeout=120) as response:
-            data = response.read()
+        data = net_fetch.read_url(url, timeout=120)
         if hashlib.sha256(data).hexdigest() != expected:
             raise RuntimeError("Downloaded source SHA-256 mismatch: " + url)
         path.write_bytes(data)

@@ -63,14 +63,14 @@ build/
   Build.*.cs                  その他の機能別工程
   Directory.Build.props       親MSBuild設定の自動importを遮断
   Directory.Build.targets
-  Targets/                    各projectのMSBuild hook
+  Targets/                    共通工程のMSBuild接続（製品固有宣言は各project側）
 ```
 
 CIとmiseは同じtargetを呼びます。CIにはOS／architecture、権限境界、artifact保存を残し、実行するコマンド列はC#側で管理します。
 MSBuild、Cargo、Slang、CMakeは各工程のworkerとして、コンパイルと増分判定を担当します。
 
 `_build.csproj`はsolutionへ登録し、通常のsolution buildでは自身を対象から外します。
-MSBuild hookは`Native --native-backend ...`と`Setup --setup-tool wasm-python`だけを呼び、solution全体へ再入しません。
+MSBuild hookは評価済み宣言を`NativeDeclared --native-project ...`へ渡し、solution全体へ再入しません。Cargo・CMake・Pythonのproviderを選び、製品名の登録表や専用ビルダーswitchは持ちません。
 実行中のrunnerを利用できる場合は再利用し、それ以外のhook用出力は呼び出し元projectごとに分けます。
 入れ子のleaf実行ではFalloutの状態rootも`artifacts/build/invocations/<id>`へ分け、
 `--repository-root`で実際のcheckoutを渡します。これにより`.fallout/temp`のログが競合せず、Cargoとcacheは同じリポジトリを参照できます。
@@ -89,7 +89,7 @@ MSBuild hookは`Native --native-backend ...`と`Setup --setup-tool wasm-python`�
 | `CheckMarkdown` / `FormatMarkdown` | Markdownのlint／自動修正 |
 | `CheckNativeFormat` / `FormatNative` | C/C++の書式検査／自動修正 |
 | `Verify --verify-scope environment` / `Verify --verify-scope native` | 共通環境の検証／Slang・CMake・vcpkg・Native NuGet・P/Invoke・software GPUの検証 |
-| `Native --native-backend direct3d12` | 選択したAgility SDK・MSVC・CMakeによるDirect3D 12 native DLLのビルド。`--agility-channel Stable/Preview` と復元済み `--agility-sdk-root` を使用 |
+| `Native --native-project src/Graphics/Lumyte.Graphics.Direct3D12/Lumyte.Graphics.Direct3D12.csproj` | 選択したAgility SDK・MSVC・CMakeによるDirect3D 12 native DLLのビルド。project側のCMake宣言と復元済みSDKの入力閉包を使用 |
 | `Setup --setup-tool packages --host-only` | mainベースCIイメージ向けにNuGetをrestoreし、native Cargo依存をlocked fetchする。製品はcompileしない |
 | `Setup --setup-tool wasm` / `TestBrowser` | wasm-toolsの導入／Graphics・Parley Browserのpublishと実WebGPU検証 |
 | `TestUiLayout` / `TestUiLayoutAot` | core layout全テストとフォント不要Headless配置画面／strict NativeAOT publishと実行 |
@@ -170,9 +170,9 @@ dotnet run --project build -c Release --no-build --no-restore -- --target Qualit
 
 | Target | 処理 |
 | --- | --- |
-| `Native --native-backend parley` | host用のcdylibとRust標準ライブラリのnoticeを生成 |
-| `Native --native-backend parley-wasm` | .NETのEmscriptenとABIを合わせたstaticlibを生成 |
-| `Setup --setup-tool parley` / `Setup --setup-tool parley-wasm` | native用／WASM用Rust toolchainとrust-srcを準備 |
+| `Native --native-project native/lumyte_text_parley/Native.proj` | host用のcdylibとRust標準ライブラリのnoticeを生成 |
+| Browser consumerの`LumyteCargoBuild` | .NETのEmscriptenとABIを合わせたstaticlibを生成 |
+| `Setup --setup-tool cargo` / `Setup --setup-tool cargo-wasm` | native用／WASM用Rust toolchainとrust-srcを準備 |
 | `Setup --setup-tool wasm-python` | Emscripten用Pythonを解決し、MSBuildへパスを渡す |
 
 native用はRust 1.99.1、WASM用はnightly-2026-10-20を使います。必要なtoolchainがなければrunnerが取得します。
@@ -198,7 +198,7 @@ NuGet内では`runtimes/<rid>/native`と`licenses/THIRD-PARTY-NOTICES.md`に配�
 このNuGetはnative用です。Browserはソースprojectを参照し、以下のMSBuild／WASM経路でbuildします。
 Browser向けNuGetからの静的リンクは、今回のパッケージには含みません。
 
-MSBuildの`ParleyNative.targets`と`ParleyBrowser.targets`も同じtargetへ接続します。
+MSBuildのcrate側の`Native.Build.targets`と`Browser.Build.targets`も同じtargetへ接続します。
 BrowserではSDKのEmscripten・cache・Node・PythonをRust側へ渡し、Rust標準ライブラリも再構築します。
 module名`liblumyte_text_parley`を.NETの静的P/Invoke tableへリンクします。
 ABI・LLVM feature、LTO、post-link validatorの互換設定はtargetsとrunnerで管理します。
@@ -261,10 +261,10 @@ C5の検証にはTestUiScroll（core/ControlsとHeadless画面）およびTestUi
 
 ## 修正済みwgpu-native
 
-`Native --native-backend wgpu`は、未送信command bufferのnative解放漏れを補正したABI互換ライブラリを、checksumで固定したソースから作成します。Rust/Pythonは既存のprivate SDK解決を再利用し、通常のWgpu buildとpublishへ修正版をコピーします。
+`Native --native-project src/Graphics/Lumyte.Graphics.Wgpu/Native.proj`は、未送信command bufferのnative解放漏れを補正したABI互換ライブラリを、checksumで固定したソースから作成します。Rust/Pythonは既存のprivate SDK解決を再利用し、通常のWgpu buildとpublishへ修正版をコピーします。
 
 ```sh
-dotnet run --project build -c Release -- --target Native --native-backend wgpu --output artifacts/wgpu-native
+dotnet run --project build -c Release -- --target Native --native-project src/Graphics/Lumyte.Graphics.Wgpu/Native.proj
 ```
 
 ソースpin・必要なnative compiler/libclang・override・全RIDのpack条件は[native手順](../native/wgpu_native/README.md)を参照してください。未収集の他RIDをhostのbinaryで代用しません。修正前のUI測定データは旧baseの記録として保持し、修正後の結果と混ぜません。

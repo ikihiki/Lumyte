@@ -5,7 +5,7 @@
   <ItemGroup>
     <Compile Include="Shared/**/*.cs;$(LumyteTestCategory)/**/*.cs" />
   </ItemGroup>
-  <Import Project="../../../build/Targets/AgilitySdk.props" />
+  <Import Project="../../../src/Graphics/Lumyte.Graphics.Direct3D12/AgilitySdk.props" />
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

@@ -27,7 +27,14 @@
   <Import Project="../../../tools/markdown/Documentation.Declarations.targets" />
   <Target Condition="'$(LumyteTestCategory)' == 'Integration'" Name="StagePublishedHelper" AfterTargets="Build" BeforeTargets="GetCopyToPublishDirectoryItems">
     <ItemGroup>
-      <_PublishedHelper Include="../../../samples/Lumyte.Documentation.Runner/bin/Helper/$(Configuration)/net10.0/**/*" />
+      <_PreparedHelper Include="@(ProjectReference)" Condition="'%(ProjectReference.Filename)' == 'Lumyte.Documentation.Runner' and '%(ProjectReference.LumytePreparedOutputDirectory)' != ''" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_HelperOutputDirectory Condition="'@(_PreparedHelper)' != ''">@(_PreparedHelper->'%(LumytePreparedOutputDirectory)')</_HelperOutputDirectory>
+      <_HelperOutputDirectory Condition="'$(_HelperOutputDirectory)' == ''">../../../samples/Lumyte.Documentation.Runner/bin/Helper/$(Configuration)/net10.0</_HelperOutputDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <_PublishedHelper Include="$(_HelperOutputDirectory)/**/*" />
       <ContentWithTargetPath Include="@(_PublishedHelper)" TargetPath="Helper/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
     <Error Condition="'@(_PublishedHelper)' == ''" Text="Build the Documentation Runner Helper before publishing WebView tests." />

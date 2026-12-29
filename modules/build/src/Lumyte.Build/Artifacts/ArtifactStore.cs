@@ -7,7 +7,11 @@ namespace Lumyte.Build.Artifacts;
 /// <summary>Identifies one repository-relative artifact file and its expected content digest.</summary>
 /// <param name="Path">The path used by this operation.</param>
 /// <param name="Hash">The hash used by this operation.</param>
-public sealed record ArtifactFile(string Path, string Hash);
+public sealed record ArtifactFile(string Path, string Hash)
+{
+    /// <summary>Gets the executable and permission bits on Unix hosts; null on Windows or legacy entries.</summary>
+    public int? UnixMode { get; init; }
+}
 /// <summary>Describes verified files belonging to one content-addressed build result.</summary>
 /// <param name="Key">The key used by this operation.</param>
 /// <param name="Directories">The directories used by this operation.</param>
@@ -138,7 +142,7 @@ public sealed class ArtifactStore
             throw new InvalidDataException("Overlapping output directories");
         }
 
-        ArtifactFile[] files = dirs.SelectMany(d => ArtifactPaths.Files(_root, d)).Order(StringComparer.Ordinal).Select(p => new ArtifactFile(p, ArtifactPaths.Hash(ArtifactPaths.Resolve(_root, p)))).ToArray();
+        ArtifactFile[] files = dirs.SelectMany(d => ArtifactPaths.Files(_root, d)).Order(StringComparer.Ordinal).Select(p => new ArtifactFile(p, ArtifactPaths.Hash(ArtifactPaths.Resolve(_root, p))) { UnixMode = OperatingSystem.IsWindows() ? null : (int)File.GetUnixFileMode(ArtifactPaths.Resolve(_root, p)) }).ToArray();
         if (files.Length == 0)
         {
             throw new InvalidDataException("No output files");
@@ -162,6 +166,7 @@ public sealed class ArtifactStore
                 string target = ArtifactPaths.Resolve(temporary, "files/" + file.Path);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.Copy(ArtifactPaths.Resolve(_root, file.Path), target);
+                if (!OperatingSystem.IsWindows() && file.UnixMode is int mode) { File.SetUnixFileMode(target, (UnixFileMode)mode); }
             }
             File.WriteAllText(Path.Combine(temporary, "manifest.json"), JsonSerializer.Serialize(manifest));
             Validate(manifest, Path.Combine(temporary, "files"), true);
@@ -180,7 +185,7 @@ public sealed class ArtifactStore
             }
         }
     }
-    void Validate(ArtifactManifest manifest, string source, bool cacheFiles)
+    void Validate(ArtifactManifest manifest, string source, bool cacheFiles, bool verifyModes = true)
     {
         ArtifactPaths.ValidateHash(manifest.Key);
         if (manifest.Directories.Length == 0 || manifest.Files.Length == 0)
@@ -212,7 +217,8 @@ public sealed class ArtifactStore
             }
 
             string full = ArtifactPaths.Resolve(source, file.Path);
-            if (!File.Exists(full) || ArtifactPaths.Hash(full) != file.Hash)
+            if (file.UnixMode is int permissions && (permissions < 0 || permissions > 4095)) { throw new InvalidDataException("Invalid artifact file mode"); }
+            if (!File.Exists(full) || ArtifactPaths.Hash(full) != file.Hash || (verifyModes && !OperatingSystem.IsWindows() && file.UnixMode is int expectedMode && (int)File.GetUnixFileMode(full) != expectedMode))
             {
                 throw new IOException($"Corrupt artifact: {file.Path}");
             }
@@ -222,58 +228,31 @@ public sealed class ArtifactStore
     /// <param name="key">The key used by this operation.</param>
     /// <param name="directories">The directories used by this operation.</param>
     /// <param name="manifest">The manifest used by this operation.</param>
-    public bool TryRestore(string key, IEnumerable<string> directories, out ArtifactManifest? manifest)
+    /// <param name="outputProjection">Optional one-to-one mapping from cached output directories to SDK output directories.</param>
+    public bool TryRestore(string key, IEnumerable<string> directories, out ArtifactManifest? manifest, IReadOnlyDictionary<string, string>? outputProjection = null)
     {
-        manifest = null;
+        if (!TryRead(key, directories, out manifest)) { return false; }
         string entry = Entry(key);
-        if (!Directory.Exists(entry))
+        Dictionary<string, string> sourcePaths = manifest.Files.ToDictionary(file => file.Path, file => file.Path, StringComparer.Ordinal);
+        if (outputProjection is not null)
         {
-            return false;
-        }
-
-        bool checkingPaths = true;
-        try
-        {
-            string json = ArtifactPaths.Resolve(entry, "manifest.json");
-            checkingPaths = false;
-            manifest = JsonSerializer.Deserialize<ArtifactManifest>(File.ReadAllText(json));
-            if (manifest == null || manifest.Key != key || manifest.Directories == null || manifest.Files == null || manifest.Directories.Any(d => d == null) || manifest.Files.Any(f => f == null || f.Path == null || f.Hash == null))
+            string[] cachedDirectories = manifest.Directories;
+            if (outputProjection.Count == 0 || outputProjection.Keys.Any(directory => !cachedDirectories.Contains(directory, StringComparer.Ordinal)))
+            { throw new InvalidDataException("Output projection must select declared cached directories."); }
+            string[] targets = outputProjection.Values.ToArray();
+            foreach (string target in targets) { ArtifactPaths.Resolve(_root, target); }
+            if (targets.Distinct(StringComparer.Ordinal).Count() != targets.Length
+                || targets.Any(first => targets.Any(second => first != second && first.StartsWith(second + "/", StringComparison.Ordinal))))
+            { throw new InvalidDataException("Overlapping projected output directories."); }
+            string Project(string path)
             {
-                throw new InvalidDataException("Invalid manifest");
+                string directory = cachedDirectories.Single(dir => path.StartsWith(dir + "/", StringComparison.Ordinal));
+                return outputProjection[directory] + path[directory.Length..];
             }
-
-            checkingPaths = true;
-            foreach (string directory in manifest.Directories)
-            {
-                ArtifactPaths.Resolve(_root, directory);
-            }
-
-            foreach (ArtifactFile file in manifest.Files)
-            {
-                ArtifactPaths.Resolve(_root, file.Path);
-                ArtifactPaths.Resolve(Path.Combine(entry, "files"), file.Path);
-                if (!manifest.Directories.Any(directory => file.Path.StartsWith(directory + "/", StringComparison.Ordinal)))
-                {
-                    throw new InvalidDataException("Manifest output outside declared directory");
-                }
-            }
-            checkingPaths = false;
-            if (!manifest.Directories.Order(StringComparer.Ordinal).SequenceEqual(directories.Order(StringComparer.Ordinal)))
-            {
-                throw new InvalidDataException("Manifest directories differ from plan");
-            }
-
-            Validate(manifest, Path.Combine(entry, "files"), true);
-        }
-        catch (Exception error) when (!checkingPaths && (error is IOException or JsonException or InvalidDataException))
-        {
-            manifest = null;
-            // Move the entire entry out of the lookup namespace for inspection. Do not
-            // silently accept a corrupt entry again, or delete evidence of corruption.
-            string quarantine = ArtifactPaths.Resolve(_cache, "quarantine");
-            Directory.CreateDirectory(quarantine);
-            Directory.Move(entry, ArtifactPaths.Resolve(_cache, "quarantine/" + key + "-" + Guid.NewGuid().ToString("N")));
-            return false;
+            ArtifactFile[] selectedFiles = manifest.Files.Where(file => outputProjection.Keys.Any(directory => file.Path.StartsWith(directory + "/", StringComparison.Ordinal))).ToArray();
+            sourcePaths = selectedFiles.ToDictionary(file => Project(file.Path), file => file.Path, StringComparer.Ordinal);
+            ArtifactFile[] files = selectedFiles.Select(file => file with { Path = Project(file.Path) }).ToArray();
+            manifest = manifest with { Directories = outputProjection.Values.ToArray(), Files = files };
         }
         // Stage all outputs before replacing any output directory. Replacements are atomic per directory.
         var swaps = new List<(string Target, string Stage, string Backup)>();
@@ -298,7 +277,8 @@ public sealed class ArtifactStore
                 {
                     string destination = ArtifactPaths.Resolve(stage, file.Path[(dir.Length + 1)..]);
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                    File.Copy(ArtifactPaths.Resolve(Path.Combine(entry, "files"), file.Path), destination);
+                    File.Copy(ArtifactPaths.Resolve(Path.Combine(entry, "files"), sourcePaths[file.Path]), destination);
+                    if (!OperatingSystem.IsWindows() && file.UnixMode is int mode) { File.SetUnixFileMode(destination, (UnixFileMode)mode); }
                 }
             }
             foreach ((string Target, string Stage, string Backup) swap in swaps)
@@ -347,6 +327,73 @@ public sealed class ArtifactStore
         }
         return true;
     }
+    /// <summary>Verifies an existing entry without installing any output or running its producer.</summary>
+    /// <param name="key">The exact content-addressed identity.</param>
+    /// <param name="directories">The expected output inventory.</param>
+    /// <param name="manifest">The verified manifest, when the entry is usable.</param>
+    public bool TryRead(string key, IEnumerable<string> directories, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ArtifactManifest? manifest)
+        => TryReadCore(key, directories, out manifest, true);
+
+    // ZIP transport loses Unix modes. Content, paths and declared modes remain validated.
+    internal bool TryReadTransfer(string key, IEnumerable<string> directories, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ArtifactManifest? manifest)
+        => TryReadCore(key, directories, out manifest, false);
+
+    private bool TryReadCore(string key, IEnumerable<string> directories, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ArtifactManifest? manifest, bool verifyModes)
+    {
+        manifest = null;
+        string entry = Entry(key);
+        if (!Directory.Exists(entry))
+        {
+            return false;
+        }
+
+        bool checkingPaths = true;
+        try
+        {
+            string json = ArtifactPaths.Resolve(entry, "manifest.json");
+            checkingPaths = false;
+            manifest = JsonSerializer.Deserialize<ArtifactManifest>(File.ReadAllText(json));
+            if (manifest == null || manifest.Key != key || manifest.Directories == null || manifest.Files == null || manifest.Directories.Any(d => d == null) || manifest.Files.Any(f => f == null || f.Path == null || f.Hash == null))
+            {
+                throw new InvalidDataException("Invalid manifest");
+            }
+
+            checkingPaths = true;
+            foreach (string directory in manifest.Directories)
+            {
+                ArtifactPaths.Resolve(_root, directory);
+            }
+
+            foreach (ArtifactFile file in manifest.Files)
+            {
+                ArtifactPaths.Resolve(_root, file.Path);
+                ArtifactPaths.Resolve(Path.Combine(entry, "files"), file.Path);
+                if (!manifest.Directories.Any(directory => file.Path.StartsWith(directory + "/", StringComparison.Ordinal)))
+                {
+                    throw new InvalidDataException("Manifest output outside declared directory");
+                }
+            }
+            checkingPaths = false;
+            if (!manifest.Directories.Order(StringComparer.Ordinal).SequenceEqual(directories.Order(StringComparer.Ordinal)))
+            {
+                throw new InvalidDataException("Manifest directories differ from plan");
+            }
+
+            Validate(manifest, Path.Combine(entry, "files"), true, verifyModes);
+        }
+        catch (Exception error) when (!checkingPaths && (error is IOException or JsonException or InvalidDataException))
+        {
+            manifest = null;
+            // Move the entire entry out of the lookup namespace for inspection. Do not
+            // silently accept a corrupt entry again, or delete evidence of corruption.
+            string quarantine = ArtifactPaths.Resolve(_cache, "quarantine");
+            Directory.CreateDirectory(quarantine);
+            Directory.Move(entry, ArtifactPaths.Resolve(_cache, "quarantine/" + key + "-" + Guid.NewGuid().ToString("N")));
+            return false;
+        }
+        return true;
+    }
+
     string ReceiptPath(string planId, string actionId) => ArtifactPaths.Resolve(_cache, "receipts/" + Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(planId + "\n" + actionId)))) + ".json";
     /// <summary>Performs write receipt for the build operation.</summary>
     /// <param name="planId">The plan id used by this operation.</param>

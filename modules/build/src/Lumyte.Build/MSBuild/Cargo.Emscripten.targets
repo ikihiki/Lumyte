@@ -1,0 +1,20 @@
+<Project>
+  <!-- Tool integration only. Native packages and output names belong to their declaring projects. -->
+  <Target Name="PrepareLumyteEmscriptenPython" AfterTargets="_SetupEmscripten" DependsOnTargets="BuildLumyteDeclaredNative"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(_IsToolchainMissing)' != 'true'">
+    <Error Condition="'$(LumyteEmscriptenPython)' == '' or !Exists('$(LumyteEmscriptenPython)')"
+           Text="Emscripten requires the existing interpreter bound by its declared native producer; implicit Setup/bootstrap is forbidden." />
+    <PropertyGroup Condition="'$(OS)' == 'Windows_NT'">
+      <EmscriptenPythonToolsPath>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::GetDirectoryName('$(LumyteEmscriptenPython)'))))</EmscriptenPythonToolsPath>
+    </PropertyGroup>
+    <ItemGroup>
+      <EmscriptenEnvVars Include="PYTHON=$(LumyteEmscriptenPython)" />
+      <EmscriptenEnvVars Include="PYTHON3=$(LumyteEmscriptenPython)" />
+      <EmscriptenEnvVars Include="EMSDK_PYTHON=$(LumyteEmscriptenPython)" />
+      <EmscriptenEnvVars Include="PYTHONHOME=" />
+      <EmscriptenEnvVars Include="PYTHONPATH=" />
+      <EmscriptenEnvVars Include="PYTHONNOUSERSITE=1" />
+      <EmscriptenEnvVars Include="PYTHONDONTWRITEBYTECODE=1" />
+    </ItemGroup>
+  </Target>
+</Project>

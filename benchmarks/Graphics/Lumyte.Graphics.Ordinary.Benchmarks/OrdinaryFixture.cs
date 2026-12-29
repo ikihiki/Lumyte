@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Graphics.Gpu.Benchmarks;
 
@@ -200,7 +201,7 @@ internal sealed class OrdinaryFixture : IDisposable
 
     private static Matrix3x2 Camera(string variant, int frame) => variant == "pan" ? Matrix3x2.CreateTranslation((frame & 1) * 4, 0) : Matrix3x2.CreateScale((frame & 1) == 0 ? 1 : 1.1f);
 
-    private static Color2D PageColor(int page) => page % 2 == 0 ? new(1, 0, 0, 1) : new(1, 1, 0, 1);
+    private static SRgba<float> PageColor(int page) => page % 2 == 0 ? new(1, 0, 0, 1) : new(1, 1, 0, 1);
 
     private static DrawList2D Record(string scenario, string variant, int frame, bool reference)
     {
@@ -218,7 +219,7 @@ internal sealed class OrdinaryFixture : IDisposable
                 {
                     for (int x = -10; x < 50; x++)
                     {
-                        canvas.FillRect(new(x * 64, y * 64, 56, 56), new Color2D(1, 0, 0, 1));
+                        canvas.FillRect(new(x * 64, y * 64, 56, 56), new SRgba<float>(1, 0, 0, 1));
                     }
                 }
 
@@ -228,7 +229,7 @@ internal sealed class OrdinaryFixture : IDisposable
                 for (int i = 0; i < 32; i++)
                 {
                     float x = 16 + ((i % 8) * 180), y = 16 + ((i / 8) * 180);
-                    canvas.FillPath(GeometryPath(segments, frame, x, y), new Color2D(1, 0, 0, 1));
+                    canvas.FillPath(GeometryPath(segments, frame, x, y), new SRgba<float>(1, 0, 0, 1));
                 }
 
                 break;
@@ -259,7 +260,7 @@ internal sealed class OrdinaryFixture : IDisposable
                 for (int i = 0; i < 256; i++)
                 {
                     int cell = i / layers;
-                    canvas.FillRect(new(32 + ((cell % 16) * 64), 32 + ((cell / 16) * 64), 48, 48), new Color2D(1, 0, 0, 0.5f));
+                    canvas.FillRect(new(32 + ((cell % 16) * 64), 32 + ((cell / 16) * 64), 48, 48), new SRgba<float>(1, 0, 0, 0.5f));
                 }
 
                 break;

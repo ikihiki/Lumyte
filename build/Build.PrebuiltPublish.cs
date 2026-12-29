@@ -31,7 +31,9 @@ internal sealed partial class Build
                 arguments.Add("--no-restore");
             }
 
-            await DotNetAsync(arguments.ToArray()).ConfigureAwait(false);
+            await CachedProjectDistributionAsync(DocumentationRunnerProject, "publish-browser", arguments,
+                Path.Combine(ArtifactRoot, "browser", "documentation"),
+                new Dictionary<string, string> { ["LumyteSamplePlatform"] = "Browser" }).ConfigureAwait(false);
             _documentationBrowserPublished = true;
         }
 

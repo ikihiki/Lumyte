@@ -1,5 +1,6 @@
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
+using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Graphics.Effects.Benchmarks;
 
@@ -34,8 +35,8 @@ internal sealed record EffectProfile(string Id, string Kind, int Layers, int Sig
         canvas.Begin();
         if (Kind is "backdrop" or "opaque")
         {
-            canvas.FillRect(new Rect2D(0, 0, Width / 2, Height), new Color2D(1, 1, 1, 1));
-            canvas.FillRect(new Rect2D(Width / 2, 0, Width / 2, Height), new Color2D(1, 0, 0, 1));
+            canvas.FillRect(new Rect2D(0, 0, Width / 2, Height), new SRgba<float>(1, 1, 1, 1));
+            canvas.FillRect(new Rect2D(Width / 2, 0, Width / 2, Height), new SRgba<float>(1, 0, 0, 1));
             if (Kind == "backdrop")
             {
                 canvas.DrawBackdropEffect(new BackdropEffectOptions2D
@@ -56,11 +57,11 @@ internal sealed record EffectProfile(string Id, string Kind, int Layers, int Sig
                     Opacity = Kind == "isolation" ? 0.5f : 1,
                     Effects = Kind == "blur" ? scope => scope.AppendGaussianBlur(scope.Source, Sigma, Sigma) : null,
                 });
-                canvas.FillRect(bounds, new Color2D(1, 1, 1, 1));
+                canvas.FillRect(bounds, new SRgba<float>(1, 1, 1, 1));
                 if (Kind == "isolation")
                 {
                     // Overlap intentionally tests group opacity versus per-command alpha.
-                    canvas.FillRect(new Rect2D(bounds.X + (bounds.Width / 2), bounds.Y, bounds.Width / 2, bounds.Height), new Color2D(1, 0, 0, 1));
+                    canvas.FillRect(new Rect2D(bounds.X + (bounds.Width / 2), bounds.Y, bounds.Width / 2, bounds.Height), new SRgba<float>(1, 0, 0, 1));
                 }
 
                 canvas.EndLayer();

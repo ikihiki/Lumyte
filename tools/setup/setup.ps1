@@ -79,14 +79,7 @@ try {
     Invoke-LumyteCommand $miseBin @('trust', (Join-Path $LumyteRepoRoot 'mise.toml'))
     Invoke-LumyteCommand $miseBin @('install', '--locked')
     Invoke-LumyteCommand $miseBin @('reshim')
-    if ($env:LUMYTE_SETUP_TOOLS_ONLY -ne '1') { Invoke-LumyteCommand $miseBin @('run', 'setup-native') }
-    . "$PSScriptRoot/activate.ps1" -RequireCompiler
-    $sdk = (Get-Content (Join-Path $LumyteRepoRoot 'global.json') -Raw | ConvertFrom-Json).sdk.version
-    $requestedSdk = (Invoke-LumyteCommand mise @('current', 'http:dotnet') | Select-Object -Last 1).Trim()
-    $actualSdk = (Invoke-LumyteCommand dotnet @('--version') | Select-Object -Last 1).Trim()
-    if ($requestedSdk -ne $sdk -or $actualSdk -ne $sdk) { throw 'mise and global.json SDK versions differ.' }
-    Invoke-LumyteCommand mise @('ls', '--current')
-    Write-Host 'Setup complete. Dot-source tools/setup/activate.ps1, then run mise run verify.'
+    Write-Host 'Environment installed. Cache preparation and builds run separately.'
 } finally {
     Pop-Location
 }

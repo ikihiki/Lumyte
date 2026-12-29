@@ -18,7 +18,7 @@ class CpuContainerTests(unittest.TestCase):
         setup = root / 'tools/setup'
         setup.mkdir(parents=True)
         (setup / 'activate.sh').write_text('export HOST_FALLBACK_PROBE=activated\n')
-        (setup / 'environment.sh').write_text('export INITIALIZER_ENVIRONMENT=1\n')
+        (setup / 'environment.sh').write_text('export INITIALIZER_ENVIRONMENT=1\nexport LUMYTE_ENV_ROOT="${LUMYTE_ENV_ROOT:-' + str(root / 'opt/lumyte/dev-env') + '}"\n')
         opt = root / 'opt/lumyte'
         (opt / 'dev-env/mise-bin').mkdir(parents=True)
         (opt / 'dev-env/mise-bin/mise').write_text('#!/bin/sh\nexit 0\n')
@@ -44,7 +44,7 @@ class CpuContainerTests(unittest.TestCase):
         (root / 'bin/dotnet').chmod(0o755)
         (root / 'tmp').mkdir()
         (root / 'home').mkdir()
-        script = yaml.safe_load(ACTION.read_text())['runs']['steps'][0]['run']
+        script = (ROOT / 'tools/setup/activate-ci.sh').read_text()
         script = script.replace('/opt/lumyte', str(opt))
         env = {**os.environ, 'BASH_ENV': '', 'HOME': str(root / 'home'),
                'PATH': str(root / 'bin') + os.pathsep + os.environ['PATH'],
@@ -65,13 +65,6 @@ class CpuContainerTests(unittest.TestCase):
                                cwd=root, env=env, text=True, capture_output=True)
         self.assertEqual(probe.returncode, 0, probe.stderr)
         self.assertEqual(probe.stdout, 'activated:1')
-
-    def test_native_image_build_does_not_require_optional_gpu_runtime(self):
-        root, _, result = self.run_initializer('ghcr.io/owner/repo@sha256:' + 'a' * 64, 'build', gpu_runtime=False)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue((root / 'artifacts/dev-env/nuget-packages/package.marker').exists())
-        self.assertFalse((root / 'artifacts/dev-env/dxc').exists())
-        self.assertTrue((root / 'seed-probed').exists())
 
     def test_documentation_fingerprint_trusts_only_the_checked_out_repository_before_git(self):
         import shutil
@@ -95,118 +88,20 @@ class CpuContainerTests(unittest.TestCase):
             safe = subprocess.check_output(['git', 'config', '--global', '--get-all', 'safe.directory'], env=env, text=True)
             self.assertEqual([str(root)], safe.splitlines())
 
-    def test_mutable_image_is_rejected(self):
-        _, _, result = self.run_initializer('ghcr.io/owner/repo:latest')
-        self.assertEqual(result.returncode, 2)
-        self.assertIn('immutable image digest', result.stderr)
-
-    def test_producer_seeds_dependencies_but_consumer_does_not(self):
-        for mode in ('build', 'test'):
-            with self.subTest(mode=mode):
-                root, _, result = self.run_initializer('ghcr.io/owner/repo@sha256:' + 'a' * 64, mode)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual((root / 'artifacts/dev-env/nuget-packages/package.marker').exists(), mode == 'build')
-                persisted = (root / 'tmp/lumyte-job-env.sh').read_text() + (root / 'github-env').read_text()
-                self.assertNotIn('must-not-be-persisted', persisted)
-                self.assertIn('BASH_ENV=', persisted)
-                self.assertEqual('LUMYTE_IMAGE_CARGO_CACHE_READY=' in persisted, mode == 'build')
-
-    def test_image_rust_roots_override_workspace_roots_before_seed_and_in_later_shells(self):
+    def test_activation_never_seeds_caches_or_overrides_rust_roots(self):
         for mode in ('build', 'test'):
             with self.subTest(mode=mode):
                 root, env, result = self.run_initializer('ghcr.io/owner/repo@sha256:' + 'a' * 64, mode)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual((root / 'seed-probed').exists(), mode == 'build')
-                persisted = (root / 'github-env').read_text()
-                for name, relative in [('CARGO_HOME', 'cargo'), ('RUSTUP_HOME', 'rustup')]:
-                    expected = str(root / 'opt/lumyte' / relative)
-                    self.assertIn(name + '=' + expected, persisted)
-                    env['BASH_ENV'] = str(root / 'tmp/lumyte-job-env.sh')
-                    probe = subprocess.run(['bash', '-c', 'printf "%s" "$' + name + '"'],
-                                           cwd=root, env=env, text=True, capture_output=True)
-                    self.assertEqual(probe.returncode, 0, probe.stderr)
-                    self.assertEqual(expected, probe.stdout)
-
-    def test_skipped_chrome_setup_cannot_replace_installed_browser_with_empty_output(self):
-        jobs = yaml.safe_load((ROOT / '.github/workflows/composition.yml').read_text())['jobs']
-        count = 0
-        for key in ('integration-linux-x64', 'browser-fast', 'browser-ui-transitions'):
-            for step in jobs[key]['steps']:
-                chrome = step.get('env', {}).get('CHROME')
-                if chrome is not None:
-                    count += 1
-                    self.assertIn("|| '/opt/lumyte/chrome/chrome-linux64/chrome'", chrome)
-        self.assertGreaterEqual(count, 8)
-
-    def test_aot_producer_and_consumer_share_container_and_package_root_identity(self):
-        jobs = yaml.safe_load((ROOT / '.github/workflows/composition.yml').read_text())['jobs']
-        producer, consumer = jobs['aot-build'], jobs['aot-all']
-        # AOT compiles DXIL shaders; the native profile intentionally omits DXC.
-        self.assertEqual(producer['container']['image'], '${{ needs.resolve-ci-images.outputs.browser }}')
-        self.assertEqual(producer['container'], consumer['container'])
-        self.assertEqual(producer['env']['LUMYTE_CI_IMAGE'], consumer['env']['LUMYTE_CI_IMAGE'])
-        for step in producer['steps']:
-            command = step.get('run', '')
-            if 'source tools/setup/activate.sh' in command:
-                # Activation resets NUGET_PACKAGES to the image tool root.
-                self.assertIn('source tools/setup/activate.sh\nexport NUGET_PACKAGES="$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"', command)
-        needs = producer['needs']
-        self.assertIn('resolve-ci-images', [needs] if isinstance(needs, str) else needs)
-        for job, operation in [(producer, 'create'), (consumer, 'extract')]:
-            commands = '\n'.join(step.get('run', '') for step in job['steps'])
-            self.assertIn('python3 tools/ci/prebuilt.py ' + operation, commands)
-            self.assertNotIn('python tools/ci/prebuilt.py', commands)
-            self.assertIn('--nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"', commands)
-
-    def test_image_jobs_use_one_container_and_no_nested_docker(self):
-        count = 0
-        for path in (ROOT / '.github/workflows').glob('*.yml'):
-            jobs = yaml.safe_load(path.read_text()).get('jobs', {})
-            for name, job in jobs.items():
-                if 'LUMYTE_CI_IMAGE' not in job.get('env', {}):
-                    continue
-                with self.subTest(workflow=path.name, job=name):
-                    count += 1
-                    self.assertEqual(job['env']['LUMYTE_CI_IMAGE'], job['container']['image'])
-                    self.assertEqual('bash', job['defaults']['run']['shell'])
-                    self.assertEqual('${{ secrets.GITHUB_TOKEN }}', job['container']['credentials']['password'])
-                    initializers = [s for s in job['steps'] if s.get('uses') == './.github/actions/initialize-ci']
-                    self.assertEqual(len(initializers), 1)
-                    commands = '\n'.join(s.get('run', '') for s in job['steps'])
-                    for step in job['steps']:
-                        if 'run' in step:
-                            syntax = subprocess.run(['bash', '-n'], input=step['run'], text=True, capture_output=True)
-                            self.assertEqual(syntax.returncode, 0, str(step.get('name')) + ': ' + syntax.stderr)
-
-                    for forbidden in ('exec-image.sh', 'docker run', 'docker pull', 'docker login', '/var/run/docker.sock'):
-                        self.assertNotIn(forbidden, commands)
-        self.assertEqual(15, count)
-        self.assertFalse((ROOT / 'tools/ci/container/exec-image.sh').exists())
-        self.assertFalse((ROOT / 'tools/ci/container/workspace-ownership.sh').exists())
-
-    def test_dependency_smoke_selects_explicit_cpu_project(self):
-        import shlex
-        source = (ROOT / 'tools/ci/container' / 'smoke-dependencies.sh').read_text()
-        commands = [shlex.split(line.strip()) for line in source.splitlines()
-                    if line.strip().startswith('dotnet run ')]
-        self.assertEqual(len(commands), 1)
-        for command in commands:
-            separator = command.index('--')
-            arguments = command[separator + 1:]
-            project = arguments[arguments.index('--project') + 1]
-            self.assertEqual(project, 'tests/Core/Lumyte.Memory.Tests/Lumyte.Memory.Tests.csproj')
-            self.assertTrue((ROOT / project).is_file())
-
-    def test_dependency_smoke_tests_transferred_project_without_category_publication(self):
-        source = (ROOT / 'tools/ci/container' / 'smoke-dependencies.sh').read_text()
-        self.assertIn('dotnet test tests/Core/Lumyte.Memory.Tests/Lumyte.Memory.Tests.csproj -c Release --no-build --no-restore', source)
-        self.assertNotIn('--target Test ', source)
-
-    def test_offline_browser_smoke_reuses_image_python(self):
-        source = (ROOT / 'tools/ci/container' / 'smoke-browser-gpu.sh').read_text()
-        self.assertIn('export LUMYTE_PYTHON="$(cat /opt/lumyte/python-path)"', source)
-        self.assertIn('export LumyteParleyPythonPath="$LUMYTE_PYTHON"', source)
-        self.assertLess(source.index('export LumyteParleyPythonPath='), source.index('dotnet publish '))
+                self.assertFalse((root / 'seed-probed').exists())
+                self.assertFalse((root / 'artifacts/dev-env/nuget-packages/package.marker').exists())
+                persisted = (root / 'tmp/lumyte-job-env.sh').read_text() + (root / 'github-env').read_text()
+                self.assertNotIn('must-not-be-persisted', persisted)
+                env['BASH_ENV'] = str(root / 'tmp/lumyte-job-env.sh')
+                probe = subprocess.run(['bash', '-c', 'printf "%s:%s:%s" "$CARGO_HOME" "$RUSTUP_HOME" "$NUGET_PACKAGES"'],
+                                       cwd=root, env=env, text=True, capture_output=True)
+                self.assertEqual(probe.returncode, 0, probe.stderr)
+                self.assertEqual(probe.stdout, str(root / 'workspace-cargo') + ':' + str(root / 'workspace-rustup') + ':' + str(root / 'artifacts/dev-env/nuget-packages'))
 
 
 if __name__ == '__main__':

@@ -10,7 +10,7 @@ internal static class BenchmarkCatalog
     internal static string NormalizeMode(string mode) => mode is "screen" or "compare" or "diagnose"
         ? mode : throw new ArgumentException("Explicit benchmark mode must be screen, compare, or diagnose. Use --benchmark-list to enumerate without timing.", nameof(mode));
 
-    internal static string[] SelectProjects(string repository, string pattern, string area = "Core", bool? integratedGraphics = null, bool? integratedUI = null)
+    internal static string[] SelectProjects(string repository, string pattern, string area = "Core", bool? integratedGraphics = null, bool? integratedUI = null, bool allowEmpty = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pattern);
         if (area is not ("Core" or "Animation" or "Input" or "Audio" or "Graphics" or "UI"))
@@ -34,7 +34,7 @@ internal static class BenchmarkCatalog
             .Where(project => FileSystemName.MatchesSimpleExpression(pattern, Path.GetFileNameWithoutExtension(project), ignoreCase: false)
                 || FileSystemName.MatchesSimpleExpression(pattern, Path.GetFileNameWithoutExtension(project).AsSpan()[..^".Benchmark".Length], ignoreCase: false))
             .Order(StringComparer.Ordinal).ToArray();
-        return projects.Length > 0 ? projects : throw new ArgumentException("No benchmark projects match: " + pattern, nameof(pattern));
+        return projects.Length > 0 || allowEmpty ? projects : throw new ArgumentException("No benchmark projects match: " + pattern, nameof(pattern));
     }
 
     internal static string[] Arguments(string binary, string? mode, string filter, string? category, string output, bool list)

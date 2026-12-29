@@ -1,0 +1,39 @@
+name: Cache build artifacts by Git history
+description: Restore the nearest available Git revision, sharing verified entries and commit catalogs within GitHub's branch trust boundary.
+inputs:
+  save:
+    description: Automatically save at job completion; false restores only for an explicit bounded checkpoint.
+    default: 'true'
+outputs:
+  primary-key:
+    description: Primary key for an explicit checkpoint when automatic saving is disabled.
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+runs:
+  using: composite
+  steps:
+    - name: Order cache candidates by Git ancestry
+      id: history
+      uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+      env:
+        CACHE_PREFIX: build-artifacts-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json') }}
+      with:
+        script: |
+          const select = require(`${process.env.GITHUB_WORKSPACE}/tools/ci/artifact-cache-history.cjs`);
+          await select({github, context, core});
+    - if: inputs.save != 'false'
+      uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+      with:
+        path: |
+          artifacts/build/cache/entries
+          artifacts/build/cache/commits
+        key: build-artifacts-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json') }}-${{ steps.history.outputs.head }}-${{ github.job }}-${{ strategy.job-index || 'single' }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ steps.history.outputs.restore-keys }}
+    - id: restore
+      if: inputs.save == 'false'
+      uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809
+      with:
+        path: |
+          artifacts/build/cache/entries
+          artifacts/build/cache/commits
+        key: build-artifacts-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json') }}-${{ steps.history.outputs.head }}-${{ github.job }}-${{ strategy.job-index || 'single' }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ steps.history.outputs.restore-keys }}

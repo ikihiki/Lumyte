@@ -190,11 +190,11 @@ dotnet run --project build -c Release -- --target Test --project tests/Graphics/
 Parleyだけのnative成果物やtoolchain準備も同じ入口から実行できます。
 
 ```sh
-dotnet run --project build -c Release -- --target Setup --setup-tool parley
-dotnet run --project build -c Release -- --target Native --native-backend parley
+dotnet run --project build -c Release -- --target Setup --setup-tool cargo
+dotnet run --project build -c Release -- --target Native --native-project native/lumyte_text_parley/Native.proj
 ```
 
-C#プロジェクトを直接`dotnet build`した場合も、`ParleyNative.targets`が共通runnerのleaf targetを呼びます。
+C#プロジェクトを直接`dotnet build`した場合も、crate側の`Native.Build.targets`が共通runnerのleaf targetを呼びます。
 Rust成果物とライセンス表示を出力先へコピーし、solution全体のbuildへ再入しません。
 
 Rustのコンパイルにはhost用のnative linkerが必要です。WindowsではMSVC/Windows SDK、

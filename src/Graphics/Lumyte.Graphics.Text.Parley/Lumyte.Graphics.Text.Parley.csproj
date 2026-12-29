@@ -15,6 +15,6 @@
     <None Update="README.md" Pack="true" PackagePath="/" />
     <None Include="../../../native/lumyte_text_parley/THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-  <Import Project="../../../build/Targets/ParleyNative.targets" Condition="Exists('../../../build/Targets/ParleyNative.targets')" />
-  <Import Project="../../../build/Targets/ParleyPackage.targets" />
+  <Import Project="../../../native/lumyte_text_parley/Native.Build.targets" Condition="Exists('../../../native/lumyte_text_parley/Native.Build.targets')" />
+  <Import Project="Native.Package.targets" />
 </Project>

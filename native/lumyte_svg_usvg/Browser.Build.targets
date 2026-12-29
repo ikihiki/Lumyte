@@ -1,0 +1,30 @@
+<Project>
+  <PropertyGroup>
+    <LumyteRepositoryRoot Condition="'$(LumyteRepositoryRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '../..'))</LumyteRepositoryRoot>
+    <WasmBuildNative>true</WasmBuildNative>
+    <LumyteSvgWasmToolchain Condition="'$(LumyteSvgWasmToolchain)' == ''">nightly-2026-10-20</LumyteSvgWasmToolchain>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(DesignTimeBuild)' != 'true'">
+    <LumyteCargoBuild Include="$(MSBuildThisFileDirectory)Cargo.toml">
+      <Id>svg-wasm-library</Id>
+      <Package>lumyte_svg_usvg</Package>
+      <ArtifactKind>staticlib</ArtifactKind>
+      <Profile>release</Profile>
+      <TargetTriple>wasm32-unknown-emscripten</TargetTriple>
+      <BuildStd>std;panic_abort</BuildStd>
+      <RustToolchain>$(LumyteSvgWasmToolchain)</RustToolchain>
+      <RustFlags>["-Cpanic=abort","-Zllvm-target-feature=-bulk-memory-opt,-call-indirect-overlong"]</RustFlags>
+      <EmscriptenSdk>$(EmscriptenSdkToolsPath)</EmscriptenSdk>
+      <EmscriptenCache>$(EmscriptenCacheSdkCacheDir)</EmscriptenCache>
+      <NodeExecutable>$(EmscriptenNodeToolsPath)bin/node$(_ExeExt)</NodeExecutable>
+      <PythonExecutable>$(LumyteEmscriptenPython)</PythonExecutable>
+      <ToolProperties>{"LumyteEmscriptenPython":"Python"}</ToolProperties>
+      <IncludeStandardLibraryNotices>true</IncludeStandardLibraryNotices>
+      <SupportedRids>browser-wasm</SupportedRids>
+    </LumyteCargoBuild>
+    <LumyteNativeOutput Include="Library" Build="svg-wasm-library" Usage="Link" Destination="lumyte_svg_usvg.a" Property="LumyteDocumentationSvgWasmPath" />
+    <LumyteNativeOutput Include="StandardLibraryNotices" Build="svg-wasm-library" Usage="Publish" Destination="wwwroot/SVG-RUST-STANDARD-LIBRARY-NOTICES.html" Property="LumyteDocumentationSvgWasmRustNoticesPath" />
+    <LumyteNativeOutput Include="$(MSBuildThisFileDirectory)THIRD-PARTY-NOTICES.md" Build="svg-wasm-library" Origin="Project" Usage="Publish" Destination="wwwroot/SVG-THIRD-PARTY-NOTICES.md" />
+  </ItemGroup>
+  <Import Project="$(LumyteRepositoryRoot)modules/build/src/Lumyte.Build/MSBuild/Lumyte.Native.targets" Condition="'$(LumyteNativeTargetsImported)' != 'true'" />
+</Project>

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Lumyte.Build.Execution;
+using Lumyte.Build.Hosting;
 using Lumyte.Build.Native;
 using Lumyte.Build.Planning;
 using Xunit;
@@ -31,11 +32,11 @@ public sealed class PlannerNativeIntegrationTests
             File.WriteAllText(Path.Combine(root, "Module.slnx"), "<Solution><Properties Name='Lumyte.Module'><Property Name='Id' Value='fixture'/><Property Name='SchemaVersion' Value='1'/></Properties><Project Path='Consumer.csproj'/></Solution>");
             await GitAsync("init", "-q"); await CommitAsync("baseline");
             File.AppendAllText(Path.Combine(root, "Consumer.cs"), "// managed edit\n"); await CommitAsync("managed change");
-            var planner = new BuildPlanner(root, dotnet);
+            var planner = new BuildPlanner(root, dotnet, new GitBuildSource(root));
             BuildPlan first = await planner.CreateAsync(new("HEAD~1", "HEAD", false, MissingArtifactPolicy.BuildMissing), default);
             var managedWorker = new CountingWorker(new MSBuildWorker(root, dotnet));
             var nativeWorker = new CountingWorker(new NativeBuildWorker());
-            var executor = new PlanExecutor(root, dotnetPath: dotnet, worker: managedWorker, nativeWorker: nativeWorker);
+            var executor = new PlanExecutor(root, dotnetPath: dotnet, worker: managedWorker, nativeWorker: nativeWorker, source: new GitBuildSource(root));
             await executor.ExecuteAsync(first, BuildIds(first), default);
             Assert.Equal(1, managedWorker.Count); Assert.Equal(1, nativeWorker.Count);
             byte[] expected = File.ReadAllBytes(Path.Combine(root, "bin/Release/net10.0/Consumer.dll"));
@@ -99,7 +100,7 @@ public sealed class PlannerNativeIntegrationTests
             File.AppendAllText(Path.Combine(root, "Consumer.cs"), "// selected managed consumer\n"); await CommitAsync("managed change");
             var managedWorker = new CountingWorker(new MSBuildWorker(root, dotnet));
             var nativeWorker = new CountingWorker(new NativeBuildWorker());
-            var executor = new PlanExecutor(root, dotnetPath: dotnet, worker: managedWorker, nativeWorker: nativeWorker);
+            var executor = new PlanExecutor(root, dotnetPath: dotnet, worker: managedWorker, nativeWorker: nativeWorker, source: new GitBuildSource(root));
             BuildPlan preparation = await PlanAsync();
             Assert.True(preparation.RequiresReplanning);
             Assert.Equal("CMake", Assert.Single(preparation.Actions).Worker);
@@ -144,7 +145,7 @@ public sealed class PlannerNativeIntegrationTests
             var assembly = System.Reflection.Assembly.Load(File.ReadAllBytes(Path.Combine(root, "bin/Release/net10.0/Consumer.dll")));
             return (int)assembly.GetType("GeneratedBinding")!.GetProperty("Answer")!.GetValue(null)!;
         }
-        Task<BuildPlan> PlanAsync() => new BuildPlanner(root, dotnet).CreateAsync(new("HEAD~1", "HEAD", false, MissingArtifactPolicy.BuildMissing), default);
+        Task<BuildPlan> PlanAsync() => new BuildPlanner(root, dotnet, new GitBuildSource(root)).CreateAsync(new("HEAD~1", "HEAD", false, MissingArtifactPolicy.BuildMissing), default);
         async Task GitAsync(params string[] args) => await ProcessRunner.RunAsync("git", args, root, default);
         async Task CommitAsync(string message) { await GitAsync("add", "."); await GitAsync("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", message); }
     }

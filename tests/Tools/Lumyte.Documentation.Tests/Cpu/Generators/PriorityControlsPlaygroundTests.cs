@@ -16,19 +16,8 @@ public sealed partial class GeneratorTests
     [Fact]
     public void PriorityControlStoriesGenerateAndDraw()
     {
-        DirectoryInfo? root = new(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(System.IO.Path.Combine(root.FullName, "Lumyte.slnx")))
-        {
-            if (Directory.Exists(System.IO.Path.Combine(root.FullName, "samples/Lumyte.Documentation.Runner/Host")))
-            {
-                break;
-            }
-
-            root = root.Parent;
-        }
-
-        Assert.NotNull(root);
-        string host = System.IO.Path.Combine(root.FullName, "samples/Lumyte.Documentation.Runner/Host/Browser/Drawing2D");
+        string host = System.IO.Path.Combine(AppContext.BaseDirectory, "TestData/PriorityControls");
+        Assert.True(Directory.Exists(host), "Missing declared priority-control test data: " + host);
         string[] slugs = ["autocomplete", "date-picker", "time-picker", "text-area", "password-box", "form-field", "validation-message", "split-view", "color-picker", "search-box", "tag-input", "breadcrumb", "pagination", "stepper"];
 
         // Reuse the actual parameter readers, not a fake implementation of the UI.

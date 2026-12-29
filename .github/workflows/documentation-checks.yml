@@ -1,9 +1,10 @@
 name: Documentation checks
 on:
   pull_request:
-    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'Directory.Packages.props', 'native/**', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_workflow.py', 'tools/ci/documentation_cache.py', '.github/workflows/documentation-checks.yml', 'tools/graphics/browser-gpu.mjs', 'tools/ci/container/chrome.json']
+    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'Directory.Packages.props', 'native/**', 'NuGet.config', '.github/workflows/documentation-site.yml', 'tools/ci/test_documentation_cache.py', 'tools/ci/documentation_cache.py', '.github/workflows/documentation-checks.yml', 'tools/graphics/browser-gpu.mjs', 'tools/ci/container/chrome.json']
   workflow_call:
 permissions:
+  actions: read
   contents: read
 concurrency:
   group: documentation-checks-${{ github.event.pull_request.number || github.ref }}
@@ -22,6 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
+          fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Resolve the existing pinned Browser toolchain image
@@ -44,6 +46,7 @@ jobs:
         shell: bash
     timeout-minutes: 30
     permissions:
+      actions: read
       contents: read
       packages: read
     env:
@@ -54,31 +57,45 @@ jobs:
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
+          fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
         if: needs.images.outputs.available != 'true'
         with:
           global-json-file: global.json
-      - uses: ./.github/actions/cache-dependencies
-        if: needs.images.outputs.available != 'true'
-        with:
-          profile: browser
       - uses: ./.github/actions/setup-linux
         if: needs.images.outputs.available != 'true'
       - name: Provision virtual-display runtime for Canvas presentation on host fallback
         if: needs.images.outputs.available != 'true'
         run: bash tools/setup/install-ci-runtime.sh native
       - name: Initialize job environment
+        id: initialize
         uses: ./.github/actions/initialize-ci
         with:
           mode: build
-      - name: Build both Native documentation test projects in one graph
-        run: dotnet build tools/docs/Documentation.Tests.slnx -c Release
+          save-build-cache: 'false'
+      - uses: ./.github/actions/cache-dependencies
+        with:
+          profile: browser
+      - name: Prepare build from restored caches
+        uses: ./.github/actions/prepare-build
+      - name: Prepare documentation build artifacts in SDK output paths
+        run: dotnet build/bin/Release/net10.0/_build.dll --target PrepareBuildCache --managed-build-parallelism 4 --projects-json '["tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj","tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj"]'
       - name: Run documentation CPU tests without rebuilding
         run: dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj -c Release --no-build --no-restore
       - name: Run documentation integration tests without rebuilding
         run: dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj -c Release --no-build --no-restore
+      - name: Checkpoint build cache without delaying test completion
+        if: success() && steps.initialize.outputs.build-cache-key != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: |
+            artifacts/build/cache/entries
+            artifacts/build/cache/commits
+          key: ${{ steps.initialize.outputs.build-cache-key }}
 
   browser-regression:
     # Native tests normally finish while the preview builds. Do not occupy
@@ -88,7 +105,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     permissions:
-      actions: read
       contents: read
     env:
       LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
@@ -96,6 +112,7 @@ jobs:
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
+          fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
